@@ -1,6 +1,6 @@
 # Getting started with OneCrew
 
-This walkthrough targets **Windows and OneCrew `2.5.0.dev31`**, the current beta. Start with a disposable Git project and a separate ledger. You do not need to move an existing project's hooks or state to try it.
+This walkthrough targets **Windows and OneCrew `2.5.0.dev35`**, the current beta. Start with a disposable Git project and a separate ledger. The install step also adds OneCrew's user-level hook to your Claude Code settings (it can be undone, see below); no existing project's hooks or state are moved to try it.
 
 You need PowerShell 5.1+, Python 3.10+ with the `py` launcher, Git 2.40+, and a working, authenticated Claude Code CLI. `py -0p`, `git --version`, and `claude --version` help check installed tools. Real assistant work uses your provider account and may incur charges under that account.
 
@@ -10,37 +10,41 @@ Terms used here: a **plan** is the agreed scope and checks; a **milestone** is a
 
 ## 1. Download and install
 
-From the [dev31 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev31), download `onecrew-2.5.0.dev31-py3-none-any.whl` and `SHA256SUMS`.
+One script, [`scripts/upgrade-onecrew.ps1`](../scripts/upgrade-onecrew.ps1), does both a new install and an upgrade. It ships with the releases after `2.5.0.dev35`; until then take the file from this repository (GitHub's **Raw / Download raw file** control). Also download the [English first-task template](../examples/hello-onecrew.template.json) the same way and save it as `hello-onecrew.template.json` beside the script. Download the file contents, not the HTML page.
 
-Also download the [English first-task template](../examples/hello-onecrew.template.json) using GitHub's **Raw / Download raw file** control, and save it as `hello-onecrew.template.json` beside the wheel. Download the JSON content, not the HTML page. It is documentation supplied here, not an extra release asset.
+Open **your own** PowerShell terminal in that folder (not one inside an AI session: the script refuses to change your hooks there). First a trial, which changes nothing and says what it would do:
 
-Open PowerShell in that download directory and verify the published wheel hash:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1
+```
+
+Then do it:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -Apply
+```
+
+With `-Apply` it downloads the wheel of [release v2.5.0.dev35](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev35) (`-Version` picks another), checks it against that release's `SHA256SUMS`, creates `%LOCALAPPDATA%\OneCrewRuntime\runtime-<version>` (`-InstallRoot` moves it), backs up every file it changes, runs `hook user install` of the new runtime, checks the result, and puts everything back by itself when a check fails. To undo later:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -Rollback -Apply
+```
+
+`-Rollback` without `-Apply` only lists what would be put back; it refuses when one of those files changed after the upgrade.
+
+On a machine without network access, download the wheel and `SHA256SUMS` elsewhere, copy them over, and pass the wheel with the digest listed for it: add `-WheelFile .\<wheel> -Sha256 <digest from SHA256SUMS>` to the commands above. Python 3.10+ is found by itself (`-PythonExe` names one).
+
+Create the demo folders. Keep these variables in the same PowerShell window for the walkthrough:
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$Wheel = (Resolve-Path '.\onecrew-2.5.0.dev31-py3-none-any.whl').Path
-$TemplateDownload = (Resolve-Path '.\hello-onecrew.template.json').Path
-$Expected = '1e0a5f9704b54fe90b580d58d01c1267b828a34dcaeb4743764db85fddadd892'
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath $Wheel).Hash -ne $Expected) {
-    throw 'Wheel checksum mismatch. Do not install this file.'
-}
-```
-
-Compare the value with the release's `SHA256SUMS` too. This hash is for dev31, not the separate MR-R wheel.
-
-Create a new environment. Keep these variables in the same PowerShell window for the walkthrough:
-
-```powershell
 $Demo = Join-Path $env:LOCALAPPDATA ('OneCrewDemo\trial-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 if (Test-Path -LiteralPath $Demo) { throw 'Choose an unused demo directory.' }
-$Venv = Join-Path $Demo 'venv'
 $Project = Join-Path $Demo 'project'
 $State = Join-Path $Demo 'state'
-py -3 -m venv $Venv
-if ($LASTEXITCODE -ne 0) { throw 'Could not create the virtual environment.' }
-& "$Venv\Scripts\python.exe" -m pip install --no-index $Wheel
-if ($LASTEXITCODE -ne 0) { throw 'Installation failed.' }
-$OneCrew = Join-Path $Venv 'Scripts\onecrew.exe'
+$OneCrew = Join-Path $env:LOCALAPPDATA 'OneCrewRuntime\runtime-2.5.0.dev35\Scripts\onecrew.exe'
+$TemplateDownload = (Resolve-Path '.\hello-onecrew.template.json').Path
+New-Item -ItemType Directory -Path $Demo | Out-Null
 $ContractTemplate = Join-Path $Demo 'hello-onecrew.template.json'
 Copy-Item -LiteralPath $TemplateDownload -Destination $ContractTemplate
 Get-Content -Raw -LiteralPath $ContractTemplate | ConvertFrom-Json | Out-Null
@@ -48,7 +52,7 @@ Get-Content -Raw -LiteralPath $ContractTemplate | ConvertFrom-Json | Out-Null
 $env:ONECREW_LANG = 'en'
 ```
 
-Expected: `onecrew 2.5.0.dev31`. Hooks reference this executable by path, so keep the venv in place while using them.
+Expected: `onecrew 2.5.0.dev35`. Hooks reference this executable by path, so keep that folder in place while using them.
 
 Stop on any error. If the template fails JSON parsing, download the raw JSON again. `ONECREW_LANG=en` selects English for translated commands; it does not translate every UI message. The guide uses JSON owner-command output because the beta's `--human` formatter still includes Vietnamese text.
 
@@ -77,7 +81,7 @@ Read the proposed changes, then answer `y` in your terminal. `init` creates or u
 | `$Project\docs\wiki` | Project-context and lessons skeleton, preserving existing content. |
 | `%LOCALAPPDATA%\OneCrew\hook-projects.json` | A local registry entry mapping the project to its state directory. |
 
-The demo has its own project, venv, and ledger, but ordinary `init` registers it in the user's hook registry. This is not a zero-write sandbox. It does not authorize changing another project's hooks or runtime.
+The demo has its own project and ledger (the runtime is the one installed above), but ordinary `init` registers it in the user's hook registry. This is not a zero-write sandbox. It does not authorize changing another project's hooks or runtime.
 
 ```powershell
 & $OneCrew --project $Project --state-root $State doctor
@@ -235,20 +239,29 @@ For diagnostics, start with `& $OneCrew support --help`. Inspect bundles before 
 
 ## Upgrading an existing project
 
-An upgrade is separate from this fresh-install walkthrough. Inventory every project and worktree sharing the runtime or ledger; preserve open plans and unresolved executions.
+The same script upgrades a machine that already runs OneCrew. Name the folders that hold your repositories so that their project hooks move too:
 
-1. Record the current runtime, hook commands, state path, and active work.
-2. Back up settings and state consistently. Copying only an open SQLite database file can omit WAL data; use the release's backup procedure.
-3. Install the candidate into a new venv and check its release-specific compatibility instructions.
-4. Test the supported migration path before switching consumers. A copied ledger can still contain original project paths; changing `--project` alone does not establish isolation.
-5. Switch only when migration preconditions are satisfied, then verify hooks, task continuation, and recovery.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -RepoRoots C:\code
+```
 
-Do not close plans just to pass an upgrade check, or assume an old runtime can safely read state written by a newer one. Keep the old environment and backup until the transition is verified. The [existing-project guide](obs2/su-dung/REPO-DANG-DUNG-ONECREW.vi.md) is a version-specific Vietnamese reference; some commands target dev10 and are not a dev31 migration recipe.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -RepoRoots C:\code -Apply
+```
+
+(Several folders: separate them with `;` inside quotes.) What it does:
+
+- The new runtime goes into its own folder; the old one is kept.
+- The user hook moves to the new runtime, with session observation when the old hook observed.
+- Under `-RepoRoots` (four levels deep), hooks in `.claude\settings.json` and `settings.local.json` that run **the same `onecrew.exe` as your user hook** move too. Hooks that run another program are listed and left alone.
+- Every changed file is backed up under `<InstallRoot>\backups`; `-Rollback -Apply` puts the last upgrade back.
+
+It does not read or upgrade any ledger. Before upgrading, still look at the release's compatibility notes, record the active work, and back up your state directories consistently (copying only an open SQLite database file can omit WAL data). Do not close plans just to pass an upgrade check, or assume an old runtime can safely read state written by a newer one. The [existing-project guide](obs2/su-dung/REPO-DANG-DUNG-ONECREW.vi.md) is an older, version-specific Vietnamese reference.
 
 ## Removing a demo
 
 Stop its workers and viewer first. Remove only OneCrew entries from the demo project's Claude settings; preserve unrelated hooks and permissions. Do not blindly restore a `.bak` over settings changed since that backup.
 
-Keep the ledger if you want the history. Remove the demo venv only after no remaining hook references it. Project-registry cleanup is separate: do not delete the shared registry file, and do not assume a `hook unregister` command exists in this release.
+Keep the ledger if you want the history. Remove a runtime folder only after no hook references it (the user-level hook included: `-Rollback -Apply` or `hook user uninstall` in your own terminal). Project-registry cleanup is separate: do not delete the shared registry file, and do not assume a `hook unregister` command exists in this release.
 
 Return to the [README](../README.md) for feature and release status.
