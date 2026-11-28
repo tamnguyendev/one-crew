@@ -112,6 +112,84 @@ class TestTrangGop(Fixture):
         return text
 
     # ---- I1, I2: more ledgers ------------------------------------------------------------------------------------------------------------
+    def test_dashboard_task_links_open_activity_in_the_selected_scope(self):
+        from html import unescape
+        from urllib.parse import parse_qs, urlencode, urlsplit
+        from onecrew.task_intake import submit
+
+        primary = submit(self.ledger, 'Check <clock_text.py>', 'same-key')
+        secondary = submit(self.other, 'Only in second ledger', 'same-key')
+        other_folder = self.base / 'other-project'
+        other_folder.mkdir()
+        another_project = Ledger(other_folder, self.state)
+        hidden = submit(another_project, 'Other project', 'same-key')
+        project_id = self.ledger.project_id
+        url = self.serve(project_id=project_id, so=[self.other.state_root])
+        self.make(self.other, 'PLAN-IN-SECOND')
+        second_id = self.gop().ledger_id(self.other.state_root)
+        for query, task, title in (({}, primary, 'Check &lt;clock_text.py&gt;'),
+                                   ({'so': second_id}, secondary, 'Only in second ledger')):
+            with self.subTest(query=query):
+                query = dict(query, project_id=project_id)
+                status, page = self.get(url + 'overview?' + urlencode(query))
+                self.assertEqual(status, 200)
+                self.assertNotIn('Chưa có việc trong sổ.', page)
+                self.assertIn('id="dash-workers"', page)
+                worker_panel = page.split('id="dash-workers"', 1)[1].split('</section>', 1)[0]
+                links = re.findall(r'<a href="([^"]+)"[^>]*>(.*?)</a>', worker_panel, re.S)
+                self.assertEqual(len(links), 1)
+                target, label = links[0]
+                self.assertIn(title, label)
+                self.assertNotIn(hidden['id'], page)
+                self.assertEqual('id="dash-projects"' in page, bool(query.get('so')))
+                target_query = urlsplit(unescape(target)).query
+                self.assertEqual(parse_qs(target_query), {k: [v] for k, v in dict(query, task_id=task['id']).items()})
+                status, detail = self.get(url + 'api/activity?' + target_query)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(detail)['task_id'], task['id'])
+        status, empty = self.get(url + 'overview?' + urlencode({'so': second_id, 'project_id': another_project.project_id}))
+        self.assertEqual(status, 200)
+        self.assertIn('Chưa có việc trong sổ.', empty)
+        self.assertNotIn('id="dash-workers"', empty)
+
+    def test_worker_owner_request_is_counted_once_in_overview(self):
+        from onecrew.task_intake import submit
+        from onecrew.v2 import tracking_dashboard
+
+        task = submit(self.ledger, 'Worker question', 'job')
+        with self.ledger.transaction(write=True) as db:
+            for key in ('question1', 'question2'):
+                db.execute("INSERT INTO requests VALUES(?,?,?,'hash','rev',null,1,?,'pending',null,?,?)",
+                           (key, task['id'], key, json.dumps({'question': 'Which option?'}), NOW, NOW))
+        page = tracking_dashboard.page(self.state, self.ledger.project_id, comparison=False).decode()
+        self.assertIn('data-attn="need" data-count="1"', page)
+        with self.ledger.transaction(write=True) as db:
+            db.execute("UPDATE requests SET state='answered' WHERE task_id=?", (task['id'],))
+        page = tracking_dashboard.page(self.state, self.ledger.project_id, comparison=False).decode()
+        self.assertIn('data-attn="need" data-count="0"', page)
+
+    def test_activity_opens_the_listed_job_in_its_own_ledger_and_project(self):
+        from onecrew.task_intake import submit
+        from urllib.parse import urlencode
+
+        own = submit(self.ledger, 'Own task', 'job')
+        other = submit(self.other, 'Other task', 'job')
+        url = self.serve(project_id=self.ledger.project_id, so=[self.other.state_root])
+        status, model = self.get(url + 'api/overview')
+        self.assertEqual(status, 200)
+        rows = {j['id']: j for j in json.loads(model)['untracked']['other_tasks']}
+        self.assertEqual(set(rows), {own['id'], other['id']})
+        for task in (own, other):
+            row = rows[task['id']]
+            params = {'task_id': row['id'], 'project_id': row['project_id'], 'so': row['so']['id']}
+            status, body = self.get(url + 'api/activity?' + urlencode(params))
+            self.assertEqual(status, 200, body)
+            self.assertEqual(json.loads(body)['task_id'], task['id'])
+            wrong_ledger = dict(params, so=rows[other['id'] if task == own else own['id']]['so']['id'])
+            self.assertEqual(self.get(url + 'api/activity?' + urlencode(wrong_ledger))[0], 404)
+        self.assertEqual(self.get(url + 'api/activity')[0], 400)
+        self.assertEqual(self.get(url + 'api/activity?task_id=' + own['id'] + '&project_id=other')[0], 403)
+
     def test_serve_accepts_more_ledgers_with_so(self):
         self.make(self.other, 'P-KHAC')
         argv = ['--project', str(self.root), '--state-root', str(self.state), 'track']

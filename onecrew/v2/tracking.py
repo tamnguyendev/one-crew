@@ -1630,14 +1630,27 @@ def _untracked(conn, rows, state_root, projects_seen, children=frozenset(), *, p
     """What is not tracked, inside the scope: the other tasks of the scoped rows, the hook sessions of the projects seen, and the registry
     projects without a plan in this ledger. Under a project scope the registry contributes only the scoped project's own entry (R2); a
     registry path is matched by the ledger identity (project_identity), so another spelling of a project that has a plan is not listed."""
+    from .tracking_activity import execution_state
     v1 = []
     for row in rows:
         if row['request_key'].startswith((namespaces.LEGACY, namespaces.NAMESPACED)) or row['id'] in children: continue
-        last = conn.execute("SELECT payload FROM events WHERE task_id=? AND kind='workflow.checkpoint' ORDER BY seq DESC LIMIT 1", (row['id'],)).fetchone()
-        phase = json.loads(last['payload']).get('phase') if last else None
+        last = conn.execute("""SELECT created_at, json_extract(payload,'$.phase') AS phase,
+                        json_extract(payload,'$.waiting_reason') AS waiting_reason,
+                        json_extract(payload,'$.verification') AS verification,
+                        json_extract(payload,'$.acceptance') AS acceptance
+                        FROM events WHERE task_id=? AND kind='workflow.checkpoint' ORDER BY seq DESC LIMIT 1""", (row['id'],)).fetchone()
+        checkpoint = dict(last) if last else {}
+        latest_event = conn.execute('SELECT created_at FROM events WHERE task_id=? ORDER BY seq DESC LIMIT 1', (row['id'],)).fetchone()
         payload = json.loads(row['payload'])
-        v1.append({'id': row['id'], 'project': row['project_path'], 'key': clean(row['request_key'], 100), 'title': clean(payload.get('title') or payload.get('goal'), 120),
-                   'phase': clean(phase, 40) or 'chưa xác định', 'note': 'task ngoài plan (v1 hoặc task con): chỉ phase checkpoint, không node/attempt ở đây'})
+        owner_request = conn.execute("SELECT 1 FROM requests WHERE task_id=? AND state='pending' LIMIT 1",
+                                     (row['id'],)).fetchone()
+        v1.append({'id': row['id'], 'project': row['project_path'], 'project_id': row['project_id'],
+                   'needs_owner': bool(owner_request) or checkpoint.get('acceptance') == 'pending',
+                   'key': clean(row['request_key'], 100), 'title': clean(payload.get('title') or payload.get('goal'), 120),
+                   'created_at': row['created_at'], 'updated_at': latest_event[0] if latest_event else row['created_at'],
+                   'phase': clean(checkpoint.get('phase'), 40) or 'chưa xác định', 'execution': execution_state(conn, row['id'], checkpoint),
+                   'verification': checkpoint.get('verification'), 'acceptance': checkpoint.get('acceptance'),
+                   'note': 'Mở Hoạt động để xem các lần giao việc, sửa và review đã ghi trong sổ.'})
     if not comparison:
         return {'statement': STATEMENT, 'other_tasks': v1, 'registry_projects_without_plan': [], 'registry': None, 'hook_sessions': []}
     registry = []
@@ -1680,7 +1693,7 @@ def _overview_shell(state_root, now, source):
     return {'kind': 'onecrew-tracking-overview', 'version': VERSION, 'generated_at': _iso(now), 'state_root': str(Path(state_root).resolve()),
             'read_only': True, 'controls': CONTROLS, 'source': source, 'projects': [], 'tasks_total': 0,
             'coverage': {'engine': 'root sequential-engine: node / thế hệ / attempt / quan sát tiến độ / chờ',
-                         'milestones': 'root không engine: mốc và verdict', 'other': 'task ngoài plan: phase checkpoint v1',
+                         'milestones': 'root không engine: mốc và verdict', 'other': 'task ngoài plan: trạng thái thực thi và hoạt động đã ghi',
                          'external': STATEMENT},
             'untracked': {'statement': STATEMENT, 'other_tasks': [], 'registry_projects_without_plan': [], 'hook_sessions': []}}
 

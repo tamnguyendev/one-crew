@@ -80,7 +80,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from ..ledger import LedgerError, utcnow
-from . import tracking, tracking_dashboard, tracking_direction, tracking_gop, tracking_host_web, tracking_list, tracking_sessions
+from . import tracking, tracking_activity, tracking_dashboard, tracking_direction, tracking_gop, tracking_host_web, tracking_list, tracking_sessions
 
 DEFAULT_PORT = 0                                 # URL9692 rev 3 (D1): a ledger without tracking.json keeps a free port, as 191a58f
 PORT_FILE = 'tracking.json'                      # <state root>/tracking.json: {"port": N}, this ledger's own fixed port (URL9692 D1)
@@ -206,8 +206,10 @@ def version():
         return 'unknown'
 
 
-def _page(interval):
-    return PAGE.replace('@@INTERVAL@@', str(int(max(0.5, float(interval)) * 1000)))
+def _page(interval, comparison=True):
+    label = 'Sổ công việc' if comparison else 'Bản sao sổ'
+    return (PAGE.replace('@@INTERVAL@@', str(int(max(0.5, float(interval)) * 1000)))
+            .replace('@@LEDGER_LABEL@@', label))
 
 
 COPY_NOTE = 'Bản sao sổ · Chỉ đọc · Đã tắt so với bản hiện tại'
@@ -255,7 +257,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
     if not comparison:
         identity.update(comparison='off', note=COPY_NOTE)
     stats = {'requests': 0, 'last_read_ms': None, 'last_request': time.monotonic(), 'started_at': utcnow(), 'errors': 0}
-    page = _page(interval).encode('utf-8')
+    page = _page(interval, comparison=comparison).encode('utf-8')
     threading.Thread(target=tracking.prewarm, daemon=True).start()   # UIMOCK: the modules a first read needs, imported while the page loads (no ledger read, nothing cached); the server answers at once
 
     class Handler(BaseHTTPRequestHandler):
@@ -348,7 +350,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                             body = body.replace(b'href="' + path, b'href="' + path + b'so=' + extra.encode('ascii') + b'&amp;')
                     return self._html(body)
                 if url.path == '/overview':
-                    return self._html(tracking_dashboard.page(root, scope, comparison=comparison))
+                    return self._html(tracking_dashboard.page(root, scope, comparison=comparison, ledger_id=extra))
                 if url.path in ('/', '/index.html'):
                     view = self._view()
                     return self._html(page if view is None else _gop_page(page, view))
@@ -372,6 +374,11 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                     value['server'] = {'pid': os.getpid(), 'instance': identity['instance'], 'version': identity['version'], 'read_ms': stats['last_read_ms'],
                                        'poll_seconds': interval, 'started_at': stats['started_at'], 'requests': stats['requests'], 'project_id': project_id}
                     return self._send(HTTPStatus.OK, value)
+                if url.path == '/api/activity':
+                    if not q.get('task_id'):
+                        return self._send(HTTPStatus.BAD_REQUEST, {'error': 'thiếu task_id'})
+                    value = tracking_activity.activity(root, q['task_id'], project_id=scope)
+                    return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/task':
                     if not q.get('plan'): return self._send(HTTPStatus.BAD_REQUEST, {'error': 'thiếu plan'})
                     limit = int(q.get('timeline') or 200)
@@ -392,7 +399,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                                 + (f", {value.get('files')} tệp" if value.get('kind') == 'manifest' else '') + f"{', cắt' if value['truncated'] else ''}); lọc bí mật: {value['redaction']['rule']}\n\n")
                         return self._send(HTTPStatus.OK, (head + value['text']).encode('utf-8'), 'text/plain; charset=utf-8')
                     return self._send(HTTPStatus.OK, value)
-                return self._send(HTTPStatus.NOT_FOUND, {'error': 'không có đường dẫn này', 'paths': ['/', '/api/health', '/api/overview', '/api/task?plan=', '/api/evidence?plan=&key=']})
+                return self._send(HTTPStatus.NOT_FOUND, {'error': 'không có đường dẫn này', 'paths': ['/', '/api/health', '/api/overview', '/api/task?plan=', '/api/activity?task_id=', '/api/evidence?plan=&key=']})
             except PermissionError as error:
                 return self._send(HTTPStatus.FORBIDDEN, {'error': str(error), 'read_only': True})
             except LedgerError as error:
@@ -1194,11 +1201,66 @@ details.badge>summary::-webkit-details-marker{display:none}details.badge>summary
 .tlist details.tl-open{margin:0}.tlist .tl-open>summary{cursor:pointer;list-style:none;color:var(--ink)}.tl-open>summary::-webkit-details-marker{display:none}.tl-open>summary:hover>span{text-decoration:underline}
 table.pv td.pv-name{white-space:normal;min-width:11em;max-width:26em;overflow-wrap:anywhere}table.pv details.pv-open{margin:0}table.pv .pv-open>summary{cursor:pointer;list-style:none;color:var(--ink)}
 .tl-goal{margin:6px 0 2px;font-size:13.5px;line-height:1.5;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+.act-job{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;text-decoration:none;color:inherit;border-bottom:1px solid var(--rule);padding:.8rem 0;overflow-wrap:anywhere}.act-job:hover strong,.act-job:focus-visible strong{text-decoration:underline}
+.act-state{font-size:.875rem;white-space:nowrap}#activityjobs h2{margin:.65rem 0}
+#activityjobs .act-job{padding:.65rem .55rem;border-radius:.4rem;align-items:flex-start;gap:.6rem}#activityjobs .act-job strong{font-weight:550;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#activityjobs .act-job[aria-current="page"]{background:var(--band);box-shadow:inset 3px 0 var(--run)}#activityjobs .act-state{font-size:.78rem}
+#task-activity{max-width:56rem;background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;overflow-wrap:anywhere}
+#task-activity .thead{padding:16px 18px 0;margin:0}#task-activity #dtitle{margin:0}
+.act-outcome{position:sticky;top:0;z-index:2;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;padding:9px 18px 12px;background:var(--sheet);border-bottom:1px solid var(--rule)}
+#handoff-result{display:inline-flex;align-items:center;gap:6px;font-size:16px}#handoff-result[data-tone=positive]{color:var(--ok)}#handoff-result[data-tone=attention]{color:var(--pen)}#handoff-action,.act-facts,.act-time,.act-unavailable{color:var(--ink2);font-size:13px}
+.act-mode{display:flex;gap:15px;padding:0 18px;border-bottom:1px solid var(--rule)}
+.act-mode button{background:transparent;color:var(--ink2);border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 0;font:inherit;font-weight:600}
+.act-mode button[aria-pressed=true]{color:var(--ink);border-color:var(--run)}
+.act-feed{margin:0;padding:14px 18px;list-style:none}.act-feed>li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;position:relative;padding:0}
+.act-feed>li:not(:last-child)::before{content:"";position:absolute;left:13px;top:28px;bottom:0;border-left:1px solid var(--rule)}
+.act-feed>li:not(:last-child) .act-content{padding-bottom:18px}.act-mark{width:28px;height:28px;display:grid;place-items:center;background:var(--band);border-radius:50%;color:var(--ink2)}
+.act-mark.good{color:var(--ok);background:var(--ok-bg)}.act-mark.bad{color:var(--fail);background:var(--fail-bg)}
+.act-who{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 6px;min-height:27px;padding-top:2px}.act-time{margin-left:auto;font-variant-numeric:tabular-nums}
+.act-content p{margin:2px 0}.act-content details{margin:3px 0 0}.act-content summary{width:fit-content;max-width:100%;padding:3px 0;color:var(--run);font-size:14px}
+.act-content details>div{background:var(--band);padding:8px 12px;margin:2px 0;border-radius:6px;white-space:pre-wrap}
+#task-activity code{white-space:pre-wrap;overflow-wrap:anywhere}.act-diff{margin:2px 0;background:var(--band);padding:8px 12px;max-height:none;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);line-height:1.5}
+.act-diff .add{color:var(--ok)}.act-diff .del{color:var(--fail)}.act-basis{font-size:12.5px;color:var(--ink2)}
+.act-raw{padding:10px 18px}.act-raw ol{list-style:none;padding:0;margin:0}.act-raw li{border-bottom:1px solid var(--rule);padding:8px 0}.act-raw li:last-child{border:0}.act-raw time{margin-right:7px}
+.act-facts{display:flex;flex-wrap:wrap;gap:2px 14px;padding:9px 18px;background:var(--band);border-radius:0 0 12px 12px}
+#task-activity .act-empty{padding:8px 18px}
+#task-activity.chain-view{width:100%;max-width:74rem;box-sizing:border-box;container-type:inline-size}
+#task-activity.chain-view .thead{padding-bottom:5px}
+.chain-view .thead details{margin:4px 0 2px}.chain-view .thead summary{color:var(--run);font-size:14px;width:fit-content;cursor:pointer;padding:3px 0}
+.chain-view .act-outcome{align-items:center;justify-content:space-between;gap:6px 16px}
+.chain-view .act-outcome #handoff-result{gap:8px}
+.chain-view .act-outcome #handoff-action{font-size:14px}
+.chain-actions{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap}
+.qa-jump{border:0;background:none;color:var(--run);font:inherit;padding:3px 0;text-decoration:underline;text-underline-offset:.18em;cursor:pointer}
+.chain-grid .chain-row[data-worker=kiro]{border-inline-start:3px solid var(--run)}
+.chain-grid .chain-row[data-worker=codex]{border-inline-start:3px solid var(--ok)}
+.chain-flow{margin:0;list-style:none;padding:4px 20px 8px}
+.chain-stage{position:relative;display:grid;grid-template-columns:1.8rem minmax(0,1fr);column-gap:12px;padding:14px 0 2px}
+.chain-stage:not(:last-child)::before{content:"";position:absolute;left:.88rem;top:42px;bottom:-14px;border-left:1px solid var(--rule)}
+.chain-node{position:relative;display:grid;place-items:center;width:1.8rem;height:1.8rem;border-radius:50%;color:var(--run);background:var(--band);border:1px solid var(--rule);box-sizing:border-box}
+.chain-stage.last-ok .chain-node{color:var(--ok);background:var(--ok-bg)}
+.chain-block{min-width:0;padding-bottom:8px}
+.chain-block h3{margin:2px 0 8px;font-size:16px;line-height:1.5;color:var(--ink)}
+.chain-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:9px}
+.chain-row{min-width:0;padding:8px 0 4px}
+.chain-row+.chain-row{margin-top:6px;border-top:1px solid var(--rule)}
+.chain-grid .chain-row{margin:0;padding:10px 12px 9px;border:1px solid var(--rule);border-radius:8px}
+.chain-route{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 7px}
+.chain-route strong{font-weight:650}.chain-arrow{color:var(--ink2)}.chain-route time{font-size:12px}
+.chain-caption{margin:4px 0;font-size:15px;line-height:1.45}.chain-row summary{width:fit-content;max-width:100%;cursor:pointer;color:var(--run);padding:4px 0;font-size:14px}
+.chain-message{white-space:pre-wrap;overflow-wrap:anywhere;max-height:26rem;overflow-y:auto;line-height:1.55;margin:2px 0 8px;padding:8px 12px;border-left:2px solid var(--rule);background:var(--band)}
+.chain-rev{font-size:12px;color:var(--ink2);padding:2px 0}.chain-rev code{font-size:inherit}.chain-row .act-diff{max-height:26rem;overflow:auto}
+.chain-verdict{display:inline-block;border-radius:4px;padding:0 .4rem;font-size:12px;line-height:1.6;font-weight:650;color:var(--pen);background:var(--band)}
+.chain-verdict[data-code=PASS]{color:var(--ok);background:var(--ok-bg)}.chain-verdict[data-code=FAIL]{color:var(--fail);background:var(--fail-bg)}
+@container (max-width:41rem){.chain-flow{padding-left:12px;padding-right:12px}.chain-stage{column-gap:8px}.chain-grid{grid-template-columns:minmax(0,1fr)}.chain-view .act-time{margin-left:auto}}
+@media(pointer:coarse){.chain-row summary{min-height:44px;align-content:center}}
+@media(max-width:500px){#task-activity .thead{padding:12px 12px 0}.act-outcome,.act-mode,.act-feed,.act-raw,.act-facts{padding-left:12px;padding-right:12px}.act-who{column-gap:4px}.act-time{margin-left:0}#handoff-action{flex-basis:100%}}
+@media(pointer:coarse){.act-mode button,.act-content summary{min-height:44px;align-content:center}}
 </style></head><body data-view="list">
 @@SPRITE@@
 @@HEADER@@
 <main id="main" data-view="list">
-<section class="pane" id="listpane" aria-label="Danh sách công việc"><div class="vhead"><h2>Công việc</h2><span class="src" title="Sổ: dữ liệu thật trên máy này, đã lọc bí mật, chỉ đọc">@@LOCK@@Sổ: dữ liệu thật, chỉ đọc</span></div>
+<section class="pane" id="listpane" aria-label="Danh sách công việc"><div class="vhead"><h2>Công việc</h2><span class="src" title="@@LEDGER_LABEL@@ · Chỉ đọc, đã lọc bí mật">@@LOCK@@@@LEDGER_LABEL@@ · Chỉ đọc</span></div>
 <div class="glance"><div id="hero"></div><div class="badges">@@HOST_HTML@@</div></div>
 <div id="sbar"></div>
 <nav id="chips" class="fchips" role="group" aria-label="Lọc việc theo trạng thái"></nav>
@@ -1216,6 +1278,7 @@ table.pv td.pv-name{white-space:normal;min-width:11em;max-width:26em;overflow-wr
 <div id="sample" class="sample-banner" hidden>Các thẻ đang xem có nhãn “dữ liệu thử” trong tên. Kiểm tra đúng dự án và sổ trước khi chạy lệnh.</div>
 <div id="empty"><span class="lskel" role="status" aria-busy="true" aria-label="Đang lấy danh sách việc từ sổ"><b>Đang đọc danh sách việc từ sổ…</b><i></i><i></i><i></i></span></div>
 <div id="list" role="group" aria-label="Bảng công việc"></div>
+<section id="activityjobs" aria-label="Công việc có hoạt động worker" hidden></section>
 <div id="listfoot" class="listfoot" aria-live="polite"></div>
 <details id="untrackedbox" data-k="untracked"><summary>Chưa được theo dõi</summary><div id="untracked" class="small"></div></details><span id="count" hidden></span></section>
 <section class="pane" id="detailpane" aria-label="Chi tiết task"><span id="dconn" role="status" hidden></span><div id="detail"><div id="nodetail" class="pick">Chọn một việc trong danh sách.</div></div></section>
@@ -1246,13 +1309,13 @@ function short(p){p=String(p||'');var parts=p.split(/[\\\/]/).filter(Boolean);re
 function conn(cls,text){var c=$('#conn');c.className=cls;c.textContent=text;var h=$('#health');h.className='hstat '+cls;h.textContent=cls==='ok'?'':text}   // UIMOCK: the header says something only when the connection is not OK; the full line is under "i"
 function narrow(){return window.matchMedia('(max-width:899px)').matches}
 function setView(){var v=selected?'detail':'list';$('#main').setAttribute('data-view',v);document.body.setAttribute('data-view',v);navScope()}   // 13/11: the list's search and filters step aside on the detail page (kept, not reset)
-function sameSel(a,b){return !!a&&!!b&&a.plan===b.plan&&(a.project||'')===(b.project||'')&&(a.so||'')===(b.so||'')}
+function sameSel(a,b){return !!a&&!!b&&!!a.job===!!b.job&&a.plan===b.plan&&(a.project||'')===(b.project||'')&&(a.so||'')===(b.so||'')}
 function soOf(t){return t&&t.so&&!t.so.own?t.so.id:''}   // TRANGGOP: the ledger of a row of the merged list ('' = the page's own ledger)
 function soq(sel){return sel&&sel.so?'&so='+encodeURIComponent(sel.so):''}
-function urlOf(sel){return sel?'?plan='+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel):location.pathname}
+function urlOf(sel){return sel?(sel.job?'?task_id=':'?plan=')+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel):location.pathname}
 function mine(){return detailData&&sameSel(detailFor,selected)?detailData:null}   // R4: the detail data only while it belongs to the CURRENT selection
 function detailState(){return !selected?'none':mine()?(detailError?'stale':'ok'):!deepWanted?'head':(detailError?'error':'loading')}   // 'head': the four tiles only (UIMOCK D4)
-function taskOf(sel){return sel?tasks().find(function(t){return t.selector===sel.plan&&(!sel.project||t.project_id===sel.project)&&(sel.so||'')===soOf(t)})||null:null}
+function taskOf(sel){return sel&&!sel.job?tasks().find(function(t){return t.selector===sel.plan&&(!sel.project||t.project_id===sel.project)&&(sel.so||'')===soOf(t)})||null:null}
 function nameOf(sel){var t=taskOf(sel);return t?t.plan:String(sel.plan||'').replace(/^plan(-ns)?:/,'')}
 function clockMs(ms){return ms?new Date(ms).toLocaleTimeString('vi-VN',TF):'?'}
 function iso(ms){return ms?new Date(ms).toISOString():null}
@@ -1273,11 +1336,13 @@ function pendingPane(sel){var t=taskOf(sel),e=detailError;   // the selected tas
 // ---- UIMOCK: the chips and the task head (the row helpers live with the work script)
 var FCHIPS=[['need','Cần bạn','need'],['g_doing','Đang làm','doing'],['g_check','Chờ kiểm','check'],['g_todo','Chưa bắt đầu','todo'],['g_done','Xong','done'],['','Tất cả','all']];
 function groupCounts(){var L=last&&last.list,g=L&&L.groups,c={need:0,doing:0,check:0,todo:0,done:0,all:0};
-  if(g){['need','doing','check','todo','done'].forEach(function(k){c[k]=g[k]||0});c.all=g.all||0;return c}
-  tasks().forEach(function(t){c[groupOf(t)]++;c.all++});return c}
+  if(g){['need','doing','check','todo','done'].forEach(function(k){c[k]=g[k]||0});c.all=g.all||0}
+  else tasks().forEach(function(t){c[groupOf(t)]++;c.all++});
+  activityJobs().filter(function(t){return jobVisible(t,true)}).forEach(function(t){var k=jobGroup(t);if(k)c[k]++;c.all++});return c}
 function chipsHtml(){var kind=$('#kind').value,c=groupCounts();
+  var onlyJobs=!(last&&last.list&&last.list.total)&&tasks().length===0&&activityJobs().length>0;
   return FCHIPS.map(function(f){var n=f[0]?c[f[2]]:c.all;return '<button type="button" class="fchip'+(f[0]==='need'&&n?' hot':'')+'" data-fchip="'+f[0]+'" aria-pressed="'+(kind===f[0])+'">'
-    +(f[0]?'<span class="swatch sb-'+f[2]+'"></span>':ic('list','sm'))+esc(f[1])+' <b>'+n+'</b></button>'}).join('')}
+    +(f[0]?'<span class="swatch sb-'+f[2]+'"></span>':ic('list','sm'))+esc(onlyJobs&&f[0]==='g_done'?'Đã chạy xong':f[1])+' <b>'+n+'</b></button>'}).join('')}
 function heroHtml(){var n=groupCounts().need;return '<div class="hero'+(n?' has-need':'')+'">'+ic(n?'need':'ok','lg',n?'need':'ok')+'<span><b>'+n+'</b> việc cần bạn trong sổ</span></div>'}
 function sbarHtml(){var c=groupCounts();return '<div class="sbar" role="img" aria-label="'+esc(FCHIPS.slice(0,5).map(function(f){return f[1]+' '+c[f[2]]}).join(', '))+'">'
   +FCHIPS.slice(0,5).filter(function(f){return c[f[2]]}).map(function(f){return '<button type="button" class="sb sb-'+f[2]+'" data-fchip="'+f[0]+'" style="flex-grow:'+c[f[2]]+'" title="'+esc(f[1]+': '+c[f[2]])+'" aria-label="'+esc(f[1]+': '+c[f[2]])+'"></button>'}).join('')+'</div>'}
@@ -1297,9 +1362,9 @@ function thead(d){var u=updatedOf(d),q=urlOf({plan:d.selector,project:d.project_
     +'<h2 id="dtitle" data-k="dtitle" tabindex="-1">'+esc(fullName(d))+'</h2>'
     +'<p class="tmeta"><span data-state="'+stateKey(d)+'">'+stateIcon(d,'sm')+esc(statusWord(d))+'</span><span title="'+esc(d.project||'')+'">'+ic('box','sm')+esc(projName(d.project))+'</span>'
     +(u?'<span title="Cập nhật '+when(u)+'">'+ic('clock','sm','','Cập nhật')+'<time data-ago="'+esc(u)+'">'+agoShort(u)+'</time></span>':'')
-    +'<span class="src" title="Sổ: dữ liệu thật trên máy này, đã lọc bí mật, chỉ đọc">'+ic('lock','sm')+'Sổ: dữ liệu thật, chỉ đọc</span>'
+    +'<span class="src" title="@@LEDGER_LABEL@@ · Chỉ đọc, đã lọc bí mật">'+ic('lock','sm')+'@@LEDGER_LABEL@@ · Chỉ đọc</span>'
     +'<a href="/sessions'+esc(q)+'">'+ic('robot','sm')+'Phiên Claude</a><a href="/direction'+esc(q)+'">'+ic('turn','sm')+'Hướng đi</a></p></div>'}
-function navScope(){var q=selected?urlOf(selected):'',gop=!!(document.getElementById&&document.getElementById('gop-phien'));['sessions','direction'].forEach(function(k){var a=document.querySelector('[data-nav="'+k+'"]');if(a&&a.setAttribute)a.setAttribute('href',gop&&k==='sessions'&&!selected?'#phien':'/'+k+q)});
+function navScope(){var q=selected?urlOf(selected):'',gop=!!(document.getElementById&&document.getElementById('gop-phien'));['sessions','direction'].forEach(function(k){var a=document.querySelector('[data-nav="'+k+'"]');if(a&&a.setAttribute)a.setAttribute('href',gop&&k==='sessions'&&!selected?'#phien':'/'+k+(selected&&selected.job?'':q))});
   var w=document.querySelector('[data-nav="work"]');if(w&&w.setAttribute)w.setAttribute('href',gop&&!selected?'#viec':'/'+q)}
 function tasks(){var out=[];(last&&last.projects||[]).forEach(function(p){p.tasks.forEach(function(t){out.push(t)})});return out}
 function ended(t){return t.root_status==='accepted'||t.root_status==='closed'}
@@ -1327,9 +1392,10 @@ function listQuery(){var p={list:'1',limit:String(LIST_PAGE)},raw=($('#q').value
 function relist(){reserveListScroll(0);listGen++;listFloor=null;listMore=0;render(true);fetchList()}
 function loadMore(){listGen++;listMore=LIST_PAGE;var b=$('#more');if(b){b.disabled=true;b.textContent='đang tải thêm…'}fetchList()}
 function footHtml(){var L=last&&last.list;if(!L)return '';
+  var separateJobs=activityJobs().length;if(separateJobs&&!L.total)return '';
   var h='<p class="cov" id="coverage"><b>'+(L.complete?'Đã tải đủ':'Đang hiện một phần')+':</b> '+L.shown+' việc đã tải · tổng '+L.total+' việc trong sổ'
     +(L.matched_exact?(L.matched!==L.total?' · '+L.matched+' việc khớp bộ lọc':''):' · bộ lọc trạng thái xét từng việc: đã xét '+L.scanned+', thấy '+L.shown+' khớp')
-    +(L.remaining?' · còn '+L.remaining+' việc '+(L.matched_exact?'khớp bộ lọc ':'')+'chưa '+(L.matched_exact?'tải':'xét'):'')+'.</p>';
+    +(L.remaining?' · còn '+L.remaining+' việc '+(L.matched_exact?'khớp bộ lọc ':'')+'chưa '+(L.matched_exact?'tải':'xét'):'')+(separateJobs?' (phần kế hoạch)':'')+'.</p>';
   if(!L.complete)h+='<button type="button" id="more" data-k="more">Xem thêm '+Math.min(LIST_PAGE,L.remaining)+' việc</button>';
   if(L.unreadable)h+='<p class="small err">'+L.unreadable+' việc không đọc được: vẫn được đếm và hiện là chưa xác định.</p>';
   var V=L.validity||{};if(V.not_compared)h+='<div class="small" id="notcompared"><b>'+V.not_compared+' việc chưa so kết quả kiểm với bản hiện tại</b> · số “Cần kiểm lại” chỉ gồm việc đã so '+infoBox('notcompared',[esc(V.note||'')])+'</div>';   // UIMOCK: one line; the why behind (i)
@@ -1343,10 +1409,35 @@ var listMode='list';   // UIMOCK D5: one list of one-line rows (the board left t
 function setMode(m){listMode=m==='board'?'board':'list';try{localStorage.setItem('onecrew-track-mode',listMode)}catch(e){}render(true)}
 function filterSummary(){var parts=[],k=$('#kind'),p=$('#proj'),o=$('#origin'),q=($('#q').value||'').trim(),s=$('#since').value,u=$('#until').value,tf=$('#tfield');if(p.value)parts.push(p.value.startsWith('repo:')?'Các worktree của repo đã chọn':'dự án '+short(p.value));if(k.value&&FCHIPS.every(function(f){return f[0]!==k.value}))parts.push(k.options[k.selectedIndex].text);
   if(o.value)parts.push('nguồn: '+o.options[o.selectedIndex].text);if(s||u)parts.push(tf.options[tf.selectedIndex].text.toLowerCase()+(s?' từ '+s:'')+(u?' đến hết '+u:''));if(q)parts.push('tìm “'+q+'”');return parts}
+function jobStatus(value){
+  var labels={running:'Đang chạy',paused:'Tạm dừng',queued:'Đợi chạy',pending:'Đang chờ',waiting:'Đang chờ',created:'Đã tạo',completed:'Đã chạy xong',failed:'Có lỗi',cancelled:'Đã hủy',cancelling:'Đang hủy',blocked:'Bị chặn',passed:'Đạt',verified:'Đã kiểm',accepted:'Đã nghiệm thu',unverified:'Chưa kiểm',unaccepted:'Chưa nghiệm thu',unknown:'Chưa xác định',not_started:'Chưa bắt đầu',not_requested:'Chưa yêu cầu',recorded:'Đã ghi nhận',waiting_input:'Chờ thông tin',evidence_unavailable:'Thiếu biên nhận',pass:'Đạt',fail:'Không đạt'};
+  return Object.prototype.hasOwnProperty.call(labels,value)?labels[value]:(value||'Chưa xác định')}
+function activityJobs(){return ((last&&last.untracked||{}).other_tasks||[]).filter(function(t){return t.id&&t.project_id&&t.execution})}
+function jobGroup(t){if(t.needs_owner)return 'need';if(t.acceptance==='accepted'||t.execution==='completed')return 'done';if(t.execution==='running')return 'doing';if(t.execution==='queued'||t.execution==='created')return 'todo';return ''}
+function jobVisible(t,ignoreStage){
+  var cur=$('#proj').value,q=($('#q').value||'').trim().toLowerCase(),kind=ignoreStage?'':$('#kind').value,src=$('#origin').value;
+  if(window.gopSo&&(!t.so||t.so.id!==window.gopSo))return false;
+  if(cur&&!(cur.startsWith('repo:')?cur.slice(5).split(',').includes(t.project_id):t.project===cur))return false;
+  if(q&&![t.title,t.id,t.key,t.project].some(function(v){return String(v||'').toLowerCase().includes(q)}))return false;
+  if(src&&src!=='unknown')return false;
+  var field=$('#tfield').value||'created',stamp=Date.parse(t[field+'_at']),start=dayAt($('#since').value),end=dayAt($('#until').value,1);
+  if((start||end)&&(!Number.isFinite(stamp)||(start&&stamp<Date.parse(start))||(end&&stamp>=Date.parse(end))))return false;
+  if(!kind)return true;if(kind.startsWith('g_'))return jobGroup(t)===kind.slice(2);
+  if(kind==='stopped')return t.execution==='paused'||t.execution==='cancelled';
+  return kind==='running'?t.execution==='running':kind===jobGroup(t)}
+function activityHref(t,label,caption){
+  var so=soOf(t),sel={plan:t.id,project:t.project_id,so:so,job:true};
+  return '<a class="act-job"'+(sameSel(sel,selected)?' aria-current="page"':'')+' data-activity-job="'+esc(t.id)+'" data-project="'+esc(t.project_id)+'" data-ledger="'+esc(so)+'" data-k="task:'+esc(t.project_id)+':'+esc(t.id)+(so?':'+esc(so):'')+'" href="'+esc(urlOf(sel))+'"><strong title="'+esc(label)+'">'+esc(label)+'</strong>'+(caption?'<span class="act-state">'+esc(caption)+'</span>':'')+'</a>'}
+function paintJobs(){
+  var jobs=activityJobs().filter(function(t){return jobVisible(t,false)}),box=$('#activityjobs');
+  var sort=$('#sort').value;if(sort==='created'||sort==='updated')jobs.sort(function(a,b){return sort==='created'?String(a.created_at||'').localeCompare(String(b.created_at||'')):String(b.updated_at||'').localeCompare(String(a.updated_at||''))});
+  var html=jobs.length?'<h2>Công việc của agent</h2>'+jobs.map(function(t){return activityHref(t,t.title||t.key||t.id,t.needs_owner?'Cần bạn':jobStatus(t.execution))}).join(''):'';
+  box.hidden=!jobs.length;if(box.innerHTML!==html)box.innerHTML=html;return jobs.length}
 function render(force){
   if(!last)return;var ps=$('#proj'),cur=ps.value,opts='<option value="">tất cả</option>';
   if(cur.startsWith('repo:'))opts+='<option selected value="'+esc(cur)+'">Các worktree của repo đã chọn</option>';
-  ((last.list&&last.list.projects)||last.projects||[]).forEach(function(p){opts+='<option value="'+esc(p.path)+'"'+(p.path===cur?' selected':'')+'>'+esc(short(p.path))+'</option>'});if(ps.innerHTML!==opts)ps.innerHTML=opts;   // OBS-2C: every project of the scope, not only the loaded rows'
+  var paths=new Set(((last.list&&last.list.projects)||last.projects||[]).map(function(p){return p.path}));activityJobs().forEach(function(t){if(t.project)paths.add(t.project)});
+  paths.forEach(function(path){opts+='<option value="'+esc(path)+'"'+(path===cur?' selected':'')+'>'+esc(short(path))+'</option>'});if(ps.innerHTML!==opts)ps.innerHTML=opts;
   var vis=visible(),all=tasks(),need=all.filter(function(t){return (t.needs_user||[]).length}).length,L=last.list,part=L&&!L.complete;
   $('#count').textContent=L?'Đang hiện '+vis.length+(vis.length!==all.length?' (đã tải '+all.length+')':'')+' / '+L.total+' công việc':all.length+' công việc'+(vis.length!==all.length?' · hiện '+vis.length:'');
   var chips=chipsHtml(),hero=heroHtml(),sb=sbarHtml();if($('#hero').innerHTML!==hero)$('#hero').innerHTML=hero;if($('#sbar').innerHTML!==sb)$('#sbar').innerHTML=sb;   // UIMOCK D5: six chips with counts
@@ -1357,10 +1448,10 @@ function render(force){
   if(sig!==listSig||force){var foc=document.activeElement&&document.activeElement.getAttribute&&document.activeElement.getAttribute('data-k');
     $('#list').setAttribute('data-mode',listMode);$('#list').innerHTML=vis.length?(listMode==='board'?workBoard(vis):workRows(vis)):'';listSig=sig;
     if(foc){var again=document.querySelector('[data-k="'+foc.replace(/"/g,'\\"')+'"]');if(again)again.focus({preventScroll:true})}}
-  $('#empty').textContent=vis.length?'':(all.length?'Không có task nào khớp bộ lọc.':L&&L.total?'Không có task nào khớp bộ lọc'+(L.complete?'.':' trong phần đã xét; bấm “Xem thêm” để xét tiếp.'):'Không có plan nào trong sổ này.');
+  var jobsShown=paintJobs();$('#empty').textContent=vis.length||jobsShown?'':(all.length||activityJobs().length?'Không có task nào khớp bộ lọc.':L&&L.total?'Không có task nào khớp bộ lọc'+(L.complete?'.':' trong phần đã xét; bấm “Xem thêm” để xét tiếp.'):'Không có plan nào trong sổ này.');
   paintFoot();paintHost();
-  var u=last.untracked||{},parts=['<div>'+esc(u.statement||'')+'</div>'],n=(u.other_tasks||[]).length+(u.registry_projects_without_plan||[]).length+(u.hook_sessions||[]).length;
-  (u.other_tasks||[]).slice(0,10).forEach(function(o){parts.push('<div>· task <code>'+esc(o.id.slice(0,12))+'</code> '+esc(o.key)+' phase '+esc(o.phase)+' — '+esc(o.note)+'</div>')});
+  var u=last.untracked||{},other=(u.other_tasks||[]).filter(function(t){return !t.id||!t.project_id||!t.execution}),parts=['<div>'+esc(u.statement||'')+'</div>'],n=other.length+(u.registry_projects_without_plan||[]).length+(u.hook_sessions||[]).length;
+  other.slice(0,10).forEach(function(o){parts.push('<div>· task <code>'+esc(o.id.slice(0,12))+'</code> '+esc(o.key)+' phase '+esc(o.phase)+' — '+esc(o.note)+'</div>')});
   (u.registry_projects_without_plan||[]).slice(0,10).forEach(function(r){parts.push('<div>· '+esc(r.project)+' — '+esc(r.note)+'</div>')});
   (u.hook_sessions||[]).slice(0,10).forEach(function(s){parts.push('<div>· phiên hook '+esc(s.session)+' @ '+esc(s.project)+' — '+esc(s.note)+'</div>')});
   var shown=selected?[taskOf(selected)].filter(Boolean):vis;$('#sample').hidden=!shown.length||!shown.every(function(t){return /dữ liệu thử/i.test(t.goal||t.title||'')});
@@ -1413,7 +1504,136 @@ function groups(d){var g={},order=[];function add(key,title,e){if(!g[key]){g[key
   Object.keys(d.nodes||{}).forEach(function(id){var n=d.nodes[id];add('n:'+id,'phần việc '+id,{kind:'',seq:-1,summary:''});g['n:'+id].cur=[];g['n:'+id].node=n});
   (d.timeline||[]).forEach(function(e){var n=e.node||e.node_of_attempt;if(n)add('n:'+n,'phần việc '+n,e);else add('plan','Plan '+d.plan,e)});return {g:g,order:order}}
 @@WORK_SCRIPT@@
+var handoffView='feed';
+function activityActor(name){var known={claude:'Claude',kiro:'Kiro',codex:'Codex'},key=String(name||'').toLowerCase();return Object.prototype.hasOwnProperty.call(known,key)?known[key]:name||'Worker'}
+function activityTime(e){return Number.isFinite(Date.parse(e.at))?'<time class="act-time" datetime="'+esc(e.at)+'" title="'+when(e.at)+'">'+clock(e.at)+'</time>':''}
+function activityDisclosure(e,part,label,body){
+  return '<details data-part="'+part+'" data-k="activity:'+part+':'+esc(e.id)+'"><summary>'+esc(label)+'</summary>'+body+'</details>'}
+function activityDiff(diff){
+  return '<pre class="act-diff"><code>'+diff.split('\n').map(function(line){
+    var change=line[0]==='+'?'add':line[0]==='-'?'del':'';
+    return change?'<span class="'+change+'">'+esc(line)+'</span>':esc(line);
+  }).join('\n')+'</code></pre>'}
+function activityEntry(e,editById){
+  var actor=activityActor(e.actor),label='',body='',icon='sign',mark='',hash=e.candidate,detail=e.detail||'';
+  var basis=hash?'<code>'+esc(hash.slice(0,12))+'</code>':'';
+  if(e.kind==='edit'){
+    icon='box';label=e.path?'đã sửa <code>'+esc(e.path)+'</code>':esc(e.summary);
+    body=e.diff?activityDisclosure(e,'diff','Xem thay đổi'+(e.path?' trong '+e.path:''),activityDiff(e.diff))
+               :'<p class="act-unavailable">Chưa có diff đã đối chiếu cho lần sửa này.</p>';
+    if(basis)body+='<small class="act-basis">Bản sửa '+basis+'</small>';
+  }else if(e.kind==='review'){
+    icon='shield';var linked=e.matches_edit&&e.edit_id?editById.get(e.edit_id):null;
+    var target=linked&&hash&&linked.candidate===hash?linked:null,terminal=!!e.verdict;
+    label=terminal&&target?'đã review bản '+esc(activityActor(target.actor))+' sửa':esc(e.summary||'Review');
+    if(e.verdict){label+=' · <b>'+esc(e.verdict_code||'Chưa rõ kết luận')+'</b>';mark=e.verdict_code==='PASS'?'good':e.verdict_code==='FAIL'?'bad':''}
+    if(basis)body+='<p class="act-basis">'+(target?(e.current?'Đúng bản sửa hiện tại':e.current_edit?'Lượt review trước trên cùng bản sửa':'Bản sửa trước'):'Bản gửi review · chưa đối chiếu với lần sửa')+' '+basis+'</p>';
+    else body+='<p class="act-basis">Chưa xác định bản tệp tương ứng.</p>';
+    if(detail)body+=activityDisclosure(e,'review','Xem nhận xét của reviewer','<div>'+esc(detail)+'</div>');
+    else if(terminal)body+='<p class="act-unavailable">Biên nhận chưa ghi nội dung nhận xét.</p>';
+  }else if(e.kind==='assignment'){
+    label=e.assignee?'giao '+esc(activityActor(e.assignee))+' thực hiện':e.source==='entry.note'?'ghi quyết định cho công việc':esc(e.summary);
+    if(e.source==='entry.note')body='<p>'+esc(e.summary)+'</p>';
+    if(detail&&detail!==e.summary)body+=activityDisclosure(e,'assignment',e.assignee?'Xem lời giao đầy đủ':'Xem nội dung đầy đủ','<div>'+esc(detail)+'</div>');
+  }else{
+    icon=e.kind==='retry'?'refresh':'hourglass';label=esc(e.summary);
+  }
+  return '<li class="act-event" data-activity-kind="'+esc(e.kind)+'" data-candidate="'+esc(hash||'')+'" data-current="'+(e.current===true)+'">'
+    +'<span class="act-mark '+mark+'" aria-hidden="true">'+ic(icon,'sm')+'</span><div class="act-content"><div class="act-who"><strong>'+esc(actor)+'</strong> <span>'+label+'</span>'+activityTime(e)+'</div>'+body+'</div></li>'}
+function activityLog(e){
+  var actor=activityActor(e.actor);
+  return '<li>'+activityTime(e)+'<strong>'+esc(actor)+'</strong> · '+esc(e.summary)+(e.verdict?' · '+esc(e.verdict):'')
+    +(e.candidate?'<div class="act-basis">SHA-256 <code>'+esc(e.candidate)+'</code></div>':'')
+    +(e.kind==='assignment'&&e.detail&&e.detail!==e.summary?activityDisclosure(e,'record','Xem nội dung đã ghi','<div>'+esc(e.detail)+'</div>'):'')+'</li>'}
+var chainStages={
+  dispatch:['dispatch','Giao việc','sign'],work:['work','Bản sửa của worker','box'],
+  merge:['merge','Ghép kết quả','box'],qa_dispatch:['qa','Kiểm tra bản ghép','shield'],
+  qa:['qa','Kiểm tra bản ghép','shield'],lead:['lead','Lead nhận kết quả','sign']
+};
+function chainRecord(e){
+  var id={id:'chain-'+encodeURIComponent(e.id)},actor=activityActor(e.actor),to=e.to?activityActor(e.to):'';
+  var route='<strong>'+esc(actor)+'</strong>'+(to&&to!==actor?' <span class="chain-arrow" aria-label="gửi cho">→</span> <strong>'+esc(to)+'</strong>':'');
+  var verdict=e.verdict||'',title=e.title||e.path||'',body='';
+  if(verdict&&title.endsWith(' · '+verdict))title=title.slice(0,-(verdict.length+3));
+  if(e.diff)body+=activityDisclosure(id,'diff','Xem diff'+(e.path?' · '+e.path:''),activityDiff(e.diff));
+  if(e.detail){
+    var label=e.kind==='qa'?'Nhận xét của QA':e.kind==='lead'?'Lời xác nhận của lead':
+              e.kind==='dispatch'||e.kind==='qa_dispatch'?'Lời giao đầy đủ':'Nội dung đã ghi';
+    body+=activityDisclosure(id,'message',label,'<div class="chain-message">'+esc(e.detail)+'</div>');
+  }
+  var refs=[[e.kind==='work'?'SHA-256 của tệp':'Commit',e.sha],['Biên nhận',e.receipt],['Phiên',e.session],['Công việc',e.job_id]].filter(function(v){return !!v[1]});
+  if(refs.length)body+=activityDisclosure(id,'refs','Căn cứ'+(e.sha?' · '+e.sha.slice(0,e.kind==='work'?12:7):''),
+    refs.map(function(v){return '<div class="chain-rev">'+esc(v[0])+' <code>'+esc(v[1])+'</code></div>'}).join(''));
+  var state={running:'Đang chạy',reserved:'Chờ khởi chạy',returned:'Đã trả kết quả',failed:'Lượt chạy gặp lỗi',unknown:'Chưa rõ kết quả',not_started:'Chưa khởi chạy'}[e.attempt_status];
+  var worker=e.kind==='dispatch'?to:e.kind==='work'?actor:'';
+  var timestamp=activityTime({at:e.time});
+  if(timestamp&&e.time_source==='recorded')timestamp=timestamp.replace('title="','title="Ghi vào sổ lúc ');
+  return '<div class="chain-row" data-chain-kind="'+esc(e.kind)+'" data-worker="'+esc(worker.toLowerCase())+'"><div class="chain-route">'+route+
+    (verdict?' <span class="chain-verdict" data-code="'+esc(verdict)+'">'+esc(verdict)+'</span>':'')+timestamp+
+    '</div><p class="chain-caption">'+esc(title)+(state?' · <strong data-attempt-status="'+esc(e.attempt_status)+'">'+esc(state)+'</strong>':'')+'</p>'+body+'</div>';
+}
+function chainFeed(chain){
+  var stages=[];
+  chain.events.forEach(function(e){
+    var def=chainStages[e.kind]||['other','Hoạt động','sign'],last=stages[stages.length-1];
+    if(!last||last.def[0]!==def[0]){last={def:def,events:[]};stages.push(last)}
+    last.events.push(e);
+  });
+  return '<ol class="chain-flow" aria-label="Trao đổi theo thứ tự thời gian">'+stages.map(function(stage,index){
+    var key=stage.def[0],grid=(key==='dispatch'||key==='work')&&stage.events.length>1;
+    var finalOk=key==='lead'&&index===stages.length-1&&chain.latest_verdict==='PASS'&&chain.lead_ack;
+    return '<li class="chain-stage'+(finalOk?' last-ok':'')+'"><span class="chain-node" aria-hidden="true">'+ic(finalOk?'ok':stage.def[2],'sm')+'</span><div class="chain-block"><h3>'+esc(stage.def[1])+'</h3>'+
+      '<div'+(grid?' class="chain-grid"':'')+'>'+stage.events.map(chainRecord).join('')+'</div></div></li>';
+  }).join('')+'</ol>';
+}
+function chainOutcome(chain,fallback,d){
+  if(d.acceptance==='accepted'||d.verification==='failed'||['failed','blocked','cancelled','cancelling','paused','waiting_input'].includes(d.execution))return fallback;
+  if(chain.latest_status==='unavailable')return {headline:'Chưa xác minh được lượt QA mới nhất',tone:'attention'};
+  if(chain.latest_status==='pending')return {headline:'Đang chờ kết quả QA mới',tone:'neutral'};
+  var last=chain.events[chain.events.length-1];
+  if(last.kind==='qa_dispatch')return {headline:'Đã giao QA kiểm tra bản ghép',tone:'neutral'};
+  var verdict=chain.latest_verdict,ack=chain.lead_ack;
+  var text={PASS:'QA đã kiểm đạt',FAIL:'QA phát hiện lỗi',INCONCLUSIVE:'QA chưa đủ bằng chứng để kết luận'}[verdict];
+  if(text)return {headline:text+(ack?' · Lead đã nhận':''),tone:verdict==='PASS'?'positive':'attention'};
+  if(!chain.commit){
+    var active=chain.events.filter(e=>e.kind==='dispatch'&&e.attempt_status==='running').map(e=>activityActor(e.to));
+    if(active.length)return {headline:[...new Set(active)].join(' và ')+' đang chạy',tone:'neutral'};
+  }
+  var phase={
+    dispatch:'Đã giao việc',work:'Đã có bản sửa',merge:'Đã ghép bản sửa'
+  }[last.kind];
+  return {headline:phase||fallback.headline,tone:'neutral'};
+}
+function renderJobActivity(d){
+  var h=d.handoff||{},items=d.items||[],edits=new Map(),tone=h.tone||'neutral';
+  var chain=d.chain&&Array.isArray(d.chain.events)&&d.chain.events.length?d.chain:null;
+  var outcome=chain?chainOutcome(chain,h,d):h;tone=outcome.tone||tone;
+  var title=h.title||d.title||d.task_id;
+  if(chain&&d.title&&d.title.length>86){
+    var firstClause=d.title.split(': ')[0];
+    if(firstClause.length>=16&&firstClause.length<=86)title=firstClause;
+  }
+  var hasDispatch=items.some(function(e){return e.kind==='assignment'&&e.assignee});
+  var feed=items.filter(function(e){return !(hasDispatch&&e.kind==='assignment'&&e.actor==='OneCrew'&&e.worker)});
+  var entries=feed.map(function(e){
+    if(e.kind==='edit'&&e.id)edits.set(e.id,e);
+    return activityEntry(e,edits);
+  }).join('');
+  var original=chain&&items.find(function(e){return e.kind==='assignment'&&e.actor==='OneCrew'&&e.id.startsWith('assignment:')&&e.detail});
+  var goal=original?activityDisclosure(original,'goal','Xem mục tiêu đã giao','<div class="chain-message">'+esc(original.detail)+'</div>'):'';
+  var html='<section id="task-activity"'+(chain?' class="chain-view"':'')+'><div class="thead"><div class="ttop"><button type="button" id="back">‹ Quay lại danh sách</button></div><h2 id="dtitle" data-k="dtitle" tabindex="-1">'+esc(title)+'</h2>'+goal+'</div>';
+  if(detailError)html+='<div id="dstatus" class="dstatus stale" role="status" data-k="dstatus" data-state="stale" tabindex="-1">Đang hiện dữ liệu cũ lúc '+clockMs(detailOkAt)+' · '+esc(detailError.message)+'. <span id="dnote">'+noteHtml()+'</span></div>';
+  html+='<div class="act-outcome"><strong id="handoff-result" data-tone="'+esc(tone)+'">'+ic(tone==='positive'?'ok':tone==='attention'?'need':'sign','sm')+esc(outcome.headline||jobStatus(d.execution))+'</strong>'
+    +'<div class="chain-actions">'+(chain&&chain.latest_verdict&&chain.commit?'<button type="button" class="qa-jump" data-k="latest-qa">Xem kết quả QA · '+esc(chain.commit.slice(0,7))+'</button>':'')+'<span id="handoff-action">'+esc(h.action||'Chưa xác định việc cần bạn xử lý.')+'</span></div></div>'
+    +'<div class="act-mode" role="group" aria-label="Nội dung hoạt động">'+[['feed','Trao đổi công việc'],['log',chain?'Sự kiện của task gốc':'Sự kiện đã ghi']].map(function(x){return '<button type="button" data-handoff-view="'+x[0]+'" data-k="handoff:'+x[0]+'" aria-controls="handoff-'+x[0]+'" aria-pressed="'+(x[0]===handoffView)+'">'+x[1]+'</button>'}).join('')+'</div>';
+  if(d.truncated||(chain&&chain.truncated))html+='<p class="act-basis act-empty">Đang hiện một phần lịch sử của công việc.</p>';
+  html+='<div id="handoff-feed"'+(handoffView==='feed'?'':' hidden')+'>'+(chain?chainFeed(chain):feed.length?'<ol class="act-feed">'+entries+'</ol>':'<p class="act-empty">Chưa có trao đổi được ghi nhận.</p>')+'</div>'
+    +'<div id="handoff-log" class="act-raw"'+(handoffView==='log'?'':' hidden')+'>'+(items.length?'<ol>'+items.map(activityLog).join('')+'</ol>':'Chưa có sự kiện.')+'</div>'
+    +'<div class="act-facts"><span data-execution="'+esc(d.execution)+'">Worker · '+esc(jobStatus(d.execution))+'</span>'
+    +[d.verification&&'Kiểm chứng chính thức · '+jobStatus(d.verification),d.acceptance&&'Nghiệm thu · '+jobStatus(d.acceptance)].filter(Boolean).map(function(v){return '<span>'+esc(v)+'</span>'}).join('')+'</div></section>';
+  $('#detail').innerHTML=html}
 function renderDetail(d){   // UIMOCK: the task's head (title, a short line with icons), the four tiles, the reader's decisions, then "Xem sâu"
+  if(selected&&selected.job){renderJobActivity(d);return}
   var P=d.evidence_index?prov(d):null;
   var h=[thead(d)];
   if(detailError&&mine())h.push('<div id="dstatus" class="dstatus stale" role="status" data-state="stale" data-k="dstatus" tabindex="-1">Chi tiết chưa cập nhật từ '+clockMs(detailOkAt)+': lỗi tải chi tiết ('+esc(detailError.message)+', lần thử gần nhất <span id="dlast">'+clockMs(detailError.last)+'</span>); đang hiện dữ liệu lúc '+(d.generated_at?clock(d.generated_at):clockMs(detailOkAt))+'. Mẫu lệnh trả lời bên dưới là của lúc đó: nếu câu hỏi đã được trả lời hoặc đổi bản, OneCrew từ chối lệnh nhờ --revision. <span id="dnote" data-cap="1">'+cap(noteHtml())+'</span>.</div>');
@@ -1430,6 +1650,10 @@ function renderDetail(d){   // UIMOCK: the task's head (title, a short line with
   if(needs.length||staleNotes.length){h.push('<h3 id="needs">Quyết định cần bạn ('+needs.length+')</h3>');
     staleNotes.forEach(function(x){h.push('<div class="stale-need" data-k="stale:'+esc(x.key)+'" data-stale-id="'+esc(x.id||'')+'">Yêu cầu bạn đang đọc <b>'+esc(String(x.id||'').slice(0,12))+'…</b> ('+esc(x.title||'')+') '+esc(x.why)+'.<button type="button" class="stale-hide" data-key="'+esc(x.key)+'">ẩn</button></div>')});
     needs.forEach(function(n,i){h.push(needCard(n,i))})}
+  var children=Object.entries(d.nodes||{}).filter(function(entry){return entry[1].child});
+  if(children.length&&d.project_id)h.push('<h3>Hoạt động của worker</h3>'+children.map(function(entry){
+    return activityHref({id:entry[1].child,project_id:d.project_id,so:selected&&selected.so?{id:selected.so}:null},'Xem hoạt động · '+entry[0],entry[1].role)
+  }).join(''));
   h.push(deepSections(d));
   $('#detail').innerHTML=h.join('');
   knownNeeds={};needs.forEach(function(n){var el=document.querySelector('#detail details[data-k="'+needKey(n).replace(/"/g,'\\"')+'"]');knownNeeds[needKey(n)]={id:n.id,revision:n.revision,title:needTitle(n),open:!!(el&&el.open)}});
@@ -1622,7 +1846,7 @@ function restore(s){if(!s)return;Object.keys(s.open).forEach(function(k){var x=d
     else if(s.focus==='dstatus'||s.focus.indexOf('need:')===0){var tt=$('#dtitle');if(tt)tt.focus({preventScroll:true})}}   // P2: the status line is gone (the detail loaded) / the need card itself is gone (answered, new revision): the reader lands on the task heading, not at the top of the page
   var gs=document.querySelector('#detail .gscroll');if(gs&&s.gs)gs.scrollLeft=s.gs;
   $('#detailpane').scrollTop=s.pane;if(Math.abs(window.scrollY-s.win)>2)window.scrollTo(0,s.win)}
-function paint(d,sel,why){var s=snapshot();detailData=d;detailFor={plan:sel.plan,project:sel.project,so:sel.so};renderDetail(d);restore(s);if(why==='select')afterSelect()}
+function paint(d,sel,why){var s=snapshot();detailData=d;detailFor={plan:sel.plan,project:sel.project,so:sel.so,job:sel.job};renderDetail(d);restore(s);if(why==='select')afterSelect()}
 var listY=0,listReturnY=0;
 function reserveListScroll(y){
   // A filtered response can shorten the chips and footer while the detail is open.
@@ -1646,14 +1870,16 @@ function loadDetail(why){if(!selected)return;
   if(detailInflight&&sameSel(detailInflight.sel,selected))return;   // P2 (Codex, dev12): one read at a time for the selected task: a poll (or the same task selected again) waits for the read in flight instead of replacing it. Replacing a read slower than 20 s threw its answer away on every poll and left "đang tải" for ever; the read ends by itself: its answer, its failure or DETAIL_TIMEOUT
   if(why==='poll'&&detailTimeouts>=DETAIL_TRIES)return;             // DETAIL_TRIES reads in a row without an answer: no more automatic reads; the reader's "Thử lại", another selection or a reconnection starts again
   if(detailInflight){clearTimeout(detailInflight.timer);detailInflight.ctl.abort()}   // the read of a task no longer selected is cancelled; its answer or failure never touches the page (token + selection below)
-  var token=++detailToken,sel={plan:selected.plan,project:selected.project,so:selected.so},ctl=new AbortController(),me={token:token,sel:sel,since:Date.now(),ctl:ctl,late:false};
+  var token=++detailToken,sel={plan:selected.plan,project:selected.project,so:selected.so,job:selected.job},ctl=new AbortController(),me={token:token,sel:sel,since:Date.now(),ctl:ctl,late:false};
   me.timer=setTimeout(function(){me.late=true;ctl.abort()},DETAIL_TIMEOUT);detailInflight=me;if(detailError)refreshNote();
   function current(){return token===detailToken&&sameSel(sel,selected)}
   function settle(){clearTimeout(me.timer);if(detailInflight&&detailInflight.token===token)detailInflight=null}      // a reply OR a failure of a superseded request / a task no longer selected never touches the page
-  fetch('/api/task?plan='+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel)+'&timeline=300',{cache:'no-store',signal:ctl.signal})
+  var api=(sel.job?'/api/activity?task_id=':'/api/task?plan=')+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel)+(sel.job?'':'&timeline=300');
+  fetch(api,{cache:'no-store',signal:ctl.signal})
   .then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(e){}return {ok:r.ok,status:r.status,j:j}})})
   .then(function(x){settle();if(!current())return;
       if(!x.ok||!x.j||typeof x.j!=='object')return detailFailed(sel,'HTTP '+x.status+(x.j&&x.j.error?': '+x.j.error:x.ok?': trả lời không đọc được':''));
+      if(sel.job&&(x.j.task_id!==sel.plan||x.j.project_id!==sel.project||!Array.isArray(x.j.items)))return detailFailed(sel,'dữ liệu không khớp công việc đã chọn');
       var prev=mine(),prevFor=detailFor,prevOk=detailOkAt,prevSeq=detailSeq,prevErr=detailError,prevNotes=staleNotes.slice(),prevKnown=Object.assign({},knownNeeds),prevCopied=copied;
       try{detailLoaded(sel,x.j,why);detailTimeouts=0}catch(e){if(!current())return;                 // only an answer the page shows ends a timeout series; a reply the page cannot show: the error path with everything as it was before it, never 'đang tải' forever
         detailData=prev;detailFor=prev?prevFor:null;detailOkAt=prevOk;detailSeq=prevSeq;detailError=prevErr;staleNotes=prevNotes;knownNeeds=prevKnown;copied=prevCopied;
@@ -1662,6 +1888,8 @@ function loadDetail(why){if(!selected)return;
       if(me.late){detailTimeouts++;return detailFailed(sel,'quá '+DETAIL_TIMEOUT/1000+' s không có trả lời')}    // P2: the wait ends with a clear reason; after DETAIL_TRIES of these the page stops (restNote)
       detailFailed(sel,'mất kết nối khi tải chi tiết')})}     // a quick failure neither counts nor ends a timeout series (alternating hang/error stops too)
 function detailLoaded(sel,j,why){var had=mine(),wasErr=!!detailError,seq=j.source&&j.source.last_seq;detailError=null;detailOkAt=Date.now();
+  if(sel.job){var sig=JSON.stringify([j.title,j.execution,j.checkpoint,j.verification,j.acceptance,j.truncated,j.handoff,j.items]);
+    if(!had||wasErr||detailSeq!==sig){detailSeq=sig;paint(j,sel,had?why:'select')}dind();return}
   if(had&&!wasErr&&why!=='select'&&why!=='force'&&seq===detailSeq&&had.selector===j.selector&&had.project_id===j.project_id&&needsSig(had)===needsSig(j)){detailData=j;if(j.gantt&&j.gantt.axis&&(j.gantt.axis.extends_to_now||$('#gstale')))repaintGantt();dind();return}   // nothing moved in the ledger: keep what the reader is looking at; only the server clock parts of the timeline move (P2-A)
   detailSeq=seq;paint(j,sel,had||why==='deep'||why==='poll'?why:'select');dind()}      // recovery from a stale state re-renders once (warning and template marks go; snapshot/restore keep the reader's place)
 function detailFailed(sel,msg){var now=Date.now(),note=restNote(),changed=!detailError||detailError.message!==msg||detailError.note!==note,d=mine(),s;   // a new retry state (try 2/3, stopped) is shown too
@@ -1682,10 +1910,10 @@ function select(sel,opts){opts=opts||{};
     window.scrollTo(0,listY);
     if(!opts.silent&&location.search){var filters=new URLSearchParams();if($('#kind').value)filters.set('stage',$('#kind').value);if($('#proj').value)filters.set('project',$('#proj').value);
       history.pushState({listY:listY},'',location.pathname+(filters.size?'?'+filters:''))}return}
-  var other=!sameSel(selected,sel);if(other)workTab='overview';detailTimeouts=0;      // a click on a task (the same one too) is the reader asking again: a new series of tries
+  var other=!sameSel(selected,sel);if(other){workTab='overview';handoffView='feed'}detailTimeouts=0;      // a click on a task (the same one too) is the reader asking again: a new series of tries
   if(other){selEv=null;evState={};copied=null;detailSeq=null;selStep=null;gRange='current';gPinnedWindow=null;gFold={};staleNotes=[];knownNeeds={};detailData=null;detailFor=null;detailError=null;detailOkAt=null;detailTimeouts=0;headData=null;headFor=null;headSig=null;deepWanted=false;$('#detail').innerHTML=''}
-  selected={plan:sel.plan,project:sel.project||'',so:sel.so||'',focusDetail:!!opts.focusDetail};setView();render(true);
-  if(!mine()){if(headOf(selected))paintHead(true);else{pendingPane(selected);afterSelect()}if(!taskOf(selected))loadHead(selected)}dind();   // UIMOCK D4: the tiles at once (list row) or after the light read     // another task: its heading + "đang tải" at once, never the previous task's content
+  selected={plan:sel.plan,project:sel.project||'',so:sel.so||'',focusDetail:!!opts.focusDetail};if(sel.job){selected.job=true;deepWanted=true}setView();render(true);
+  if(!mine()){if(headOf(selected))paintHead(true);else{pendingPane(selected);afterSelect()}if(!selected.job&&!taskOf(selected))loadHead(selected)}dind();   // UIMOCK D4: the tiles at once (list row) or after the light read     // another task: its heading + "đang tải" at once, never the previous task's content
   if(!opts.silent&&location.search!==urlOf(selected))history.pushState({plan:selected.plan,project:selected.project,so:selected.so,listY:listY},'',urlOf(selected));
   if(deepWanted)loadDetail('select')}
 function fetchList(done){var gen=listGen,ctl=new AbortController(),late=false,tm=setTimeout(function(){late=true;ctl.abort()},OVERVIEW_TIMEOUT);   // P2 (found with it): an overview read that never answers no longer freezes the page under a green badge
@@ -1709,6 +1937,14 @@ function openEvidence(key,btn){var d0=mine(),sel0=selected;if(!d0)return;if(evSt
   btn.textContent='đang tải…';fetch(evHref(key).replace('&format=text',''),{cache:'no-store'}).then(function(r){return r.json().then(function(j){return [r.ok,j]})}).then(function(x){
     show(x[0]?x[1].text:'không mở được: '+(x[1].error||''))}).catch(function(){show('không mở được (mất kết nối)')})}
 document.addEventListener('click',function(ev){var t=ev.target;
+  if(t.closest&&t.closest('.qa-jump')){
+    if(handoffView!=='feed')document.querySelector('[data-handoff-view="feed"]').click();
+    var replies=document.querySelectorAll('[data-chain-kind="qa"]'),reply=replies[replies.length-1];
+    if(reply){var evidence=reply.querySelector('details[data-part="message"],details');if(evidence){evidence.open=true;evidence.querySelector('summary').focus()}reply.scrollIntoView({block:'center'})}
+    return}
+  var hv=t.closest&&t.closest('[data-handoff-view]');if(hv){handoffView=hv.dataset.handoffView;
+    document.querySelectorAll('#task-activity [data-handoff-view]').forEach(function(b){var on=b.dataset.handoffView===handoffView;b.setAttribute('aria-pressed',String(on));document.getElementById(b.getAttribute('aria-controls')).hidden=!on});return}
+  var job=t.closest&&t.closest('[data-activity-job]');if(job){if(ev.ctrlKey||ev.metaKey||ev.shiftKey||ev.altKey)return;ev.preventDefault();select({plan:job.dataset.activityJob,project:job.dataset.project,so:job.dataset.ledger,job:true},{focusDetail:true});return}
   if(t.id==='dretry'){detailTimeouts=0;loadDetail('retry');return}   // P2: the reader starts a new, bounded series of tries (the status line then says "đang thử lại…" and keeps the focus)
   var li=t.closest&&t.closest('li.task');if(li){select({plan:li.dataset.plan,project:li.dataset.project,so:li.dataset.ledger});return}
   if(t.id==='back'||t.id==='close'){select(null);return}
@@ -1747,8 +1983,10 @@ $('#q').addEventListener('input',function(){render(true);clearTimeout(qTimer);qT
 ['#origin','#tfield','#since','#until'].forEach(function(s){$(s).addEventListener('change',relist)});
 $('#proj').addEventListener('change',function(){var v=$('#proj').value;if(selected&&v&&selected.project){var t=tasks().filter(function(x){return x.project===v&&x.project_id===selected.project});if(!t.length){select(null);$('#detail').innerHTML='<div id="nodetail">Đã đổi sang project '+esc(short(v))+': chọn một task của project này.</div>'}}relist()});
 try{if('scrollRestoration' in history)history.scrollRestoration='manual'}catch(e){}   // UI58 MC: the page puts the list back where the reader left it (listY); the browser's own restore would move it to the top on "back"
+function selectionFromQuery(q){var job=q.get('task_id'),plan=q.get('plan'),project=q.get('project_id')||'';
+  if(job&&project)return {job:true,plan:job,project:project,so:q.get('so')||''};return plan?{plan:plan,project:project,so:q.get('so')||''}:null}
 window.addEventListener('popstate',function(ev){var qs=new URLSearchParams(location.search),opts={silent:true,listY:ev.state&&ev.state.listY};
-  select(qs.get('plan')?{plan:qs.get('plan'),project:qs.get('project_id')||'',so:qs.get('so')||''}:null,opts)});
+  select(selectionFromQuery(qs),opts)});
 window.gopRender=function(){render(true)};
 window.matchMedia('(max-width:899px)').addEventListener('change',setView);
 if(!window.matchMedia('(max-width:760px)').matches)$('#filters').open=true;   // desktop: the filters are open; phone: folded, the active ones are listed under the search
@@ -1757,7 +1995,7 @@ if(typeof document!=='undefined'&&document.getElementById&&document.documentElem
 var qs=new URLSearchParams(location.search);
 if(qs.has('project')){var project=qs.get('project');$('#proj').add(new Option(short(project),project,true,true))}
 if(qs.has('stage'))$('#kind').value=qs.get('stage');
-if(qs.get('plan'))select({plan:qs.get('plan'),project:qs.get('project_id')||'',so:qs.get('so')||''},{silent:true,listY:history.state&&history.state.listY});
+if(selectionFromQuery(qs))select(selectionFromQuery(qs),{silent:true,listY:history.state&&history.state.listY});
 poll();
 window.__track={state:function(){return {selected:selected,detailSeq:detailSeq,selEv:selEv,evOpen:Object.keys(evState),copied:copied,lastOk:lastOk,lost:!!lostSince,selStep:selStep,gRange:gRange,stale:staleNotes.map(function(x){return x.id}),axisNow:mine()&&mine().gantt&&mine().gantt.axis?mine().gantt.axis.now:null,
   detailFor:mine()?{plan:detailFor.plan,project:detailFor.project}:null,detailState:detailState(),detailError:detailError?{since:iso(detailError.since),last:iso(detailError.last),message:detailError.message}:null,detailOkAt:iso(detailOkAt),
