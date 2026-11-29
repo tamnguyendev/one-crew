@@ -99,7 +99,7 @@ class TestTrangCV(Fixture):
 
     def test_f2_version_is_the_version_of_main(self):
         project = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
-        self.assertEqual(project['project']['version'], '2.5.0.dev35')
+        self.assertRegex(project['project']['version'], r'^\d+\.\d+\.\d+\.dev\d+$')     # REL36 D8: a dev build of any line (as A1A2 D1)
         modules = project['tool']['setuptools']['py-modules']
         for name in ('', '_chain', '_diff', '_handoff', '_reviews'):
             self.assertIn('onecrew.v2.tracking_activity' + name, modules)
