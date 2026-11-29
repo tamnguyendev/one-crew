@@ -7,6 +7,7 @@ Each one is the older command with `--by owner` fixed, run through the same code
   owner record --plan P --milestone M --result pass|fail|inconclusive --artifact-sha S --receipt-file F --reference R
                                                                                 = verdict record --by owner
   owner close <plan> --reference R [--dry-run]                                  = plan close --by owner (DONGVIEC)
+  owner batch-confirm --reference R --page-sha S                                = plan batch-confirm --by owner (BAMTHAT)
 They are refused inside an AI tool session: ownership.OWNER_VERBS names the first four, and the code they call refuses too (C3, C11); owner close is
 refused by the code it calls (plan.close -> require_owner -> refuse_in_ai_session), its dry run included.
 """
@@ -69,6 +70,8 @@ def _parser():
     p = verbs.add_parser('close', help=t('owner.close'))
     p.add_argument('plan'); p.add_argument('--reference', required=True, help=t('owner.close_reference'))
     p.add_argument('--dry-run', action='store_true', help=t('owner.close_dry_run'))
+    p = verbs.add_parser('batch-confirm', help=t('owner.batch_confirm'))
+    p.add_argument('--reference', required=True, help=t('owner.reference')); p.add_argument('--page-sha', required=True, help=t('owner.page_sha'))
     p = verbs.add_parser('record', help=t('owner.record'))
     p.add_argument('--plan', required=True); p.add_argument('--milestone', required=True); p.add_argument('--result', required=True, choices=['pass', 'fail', 'inconclusive'])
     p.add_argument('--artifact-sha', required=True); p.add_argument('--receipt-file', required=True, type=Path); p.add_argument('--reference', required=True, help=t('owner.reference'))
@@ -110,6 +113,8 @@ def translate(args):
         return 'plan_cli', argv + (['--revision', str(args.revision)] if args.revision is not None else [])
     if args.verb == 'enforce':
         return 'hook_cli', ['hook', 'mode', args.mode, '--by', 'owner', '--plan', args.plan, '--reference', args.reference]
+    if args.verb == 'batch-confirm':   # BAMTHAT
+        return 'plan_cli', ['plan', 'batch-confirm', '--by', 'owner', '--reference', args.reference, '--page-sha', args.page_sha]
     if args.verb == 'close':           # DONGVIEC
         return 'plan_cli', ['plan', 'close', args.plan, '--by', 'owner', '--reference', args.reference] + (['--dry-run'] if args.dry_run else [])
     return 'plan_cli', ['verdict', 'record', '--plan', args.plan, '--milestone', args.milestone, '--result', args.result, '--by', 'owner',
@@ -135,6 +140,11 @@ def _human_result(parsed, code, output, errors='', *, refused=False, glob=()):
             success = OWNER_HUMAN['close_dry_run'].format(plan=value.get('plan'), status=value.get('status'))
         elif parsed.verb == 'close' and not parsed.dry_run and value.get('status') == 'closed' and value.get('closed_now'):
             success = OWNER_HUMAN['closed'].format(plan=parsed.plan, status=value['closed_now'].get('previous_status'))
+        elif parsed.verb == 'batch-confirm' and value.get('page_sha') == parsed.page_sha:
+            success = OWNER_HUMAN['batch_confirmed'].format(seen=len(value.get('seen') or ()), accepted=len(value.get('accepted') or ()),
+                                                            refused=len(value.get('refused') or ()))
+            for item in value.get('refused') or ():
+                success += OWNER_HUMAN['batch_refused'].format(plan=item.get('plan'), why=item.get('why'))
         elif parsed.verb == 'record':
             last = next((m.get('last_verdict') or {} for m in value.get('milestones', [])
                          if m.get('id') == parsed.milestone), {})

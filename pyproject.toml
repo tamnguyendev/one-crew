@@ -131,6 +131,7 @@ py-modules = [
     "onecrew.v2.root_writer",
     "onecrew.v2.solution_link",
     "onecrew.v2.acceptance_diff",
+    "onecrew.v2.amend_gate",
     "onecrew.v2.test_integrity",
     "onecrew.v2.unknown_cli",
     "onecrew.v2.questions",

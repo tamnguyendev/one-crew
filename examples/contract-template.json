@@ -28,6 +28,7 @@
   "non_goals": ["<điều chủ sở hữu KHÔNG xin; tiêu chí reviewer không được đòi những điều này>"],
   "items": [{"id": "I1", "title": "<việc cụ thể>", "tier": "must", "milestone": "M1", "source": "origin"}],
   "decisions": [],
+  "owner_gate": {"amendments": "record-minor", "acceptance": "internal"},
   "milestones": [
     {"id": "M1", "title": "<cái gì phải đúng khi mốc này đạt>", "covers": ["O1"],
      "verifier": {"type": "command", "config": {"argv": ["<python>", "-m", "unittest", "<module>"], "max_minutes": 15}}},

@@ -15,7 +15,9 @@ from ..snapshots import scoped_path
 SCHEMA_VERSION = 2
 FIELDS = {'schema_version', 'title', 'size', 'understanding', 'options', 'preconditions', 'output', 'scope', 'non_goals', 'items',
           'milestones', 'budget', 'attention', 'stop', 'profile_version', 'origin', 'decisions', 'presentation', 'authority', 'review_policy', 'solution_ref',
-          'standing'}
+          'standing', 'owner_gate'}
+# BAMTHAT: owner_gate says which amendments are only recorded and how the result is accepted. Optional; absent, the contract stays byte-identical.
+OWNER_GATE = {'amendments': ('record-minor', 'approve-all'), 'acceptance': ('visible', 'internal')}
 # GSDP-A (#63, D6): `standing: true` is a standing plan (a coordinator session): it expires at the owner's approval + budget.time minutes (a re-export
 # never extends it) and its Stop hook never blocks nor records. Optional; false or absent is a plain plan, and a plain contract stays byte-identical.
 MAX_DECISIONS = 10
@@ -267,6 +269,7 @@ def validate(value):
     if 'standing' in value:
         if not isinstance(value['standing'], bool): raise LedgerError('standing: true or false (a standing plan: expiry = approval + budget.time, Stop never blocks).')
         if value['standing']: optional['standing'] = True
+    if 'owner_gate' in value: optional['owner_gate'] = _owner_gate(value['owner_gate'])
     return {**optional, 'schema_version': SCHEMA_VERSION, 'title': text_field(value.get('title'), 'title', 200),
             'size': size, 'understanding': _understanding(value.get('understanding'), size),
             'options': _options(value.get('options'), size),
@@ -279,6 +282,12 @@ def validate(value):
             'budget': {'max_calls': _int(budget['max_calls'], 'budget.max_calls', 1, 10000),
                        'time': _int(budget['time'], 'budget.time (minutes)', 1, 28800)},
             'attention': {'questions': _int(attention['questions'], 'attention.questions', 1, 3)}, 'stop': stop, 'profile_version': None}
+
+
+def _owner_gate(value):
+    if not isinstance(value, dict) or set(value) != set(OWNER_GATE) or any(value[key] not in OWNER_GATE[key] for key in OWNER_GATE):
+        raise LedgerError('owner_gate: expected {"amendments": record-minor or approve-all, "acceptance": visible or internal}.')
+    return {key: value[key] for key in OWNER_GATE}
 
 
 def neutral_globs(contract):

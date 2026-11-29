@@ -199,7 +199,10 @@ TEXT = {
                     'vi': 'Đóng một plan đang đề xuất, đã duyệt hay đã dừng; không xóa gì (= plan close --by owner).'},
     'owner.close_reference': {'en': 'Why you close it, in your words (kept in the ledger).', 'vi': 'Vì sao bạn đóng, bằng lời của bạn (ghi vào sổ).'},
     'owner.close_dry_run': {'en': 'Show what would be closed; write nothing.', 'vi': 'Chỉ cho xem việc sẽ đóng; không ghi gì.'},
-    'owner.metavar_option': {'en': 'OPTION', 'vi': 'LỰA_CHỌN'},
+    'owner.batch_confirm': {'en': 'Confirm the batch page you saw: recorded amendments and finished internal plans (= plan batch-confirm --by owner).',
+                            'vi': 'Xác nhận bảng gộp bạn đã xem: bản sửa ghi sổ và việc nội bộ đã đạt (= plan batch-confirm --by owner).'},
+    'owner.page_sha': {'en': 'The page-sha line of the page you read (plan batch).', 'vi': 'Dòng page-sha của trang bạn đã đọc (plan batch).'},
+    'owner.metavar_option':{'en': 'OPTION', 'vi': 'LỰA_CHỌN'},
     'owner.metavar_item': {'en': 'ITEM', 'vi': 'MỤC'},
     'owner.reference': {'en': 'Where you said yes (a message, a ticket, a date).', 'vi': 'Nơi bạn đã đồng ý (tin nhắn, ticket, ngày).'},
     'owner.enforce_reference': {'en': 'onecrew owner enforce', 'vi': 'onecrew owner enforce'},
@@ -231,6 +234,8 @@ def lang():
 
 # The owner --human output is Vietnamese regardless of the general CLI language.
 OWNER_HUMAN = {
+    'batch_confirmed': 'Đã xác nhận bảng gộp: {seen} bản sửa ghi sổ đã xem, {accepted} việc nội bộ đã nghiệm thu, {refused} việc bị từ chối (còn trên bảng).',
+    'batch_refused': ' Bị từ chối: {plan}: {why}',
     'recorded': 'Đã ghi kết quả {result} của mốc {milestone} trong {plan}.',
     'approved': 'Đã ghi nhận duyệt {plan}, bản {revision}. Việc duyệt không xác nhận worker đã bắt đầu.',
     'accepted': 'Đã ghi nhận nghiệm thu {plan}, bản {revision}. Đại diện bởi artifact {artifact}.',

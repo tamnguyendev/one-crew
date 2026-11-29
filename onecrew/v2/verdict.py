@@ -232,7 +232,8 @@ def _resume_closure(ledger, name, milestone_id):
 def stuck_streak(state, revision, milestone_id, artifact_sha):
     """How many failing verdicts in a row (the one being recorded included) this milestone has had on exactly this artifact."""
     streak = 1
-    for v in reversed([v for v in state['verdicts'] if v['revision'] == revision and v['milestone'] == milestone_id]):
+    floor = plans.chain_floor(state, revision)      # BAMTHAT: a recorded revision does not start the streak again
+    for v in reversed([v for v in state['verdicts'] if floor <= v['revision'] <= revision and v['milestone'] == milestone_id]):
         if v['result'] == 'pass' or v['artifact_sha'] != artifact_sha: break
         streak += 1
     return streak
