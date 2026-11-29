@@ -147,7 +147,9 @@ def _edits(conn, task_id, state_root):
         else:
             item.update(status='evidence_unavailable', detail='Chưa đọc được biên nhận để xác định tệp và bản sửa.')
         items.append(item)
-    return items, bool(predecessor)
+    # The query takes the newest first (so LIMIT keeps them); hand them out oldest first: activity() orders by 'at' with a stable sort, and two
+    # checkpoints written within one clock tick share that time.
+    return items[::-1], bool(predecessor)
 
 
 def activity(state_root, task_id, *, project_id=None):
