@@ -198,6 +198,7 @@ def overview(view, *, project_id=None, reuse_seconds=0, comparison=True):
     ledger only (`--project-only`); the others show all their projects."""
     base, projects, untracked = None, {}, {'statement': tracking.STATEMENT, 'other_tasks': [], 'registry_projects_without_plan': [], 'hook_sessions': []}
     notes = []
+    jobs = []
     for ledger in view['ledgers']:
         try:
             value = tracking.overview(ledger['root'], project_id=project_id if ledger['own'] else None, reuse_seconds=reuse_seconds,
@@ -211,6 +212,8 @@ def overview(view, *, project_id=None, reuse_seconds=0, comparison=True):
             for task in project['tasks']:
                 task['so'] = {'id': ledger['id'], 'label': ledger['label'], 'own': ledger['own'], 'old': _old(task.get('selector'))}
             projects.setdefault(project['path'], []).extend(project['tasks'])
+        origin = {key: ledger[key] for key in ('id', 'label', 'own')}
+        jobs.extend(dict(job, so=origin) for job in value.get('untracked', {}).get('other_tasks', []))
         if ledger['own']:
             base = value
             untracked = value.get('untracked') or untracked
@@ -218,7 +221,7 @@ def overview(view, *, project_id=None, reuse_seconds=0, comparison=True):
         base = tracking._overview_shell(view['ledgers'][0]['root'], tracking._now(None), {'ledger': '', 'status': 'unreadable', 'detail': None})
     base['projects'] = [{'path': path, 'tasks': tasks} for path, tasks in projects.items()]
     base['tasks_total'] = sum(len(p['tasks']) for p in base['projects'])
-    base['untracked'] = untracked
+    base['untracked'] = dict(untracked, other_tasks=jobs)
     base['ledgers'] = [{'id': l['id'], 'label': l['label'], 'own': l['own']} for l in view['ledgers']]
     base['ledger_notes'] = notes
     return _no_home(base)

@@ -10,7 +10,7 @@ import json
 import sqlite3
 from collections import Counter
 from html import escape
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.parse import urlencode
 
 from ..ledger import LedgerError
@@ -123,7 +123,7 @@ LEGEND_HTML = (
     + _li(chip('lời chủ', 'need', 'person'), 'Lời chủ gõ, chép nguyên văn từ phiên đã quan sát')
     + _li(chip('sổ ghi', 'ok', 'book'), 'Dấu vết trong sổ (duyệt, sửa plan, kết quả kiểm)') + '</ul>'
     '<h4>Nguồn số liệu</h4><ul>' + _li(chip('sổ'), 'Đếm từ sổ') + _li(chip('chat'), 'Đếm từ phiên Claude đã quan sát (hook)')
-    + _li(icon('lock', 'sm'), 'Dữ liệu thật trên máy này, đã lọc bí mật, chỉ đọc') + '</ul>')
+    + _li(icon('lock', 'sm'), 'Dữ liệu hiển thị ở chế độ chỉ đọc, đã lọc bí mật') + '</ul>')
 
 LIMITS_HTML = (
     '<h4>Chung</h4><ul>' + _li(icon('lock', 'sm', 'idle'), 'Chỉ đọc: trang không duyệt, không trả lời, không dừng hay tiếp tục việc. Nút sao chép chỉ chép mẫu lệnh.')
@@ -254,11 +254,11 @@ def document(title, current, body, style='', *, scope=None, overview_scope=None,
 
 
 def source_chip(read_at, what='Sổ'):
-    """The lock chip of a page: real data on this machine, filtered, read at …; the text sits next to the icon (no inner span)."""
+    """Name the source and time of this read; copies and original ledgers use the same view."""
     at = tracking._at(read_at) if isinstance(read_at, str) else read_at
     clock = at.astimezone().strftime('%H:%M %d/%m') if at else 'chưa rõ giờ'
-    return (f'<span class="src" title="{escape(what)}: dữ liệu thật trên máy này, đã lọc bí mật, chỉ đọc; đọc lúc {clock}">{icon("lock", "sm")}'
-            f'{escape(what)}: dữ liệu thật, đã lọc · {clock}</span>')
+    return (f'<span class="src" title="{escape(what)} · Chỉ đọc, đã lọc bí mật; đọc lúc {clock}">{icon("lock", "sm")}'
+            f'{escape(what)} · Chỉ đọc · {clock}</span>')
 
 
 # ---- landing page --------------------------------------------------------------------------------------------------------------------
@@ -338,6 +338,40 @@ def href(**filters):
 
 def link(label, **filters):
     return f'<a href="{escape(href(**filters))}">{label}</a>'
+
+
+WORKER_ROWS = 8                    # job rows on the landing page; the rest are one line that leads to the list
+WORKER_IDLE_DAYS = 14              # a finished job nobody waits for and not updated for longer is only in the list
+
+
+def worker_tasks_html(tasks, ledger_id):
+    scope = {'so': ledger_id} if ledger_id else {}
+    old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=WORKER_IDLE_DAYS)
+    never = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    shown = []
+    for task in tasks:
+        if not (task.get('id') and task.get('project_id') and task.get('execution')):
+            continue
+        updated = tracking._at(task.get('updated_at'))
+        if task['execution'] in ('completed', 'cancelled') and not task.get('needs_owner') and updated and updated < old:
+            continue
+        shown.append((bool(task.get('needs_owner') or task['execution'] == 'running'), updated or never, task))
+    shown.sort(key=lambda row: row[:2], reverse=True)                    # what needs the owner or runs first, then the most recently updated
+    listed = [row[2] for row in shown[:WORKER_ROWS]]
+    names = Counter(t.get('title') or t.get('key') or t['id'] for t in listed)
+    rows = []
+    for task in listed:
+        name = task.get('title') or task.get('key') or task['id']
+        where = PureWindowsPath(task.get('project') or '').name          # the folder name only, never the path; shown for equal titles
+        label = escape(name + ' · ' + where if names[name] > 1 and where else name)
+        target = link(f'{icon("robot", "sm")}<span>{label}</span>', task_id=task['id'], project_id=task['project_id'], **scope)
+        rows.append(f'<li>{target}</li>')
+    if not rows:
+        return ''
+    if len(shown) > WORKER_ROWS:
+        rows.append('<li>' + link(f'{len(shown) - WORKER_ROWS} việc khác', **scope) + '</li>')
+    return ('<section class="dsec" id="dash-workers"><h3 class="sec">Hoạt động của worker</h3>'
+            '<ul class="owners">' + ''.join(rows) + '</ul></section>')
 
 
 def summary_bar(tasks, **scope):
@@ -543,7 +577,7 @@ main{padding:12px 16px 24px}.dash{max-width:1120px;margin:0 auto}
 '''
 
 
-def page(state_root, project_id=None, *, comparison=True):
+def page(state_root, project_id=None, *, comparison=True, ledger_id=None):
     value = tracking._overview(state_root, project_id=project_id, reuse_seconds=tracking.REUSE_SECONDS, rhythm=True, comparison=comparison)
     # Git metadata and the host/lease stores are read only after the ledger transaction has closed.
     if comparison:
@@ -555,7 +589,7 @@ def page(state_root, project_id=None, *, comparison=True):
     if project_id:
         projects = value['projects']
         list_scope['project'] = projects[0]['path'] if len(projects) == 1 else 'repo:' + project_id
-    head = f'<div class="vhead"><h2>Tổng quan</h2>{source_chip(value["generated_at"])}<a class="small mut" href="">Đọc lại</a></div>'
+    head = f'<div class="vhead"><h2>Tổng quan</h2>{source_chip(value["generated_at"], "Sổ" if comparison else "Bản sao sổ")}<a class="small mut" href="">Đọc lại</a></div>'
     if value['source']['status'] != 'ok':
         body = head + '<p role="status">' + escape(value['source']['detail']) + '</p>'
     else:
@@ -569,8 +603,12 @@ def page(state_root, project_id=None, *, comparison=True):
         for key, label, name, tone, count in (('ask', 'Câu hỏi chưa trả lời', 'question', 'need', chat['asks']), ('drift', 'Vượt hợp đồng', 'flag', 'fail', chat['drift'])):
             chips += (f'<a href="/direction{escape(task_query)}" data-chat="{key}" data-count="{count}" class="{"hot" if count else "zero"}"'
                       f' title="{label}, nguồn: phiên Claude đã quan sát">{icon(name, "", tone if count else "idle")}<b>{count}</b><span>{label}</span>{chip("chat")}</a>')
+        other_tasks = (value.get('untracked') or {}).get('other_tasks') or []
+        worker_requests = [t for t in other_tasks if t.get('needs_owner')]
         for stage, label, name, tone in ATTENTION:
             count = sum(tracking_list._stage_ok(t, stage, now) for t in tasks)
+            if stage == 'need':
+                count += len(worker_requests)
             chips += (f'<a href="{escape(href(stage=stage, **list_scope))}" data-attn="{stage}" data-count="{count}" class="{"hot" if count and stage == "need" else "" if count else "zero"}"'
                       f' title="{label} (trong sổ): {count}">{icon(name, "", tone if count else "idle")}<b>{count}</b><span>{label}</span>{chip("sổ")}</a>')
         body = head + f'<section class="dsec" id="dash-attn"><h3 class="sec">Cần chú ý</h3><nav class="attn" aria-label="Cần chú ý">{chips}</nav>'
@@ -581,11 +619,12 @@ def page(state_root, project_id=None, *, comparison=True):
         unseen = sum((t.get('validity') or {}).get('kind') == 'not_compared' for t in tasks)
         if unseen:
             body += f'<p class="empty-st small">{icon("eye", "sm", "idle")}<span>{unseen} việc chưa so với bản hiện tại. Số cần kiểm lại chỉ gồm việc đã so.</span></p>'
-        body += '</section>'
+        body += '</section>' + worker_tasks_html(other_tasks, ledger_id)
         body += ('<section class="dsec" id="dash-live"><h3 class="sec">Phiên và hướng đi</h3><div class="dgrid wide">'
                  + session_cards(state_root, tasks, session_tasks, chat, latest) + '</div></section>')
-        body += ('<section class="dsec" id="dash-projects"><h3 class="sec">Theo repo (worktree bên trong)</h3><div class="dgrid">'
-                 + (projects_html(value['projects']) or '<p class="mut">Chưa có việc trong sổ.</p>') + '</div></section>')
+        if value['projects'] or not other_tasks:
+            body += ('<section class="dsec" id="dash-projects"><h3 class="sec">Theo repo (worktree bên trong)</h3><div class="dgrid">'
+                     + (projects_html(value['projects']) or '<p class="mut">Chưa có việc trong sổ.</p>') + '</div></section>')
         passed = sum(((t.get('situation') or {}).get('milestones') or {}).get('passed') or 0 for t in tasks)
         total = sum(((t.get('situation') or {}).get('milestones') or {}).get('total') or len(t.get('milestones') or []) for t in tasks)
         body += ('<section class="dsec" id="dash-rhythm"><h3 class="sec">Nhịp kiểm 14 ngày</h3>'
