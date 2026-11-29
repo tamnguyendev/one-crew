@@ -158,6 +158,20 @@ class TestBaoVeTest(HookFixture):
         active_plan.export(self.ledger, 'P1', strict=True)
         for document in self.documents(): self.assertEqual(document['frozen_tests'], ['tests/test_a.py'])
 
+    def test_a_list_taken_before_the_first_commit_is_kept(self):
+        self.enforce(value=self.value())
+        os.rename(self.root / '.git', Path(self.temp.name) / 'git-away')
+        subprocess.run(['git', '-C', str(self.root), 'init', '-q'], check=True)  # a new repository: no commit object at all
+        namespaces.active_file(self.ledger, 'P1').unlink()
+        active_plan.export(self.ledger, 'P1', strict=True)
+        self.assertEqual([(d['frozen_tests'], d['frozen_tests_state']) for d in self.documents()], [([], 'no_commit')] * 2)
+        self.git('config', 'user.name', 'T'); self.git('config', 'user.email', 't@localhost')
+        self.git('add', '.'); self.git('commit', '-qm', 'the first commit, with the test the work wrote')
+        active_plan.export(self.ledger, 'P1', strict=True)                      # a later export of the same revision keeps the empty list
+        self.assertEqual([(d['frozen_tests'], d['frozen_tests_state']) for d in self.documents()], [([], 'no_commit')] * 2)
+        code, out, err = self.check('tests/test_a.py')
+        self.assertEqual(code, 0, out + err)
+
     def test_an_export_written_before_the_state_was_recorded_is_read_again(self):
         self.enforce(value=self.value())
         for path in self.copies():                                              # what the base wrote when git failed: [] and nothing else

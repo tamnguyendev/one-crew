@@ -381,7 +381,7 @@ def head_state(project):
             if every.returncode == 0 and b'error:' not in every.stderr and b'commit' not in every.stdout.split(): return 'no_commit', []
             return 'error', []          # an unreadable object store (git says "error:" and may still exit 0) is not an empty one either
         # git refused. A file-system look only (no further git call, and its errors end below): with a repository at or above the folder git cannot
-        # read it; without one the folder is outside git. A wrong guess here is never kept: only a list read 'ok' is reused (active_plan).
+        # read it; without one the folder is outside git. A wrong guess here is never kept: a 'no_repo' list is never reused (active_plan).
         folder = Path(project).resolve()
         return ('error' if any(_repository_at(place) for place in (folder, *folder.parents)) else 'no_repo'), []
     except (OSError, subprocess.SubprocessError):
@@ -413,7 +413,7 @@ def existing_tests(project, owned):
 
 def frozen_state(project, contract):
     """BAOVETEST: (files, state): the existing test files the hooks refuse to change, and how HEAD was read (head_state: 'ok', 'no_repo',
-    'no_commit' or 'error'; the list is known only when 'ok', and 'error' means it is not known at all). ([], None) without any read when the
+    'no_commit' or 'error'; the list was read when 'ok', and 'error' means it is not known at all). ([], None) without any read when the
     contract grants authority {edit, edit_tests}."""
     if edit_tests_granted(contract): return [], None
     state, files = head_state(project)
