@@ -345,24 +345,120 @@ def edit_tests_granted(contract):
     return isinstance(grant, dict) and grant.get('edit') is True and grant.get('edit_tests') is True
 
 
-def head_files(project):
-    """The files of HEAD under the project folder, project-relative posix paths; [] when there is no repository, no commit or git cannot be run."""
+def _git_read(project, *args):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+    return subprocess.run(['git', '-C', str(project), *args], capture_output=True, env=env, timeout=120,
+                          creationflags=0x08000000 if os.name == 'nt' else 0)
+
+
+_HEAD_CONTENT = re.compile(rb'(?:ref: (?P<ref>refs/[^\r\n]+)|[0-9a-f]{40}|[0-9a-f]{64})(?:\r?\n)?\Z')      # a HEAD file as git writes it
+# what a ref name may not hold (git check-ref-format): "..", "@{", control characters, blanks, ~^:?*[\, an empty part, a part that starts with
+# "." or ends with ".lock", and a final "." or "/"
+_BAD_REF = re.compile(rb'\.\.|@\{|[\x00-\x20\x7f~^:?*\[\\]|//|(?:\A|/)\.|\.lock(?:/|\Z)|[./]\Z')
+_HEAD_LIMIT = 4096
+_LOOSE_FOLDER = re.compile(r'[0-9a-f]{2}\Z')
+_LOOSE_NAME = re.compile(r'(?:[0-9a-f]{38}|[0-9a-f]{62})\Z')
+
+
+def _repository_at(place):
+    """True when `place` carries a repository by its files: a .git entry, also a link whose target is gone (lstat does not follow it), or the layout
+    of a bare repository: objects/, refs/ and a HEAD file that says "ref: refs/..." or a commit id (an ordinary folder with such names is not
+    one). A place that cannot be looked into (permission or any other file-system error) shows no mark, so a plain folder is never flagged; the
+    price is that a real repository whose marks cannot be read passes as outside git, a state that is never reused."""
     try:
-        done = subprocess.run(['git', '-C', str(project), '-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', '-z', 'HEAD'],
-                              capture_output=True, env=env, timeout=120, creationflags=0x08000000 if os.name == 'nt' else 0)
+        try:
+            os.lstat(place / '.git')
+            return True
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        if not ((place / 'HEAD').is_file() and (place / 'objects').is_dir() and (place / 'refs').is_dir()): return False
+        with open(place / 'HEAD', 'rb') as stream:
+            content = stream.read(_HEAD_LIMIT + 1)                  # the whole file is judged: a longer one is not a HEAD git wrote
+    except OSError:
+        return False
+    found = _HEAD_CONTENT.match(content) if len(content) <= _HEAD_LIMIT else None
+    return found is not None and (found['ref'] is None or _BAD_REF.search(found['ref']) is None)
+
+
+def _entries(folder):
+    """The entries of a folder; a read error raises (unlike glob and rglob, which take an unreadable folder for an empty one)."""
+    with os.scandir(folder) as found:
+        return list(found)
+
+
+def _holds_a_file(folder):
+    return any(_holds_a_file(entry.path) if entry.is_dir(follow_symlinks=False) else True for entry in _entries(folder))
+
+
+def _surely_no_commit(project):
+    """True only when nothing in the repository can hold a commit, so "no commit yet" is certain: object enumeration succeeds and shows no commit
+    and nothing missing; git enumerated exactly the loose object files that are there (a folder it could not read would hide some); there is no
+    pack file (a pack without its index is not enumerated) and no borrowed object store; and there is no ref (a new repository has none: a ref,
+    readable or not, means there was a commit). Staged files before the first commit keep it True. A folder that cannot be read raises OSError."""
+    every = _git_read(project, 'cat-file', '--batch-all-objects', '--batch-check=%(objecttype)')
+    listed = every.stdout.split()
+    if every.returncode != 0 or b'error:' in every.stderr or {b'commit', b'missing'} & set(listed): return False
+    found = _git_read(project, 'rev-parse', '--git-common-dir')
+    if found.returncode != 0: return False
+    # only the line end git adds is removed: spaces at either end belong to the folder's name
+    common = Path(project) / found.stdout.decode('utf-8', 'surrogateescape').rstrip('\r\n')
+    if not common.is_dir(): return False                         # a folder that cannot be found has not been looked into
+    loose = 0
+    for entry in _entries(common / 'objects'):
+        if entry.name == 'pack':
+            if any(item.name.endswith('.pack') for item in _entries(entry.path)): return False
+        elif entry.name == 'info':
+            if any(item.name == 'alternates' for item in _entries(entry.path)): return False
+        elif _LOOSE_FOLDER.match(entry.name):
+            loose += sum(1 for item in _entries(entry.path) if _LOOSE_NAME.match(item.name))
+    if loose != len(listed): return False
+    try:
+        packed = (common / 'packed-refs').read_bytes()
+    except FileNotFoundError:
+        packed = b''
+    if any(line and not line.startswith(b'#') for line in packed.splitlines()): return False
+    return not _holds_a_file(common / 'refs')
+
+
+def head_state(project):
+    """BAOVETEST: (state, files of HEAD under the project folder, project-relative posix paths). state is
+    'ok'; 'no_repo' (outside git: git gives no answer and there is no repository, plain or bare, at or above the folder); 'no_commit' (a repository
+    where nothing can hold a commit, see _surely_no_commit);
+    or 'error' (a repository is there and could not be read: git cannot be started, times out or fails). files is [] unless 'ok'. A failed read is
+    never reported as an empty repository, so it is never taken for "there are no tests"."""
+    answered = False                             # git itself said there is a repository
+    try:
+        head = _git_read(project, 'rev-parse', '--verify', '-q', 'HEAD')
+        answered = head.returncode in (0, 1)
+        if head.returncode == 0:
+            done = _git_read(project, '-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', '-z', 'HEAD')
+            if done.returncode != 0: return 'error', []
+            return 'ok', [p for p in done.stdout.decode('utf-8', 'replace').split('\0') if p]
+        if head.returncode == 1:
+            # HEAD names no commit. Quiet only when that is certain: a deleted or torn branch, an orphan branch or a damaged object store leaves
+            # something behind, and then this is a failed read, not "no commit".
+            return ('no_commit' if _surely_no_commit(project) else 'error'), []
     except (OSError, subprocess.SubprocessError):
-        return []
-    if done.returncode != 0: return []
-    return [p for p in done.stdout.decode('utf-8', 'replace').split('\0') if p]
+        if answered: return 'error', []
+    # git refused, is missing or too slow. A file-system look only: with a repository at or above the folder it could not be read; without one the
+    # folder is outside git. A wrong guess here is never kept: a 'no_repo' list is never reused (active_plan).
+    try:
+        folder = Path(project).resolve()
+    except OSError:
+        return 'no_repo', []                     # nowhere to look: no mark was seen
+    return ('error' if any(_repository_at(place) for place in (folder, *folder.parents)) else 'no_repo'), []
 
 
-def existing_tests(project, owned):
-    """LINTTEST: the test files of HEAD that scope.owned covers (the write hook's own matching: exact, directory prefix or glob, case-folded),
-    sorted; [] outside git."""
+def head_files(project):
+    """The files of HEAD under the project folder, project-relative posix paths; [] unless `head_state` says 'ok'."""
+    return head_state(project)[1]
+
+
+def _owned_tests(files, owned):
+    """The test files among `files` that `owned` covers (the write hook's own matching: exact, directory prefix or glob, case-folded), sorted."""
     from .authority import owned_match
     found = []
-    for path in head_files(project):
+    for path in files:
         if not is_test_path(path): continue
         try:
             if owned_match(path, list(owned or [])): found.append(path)
@@ -371,17 +467,36 @@ def existing_tests(project, owned):
     return sorted(found)
 
 
+def existing_tests(project, owned):
+    """LINTTEST: the test files of HEAD that scope.owned covers, sorted; [] when HEAD gives no files (see head_state)."""
+    return _owned_tests(head_files(project), owned)
+
+
+def frozen_state(project, contract):
+    """BAOVETEST: (files, state): the existing test files the hooks refuse to change, and how HEAD was read (head_state: 'ok', 'no_repo',
+    'no_commit' or 'error'; the list was read when 'ok', and 'error' means it is not known at all). ([], None) without any read when the
+    contract grants authority {edit, edit_tests}."""
+    if edit_tests_granted(contract): return [], None
+    state, files = head_state(project)
+    return _owned_tests(files, ((contract or {}).get('scope') or {}).get('owned') or []), state
+
+
 def frozen_tests(project, contract):
     """LINTTEST (option canh-bao-va-chan): the existing test files the hooks refuse to change: those scope.owned covers, or [] when the contract
     grants authority {edit, edit_tests}."""
-    if edit_tests_granted(contract): return []
-    return existing_tests(project, ((contract or {}).get('scope') or {}).get('owned') or [])
+    return frozen_state(project, contract)[0]
 
 
 def existing_test_warnings(project, contract):
     """LINTTEST (I1, I2): warning owned_covers_existing_tests when scope.owned covers test files already in HEAD and edit_tests is not granted;
-    nothing when the tests are new, when edit_tests is granted, or outside git. A warning only: plan lint still exits 0."""
-    found = frozen_tests(project, contract)
+    nothing when the tests are new, when edit_tests is granted, or outside git. BAOVETEST: warning owned_tests_unknown instead when git cannot be
+    read. A warning only: plan lint still exits 0."""
+    found, state = frozen_state(project, contract)
+    if state == 'error':
+        return [('owned_tests_unknown',
+                 'git không đọc được HEAD của dự án, nên chưa biết scope.owned có trùm test nào đã có. Chạy `git -C <dự án> ls-tree -r HEAD` để '
+                 'thấy lỗi, sửa git rồi chạy lại plan lint. Khi git còn lỗi lúc xuất cho hook, bản xuất ghi frozen_tests_unknown và hook từ chối '
+                 'sửa mọi tệp trông như test trong scope.owned (rule existing_test_unknown) cho tới lần xuất đọc được.')]
     if not found: return []
     shown = ', '.join(found[:SHOWN_TESTS]) + (f' (và {len(found) - SHOWN_TESTS} tệp nữa)' if len(found) > SHOWN_TESTS else '')
     return [('owned_covers_existing_tests',

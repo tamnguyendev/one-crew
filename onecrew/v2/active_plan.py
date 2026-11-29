@@ -100,18 +100,22 @@ def _write(path, document):
 def _frozen_tests(ledger, anchor, revision, sha, contract):
     """LINTTEST (D2): the frozen test files are taken from HEAD when the approved revision is first exported. A later export of the same revision
     and contract (the Stop hook's refresh, a verdict, hook export) keeps that list, so a test the work writes and commits stays a new test it may
-    still change; a new approved revision takes the list again. [] when the contract grants authority {edit, edit_tests}."""
+    still change; a new approved revision takes the list again. [] when the contract grants authority {edit, edit_tests}.
+    BAOVETEST: returns (files, state) with state as lint.head_state names it (None when edit_tests is granted). Only a list the export recorded as
+    read ('ok'), or taken before the repository had any commit ('no_commit', counted by commit objects), is reused. Anything else (a failed read,
+    outside git, or an export written before the state was recorded) reads HEAD again at every export, so a wrong guess lasts one export and is
+    never kept."""
     from . import namespaces
-    from .lint import edit_tests_granted, frozen_tests
-    if edit_tests_granted(contract): return []
+    from .lint import edit_tests_granted, frozen_state
+    if edit_tests_granted(contract): return [], None
     try:
         before = json.loads(namespaces.active_file(ledger, anchor).read_text(encoding='utf-8-sig'))
         if (isinstance(before, dict) and before.get('anchor') == anchor and before.get('revision') == revision and before.get('plan_sha') == sha
-                and isinstance(before.get('frozen_tests'), list)):
-            return list(before['frozen_tests'])
+                and isinstance(before.get('frozen_tests'), list) and before.get('frozen_tests_state') in ('ok', 'no_commit')):
+            return list(before['frozen_tests']), before['frozen_tests_state']
     except (OSError, ValueError, LedgerError):
         pass
-    return frozen_tests(ledger.project, contract)
+    return frozen_state(ledger.project, contract)
 
 
 def build(ledger, name):
@@ -149,6 +153,7 @@ def build(ledger, name):
     now = dt.datetime.now(dt.timezone.utc)
     standing = bool(contract.get('standing'))
     expires = standing_expiry(state['approved'], contract) if standing else now + dt.timedelta(hours=EXPIRY_HOURS)
+    frozen, frozen_read = _frozen_tests(ledger, state['selector'], revision, sha, contract)
     return {'schema_version': 1, 'plan': state['name'], 'anchor': state['selector'],
             **({'workflow_holds': workflow_holds} if workflow_holds is not None else {}),
             **{key: state[key] for key in ('workflow_version', 'capabilities') if key in state},
@@ -160,7 +165,10 @@ def build(ledger, name):
             'owned': contract['scope']['owned'], 'non_goals': contract['non_goals'],
             # LINTTEST (option canh-bao-va-chan): the test files of HEAD that owned covers, taken now (the hook compares names, it never runs git);
             # [] when the contract grants authority {edit, edit_tests}. A copy exported before this change has no key and is judged as before.
-            'frozen_tests': _frozen_tests(ledger, state['selector'], revision, sha, contract),
+            # BAOVETEST: frozen_tests_unknown (only when true) says git could not be read, so the empty list means "not known", not "no test"
+            # frozen_tests_state: how HEAD was read; only 'ok' and 'no_commit' let the next export of this revision keep the list
+            'frozen_tests': frozen, **({'frozen_tests_state': frozen_read} if frozen_read else {}),
+            **({'frozen_tests_unknown': True} if frozen_read == 'error' else {}),
             'bash_deny': list(DEFAULT_BASH_DENY) + list(chosen.get('bash_deny', [])),
             'protected': list(DEFAULT_PROTECTED) + [str(root / 'plans'), str(root)] + [str(Path.home() / '.claude' / n) for n in DEFAULT_GUARDED_HOME],
             'scratch': list(DEFAULT_SCRATCH) + [tempfile.gettempdir(), memory_dir(ledger.project)],
