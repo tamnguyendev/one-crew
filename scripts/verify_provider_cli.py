@@ -4,8 +4,8 @@
 2. only when that passes, ONE minimal live call with the adapter's own argv, folder and input (the adapter's Supervisor is replaced by a recorder,
    then the recorded command is run once), read back by the adapter's own result parser: typed JSON, successful run, no tool activity.
 
-The evidence file is written only when both pass; no identity, token or environment value is recorded, and no path of this checkout.
-A failed run prints what it saw, writes nothing and exits non-zero.
+The evidence file is written only when both pass; no identity, token or environment value is recorded, and no path of this checkout (the path
+of the installed CLI is). A failed run writes nothing, exits non-zero and prints only its own facts: no output and no exception text of the CLI.
 
 Usage: python scripts/verify_provider_cli.py codex --model <model> --output docs/codex-cli-<version>-evidence.json
        python scripts/verify_provider_cli.py claude --model haiku --output docs/claude-<version>-evidence.json
@@ -87,17 +87,23 @@ def live_check(provider, model):
     with tempfile.TemporaryDirectory() as folder:          # the system temporary folder, never this checkout
         adapter, call = adapter_call(provider, model, prompt, folder)
         stdin = call['stdin']
-        code, out, err = run(call['argv'], cwd=str(call['cwd']), input=stdin.encode('utf-8') if stdin is not None else None, timeout=call['timeout'])
+        code, out, _ = run(call['argv'], cwd=str(call['cwd']), input=stdin.encode('utf-8') if stdin is not None else None, timeout=call['timeout'])
         live = {'exit_code': code, 'model_calls': 1}
         stored = Path(call['cwd']) / 'stdout.txt'
         stored.write_text(out, encoding='utf-8')
         attempt = {'id': 'verify', 'status': 'settled', 'result': json.dumps({'exit_code': code, 'stdout': str(stored)})}
         try:
             value, usages = adapter.result(attempt)
-            live.update(parsed=value, value_ok=value == wanted, usage=counts(usages))
-        except Exception as error:  # the adapter's own refusal is the finding
-            live.update(parsed=None, value_ok=False, parser_error=type(error).__name__ + ': ' + str(error)[:300], stderr_tail=err[-500:])
+            live.update(parsed=value if value == wanted else None, value_ok=value == wanted, usage=counts(usages))
+        except Exception as error:  # the adapter's own refusal; only its class is kept, the text may carry what the CLI printed
+            live.update(parsed=None, value_ok=False, parser_error=type(error).__name__)
     return live
+
+
+def say_not_verified(reason, **facts):
+    """What a run that did not pass prints: facts this script made itself (booleans, exit codes, an exception class name) and its own sentence.
+    Nothing the CLI printed and no exception text."""
+    print(json.dumps(dict({'verified': False, 'reason': reason}, **facts)))
 
 
 def main(argv=None):
@@ -107,6 +113,14 @@ def main(argv=None):
     parser.add_argument('--output', required=True)
     parser.add_argument('--no-live', action='store_true', help='Static checks only: no model call, nothing written.')
     args = parser.parse_args(argv)
+    try:
+        return verify(args)
+    except Exception as error:  # a timeout or a missing program: its text can hold the command line or output, so only the class is said
+        say_not_verified('the check could not be completed', error=type(error).__name__)
+        return 1
+
+
+def verify(args):
     binary = core.executable(args.provider)
     if not binary: raise SystemExit(args.provider + ' CLI not installed')
     version, checks = static_checks(args.provider, binary)
@@ -120,8 +134,14 @@ def main(argv=None):
         Path(args.output).write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         print(json.dumps({key: evidence[key] for key in ('version', 'static_ok', 'verified')}))
         return 0
-    print(json.dumps(evidence, indent=2, ensure_ascii=False))
-    return 0 if args.no_live and evidence['static_ok'] else 1
+    if args.no_live and evidence['static_ok']:
+        say_not_verified('static checks only (--no-live): nothing written', static_ok=True, checks=checks)
+        return 0
+    live = evidence.get('live', {})
+    reason = ('a static check failed' if not evidence['static_ok'] else
+              'the live call did not exit 0' if live.get('exit_code') != 0 else 'the live call did not give the expected JSON')
+    say_not_verified(reason, static_ok=evidence['static_ok'], checks=checks, exit_code=live.get('exit_code'), error=live.get('parser_error'))
+    return 1
 
 
 if __name__ == '__main__':

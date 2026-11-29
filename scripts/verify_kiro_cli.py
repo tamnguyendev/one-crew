@@ -68,11 +68,11 @@ def main():
             live = {'exit_code': code, 'model_calls': 1, 'stdout_events': len([l for l in out.splitlines() if l.strip()])}
             try:
                 value, usages = kiro_stream(out)
-                live.update(parsed=value, value_ok=value == {'ok': True, 'echo': 'onecrew-kiro-check'},
+                value_ok = value == {'ok': True, 'echo': 'onecrew-kiro-check'}
+                live.update(parsed=value if value_ok else None, value_ok=value_ok,
                             metering=[u.get('metering') for u in usages if 'metering' in u])
-            except Exception as error:  # the adapter's own refusal is the evidence
-                live.update(parsed=None, value_ok=False, parser_error=type(error).__name__ + ': ' + str(error)[:300],
-                            stderr_tail=err[-500:])
+            except Exception as error:  # the adapter's own refusal; only its class is kept, never what the CLI printed
+                live.update(parsed=None, value_ok=False, parser_error=type(error).__name__)
             evidence['live'] = live
     evidence['verified'] = bool(evidence.get('static_ok') and (args.no_live or evidence.get('live', {}).get('value_ok')))
     Path(args.output).write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
@@ -81,4 +81,8 @@ def main():
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except Exception as error:  # a timeout or a missing program: its text can hold the command line or output, so only the class is said
+        print(json.dumps({'verified': False, 'reason': 'the check could not be completed', 'error': type(error).__name__}))
+        raise SystemExit(1)
