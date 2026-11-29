@@ -1,0 +1,31 @@
+{
+  "at": "2026-11-29T05:55:12.149350+00:00",
+  "provider": "claude",
+  "model": "haiku",
+  "executable": "C:\\Users\\NUC\\.local\\bin\\claude.exe",
+  "version": "2.1.331 (Claude Code)",
+  "checks": {
+    "version_exit": 0,
+    "authenticated": true,
+    "subscription_auth": true
+  },
+  "static_ok": true,
+  "live": {
+    "exit_code": 0,
+    "model_calls": 1,
+    "reported_turns": 2,
+    "failure_event": false,
+    "parsed": {
+      "ok": true,
+      "echo": "onecrew-claude-check"
+    },
+    "value_ok": true,
+    "usage": {
+      "input": 2,
+      "cache_creation_input": 1511,
+      "cache_read_input": 0,
+      "output": 82
+    }
+  },
+  "verified": true
+}
