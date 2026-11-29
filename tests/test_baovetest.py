@@ -176,11 +176,67 @@ class TestBaoVeTest(HookFixture):
                 with broken_git('exit128'):
                     self.assertEqual(lint.head_state(self.root), ('error', []))     # git had already said there is a repository
 
+    def refusing(self, ends):
+        """lint's view of `os`, where listing a folder whose path ends so fails as a disk error would."""
+        class Failing:
+            def __getattr__(self, name):
+                return getattr(os, name)
+
+            def scandir(self, path):
+                if str(path).replace('\\', '/').endswith(ends): raise OSError(5, 'input/output error', str(path))
+                return os.scandir(path)
+
+        return mock.patch.object(lint, 'os', Failing())
+
+    def test_objects_git_did_not_list_or_could_not_be_read_are_not_no_commit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / 'p'; project.mkdir()
+            subprocess.run(['git', '-C', str(project), 'init', '-q'], check=True)
+            (project / 'a.txt').write_text('one\n')
+            subprocess.run(['git', '-C', str(project), 'add', '.'], check=True)
+            self.assertEqual(lint.head_state(project), ('no_commit', []))
+            real = subprocess.run
+
+            def silent(argv, *args, **kwargs):                                   # git lists nothing although a loose object is there
+                if 'cat-file' in argv: return subprocess.CompletedProcess(argv, 0, b'', b'')
+                return real(argv, *args, **kwargs)
+
+            proxy = types.SimpleNamespace(run=silent, SubprocessError=subprocess.SubprocessError, TimeoutExpired=subprocess.TimeoutExpired,
+                                          CompletedProcess=subprocess.CompletedProcess)
+            with mock.patch.object(lint, 'subprocess', proxy):
+                self.assertEqual(lint.head_state(project), ('error', []))
+            loose = next(p.name for p in (project / '.git' / 'objects').iterdir() if len(p.name) == 2)
+            with self.refusing('objects/' + loose):
+                self.assertEqual(lint.head_state(project), ('error', []))
+
+    def test_refs_that_cannot_be_read_are_not_no_refs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / 'p'; project.mkdir()
+            subprocess.run(['git', '-C', str(project), 'init', '-q'], check=True)
+            for ends in ('.git/refs', '.git/refs/heads'):
+                with self.subTest(folder=ends), self.refusing(ends):
+                    self.assertEqual(lint.head_state(project), ('error', []))
+            self.assertEqual(lint.head_state(project), ('no_commit', []))
+
+    def test_a_head_naming_a_ref_git_would_not_accept_is_not_a_repository(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plain = Path(folder) / 'plain'
+            (plain / 'objects').mkdir(parents=True); (plain / 'refs').mkdir()
+            with broken_git('oserror'):                                          # git gives no answer: the files decide
+                for name in ('refs/heads/a..b', 'refs/heads/a@{1}', 'refs/heads/a~1', 'refs/heads/x.lock', 'refs/heads/.hidden',
+                             'refs/heads/end.', 'refs//heads', 'refs/heads/a:b'):
+                    with self.subTest(ref=name):
+                        (plain / 'HEAD').write_text('ref: ' + name + '\n', encoding='utf-8')
+                        self.assertEqual(lint.head_state(plain), ('no_repo', []))
+                (plain / 'HEAD').write_text('ref: refs/heads/feature/one.two-3_x\n', encoding='utf-8')
+                self.assertEqual(lint.head_state(plain), ('error', []))
+
     def test_the_common_folder_git_names_is_taken_as_written(self):
         with tempfile.TemporaryDirectory() as folder:
             project = Path(folder) / 'p'; project.mkdir()
             subprocess.run(['git', '-C', str(project), 'init', '-q'], check=True)
-            for name in (' side', 'side'): (project / name / 'objects' / 'pack').mkdir(parents=True)
+            for name in (' side', 'side'):
+                (project / name / 'objects' / 'pack').mkdir(parents=True); (project / name / 'refs').mkdir()
             (project / ' side' / 'objects' / 'pack' / 'pack-1.pack').write_bytes(b'PACK')     # the folder git names holds a pack; its look-alike not
             real = subprocess.run
             named = {'value': b' side\n'}

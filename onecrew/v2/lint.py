@@ -351,8 +351,13 @@ def _git_read(project, *args):
                           creationflags=0x08000000 if os.name == 'nt' else 0)
 
 
-_HEAD_CONTENT = re.compile(rb'(?:ref:[ \t]*refs/\S+|[0-9a-f]{40}|[0-9a-f]{64})\s*\Z')      # what git writes in a HEAD file
+_HEAD_CONTENT = re.compile(rb'(?:ref:[ \t]*(?P<ref>refs/\S+)|[0-9a-f]{40}|[0-9a-f]{64})\s*\Z')      # what git writes in a HEAD file
+# what a ref name may not hold (git check-ref-format): "..", "@{", control characters, blanks, ~^:?*[\, an empty part, a part that starts with
+# "." or ends with ".lock", and a final "." or "/"
+_BAD_REF = re.compile(rb'\.\.|@\{|[\x00-\x20\x7f~^:?*\[\\]|//|(?:\A|/)\.|\.lock(?:/|\Z)|[./]\Z')
 _HEAD_LIMIT = 4096
+_LOOSE_FOLDER = re.compile(r'[0-9a-f]{2}\Z')
+_LOOSE_NAME = re.compile(r'(?:[0-9a-f]{38}|[0-9a-f]{62})\Z')
 
 
 def _repository_at(place):
@@ -371,24 +376,48 @@ def _repository_at(place):
             content = stream.read(_HEAD_LIMIT + 1)                  # the whole file is judged: a longer one is not a HEAD git wrote
     except OSError:
         return False
-    return len(content) <= _HEAD_LIMIT and _HEAD_CONTENT.match(content) is not None
+    found = _HEAD_CONTENT.match(content) if len(content) <= _HEAD_LIMIT else None
+    return found is not None and (found['ref'] is None or _BAD_REF.search(found['ref']) is None)
+
+
+def _entries(folder):
+    """The entries of a folder; a read error raises (unlike glob and rglob, which take an unreadable folder for an empty one)."""
+    with os.scandir(folder) as found:
+        return list(found)
+
+
+def _holds_a_file(folder):
+    return any(_holds_a_file(entry.path) if entry.is_dir(follow_symlinks=False) else True for entry in _entries(folder))
 
 
 def _surely_no_commit(project):
     """True only when nothing in the repository can hold a commit, so "no commit yet" is certain: object enumeration succeeds and shows no commit
-    and nothing missing; there is no pack file (a pack without its index is not enumerated) and no borrowed object store; and there is no ref
-    (a new repository has none: a ref, readable or not, means there was a commit). Staged files before the first commit keep it True."""
+    and nothing missing; git enumerated exactly the loose object files that are there (a folder it could not read would hide some); there is no
+    pack file (a pack without its index is not enumerated) and no borrowed object store; and there is no ref (a new repository has none: a ref,
+    readable or not, means there was a commit). Staged files before the first commit keep it True. A folder that cannot be read raises OSError."""
     every = _git_read(project, 'cat-file', '--batch-all-objects', '--batch-check=%(objecttype)')
-    if every.returncode != 0 or b'error:' in every.stderr or {b'commit', b'missing'} & set(every.stdout.split()): return False
+    listed = every.stdout.split()
+    if every.returncode != 0 or b'error:' in every.stderr or {b'commit', b'missing'} & set(listed): return False
     found = _git_read(project, 'rev-parse', '--git-common-dir')
     if found.returncode != 0: return False
     # only the line end git adds is removed: spaces at either end belong to the folder's name
     common = Path(project) / found.stdout.decode('utf-8', 'surrogateescape').rstrip('\r\n')
     if not common.is_dir(): return False                         # a folder that cannot be found has not been looked into
-    if any(True for _ in (common / 'objects' / 'pack').glob('*.pack')) or (common / 'objects' / 'info' / 'alternates').exists(): return False
-    packed = common / 'packed-refs'
-    if packed.exists() and any(line and not line.startswith(b'#') for line in packed.read_bytes().splitlines()): return False
-    return not any(entry.is_file() for entry in (common / 'refs').rglob('*'))
+    loose = 0
+    for entry in _entries(common / 'objects'):
+        if entry.name == 'pack':
+            if any(item.name.endswith('.pack') for item in _entries(entry.path)): return False
+        elif entry.name == 'info':
+            if any(item.name == 'alternates' for item in _entries(entry.path)): return False
+        elif _LOOSE_FOLDER.match(entry.name):
+            loose += sum(1 for item in _entries(entry.path) if _LOOSE_NAME.match(item.name))
+    if loose != len(listed): return False
+    try:
+        packed = (common / 'packed-refs').read_bytes()
+    except FileNotFoundError:
+        packed = b''
+    if any(line and not line.startswith(b'#') for line in packed.splitlines()): return False
+    return not _holds_a_file(common / 'refs')
 
 
 def head_state(project):
