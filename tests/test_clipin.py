@@ -63,7 +63,87 @@ def walk(value):
     return keys, texts
 
 
+def provider_cli(provider, calls, code=0, answer=None, usage=None, turns=None):
+    """The `run` of verify_provider_cli with the CLI faked. `turns`: the codex turn.completed lines, or the claude num_turns field."""
+    answer = {'ok': True, 'echo': f'onecrew-{provider}-check'} if answer is None else answer
+    usage = {'input_tokens': 7, 'output_tokens': 3} if usage is None else usage
+
+    def fake(argv, **extra):
+        calls.append(argv)
+        if argv[-1] == '--version': return 0, NEW[provider][0], ''
+        if 'status' in argv:
+            if provider == 'codex': return 0, 'Logged in using ChatGPT', ''
+            return 0, json.dumps({'loggedIn': True, 'authMethod': 'claude.ai'}), ''
+        if provider == 'claude':
+            body = {'type': 'result', 'is_error': False, 'subtype': 'success', 'structured_output': answer, 'usage': usage}
+            if turns is not None: body['num_turns'] = turns
+            return code, json.dumps(body), ''
+        (Path(extra['cwd']) / 'result.json').write_text(json.dumps(answer), encoding='utf-8')
+        return code, (json.dumps({'type': 'turn.completed', 'usage': usage}) + '\n') * (1 if turns is None else turns), ''
+
+    return fake
+
+
+def kiro_cli(flags, calls, code=0, answer=None, finished=1, meter=None, exits=None, help_text=None):
+    """The `run` of verify_kiro_cli with the CLI faked: a stream with the answer, its metering and `finished` runFinished events."""
+    answer = {'ok': True, 'echo': 'onecrew-kiro-check'} if answer is None else answer
+    meter = [{'value': 0.5, 'unit': 'credit', 'unitPlural': 'credits'}] if meter is None else meter
+    exits = exits or {}
+
+    def fake(argv, cwd=None, timeout=30):
+        calls.append(argv)
+        if '--no-interactive' in argv:
+            chunk = {'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': json.dumps(answer)}}
+            done = {'type': 'runFinished', 'data': {'status': 'success', 'stopReason': 'end_turn', 'finalTextTruncated': False}}
+            events = [{'data': {'update': chunk}}, {'type': 'metadata', 'data': {'meteringUsage': meter}}] + [done] * finished
+            return code, ''.join(json.dumps(event) + '\n' for event in events), ''
+        if '--help' in argv: return exits.get('help', 0), help_text or ' '.join(flags) + ' v2', ''
+        if '--list-models' in argv: return exits.get('list', 0), json.dumps({'models': [{'model_id': 'a-model'}]}), ''
+        if argv[-1] == '--version': return exits.get('version', 0), 'kiro-cli 3.5.0', ''
+        return 0, '', ''
+
+    return fake
+
+
 class TestClipin(unittest.TestCase):
+    def verify_provider(self, provider, model='a-model', options=(), **cli):
+        """(exit code, evidence text or None, printed text, commands run) of verify_provider_cli with the CLI faked."""
+        script, calls = self.load_script('verify_provider_cli'), []
+        with tempfile.TemporaryDirectory() as folder, patch.object(script.core, 'executable', return_value='native.exe'), \
+                patch.object(script.core.shutil, 'which', return_value='native.exe'), \
+                patch.object(script, 'run', provider_cli(provider, calls, **cli)):
+            output = Path(folder) / 'evidence.json'
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                code = script.main([provider, '--model', model, '--output', str(output), *options])
+            written = output.read_text(encoding='utf-8') if output.exists() else None
+        return code, written, printed.getvalue(), calls
+
+    def verify_kiro(self, model='a-model', options=(), **cli):
+        """The same for verify_kiro_cli."""
+        kiro, calls = self.load_script('verify_kiro_cli'), []
+        with tempfile.TemporaryDirectory() as folder, patch.object(kiro, 'executable', return_value='native.exe'), \
+                patch.object(kiro, 'run', kiro_cli(kiro.FLAGS, calls, **cli)):
+            output = Path(folder) / 'evidence.json'
+            with patch.object(sys, 'argv', ['verify_kiro_cli.py', '--model', model, '--output', str(output), *options]), \
+                    contextlib.redirect_stdout(io.StringIO()) as printed:
+                code = kiro.main()
+            written = output.read_text(encoding='utf-8') if output.exists() else None
+        return code, written, printed.getvalue(), calls
+
+    def assert_verified(self, result):
+        code, written, printed, _ = result
+        self.assertEqual(code, 0, printed)
+        self.assertIsNotNone(written, printed)
+        found = json.loads(written)
+        self.assertEqual((found['verified'], found['live']['model_calls']), (True, 1), found)
+        return found
+
+    def assert_not_verified(self, result):
+        code, written, printed, _ = result
+        self.assertEqual(code, 1, printed)
+        self.assertIsNone(written, 'a run that did not pass wrote an evidence file')
+        self.assertIs(json.loads(printed)['verified'], False)
+
     def assert_accepted(self, provider, version):
         result = probe(provider, version)
         self.assertEqual(result['available'], os.name == 'nt', result)
@@ -171,7 +251,8 @@ class TestClipin(unittest.TestCase):
             with patch.object(sys, 'argv', ['verify_kiro_cli.py', '--model', 'a-model', '--output', str(output)]), \
                     contextlib.redirect_stdout(io.StringIO()) as printed:
                 self.assertEqual(kiro.main(), 1)
-            self.assertNotIn(secret, printed.getvalue() + output.read_text(encoding='utf-8'))
+            self.assertFalse(output.exists(), 'a failed probe wrote an evidence file')
+            self.assertNotIn(secret, printed.getvalue())
 
     def test_a_version_line_that_is_not_a_version_is_neither_recorded_nor_printed(self):
         secret = 'user@example.com-SECRET-9137'
@@ -216,9 +297,10 @@ class TestClipin(unittest.TestCase):
                 with patch.object(sys, 'argv', ['verify_kiro_cli.py', '--model', 'a-model', '--output', str(output)]), \
                         contextlib.redirect_stdout(io.StringIO()) as printed:
                     self.assertEqual(kiro.main(), 1)
-                written = json.loads(output.read_text(encoding='utf-8'))
-                self.assertEqual((written['version'], written['static_ok'], written['verified']), (None, False, False))
-                self.assertNotIn(line, printed.getvalue() + output.read_text(encoding='utf-8'))
+                self.assertFalse(output.exists())
+                said = json.loads(printed.getvalue())
+                self.assertEqual((said['version'], said['static_ok'], said['verified']), (None, False, False))
+                self.assertNotIn(line, printed.getvalue())
                 self.assertFalse([a for a in asked if '--no-interactive' in a], 'no model call after a failed static check')
 
     def test_probe_script_runs_the_adapter_command_once_and_reads_it_with_the_adapter(self):
@@ -246,6 +328,79 @@ class TestClipin(unittest.TestCase):
                 self.assertEqual((live['exit_code'], live['value_ok'], live['model_calls'], live['usage']),
                                  (0, True, 1, {'input': 7, 'output': 3}), live)
                 self.assertEqual([k for k in walk(live)[0] if SECRET_KEY.search(k)], [])
+
+    # ---- what the probes may keep and call verified --------------------------------------------------------------------------------------
+    def test_only_the_fixed_usage_counters_are_recorded(self):
+        usage = {'input_tokens': 7, 'output_tokens': 3, 'alice@example.com_tokens': 1, 'cached_input_tokens': True,
+                 'reasoning_output_tokens': '5'}
+        for provider in ('codex', 'claude'):
+            with self.subTest(provider=provider):
+                result = self.verify_provider(provider, usage=usage)
+                self.assertEqual(self.assert_verified(result)['live']['usage'], {'input': 7, 'output': 3})
+                self.assertNotIn('alice', result[1] + result[2])
+
+    def test_a_model_argument_that_is_not_a_model_name_stops_before_any_command(self):
+        for model in ('alice@example.com', 'C:\\work\\wf\\model', 'two words', 'x' * 65, ''):
+            for provider in ('codex', 'claude', 'kiro'):
+                with self.subTest(provider=provider, model=model):
+                    result = self.verify_kiro(model) if provider == 'kiro' else self.verify_provider(provider, model)
+                    self.assert_not_verified(result)
+                    self.assertEqual(result[3], [])
+                    if model: self.assertNotIn(model, result[2])
+
+    def test_kiro_metering_keeps_only_numbers_and_a_failed_run_keeps_no_file(self):
+        meter = [{'value': 0.5, 'unit': 'alice@example.com', 'account': 'alice@example.com'}, {'value': 'alice@example.com'},
+                 {'account': 'alice@example.com'}, 'alice@example.com']
+        result = self.verify_kiro(meter=meter)
+        self.assertEqual(self.assert_verified(result)['live']['metering'], [{'value': 0.5}])
+        self.assertNotIn('alice', result[1] + result[2])
+        self.assert_not_verified(self.verify_kiro(meter=meter, answer={'ok': False, 'echo': 'onecrew-kiro-check'}))
+        self.assert_not_verified(self.verify_provider('codex', answer={'ok': False, 'echo': 'onecrew-codex-check'}))
+
+    def test_a_live_call_that_exits_non_zero_is_not_verified(self):
+        self.assert_not_verified(self.verify_kiro(code=1))
+        for provider in ('codex', 'claude'):
+            with self.subTest(provider=provider):
+                self.assert_not_verified(self.verify_provider(provider, code=1))
+
+    def test_no_live_never_verifies_and_writes_nothing(self):
+        for provider in ('codex', 'claude', 'kiro'):
+            with self.subTest(provider=provider):
+                result = (self.verify_kiro(options=['--no-live']) if provider == 'kiro' else
+                          self.verify_provider(provider, options=['--no-live']))
+                code, written, printed, calls = result
+                self.assertEqual((code, written), (0, None), printed)
+                self.assertEqual((json.loads(printed)['static_ok'], json.loads(printed)['verified']), (True, False))
+                self.assertFalse([a for a in calls if '--no-interactive' in a or 'exec' in a or '--print' in a])
+
+    def test_kiro_static_checks_include_every_exit_code_and_the_agent_engine(self):
+        flags = self.load_script('verify_kiro_cli').FLAGS
+        for name, cli in (('version', {'exits': {'version': 1}}), ('help', {'exits': {'help': 1}}),
+                          ('list-models', {'exits': {'list': 1}}), ('agent engine', {'help_text': ' '.join(flags)})):
+            with self.subTest(failing=name):
+                result = self.verify_kiro(**cli)
+                self.assert_not_verified(result)
+                self.assertIs(json.loads(result[2])['static_ok'], False)
+                self.assertFalse([a for a in result[3] if '--no-interactive' in a], 'no model call after a failed static check')
+
+    def test_a_run_that_does_not_report_exactly_one_model_turn_is_not_verified(self):
+        for provider, turns in (('codex', 0), ('codex', 2), ('claude', 0), ('claude', 2), ('claude', True)):
+            with self.subTest(provider=provider, turns=turns):
+                self.assert_not_verified(self.verify_provider(provider, turns=turns))
+        for finished in (0, 2):
+            with self.subTest(provider='kiro', finished=finished):
+                self.assert_not_verified(self.verify_kiro(finished=finished))
+        self.assert_verified(self.verify_provider('claude', turns=1))
+        self.assert_verified(self.verify_kiro())
+
+    def test_the_answer_is_checked_by_type_not_by_equality(self):
+        for provider in ('codex', 'claude', 'kiro'):
+            for ok in (1, 1.0, 'true'):
+                with self.subTest(provider=provider, ok=ok):
+                    answer = {'ok': ok, 'echo': f'onecrew-{provider}-check'}
+                    self.assert_not_verified(self.verify_kiro(answer=answer) if provider == 'kiro' else
+                                             self.verify_provider(provider, answer=answer))
+        self.assert_verified(self.verify_provider('codex'))
 
     # ---- controls ---------------------------------------------------------------------------------------------------------------------
     def test_old_pinned_versions_still_accepted(self):

@@ -33,6 +33,13 @@ SCHEMA = {'type': 'object', 'properties': {'ok': {'type': 'boolean'}, 'echo': {'
 VERSION_LINE = {'codex': re.compile(r'codex-cli [0-9]+\.[0-9]+\.[0-9]+'), 'claude': re.compile(r'[0-9]+\.[0-9]+\.[0-9]+ \(Claude Code\)')}
 
 
+MODEL_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,63}')          # a model name, never an address, a path or free text
+
+# The usage counters these two CLIs report (each key + "_tokens"). No other key of the CLI reaches the evidence.
+USAGE_KEYS = {'codex': ('input', 'cached_input', 'cache_write_input', 'output', 'reasoning_output'),
+              'claude': ('input', 'cache_creation_input', 'cache_read_input', 'output')}
+
+
 def run(argv, **extra):
     done = subprocess.run(argv, capture_output=True, env=environment(), **dict({'timeout': 30}, **extra))
     return done.returncode, done.stdout.decode('utf-8', errors='replace'), done.stderr.decode('utf-8', errors='replace')
@@ -58,13 +65,29 @@ def static_checks(provider, binary):
     return version, checks
 
 
-def counts(usages):
-    """The run's usage as plain counters, without the word the CLIs use in their key names ("..._tokens" reads like a secret to a scanner)."""
+def counts(provider, usages):
+    """The run's usage as plain counters under the fixed names of USAGE_KEYS, integers only, without the word the CLIs use in their key names
+    ("..._tokens" reads like a secret to a scanner)."""
     found = {}
     for usage in usages:
-        for key, value in (usage.items() if isinstance(usage, dict) else ()):
-            if key.endswith('_tokens') and isinstance(value, int): found[key[:-len('_tokens')]] = found.get(key[:-len('_tokens')], 0) + value
+        for name in USAGE_KEYS[provider]:
+            value = usage.get(name + '_tokens') if isinstance(usage, dict) else None
+            if type(value) is int: found[name] = found.get(name, 0) + value
     return found
+
+
+def expected(value, wanted):
+    """Exactly the typed answer asked for. `==` alone would take 1 for true."""
+    return (type(value) is dict and set(value) == {'ok', 'echo'} and value['ok'] is True
+            and type(value['echo']) is str and value['echo'] == wanted['echo'])
+
+
+def completed_turns(provider, out, usages):
+    """How many model turns the run reports: codex says one turn.completed per turn; claude says num_turns in its result when it says it at
+    all (without it, the one result object read by the adapter stands for one turn)."""
+    if provider == 'codex': return len(usages)
+    turns = json.loads(out).get('num_turns', 1)
+    return turns if type(turns) is int else None
 
 
 def adapter_call(provider, model, prompt, folder):
@@ -96,13 +119,15 @@ def live_check(provider, model):
         adapter, call = adapter_call(provider, model, prompt, folder)
         stdin = call['stdin']
         code, out, _ = run(call['argv'], cwd=str(call['cwd']), input=stdin.encode('utf-8') if stdin is not None else None, timeout=call['timeout'])
-        live = {'exit_code': code, 'model_calls': 1}
+        live = {'exit_code': code, 'model_calls': None}          # filled from what the run reports, never assumed
         stored = Path(call['cwd']) / 'stdout.txt'
         stored.write_text(out, encoding='utf-8')
         attempt = {'id': 'verify', 'status': 'settled', 'result': json.dumps({'exit_code': code, 'stdout': str(stored)})}
         try:
             value, usages = adapter.result(attempt)
-            live.update(parsed=value if value == wanted else None, value_ok=value == wanted, usage=counts(usages))
+            ok = expected(value, wanted)
+            live.update(parsed=wanted if ok else None, value_ok=ok, usage=counts(provider, usages),
+                        model_calls=completed_turns(provider, out, usages))
         except Exception as error:  # the adapter's own refusal; only its class is kept, the text may carry what the CLI printed
             live.update(parsed=None, value_ok=False, parser_error=type(error).__name__)
     return live
@@ -121,6 +146,9 @@ def main(argv=None):
     parser.add_argument('--output', required=True)
     parser.add_argument('--no-live', action='store_true', help='Static checks only: no model call, nothing written.')
     args = parser.parse_args(argv)
+    if not MODEL_NAME.fullmatch(args.model):          # before any CLI runs; the refused text is not repeated
+        say_not_verified('--model is not a plain model name')
+        return 1
     try:
         return verify(args)
     except Exception as error:  # a timeout or a missing program: its text can hold the command line or output, so only the class is said
@@ -137,7 +165,8 @@ def verify(args):
                 'static_ok': bool(checks['version_exit'] == 0 and version and checks['authenticated'] and checks['subscription_auth'])}
     if evidence['static_ok'] and not args.no_live:
         evidence['live'] = live_check(args.provider, args.model)
-    evidence['verified'] = bool(evidence['static_ok'] and evidence.get('live', {}).get('exit_code') == 0 and evidence['live'].get('value_ok'))
+    live = evidence.get('live', {})
+    evidence['verified'] = bool(evidence['static_ok'] and live.get('exit_code') == 0 and live.get('value_ok') and live.get('model_calls') == 1)
     if evidence['verified']:
         Path(args.output).write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         print(json.dumps({key: evidence[key] for key in ('version', 'static_ok', 'verified')}))
@@ -145,9 +174,10 @@ def verify(args):
     if args.no_live and evidence['static_ok']:
         say_not_verified('static checks only (--no-live): nothing written', static_ok=True, checks=checks)
         return 0
-    live = evidence.get('live', {})
     reason = ('a static check failed' if not evidence['static_ok'] else
-              'the live call did not exit 0' if live.get('exit_code') != 0 else 'the live call did not give the expected JSON')
+              'the live call did not exit 0' if live.get('exit_code') != 0 else
+              'the live call did not give the expected JSON' if not live.get('value_ok') else
+              'the live call did not report exactly one model turn')
     say_not_verified(reason, static_ok=evidence['static_ok'], checks=checks, exit_code=live.get('exit_code'), error=live.get('parser_error'))
     return 1
 
