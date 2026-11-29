@@ -35,7 +35,10 @@ SCHEMA = {'type': 'object', 'properties': {'ok': {'type': 'boolean'}, 'echo': {'
 VERSION_LINE = {'codex': re.compile(r'codex-cli [0-9]+\.[0-9]+\.[0-9]+'), 'claude': re.compile(r'[0-9]+\.[0-9]+\.[0-9]+ \(Claude Code\)')}
 
 
-MODEL_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,63}')          # a model name, never an address, a path or free text
+# The only --model values taken: the model ids OneCrew's own code names (profiles, incremental profile, defaults, the v2 reviewer and advisor)
+# and claude's three aliases. The value is recorded in the evidence, so free text, whatever its shape, is not accepted.
+MODELS = {'codex': ('gpt-6-astra', 'gpt-6-luna', 'gpt-6.1-sol'),
+          'claude': ('haiku', 'sonnet', 'opus', 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5')}
 
 # The usage counters these two CLIs report (each key + "_tokens"). No other key of the CLI reaches the evidence.
 USAGE_KEYS = {'codex': ('input', 'cached_input', 'cache_write_input', 'output', 'reasoning_output'),
@@ -91,6 +94,17 @@ def reported_turns(provider, out, usages):
     return turns if type(turns) is int else None
 
 
+def failure_event(provider, out):
+    """True when a codex stream carries a failure event (turn.failed or error, the two onecrew.v2.providers.parse_codex refuses). The adapter's
+    parser only refuses the quota ones; claude and kiro report failure in the result the adapter already refuses."""
+    if provider != 'codex': return False
+    for line in out.splitlines():
+        try: event = json.loads(line)
+        except ValueError: continue
+        if isinstance(event, dict) and event.get('type') in ('turn.failed', 'error'): return True
+    return False
+
+
 def adapter_call(provider, model, prompt, folder):
     """(adapter, recorded call): what the adapter would hand to its Supervisor for this prompt, with `folder` as its state root. Its version gate
     is skipped here: this script is what establishes a version."""
@@ -120,7 +134,8 @@ def live_check(provider, model):
         adapter, call = adapter_call(provider, model, prompt, folder)
         stdin = call['stdin']
         code, out, _ = run(call['argv'], cwd=str(call['cwd']), input=stdin.encode('utf-8') if stdin is not None else None, timeout=call['timeout'])
-        live = {'exit_code': code, 'model_calls': 1, 'reported_turns': None}          # model_calls: the CLI runs that call a model
+        live = {'exit_code': code, 'model_calls': 1, 'reported_turns': None,          # model_calls: the CLI runs that call a model
+                'failure_event': failure_event(provider, out)}
         stored = Path(call['cwd']) / 'stdout.txt'
         stored.write_text(out, encoding='utf-8')
         attempt = {'id': 'verify', 'status': 'settled', 'result': json.dumps({'exit_code': code, 'stdout': str(stored)})}
@@ -147,8 +162,8 @@ def main(argv=None):
     parser.add_argument('--output', required=True)
     parser.add_argument('--no-live', action='store_true', help='Static checks only: no model call, nothing written.')
     args = parser.parse_args(argv)
-    if not MODEL_NAME.fullmatch(args.model):          # before any CLI runs; the refused text is not repeated
-        say_not_verified('--model is not a plain model name')
+    if args.model not in MODELS[args.provider]:          # before any CLI runs; the refused text is not repeated
+        say_not_verified('--model is not one of the models this script takes for that provider')
         return 1
     try:
         return verify(args)
@@ -168,7 +183,7 @@ def verify(args):
         evidence['live'] = live_check(args.provider, args.model)
     live = evidence.get('live', {})
     evidence['verified'] = bool(evidence['static_ok'] and live.get('exit_code') == 0 and live.get('value_ok')
-                                and (args.provider == 'claude' or live.get('reported_turns') == 1))
+                                and not live.get('failure_event') and (args.provider == 'claude' or live.get('reported_turns') == 1))
     if evidence['verified']:
         Path(args.output).write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         print(json.dumps({key: evidence[key] for key in ('version', 'static_ok', 'verified')}))
@@ -179,6 +194,7 @@ def verify(args):
     reason = ('a static check failed' if not evidence['static_ok'] else
               'the live call did not exit 0' if live.get('exit_code') != 0 else
               'the live call did not give the expected JSON' if not live.get('value_ok') else
+              'the live call reported a failure event' if live.get('failure_event') else
               'the live call did not report exactly one model turn')
     say_not_verified(reason, static_ok=evidence['static_ok'], checks=checks, exit_code=live.get('exit_code'), error=live.get('parser_error'))
     return 1

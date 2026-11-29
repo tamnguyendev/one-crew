@@ -63,8 +63,12 @@ def walk(value):
     return keys, texts
 
 
-def provider_cli(provider, calls, code=0, answer=None, usage=None, turns=None):
-    """The `run` of verify_provider_cli with the CLI faked. `turns`: the codex turn.completed lines, or the claude num_turns field."""
+LISTED = {'codex': 'gpt-6-astra', 'claude': 'haiku'}          # a --model the codex and claude probe takes
+
+
+def provider_cli(provider, calls, code=0, answer=None, usage=None, turns=None, events=()):
+    """The `run` of verify_provider_cli with the CLI faked. `turns`: the codex turn.completed lines, or the claude num_turns field;
+    `events`: further codex stream events, after them."""
     answer = {'ok': True, 'echo': f'onecrew-{provider}-check'} if answer is None else answer
     usage = {'input_tokens': 7, 'output_tokens': 3} if usage is None else usage
 
@@ -79,7 +83,8 @@ def provider_cli(provider, calls, code=0, answer=None, usage=None, turns=None):
             if turns is not None: body['num_turns'] = turns
             return code, json.dumps(body), ''
         (Path(extra['cwd']) / 'result.json').write_text(json.dumps(answer), encoding='utf-8')
-        return code, (json.dumps({'type': 'turn.completed', 'usage': usage}) + '\n') * (1 if turns is None else turns), ''
+        stream = (json.dumps({'type': 'turn.completed', 'usage': usage}) + '\n') * (1 if turns is None else turns)
+        return code, stream + ''.join(json.dumps(event) + '\n' for event in events), ''
 
     return fake
 
@@ -106,9 +111,10 @@ def kiro_cli(flags, calls, code=0, answer=None, finished=1, meter=None, exits=No
 
 
 class TestClipin(unittest.TestCase):
-    def verify_provider(self, provider, model='a-model', options=(), **cli):
+    def verify_provider(self, provider, model=None, options=(), **cli):
         """(exit code, evidence text or None, printed text, commands run) of verify_provider_cli with the CLI faked."""
         script, calls = self.load_script('verify_provider_cli'), []
+        model = LISTED[provider] if model is None else model
         with tempfile.TemporaryDirectory() as folder, patch.object(script.core, 'executable', return_value='native.exe'), \
                 patch.object(script.core.shutil, 'which', return_value='native.exe'), \
                 patch.object(script, 'run', provider_cli(provider, calls, **cli)):
@@ -229,7 +235,7 @@ class TestClipin(unittest.TestCase):
                         patch.object(script.core.shutil, 'which', return_value='native.exe'), patch.object(script, 'run', fake):
                     output = Path(folder) / 'evidence.json'
                     with contextlib.redirect_stdout(io.StringIO()) as printed, contextlib.redirect_stderr(io.StringIO()) as errors:
-                        code = script.main([provider, '--model', 'a-model', '--output', str(output)])
+                        code = script.main([provider, '--model', LISTED[provider], '--output', str(output)])
                     self.assertEqual(code, 1)
                     self.assertFalse(output.exists(), 'a failed probe wrote an evidence file')
                     self.assertNotIn(secret, printed.getvalue() + errors.getvalue())
@@ -273,7 +279,7 @@ class TestClipin(unittest.TestCase):
                         patch.object(script.core, 'executable', return_value='native.exe'), patch.object(script, 'run', fake):
                     output = Path(folder) / 'evidence.json'
                     with contextlib.redirect_stdout(io.StringIO()) as printed:
-                        code = script.main([provider, '--model', 'a-model', '--output', str(output)])
+                        code = script.main([provider, '--model', LISTED[provider], '--output', str(output)])
                     self.assertEqual(code, 1)
                     self.assertFalse(output.exists())
                     self.assertIs(json.loads(printed.getvalue())['static_ok'], False)
@@ -347,6 +353,27 @@ class TestClipin(unittest.TestCase):
                     self.assert_not_verified(result)
                     self.assertEqual(result[3], [])
                     if model: self.assertNotIn(model, result[2])
+
+    def test_codex_and_claude_take_only_the_listed_models(self):
+        for provider, other in (('codex', 'haiku'), ('claude', 'gpt-6-astra')):
+            for model in ('sk-abcdefghijklmnopqrstuv', 'alice', 'a-model', LISTED[provider] + '-x', LISTED[provider].upper(), other):
+                with self.subTest(provider=provider, model=model):
+                    result = self.verify_provider(provider, model)
+                    self.assert_not_verified(result)
+                    self.assertEqual(result[3], [], 'no command for a model that is not listed')
+                    self.assertNotIn(model, result[2])
+            script = self.load_script('verify_provider_cli')
+            for model in script.MODELS[provider]:
+                with self.subTest(provider=provider, listed=model):
+                    self.assertEqual(self.assert_verified(self.verify_provider(provider, model))['model'], model)
+
+    def test_a_codex_stream_with_a_failure_event_is_not_verified(self):
+        for event in ({'type': 'turn.failed', 'error': {'message': 'alice@example.com'}}, {'type': 'error', 'message': 'alice@example.com'}):
+            with self.subTest(event=event['type']):
+                result = self.verify_provider('codex', events=[event])
+                self.assert_not_verified(result)
+                self.assertNotIn('alice', result[2])
+        self.assertIs(self.assert_verified(self.verify_provider('codex', events=[{'type': 'turn.started'}]))['live']['failure_event'], False)
 
     def test_kiro_metering_keeps_only_numbers_and_a_failed_run_keeps_no_file(self):
         meter = [{'value': 0.5, 'unit': 'alice@example.com', 'account': 'alice@example.com'}, {'value': 'alice@example.com'},
