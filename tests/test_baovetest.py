@@ -158,6 +158,24 @@ class TestBaoVeTest(HookFixture):
             (project / '.git' / 'refs' / 'heads' / 'left').write_bytes(b'')    # a ref, even torn, means there was a commit
             self.assertEqual(lint.head_state(project), ('error', []))
 
+    def test_a_place_that_cannot_be_looked_into_shows_no_repository_mark(self):
+        class Denied:                                                          # lint's view of `os`: looking for a .git is refused
+            def __getattr__(self, name):
+                return getattr(os, name)
+
+            def lstat(self, path):
+                if str(path).endswith('.git'): raise PermissionError(13, 'denied', str(path))
+                return os.lstat(path)
+
+        with tempfile.TemporaryDirectory() as folder:
+            plain = Path(folder) / 'plain'; plain.mkdir()
+            with mock.patch.object(lint, 'os', Denied()):
+                with broken_git('oserror'):
+                    self.assertEqual(lint.head_state(plain), ('no_repo', []))   # a plain folder is not flagged
+                    self.assertEqual(lint.head_state(self.root), ('no_repo', []))   # the price: a real one passes as outside git, never reused
+                with broken_git('exit128'):
+                    self.assertEqual(lint.head_state(self.root), ('error', []))     # git had already said there is a repository
+
     def test_the_common_folder_git_names_is_taken_as_written(self):
         with tempfile.TemporaryDirectory() as folder:
             project = Path(folder) / 'p'; project.mkdir()

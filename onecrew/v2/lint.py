@@ -358,15 +358,19 @@ _HEAD_LIMIT = 4096
 def _repository_at(place):
     """True when `place` carries a repository by its files: a .git entry, also a link whose target is gone (lstat does not follow it), or the layout
     of a bare repository: objects/, refs/ and a HEAD file that says "ref: refs/..." or a commit id (an ordinary folder with such names is not
-    one). Any other file-system error propagates."""
+    one). A place that cannot be looked into (permission or any other file-system error) shows no mark, so a plain folder is never flagged; the
+    price is that a real repository whose marks cannot be read passes as outside git, a state that is never reused."""
     try:
-        os.lstat(place / '.git')
-        return True
-    except (FileNotFoundError, NotADirectoryError):
-        pass
-    if not ((place / 'HEAD').is_file() and (place / 'objects').is_dir() and (place / 'refs').is_dir()): return False
-    with open(place / 'HEAD', 'rb') as stream:
-        content = stream.read(_HEAD_LIMIT + 1)                      # the whole file is judged: a longer one is not a HEAD git wrote
+        try:
+            os.lstat(place / '.git')
+            return True
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        if not ((place / 'HEAD').is_file() and (place / 'objects').is_dir() and (place / 'refs').is_dir()): return False
+        with open(place / 'HEAD', 'rb') as stream:
+            content = stream.read(_HEAD_LIMIT + 1)                  # the whole file is judged: a longer one is not a HEAD git wrote
+    except OSError:
+        return False
     return len(content) <= _HEAD_LIMIT and _HEAD_CONTENT.match(content) is not None
 
 
@@ -411,9 +415,9 @@ def head_state(project):
     # folder is outside git. A wrong guess here is never kept: a 'no_repo' list is never reused (active_plan).
     try:
         folder = Path(project).resolve()
-        return ('error' if any(_repository_at(place) for place in (folder, *folder.parents)) else 'no_repo'), []
     except OSError:
-        return 'error', []
+        return 'no_repo', []                     # nowhere to look: no mark was seen
+    return ('error' if any(_repository_at(place) for place in (folder, *folder.parents)) else 'no_repo'), []
 
 
 def head_files(project):

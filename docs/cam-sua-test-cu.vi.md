@@ -75,6 +75,8 @@ Danh sách của `ok` và `no_commit` được giữ cho lần xuất sau. `no_r
 - Hợp đồng được duyệt khi dự án ở ngoài git: nếu sau đó dự án thành kho git có commit, lần xuất kế tiếp đóng băng mọi test đang có trong HEAD, kể cả test phiên vừa viết và commit.
 - Sau khi nâng OneCrew giữa chừng một việc: lần xuất kế tiếp chụp lại danh sách từ HEAD lúc đó.
 
+Khi git không trả lời, một thư mục không dò được (không có quyền hay lỗi hệ tệp khác) được coi là không có dấu kho: thư mục thường không bị cờ nhầm, đổi lại kho thật không đọc được dấu thì yên lặng thay vì bị cờ (kết quả đó không được giữ lại). Khi git đã trả lời là có kho rồi mới hỏng thì vẫn là lỗi đọc.
+
 Giới hạn: kho đã bị dọn sạch mọi đối tượng commit được tính là chưa có commit. Phép nhận kho khi git từ chối chỉ là phỏng đoán theo tệp: kho bare hỏng `HEAD`, mất `HEAD` hay thư mục `refs/` bị coi là ngoài git, và trong lúc đó hook không chặn; kết quả đó không được giữ lại.
 
 Lỗi đọc không còn được coi là "không có test nào":
