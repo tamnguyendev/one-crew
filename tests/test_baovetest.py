@@ -128,11 +128,46 @@ class TestBaoVeTest(HookFixture):
             self.assertEqual(lint.head_state(bare), ('no_commit', []))
             (bare / 'HEAD').write_bytes(b'garbage\n')
             self.assertEqual(lint.head_state(bare), ('error', []))
-            (bare / 'HEAD').unlink()
-            self.assertEqual(lint.head_state(bare / 'objects'), ('error', []))   # a folder inside it, HEAD gone
-            plain = Path(folder) / 'plain'                                       # one such name alone is not a repository
-            (plain / 'objects').mkdir(parents=True)
+            self.assertEqual(lint.head_state(bare / 'objects'), ('error', []))   # a folder inside it
+            plain = Path(folder) / 'plain'                                       # folders named objects and refs are not a repository
+            (plain / 'objects').mkdir(parents=True); (plain / 'refs').mkdir(); (plain / 'tests').mkdir()
             self.assertEqual(lint.head_state(plain), ('no_repo', []))
+            self.assertEqual(lint.head_state(plain / 'tests'), ('no_repo', []))
+
+    def test_a_dot_git_link_whose_target_is_gone_is_an_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target, project = Path(folder) / 'moved-away', Path(folder) / 'p'
+            target.mkdir(); project.mkdir()
+            if os.name == 'nt':                                                  # a junction needs no privilege on Windows
+                import _winapi
+                _winapi.CreateJunction(str(target), str(project / '.git'))
+            else:
+                os.symlink(target, project / '.git', target_is_directory=True)
+            os.rmdir(target)
+            self.assertEqual(lint.head_state(project), ('error', []))
+            os.rmdir(project / '.git') if os.name == 'nt' else os.unlink(project / '.git')
+
+    def test_only_a_list_recorded_as_read_is_reused(self):
+        self.enforce(value=self.value())
+        for document in self.documents(): self.assertEqual(document.get('frozen_tests_state'), 'ok')
+        os.rename(self.root / '.git', Path(self.temp.name) / 'git-away')        # an export that finds no repository ...
+        namespaces.active_file(self.ledger, 'P1').unlink()
+        active_plan.export(self.ledger, 'P1', strict=True)
+        self.assertEqual([(d['frozen_tests'], d['frozen_tests_state']) for d in self.documents()], [([], 'no_repo')] * 2)
+        os.rename(Path(self.temp.name) / 'git-away', self.root / '.git')        # ... is read again by the next export of the same revision
+        active_plan.export(self.ledger, 'P1', strict=True)
+        for document in self.documents(): self.assertEqual(document['frozen_tests'], ['tests/test_a.py'])
+
+    def test_an_export_written_before_the_state_was_recorded_is_read_again(self):
+        self.enforce(value=self.value())
+        for path in self.copies():                                              # what the base wrote when git failed: [] and nothing else
+            document = json.loads(Path(path).read_text(encoding='utf-8'))
+            document.pop('frozen_tests_state', None)
+            document['frozen_tests'] = []
+            Path(path).write_text(json.dumps(document), encoding='utf-8')
+        active_plan.export(self.ledger, 'P1', strict=True)
+        for document in self.documents():
+            self.assertEqual((document['frozen_tests'], document.get('frozen_tests_state')), (['tests/test_a.py'], 'ok'))
 
     # ---- the export ---------------------------------------------------------------------------------------------------------------
     def test_export_marks_unreadable_head_and_lists_nothing(self):

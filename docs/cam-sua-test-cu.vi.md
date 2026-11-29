@@ -47,7 +47,7 @@ Hợp đồng nào thật sự phải sửa test có sẵn thì khai `authority`
 
 Khi kế hoạch được xuất cho hook (lúc chủ duyệt, `owner enforce`, `hook export`), tệp `active-plan.json` ghi thêm `frozen_tests`: danh sách test có sẵn mà `scope.owned` trùm.
 
-- Danh sách chụp từ HEAD lúc bản đã duyệt được xuất lần đầu. Các lần xuất lại cùng bản đó giữ nguyên danh sách, kể cả lần làm mới của hook Stop. Nhờ vậy, một test mới mà phiên viết rồi commit vẫn là test mới, phiên vẫn sửa được.
+- Danh sách chụp từ HEAD ở lần xuất đầu tiên **đọc được** của bản đã duyệt. Bản xuất ghi `frozen_tests_state`; chỉ khi trạng thái là `ok` thì các lần xuất lại cùng bản đó giữ nguyên danh sách, kể cả lần làm mới của hook Stop. Nhờ vậy, một test mới mà phiên viết rồi commit vẫn là test mới, phiên vẫn sửa được. Trạng thái khác (xem "Khi git không đọc được HEAD") thì lần xuất nào cũng đọc lại HEAD.
 - Chủ duyệt một bản mới thì danh sách được chụp lại từ HEAD lúc đó.
 - Hợp đồng đã cấp `edit_tests` thì danh sách rỗng.
 
@@ -66,9 +66,16 @@ OneCrew phân biệt bốn trạng thái khi đọc danh sách tệp của HEAD:
 | Trạng thái | Nghĩa | Cư xử |
 |---|---|---|
 | đọc được | git trả danh sách | như các mục trên |
-| ngoài git | git từ chối, và ở thư mục dự án hay phía trên không có kho nào (không `.git`, không bố cục kho bare: hai trong ba `HEAD`, `objects/`, `refs/`) | yên lặng: không cờ, không cảnh báo, danh sách rỗng |
+| ngoài git | git từ chối, và ở thư mục dự án hay phía trên không có kho nào: không mục `.git` (liên kết hỏng cũng tính là có), không bố cục kho bare (đủ cả tệp `HEAD`, `objects/`, `refs/`) | yên lặng: không cờ, không cảnh báo, danh sách rỗng |
 | chưa có commit | kho git không chứa đối tượng commit nào | yên lặng như trên |
 | lỗi đọc | git không chạy được, quá giờ, hay trả lỗi dù có kho git | xem dưới |
+
+Chỉ danh sách đọc được (`ok`) mới được giữ cho lần xuất sau; ba trạng thái kia, và bản xuất do bản OneCrew cũ viết (không có `frozen_tests_state`), được đọc lại ở mỗi lần xuất. Hai hệ quả:
+
+- Hợp đồng được duyệt khi kho chưa có commit (hay ngoài git): lần xuất đầu tiên đọc được HEAD sẽ đóng băng mọi test đang có trong HEAD, kể cả test phiên vừa viết và commit.
+- Sau khi nâng OneCrew giữa chừng một việc: lần xuất kế tiếp chụp lại danh sách từ HEAD lúc đó.
+
+Phép nhận kho khi git từ chối chỉ là phỏng đoán theo tệp: kho bare mất tệp `HEAD` hay thư mục `refs/` bị coi là ngoài git; kết quả đó không được giữ lại.
 
 Lỗi đọc không còn được coi là "không có test nào":
 

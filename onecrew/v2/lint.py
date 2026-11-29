@@ -351,6 +351,17 @@ def _git_read(project, *args):
                           creationflags=0x08000000 if os.name == 'nt' else 0)
 
 
+def _repository_at(place):
+    """True when `place` carries a repository by its files: a .git entry, also a link whose target is gone (lstat does not follow it), or the layout
+    of a bare repository, which needs all three of a HEAD file (whatever it says), objects/ and refs/. Any other file-system error propagates."""
+    try:
+        os.lstat(place / '.git')
+        return True
+    except (FileNotFoundError, NotADirectoryError):
+        pass
+    return (place / 'HEAD').is_file() and (place / 'objects').is_dir() and (place / 'refs').is_dir()
+
+
 def head_state(project):
     """BAOVETEST: (state, files of HEAD under the project folder, project-relative posix paths). state is
     'ok'; 'no_repo' (outside git: git refuses and there is no repository, plain or bare, at or above the folder); 'no_commit' (a repository that
@@ -369,13 +380,10 @@ def head_state(project):
             every = _git_read(project, 'cat-file', '--batch-all-objects', '--batch-check=%(objecttype)')
             if every.returncode == 0 and b'error:' not in every.stderr and b'commit' not in every.stdout.split(): return 'no_commit', []
             return 'error', []          # an unreadable object store (git says "error:" and may still exit 0) is not an empty one either
-        # git refused. A file-system look only (no further git call, and its errors end below): with a repository at or above the folder (a .git
-        # entry, or the layout of a bare repository: two of HEAD, objects/, refs/) git cannot read it; without one the folder is outside git.
+        # git refused. A file-system look only (no further git call, and its errors end below): with a repository at or above the folder git cannot
+        # read it; without one the folder is outside git. A wrong guess here is never kept: only a list read 'ok' is reused (active_plan).
         folder = Path(project).resolve()
-        for place in (folder, *folder.parents):
-            if (place / '.git').exists(): return 'error', []
-            if (place / 'HEAD').is_file() + (place / 'objects').is_dir() + (place / 'refs').is_dir() >= 2: return 'error', []
-        return 'no_repo', []
+        return ('error' if any(_repository_at(place) for place in (folder, *folder.parents)) else 'no_repo'), []
     except (OSError, subprocess.SubprocessError):
         return 'error', []
 
@@ -404,11 +412,12 @@ def existing_tests(project, owned):
 
 
 def frozen_state(project, contract):
-    """BAOVETEST: (files, unknown): the existing test files the hooks refuse to change, and True when git could not be read, so that list is not
-    known. ([], False) without any read when the contract grants authority {edit, edit_tests}."""
-    if edit_tests_granted(contract): return [], False
+    """BAOVETEST: (files, state): the existing test files the hooks refuse to change, and how HEAD was read (head_state: 'ok', 'no_repo',
+    'no_commit' or 'error'; the list is known only when 'ok', and 'error' means it is not known at all). ([], None) without any read when the
+    contract grants authority {edit, edit_tests}."""
+    if edit_tests_granted(contract): return [], None
     state, files = head_state(project)
-    return _owned_tests(files, ((contract or {}).get('scope') or {}).get('owned') or []), state == 'error'
+    return _owned_tests(files, ((contract or {}).get('scope') or {}).get('owned') or []), state
 
 
 def frozen_tests(project, contract):
@@ -421,8 +430,8 @@ def existing_test_warnings(project, contract):
     """LINTTEST (I1, I2): warning owned_covers_existing_tests when scope.owned covers test files already in HEAD and edit_tests is not granted;
     nothing when the tests are new, when edit_tests is granted, or outside git. BAOVETEST: warning owned_tests_unknown instead when git cannot be
     read. A warning only: plan lint still exits 0."""
-    found, unknown = frozen_state(project, contract)
-    if unknown:
+    found, state = frozen_state(project, contract)
+    if state == 'error':
         return [('owned_tests_unknown',
                  'git không đọc được HEAD của dự án, nên chưa biết scope.owned có trùm test nào đã có. Chạy `git -C <dự án> ls-tree -r HEAD` để '
                  'thấy lỗi, sửa git rồi chạy lại plan lint. Khi git còn lỗi lúc xuất cho hook, bản xuất ghi frozen_tests_unknown và hook từ chối '
