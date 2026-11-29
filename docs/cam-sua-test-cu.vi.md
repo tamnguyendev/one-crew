@@ -59,6 +59,29 @@ Hook so tên tệp với danh sách, không gọi git ở mỗi lần ghi:
 - Kế hoạch xuất bởi bản OneCrew trước thay đổi này không có `frozen_tests`; hook xét nó như trước, không chặn thêm gì.
 - Bản chép trong dự án (`.onecrew/active-plan.json`) mà bỏ hay đổi `frozen_tests` so với bản trong sổ bị coi là bản bị sửa. Ở chế độ `enforce` mọi lệnh ghi bị chặn cho tới khi xuất lại.
 
+## Khi git không đọc được HEAD
+
+OneCrew phân biệt bốn trạng thái khi đọc danh sách tệp của HEAD:
+
+| Trạng thái | Nghĩa | Cư xử |
+|---|---|---|
+| đọc được | git trả danh sách | như các mục trên |
+| ngoài git | git từ chối và không có `.git` ở thư mục dự án hay phía trên | yên lặng: không cờ, không cảnh báo, danh sách rỗng |
+| chưa có commit | kho git chưa có commit nào | yên lặng như trên |
+| lỗi đọc | git không chạy được, quá giờ, hay trả lỗi dù có kho git | xem dưới |
+
+Lỗi đọc không còn được coi là "không có test nào":
+
+- `plan lint` cảnh báo `owned_tests_unknown` (chỉ cảnh báo, mã thoát 0).
+- Bản xuất cho hook ghi `frozen_tests_unknown: true` cùng `frozen_tests` rỗng, ở cả bản trong dự án và bản trong thư mục sổ. Bản xuất như vậy không được dùng lại: lần xuất sau (Stop hay SessionStart làm mới, verdict, `hook export`) đọc lại HEAD. Danh sách đã đọc được từ trước vẫn giữ, kể cả khi lần xuất sau git lỗi.
+- Hook từ chối sửa mọi tệp trông như test (cùng cách nhận tên ở mục "Test có sẵn là gì") nằm trong `scope.owned`, với luật `existing_test_unknown`, cho tới khi một lần xuất đọc được HEAD. Trong lúc đó test mới cũng bị từ chối vì không phân biệt được cũ và mới. Tệp khác vẫn sửa được. Chế độ `log` chỉ ghi vi phạm rồi cho qua.
+- Bản chép trong dự án mà bỏ cờ này bị coi là bản bị sửa.
+- Hợp đồng đã cấp `edit_tests` thì không đọc git, không cờ, không bị ảnh hưởng.
+
+Cách xử lý: chạy `git -C <dự án> ls-tree -r HEAD` để thấy lỗi, sửa git, rồi xuất lại kế hoạch (`onecrew hook export <plan>` hoặc mở phiên mới).
+
+Nhánh mới chưa có commit nào (`git switch --orphan`) trong một kho đã có commit được tính là lỗi đọc cho tới khi nhánh đó có commit đầu.
+
 ## Giới hạn
 
 - Hook chỉ chặn đường ghi nó đọc được: công cụ sửa tệp, và lệnh shell có đích ghi hook đọc được (như chuyển hướng `>` hay `>>` tới một đường dẫn rõ). Ghi bằng một chương trình mà hook không đọc được đích (như `python -c "open(...).write(...)"`, `sed -i`, `cat > ...` qua biến) vẫn lọt. Bộ kiểm M1 của từng hợp đồng vẫn đòi test cũ không đổi; đó là lớp kiểm thứ hai.

@@ -20,6 +20,7 @@ from .plan import refuse_owner_author
 from .ownership import OWNER_ACTORS
 from .verifiers import command
 from .verifiers.reviewer import MODEL_LIKE
+from .where import git_root
 
 # The reasons of evaluate() that are about the form of the contract. The rest (unknowns open, options not chosen, advice, preconditions)
 # belong to the approval itself and say nothing about a typo, so lint leaves them to approve.
@@ -345,24 +346,42 @@ def edit_tests_granted(contract):
     return isinstance(grant, dict) and grant.get('edit') is True and grant.get('edit_tests') is True
 
 
-def head_files(project):
-    """The files of HEAD under the project folder, project-relative posix paths; [] when there is no repository, no commit or git cannot be run."""
+def _git_read(project, *args):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+    return subprocess.run(['git', '-C', str(project), *args], capture_output=True, env=env, timeout=120,
+                          creationflags=0x08000000 if os.name == 'nt' else 0)
+
+
+def head_state(project):
+    """BAOVETEST: (state, files of HEAD under the project folder, project-relative posix paths). state is
+    'ok'; 'no_repo' (outside git: git refuses and there is no .git at or above the folder); 'no_commit' (a repository that holds no commit at all);
+    or 'error' (git could not be read: it cannot be started, times out, or fails although a repository is there). files is [] unless 'ok'. A failed
+    read is never reported as an empty repository, so it is never taken for "there are no tests"."""
     try:
-        done = subprocess.run(['git', '-C', str(project), '-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', '-z', 'HEAD'],
-                              capture_output=True, env=env, timeout=120, creationflags=0x08000000 if os.name == 'nt' else 0)
+        head = _git_read(project, 'rev-parse', '--verify', '-q', 'HEAD')
+        if head.returncode == 0:
+            done = _git_read(project, '-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', '-z', 'HEAD')
+            if done.returncode != 0: return 'error', []
+            return 'ok', [p for p in done.stdout.decode('utf-8', 'replace').split('\0') if p]
+        if head.returncode == 1:                  # HEAD names no commit: quiet only when the repository holds none and no ref is broken
+            every = _git_read(project, 'rev-list', '-n', '1', '--all')
+            if every.returncode == 0 and not every.stdout.strip() and b'broken' not in every.stderr: return 'no_commit', []
+            return 'error', []
+        return ('error' if git_root(project) else 'no_repo'), []
     except (OSError, subprocess.SubprocessError):
-        return []
-    if done.returncode != 0: return []
-    return [p for p in done.stdout.decode('utf-8', 'replace').split('\0') if p]
+        return 'error', []
 
 
-def existing_tests(project, owned):
-    """LINTTEST: the test files of HEAD that scope.owned covers (the write hook's own matching: exact, directory prefix or glob, case-folded),
-    sorted; [] outside git."""
+def head_files(project):
+    """The files of HEAD under the project folder, project-relative posix paths; [] unless `head_state` says 'ok'."""
+    return head_state(project)[1]
+
+
+def _owned_tests(files, owned):
+    """The test files among `files` that `owned` covers (the write hook's own matching: exact, directory prefix or glob, case-folded), sorted."""
     from .authority import owned_match
     found = []
-    for path in head_files(project):
+    for path in files:
         if not is_test_path(path): continue
         try:
             if owned_match(path, list(owned or [])): found.append(path)
@@ -371,17 +390,35 @@ def existing_tests(project, owned):
     return sorted(found)
 
 
+def existing_tests(project, owned):
+    """LINTTEST: the test files of HEAD that scope.owned covers, sorted; [] when HEAD gives no files (see head_state)."""
+    return _owned_tests(head_files(project), owned)
+
+
+def frozen_state(project, contract):
+    """BAOVETEST: (files, unknown): the existing test files the hooks refuse to change, and True when git could not be read, so that list is not
+    known. ([], False) without any read when the contract grants authority {edit, edit_tests}."""
+    if edit_tests_granted(contract): return [], False
+    state, files = head_state(project)
+    return _owned_tests(files, ((contract or {}).get('scope') or {}).get('owned') or []), state == 'error'
+
+
 def frozen_tests(project, contract):
     """LINTTEST (option canh-bao-va-chan): the existing test files the hooks refuse to change: those scope.owned covers, or [] when the contract
     grants authority {edit, edit_tests}."""
-    if edit_tests_granted(contract): return []
-    return existing_tests(project, ((contract or {}).get('scope') or {}).get('owned') or [])
+    return frozen_state(project, contract)[0]
 
 
 def existing_test_warnings(project, contract):
     """LINTTEST (I1, I2): warning owned_covers_existing_tests when scope.owned covers test files already in HEAD and edit_tests is not granted;
-    nothing when the tests are new, when edit_tests is granted, or outside git. A warning only: plan lint still exits 0."""
-    found = frozen_tests(project, contract)
+    nothing when the tests are new, when edit_tests is granted, or outside git. BAOVETEST: warning owned_tests_unknown instead when git cannot be
+    read. A warning only: plan lint still exits 0."""
+    found, unknown = frozen_state(project, contract)
+    if unknown:
+        return [('owned_tests_unknown',
+                 'git không đọc được HEAD của dự án, nên chưa biết scope.owned có trùm test nào đã có. Chạy `git -C <dự án> ls-tree -r HEAD` để '
+                 'thấy lỗi, sửa git rồi chạy lại plan lint. Khi git còn lỗi lúc xuất cho hook, bản xuất ghi frozen_tests_unknown và hook từ chối '
+                 'sửa mọi tệp trông như test trong scope.owned (rule existing_test_unknown) cho tới lần xuất đọc được.')]
     if not found: return []
     shown = ', '.join(found[:SHOWN_TESTS]) + (f' (và {len(found) - SHOWN_TESTS} tệp nữa)' if len(found) > SHOWN_TESTS else '')
     return [('owned_covers_existing_tests',

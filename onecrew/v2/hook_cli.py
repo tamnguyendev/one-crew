@@ -320,7 +320,16 @@ def judge_path(plan, root, target, action):
             return 'existing_test', (f'{rel} is a test that already existed when plan {plan.get("plan")} was exported, and the plan does not grant '
                                      f'authority edit_tests: existing tests are not changed. Write a new test file instead; if this work must change '
                                      f'existing tests, ask the owner for a revision with authority {{"edit": true, "edit_tests": true}}. {action}')
-        if any(under(rel, o) for o in plan.get('owned', [])): return None
+        if any(under(rel, o) for o in plan.get('owned', [])):
+            # BAOVETEST (option chan-khi-loi): git could not be read at the export, so which tests already existed is not known (the flag is
+            # never set when the contract grants edit_tests): a file that looks like a test is refused until an export reads HEAD
+            if plan.get('frozen_tests_unknown') is True:
+                from .lint import is_test_path
+                if is_test_path(rel):
+                    return 'existing_test_unknown', (f'{rel} looks like a test file and git could not read HEAD when plan {plan.get("plan")} was '
+                                                     f'exported, so the tests that already existed are not known. Fix git, then export the plan '
+                                                     f'again (onecrew hook export {plan.get("plan")}, or open a new session). {action}')
+            return None
     for item in scratch:                                  # a scratch place outside the project never excuses a file inside it
         if item in Path(root).parents: continue           # nor does one that contains the whole project (a project under %TEMP%)
         if (target == item or item in target.parents) and (rel is None or item == Path(root) or Path(root) in item.parents): return None
@@ -2252,7 +2261,7 @@ def state_copy(state_root, root):
 def tampered(project_plan, copy_plan):
     """True when the project copy says something other than the state-root copy about what is allowed."""
     return any(project_plan.get(k) != copy_plan.get(k) for k in ('plan', 'revision', 'plan_sha', 'mode', 'owned', 'non_goals', 'bash_deny', 'protected', 'scratch','workflow_holds',
-                                                                'standing', 'frozen_tests'))     # LINTTEST: a copy that drops the frozen tests is a changed copy
+                                                                'standing', 'frozen_tests', 'frozen_tests_unknown'))     # LINTTEST, BAOVETEST: a copy that drops the frozen tests or the unknown flag is a changed copy
 
 
 def governing(args, event):
