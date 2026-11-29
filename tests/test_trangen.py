@@ -406,6 +406,22 @@ Object.defineProperty(document,'cookie',{set:function(){wrote.cookie=true},get:f
             self.english_strings(found, 'F1 detail')
             self.assertIn('F-7', json.dumps(found))
 
+    def test_en_unfilled_reference_stays_unrunnable(self):
+        """The owner's command templates: `owner ... --human` refuses only the Vietnamese words of an unfilled --reference, so the English
+        template leaves its place unquoted (PowerShell cannot parse '<'); the Vietnamese templates keep the quoted place."""
+        self.sample('en')
+        bound = {'verified': True, 'runtime': 'onecrew', 'reason': None}           # templates are shown for a verified install only
+        with mock.patch('onecrew.v2.tracking._runtime_binding', return_value=bound), self.served() as server:
+            where = self.where(server, 'P2')
+            plain = [s for s in strings(self.answer(server, '/api/task?' + where)) if '--reference ' in s and ' --project ' in s]
+            english = [s for s in strings(self.answer(server, '/api/task?lang=en&' + where)) if '--reference ' in s and ' --project ' in s]
+        self.assertTrue(plain)
+        self.assertEqual(len(english), len(plain))
+        for command in plain:
+            self.assertIn("--reference '<", command)
+        for command in english:
+            self.assertIn('--reference <your reason or evidence, in single quotes>', command)
+
     # ---- I5: what stays ----------------------------------------------------------------------------------------------------------------
 
     def test_author_text_is_not_translated(self):
