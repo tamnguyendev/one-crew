@@ -5,10 +5,15 @@ Rule of these cases (checker kiem-clipin.py): a case of new behaviour fails BY A
 file asserts that it exists first.
 """
 import ast
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -121,10 +126,55 @@ class TestClipin(unittest.TestCase):
         tree = ast.parse(script.read_text(encoding='utf-8'))
         self.assertIn('main', [n.name for n in tree.body if isinstance(n, ast.FunctionDef)])
 
-    def test_probe_script_runs_the_adapter_command_once_and_reads_it_with_the_adapter(self):
-        spec = importlib.util.spec_from_file_location('verify_provider_cli', ROOT / 'scripts' / 'verify_provider_cli.py')
+    def load_script(self, name):
+        spec = importlib.util.spec_from_file_location(name, ROOT / 'scripts' / (name + '.py'))
         script = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(script)
+        return script
+
+    def test_a_failed_probe_prints_and_keeps_nothing_the_cli_said(self):
+        secret = 'user@example.com-SECRET-9137'
+        script = self.load_script('verify_provider_cli')
+        logins = {'codex': (0, 'Logged in using ChatGPT', ''), 'claude': (0, json.dumps({'loggedIn': True, 'authMethod': 'claude.ai'}), '')}
+        for provider in ('codex', 'claude'):
+            for failure in ('login', 'exit', 'timeout'):
+                def fake(argv, **extra):
+                    if argv[-1] == '--version': return 0, 'some version', ''
+                    if 'status' in argv: return (1, secret, secret) if failure == 'login' else logins[provider]
+                    if failure == 'timeout': raise subprocess.TimeoutExpired([*argv, secret], 180, output=secret.encode())
+                    return 1, secret, secret
+
+                with self.subTest(provider=provider, failure=failure), tempfile.TemporaryDirectory() as folder, \
+                        patch.object(script.core, 'executable', return_value='native.exe'), \
+                        patch.object(script.core.shutil, 'which', return_value='native.exe'), patch.object(script, 'run', fake):
+                    output = Path(folder) / 'evidence.json'
+                    with contextlib.redirect_stdout(io.StringIO()) as printed, contextlib.redirect_stderr(io.StringIO()) as errors:
+                        code = script.main([provider, '--model', 'a-model', '--output', str(output)])
+                    self.assertEqual(code, 1)
+                    self.assertFalse(output.exists(), 'a failed probe wrote an evidence file')
+                    self.assertNotIn(secret, printed.getvalue() + errors.getvalue())
+                    said = json.loads(printed.getvalue())
+                    self.assertIs(said['verified'], False)
+                    self.assertTrue(said['reason'])
+
+        kiro = self.load_script('verify_kiro_cli')
+
+        def fake_run(argv, cwd=None, timeout=30):
+            if '--help' in argv: return 0, ' '.join(kiro.FLAGS) + ' v2', ''
+            if '--list-models' in argv: return 0, json.dumps({'models': [{'model_id': 'a-model'}]}), ''
+            if '--no-interactive' in argv: return 1, secret + '\n', secret
+            return 0, 'kiro-cli 3.5.0', ''
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(kiro, 'executable', return_value='native.exe'), \
+                patch.object(kiro, 'run', fake_run):
+            output = Path(folder) / 'evidence.json'
+            with patch.object(sys, 'argv', ['verify_kiro_cli.py', '--model', 'a-model', '--output', str(output)]), \
+                    contextlib.redirect_stdout(io.StringIO()) as printed:
+                self.assertEqual(kiro.main(), 1)
+            self.assertNotIn(secret, printed.getvalue() + output.read_text(encoding='utf-8'))
+
+    def test_probe_script_runs_the_adapter_command_once_and_reads_it_with_the_adapter(self):
+        script = self.load_script('verify_provider_cli')
         for provider in ('codex', 'claude'):
             wanted = {'ok': True, 'echo': f'onecrew-{provider}-check'}
             calls = []
