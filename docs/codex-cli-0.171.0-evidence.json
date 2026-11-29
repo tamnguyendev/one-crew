@@ -1,0 +1,30 @@
+{
+  "at": "2026-11-29T03:53:41.281852+00:00",
+  "provider": "codex",
+  "model": "gpt-6-astra",
+  "executable": "C:\\Users\\NUC\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.EXE",
+  "version": "codex-cli 0.171.0",
+  "checks": {
+    "version_exit": 0,
+    "authenticated": true,
+    "subscription_auth": true
+  },
+  "static_ok": true,
+  "live": {
+    "exit_code": 0,
+    "model_calls": 1,
+    "parsed": {
+      "echo": "onecrew-codex-check",
+      "ok": true
+    },
+    "value_ok": true,
+    "usage": {
+      "input": 6813,
+      "cached_input": 0,
+      "cache_write_input": 0,
+      "output": 24,
+      "reasoning_output": 0
+    }
+  },
+  "verified": true
+}
