@@ -353,7 +353,8 @@ def _git_read(project, *args):
 
 def head_state(project):
     """BAOVETEST: (state, files of HEAD under the project folder, project-relative posix paths). state is
-    'ok'; 'no_repo' (outside git: git refuses and there is no .git at or above the folder); 'no_commit' (a repository that holds no commit object);
+    'ok'; 'no_repo' (outside git: git refuses and there is no repository, plain or bare, at or above the folder); 'no_commit' (a repository that
+    holds no commit object);
     or 'error' (git could not be read: it cannot be started, times out, or fails although a repository is there). files is [] unless 'ok'. A failed
     read is never reported as an empty repository, so it is never taken for "there are no tests"."""
     try:
@@ -366,12 +367,14 @@ def head_state(project):
             # HEAD names no commit. Quiet only for a repository that holds no commit OBJECT at all: a deleted or torn branch, or an orphan
             # branch, leaves its commits behind (reachable from a reflog or from nothing), and then this is a failed read, not "no commit".
             every = _git_read(project, 'cat-file', '--batch-all-objects', '--batch-check=%(objecttype)')
-            if every.returncode == 0 and b'commit' not in every.stdout.split(): return 'no_commit', []
-            return 'error', []
-        # git refused. A file-system look only (no further git call, and its errors end below): with a .git at or above the folder a repository is
-        # there and git cannot read it; without one the folder is outside git.
+            if every.returncode == 0 and b'error:' not in every.stderr and b'commit' not in every.stdout.split(): return 'no_commit', []
+            return 'error', []          # an unreadable object store (git says "error:" and may still exit 0) is not an empty one either
+        # git refused. A file-system look only (no further git call, and its errors end below): with a repository at or above the folder (a .git
+        # entry, or the layout of a bare repository: two of HEAD, objects/, refs/) git cannot read it; without one the folder is outside git.
         folder = Path(project).resolve()
-        if any((place / '.git').exists() for place in (folder, *folder.parents)): return 'error', []
+        for place in (folder, *folder.parents):
+            if (place / '.git').exists(): return 'error', []
+            if (place / 'HEAD').is_file() + (place / 'objects').is_dir() + (place / 'refs').is_dir() >= 2: return 'error', []
         return 'no_repo', []
     except (OSError, subprocess.SubprocessError):
         return 'error', []

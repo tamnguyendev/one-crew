@@ -122,6 +122,17 @@ class TestBaoVeTest(HookFixture):
         self.git('switch', '-q', branch)
         (self.root / '.git' / 'HEAD').write_bytes(b'garbage\n')                 # git refuses the repository: not "outside git"
         self.assertEqual(lint.head_state(self.root)[0], 'error')
+        with tempfile.TemporaryDirectory() as folder:
+            bare = Path(folder) / 'bare.git'                                   # a bare repository has no .git entry
+            subprocess.run(['git', 'init', '--bare', '-q', str(bare)], check=True)
+            self.assertEqual(lint.head_state(bare), ('no_commit', []))
+            (bare / 'HEAD').write_bytes(b'garbage\n')
+            self.assertEqual(lint.head_state(bare), ('error', []))
+            (bare / 'HEAD').unlink()
+            self.assertEqual(lint.head_state(bare / 'objects'), ('error', []))   # a folder inside it, HEAD gone
+            plain = Path(folder) / 'plain'                                       # one such name alone is not a repository
+            (plain / 'objects').mkdir(parents=True)
+            self.assertEqual(lint.head_state(plain), ('no_repo', []))
 
     # ---- the export ---------------------------------------------------------------------------------------------------------------
     def test_export_marks_unreadable_head_and_lists_nothing(self):

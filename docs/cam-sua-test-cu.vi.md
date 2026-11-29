@@ -66,7 +66,7 @@ OneCrew phân biệt bốn trạng thái khi đọc danh sách tệp của HEAD:
 | Trạng thái | Nghĩa | Cư xử |
 |---|---|---|
 | đọc được | git trả danh sách | như các mục trên |
-| ngoài git | git từ chối và không có `.git` ở thư mục dự án hay phía trên | yên lặng: không cờ, không cảnh báo, danh sách rỗng |
+| ngoài git | git từ chối, và ở thư mục dự án hay phía trên không có kho nào (không `.git`, không bố cục kho bare: hai trong ba `HEAD`, `objects/`, `refs/`) | yên lặng: không cờ, không cảnh báo, danh sách rỗng |
 | chưa có commit | kho git không chứa đối tượng commit nào | yên lặng như trên |
 | lỗi đọc | git không chạy được, quá giờ, hay trả lỗi dù có kho git | xem dưới |
 
