@@ -352,6 +352,7 @@ def _git_read(project, *args):
 
 
 _HEAD_CONTENT = re.compile(rb'(?:ref:[ \t]*refs/\S+|[0-9a-f]{40}|[0-9a-f]{64})\s*\Z')      # what git writes in a HEAD file
+_HEAD_LIMIT = 4096
 
 
 def _repository_at(place):
@@ -365,32 +366,51 @@ def _repository_at(place):
         pass
     if not ((place / 'HEAD').is_file() and (place / 'objects').is_dir() and (place / 'refs').is_dir()): return False
     with open(place / 'HEAD', 'rb') as stream:
-        return _HEAD_CONTENT.match(stream.read(4096)) is not None
+        content = stream.read(_HEAD_LIMIT + 1)                      # the whole file is judged: a longer one is not a HEAD git wrote
+    return len(content) <= _HEAD_LIMIT and _HEAD_CONTENT.match(content) is not None
+
+
+def _surely_no_commit(project):
+    """True only when nothing in the repository can hold a commit, so "no commit yet" is certain: object enumeration succeeds and shows no commit
+    and nothing missing; there is no pack file (a pack without its index is not enumerated) and no borrowed object store; and there is no ref
+    (a new repository has none: a ref, readable or not, means there was a commit). Staged files before the first commit keep it True."""
+    every = _git_read(project, 'cat-file', '--batch-all-objects', '--batch-check=%(objecttype)')
+    if every.returncode != 0 or b'error:' in every.stderr or {b'commit', b'missing'} & set(every.stdout.split()): return False
+    found = _git_read(project, 'rev-parse', '--git-common-dir')
+    if found.returncode != 0: return False
+    common = Path(project) / found.stdout.decode('utf-8', 'surrogateescape').strip()
+    if any(True for _ in (common / 'objects' / 'pack').glob('*.pack')) or (common / 'objects' / 'info' / 'alternates').exists(): return False
+    packed = common / 'packed-refs'
+    if packed.exists() and any(line and not line.startswith(b'#') for line in packed.read_bytes().splitlines()): return False
+    return not any(entry.is_file() for entry in (common / 'refs').rglob('*'))
 
 
 def head_state(project):
     """BAOVETEST: (state, files of HEAD under the project folder, project-relative posix paths). state is
-    'ok'; 'no_repo' (outside git: git refuses and there is no repository, plain or bare, at or above the folder); 'no_commit' (a repository that
-    holds no commit object);
-    or 'error' (git could not be read: it cannot be started, times out, or fails although a repository is there). files is [] unless 'ok'. A failed
-    read is never reported as an empty repository, so it is never taken for "there are no tests"."""
+    'ok'; 'no_repo' (outside git: git gives no answer and there is no repository, plain or bare, at or above the folder); 'no_commit' (a repository
+    where nothing can hold a commit, see _surely_no_commit);
+    or 'error' (a repository is there and could not be read: git cannot be started, times out or fails). files is [] unless 'ok'. A failed read is
+    never reported as an empty repository, so it is never taken for "there are no tests"."""
+    answered = False                             # git itself said there is a repository
     try:
         head = _git_read(project, 'rev-parse', '--verify', '-q', 'HEAD')
+        answered = head.returncode in (0, 1)
         if head.returncode == 0:
             done = _git_read(project, '-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', '-z', 'HEAD')
             if done.returncode != 0: return 'error', []
             return 'ok', [p for p in done.stdout.decode('utf-8', 'replace').split('\0') if p]
         if head.returncode == 1:
-            # HEAD names no commit. Quiet only for a repository that holds no commit OBJECT at all: a deleted or torn branch, or an orphan
-            # branch, leaves its commits behind (reachable from a reflog or from nothing), and then this is a failed read, not "no commit".
-            every = _git_read(project, 'cat-file', '--batch-all-objects', '--batch-check=%(objecttype)')
-            if every.returncode == 0 and b'error:' not in every.stderr and b'commit' not in every.stdout.split(): return 'no_commit', []
-            return 'error', []          # an unreadable object store (git says "error:" and may still exit 0) is not an empty one either
-        # git refused. A file-system look only (no further git call, and its errors end below): with a repository at or above the folder git cannot
-        # read it; without one the folder is outside git. A wrong guess here is never kept: a 'no_repo' list is never reused (active_plan).
+            # HEAD names no commit. Quiet only when that is certain: a deleted or torn branch, an orphan branch or a damaged object store leaves
+            # something behind, and then this is a failed read, not "no commit".
+            return ('no_commit' if _surely_no_commit(project) else 'error'), []
+    except (OSError, subprocess.SubprocessError):
+        if answered: return 'error', []
+    # git refused, is missing or too slow. A file-system look only: with a repository at or above the folder it could not be read; without one the
+    # folder is outside git. A wrong guess here is never kept: a 'no_repo' list is never reused (active_plan).
+    try:
         folder = Path(project).resolve()
         return ('error' if any(_repository_at(place) for place in (folder, *folder.parents)) else 'no_repo'), []
-    except (OSError, subprocess.SubprocessError):
+    except OSError:
         return 'error', []
 
 

@@ -66,9 +66,9 @@ OneCrew phân biệt bốn trạng thái khi đọc danh sách tệp của HEAD:
 | Trạng thái | Nghĩa | Cư xử |
 |---|---|---|
 | đọc được | git trả danh sách | như các mục trên |
-| ngoài git | git từ chối, và ở thư mục dự án hay phía trên không có kho nào: không mục `.git` (liên kết hỏng cũng tính là có), không bố cục kho bare (đủ cả `objects/`, `refs/` và tệp `HEAD` ghi `ref: refs/…` hay một mã commit) | yên lặng: không cờ, không cảnh báo, danh sách rỗng |
-| chưa có commit | kho git không chứa đối tượng commit nào | yên lặng như trên |
-| lỗi đọc | git không chạy được, quá giờ, hay trả lỗi dù có kho git | xem dưới |
+| ngoài git | git không trả lời được (từ chối, không có, hay quá giờ) và ở thư mục dự án hay phía trên không có kho nào: không mục `.git` (liên kết hỏng cũng tính là có), không bố cục kho bare (đủ cả `objects/`, `refs/` và tệp `HEAD`, tối đa 4096 byte, ghi `ref: refs/…` hay một mã commit) | yên lặng: không cờ, không cảnh báo, danh sách rỗng |
+| chưa có commit | chắc chắn không thể có commit: không đối tượng commit, không tệp `*.pack`, không kho đối tượng mượn (`alternates`), không ref nào. Kho mới `git init`, kể cả đã `git add`, thuộc loại này | yên lặng như trên |
+| lỗi đọc | có kho git mà không đọc được: git không chạy được, quá giờ hay trả lỗi | xem dưới |
 
 Danh sách của `ok` và `no_commit` được giữ cho lần xuất sau. `no_repo`, lỗi đọc, và bản xuất do bản OneCrew cũ viết (không có `frozen_tests_state`) được đọc lại ở mỗi lần xuất. Hai hệ quả:
 

@@ -138,6 +138,47 @@ class TestBaoVeTest(HookFixture):
             (plain / 'HEAD').write_bytes(b'0' * 40 + b'\n')                      # what git itself would write there is
             self.assertEqual(lint.head_state(plain / 'tests'), ('error', []))
 
+    def test_commits_in_a_pack_without_its_index_are_not_no_commit(self):
+        branch = self.git('symbolic-ref', '--short', 'HEAD')
+        self.git('repack', '-q', '-a', '-d')
+        packs = self.root / '.git' / 'objects' / 'pack'
+        for index in packs.glob('*.idx'):
+            os.chmod(index, 0o600); index.unlink()
+        self.assertTrue(list(packs.glob('*.pack')), 'the commits are in a pack')
+        (self.root / '.git' / 'refs' / 'heads' / branch).write_bytes(b'')       # and the branch ref is torn
+        self.assertEqual(lint.head_state(self.root), ('error', []))
+
+    def test_a_new_repository_with_staged_files_is_still_no_commit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / 'p'; project.mkdir()
+            subprocess.run(['git', '-C', str(project), 'init', '-q'], check=True)
+            (project / 'test_a.py').write_text('x = 1\n', encoding='utf-8')
+            subprocess.run(['git', '-C', str(project), 'add', '.'], check=True)
+            self.assertEqual(lint.head_state(project), ('no_commit', []))
+            (project / '.git' / 'refs' / 'heads' / 'left').write_bytes(b'')    # a ref, even torn, means there was a commit
+            self.assertEqual(lint.head_state(project), ('error', []))
+
+    def test_a_missing_or_slow_git_outside_any_repository_is_not_flagged(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / 'p'; (project / 'tests').mkdir(parents=True)
+            (project / 'a.txt').write_text('one\n')
+            Ledger(project, Path(folder) / 'state')
+            for kind in ('oserror', 'timeout'):
+                with self.subTest(kind=kind), broken_git(kind):
+                    self.assertEqual(lint.head_state(project), ('no_repo', []))
+                    _, warnings = self.lint_codes(project=project, state=Path(folder) / 'state')
+                    self.assertNotIn(WARNING, warnings)
+
+    def test_a_head_file_longer_than_the_limit_is_not_a_repository(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plain = Path(folder) / 'plain'
+            (plain / 'objects').mkdir(parents=True); (plain / 'refs').mkdir()
+            (plain / 'HEAD').write_bytes(b'ref: refs/heads/main\n' + b' ' * 5000 + b'and then something else\n')
+            with broken_git('oserror'):                                          # git gives no answer: the files decide
+                self.assertEqual(lint.head_state(plain), ('no_repo', []))
+                (plain / 'HEAD').write_bytes(b'ref: refs/heads/main\n')
+                self.assertEqual(lint.head_state(plain), ('error', []))
+
     def test_a_dot_git_link_whose_target_is_gone_is_an_error(self):
         with tempfile.TemporaryDirectory() as folder:
             target, project = Path(folder) / 'moved-away', Path(folder) / 'p'
