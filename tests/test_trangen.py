@@ -37,10 +37,10 @@ WORDS = {
            'output': 'Số đọc được ghi lại', 'question': 'Giữ số đọc trong bao lâu?', 'reason': 'Cần chốt thời hạn lưu.',
            'impact': 'Phần lưu trữ chờ câu trả lời.', 'a': 'Bảy ngày', 'b': 'Ba mươi ngày', 'job': 'Kiểm nhật ký máy bơm', 'quote': 'Hãy đọc đồng hồ'},
 }
-# taken on the base 5320fe6 by running these cases there (a pass on the base proves them)
-BASE_VI = ('0d18df54063541c0 90ef06fd59e0d118 002a40e74a3842c0 f2a45ed16ed12ae3 ed5068951f4af349 de5b239d2edd9cfd 6823a92f206b487a '
-           '3e09f5db2a27b197 6f865978457952ef 744dfb32c00ddbb9')
-BASE_CLI = 'ef5e15ec9c5c52ac d8b0deedf755a1c4 6823a92f206b487a'
+# taken on the base 5320fe6 by running these cases there (a pass on the base proves them), on the machine empty_machine() gives them
+BASE_VI = ('0d18df54063541c0 90ef06fd59e0d118 002a40e74a3842c0 f2a45ed16ed12ae3 ed5068951f4af349 de5b239d2edd9cfd 6b43d3661b85ffc5 '
+           'df0dc17273b1acec 6f865978457952ef 744dfb32c00ddbb9')
+BASE_CLI = 'c39fb005d3055704 d8b0deedf755a1c4 6b43d3661b85ffc5'
 BASE_PAGE = '0b63d59a3fce073c0d09c6af2a5662d0d4c22f16778194f6eea89f4a73539873'
 
 
@@ -85,6 +85,18 @@ def keys(value, path=''):
 
 class TestTrangEn(Fixture):
     # ---- helpers -----------------------------------------------------------------------------------------------------------------------
+
+    def empty_machine(self):
+        # The overview lists what the machine knows (the hook registry under LOCALAPPDATA, host and lease folders under the home folder).
+        # A case that compares with base constants reads an empty machine inside its own temporary folder, so the constants do not depend on
+        # who runs the test. Fixture's patch.dict(os.environ) restores all of it.
+        machine = Path(self.temp.name) / 'machine'
+        for name in ('LOCALAPPDATA', 'APPDATA', 'USERPROFILE', 'HOME', 'ONECREW_HOST_HOME', 'ONECREW_LEASE_HOME'):
+            folder = machine / name.lower()
+            folder.mkdir(parents=True)
+            os.environ[name] = str(folder)
+        for name in ('ONECREW_LANG', 'ONECREW_DESKTOP_HOME'):
+            os.environ.pop(name, None)
 
     def judge(self, name, mid, artifact, output=None):
         """A command milestone's verdict as verdict.run records it (receipt announced, then the verdict), without running the command;
@@ -459,6 +471,7 @@ Object.defineProperty(document,'cookie',{set:function(){wrote.cookie=true},get:f
         return value
 
     def test_vi_pages_and_answers_match_the_base(self):
+        self.empty_machine()
         self.sample('vi')
         parts = []
         with self.served() as server:
@@ -481,6 +494,7 @@ Object.defineProperty(document,'cookie',{set:function(){wrote.cookie=true},get:f
         self.assertEqual(' '.join(parts), BASE_VI)
 
     def test_cli_output_is_unchanged(self):
+        self.empty_machine()
         self.sample('vi')
         value = tracking.overview(self.ledger.state_root)
         detail = tracking.detail(self.ledger.state_root, 'P1')
