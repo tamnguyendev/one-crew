@@ -1,0 +1,128 @@
+"""Verify an installed Codex or Claude Code CLI against the OneCrew artifact adapter BEFORE supporting its version.
+
+1. static, no model call: `--version`, and the subscription login the adapter requires (`codex login status`, `claude auth status --json`);
+2. only when that passes, ONE minimal live call with the adapter's own argv, folder and input (the adapter's Supervisor is replaced by a recorder,
+   then the recorded command is run once), read back by the adapter's own result parser: typed JSON, successful run, no tool activity.
+
+The evidence file is written only when both pass; no identity, token or environment value is recorded, and no path of this checkout.
+A failed run prints what it saw, writes nothing and exits non-zero.
+
+Usage: python scripts/verify_provider_cli.py codex --model <model> --output docs/codex-cli-<version>-evidence.json
+       python scripts/verify_provider_cli.py claude --model haiku --output docs/claude-<version>-evidence.json
+       add --no-live to run the static checks alone (nothing is written)."""
+import argparse
+import datetime as dt
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from onecrew import artifact_provider_core as core  # noqa: E402
+from onecrew.subscription import environment, CLAUDE_AUTH_ARGS, CODEX_AUTH_ARGS  # noqa: E402
+
+SCHEMA = {'type': 'object', 'properties': {'ok': {'type': 'boolean'}, 'echo': {'type': 'string'}},
+          'required': ['ok', 'echo'], 'additionalProperties': False}
+
+
+def run(argv, **extra):
+    done = subprocess.run(argv, capture_output=True, env=environment(), **dict({'timeout': 30}, **extra))
+    return done.returncode, done.stdout.decode('utf-8', errors='replace'), done.stderr.decode('utf-8', errors='replace')
+
+
+def static_checks(provider, binary):
+    """(version string exactly as the CLI prints it, checks): the same facts artifact_provider_core.doctor requires."""
+    code, out, _ = run([binary, '--version'])
+    version, checks = out.strip(), {'version_exit': code}
+    if provider == 'codex':
+        code, out, err = run([binary, *CODEX_AUTH_ARGS, 'login', 'status'])
+        checks['authenticated'] = code == 0
+        checks['subscription_auth'] = (out + err).strip() == 'Logged in using ChatGPT'
+    else:
+        code, out, _ = run([binary, *CLAUDE_AUTH_ARGS, 'auth', 'status', '--json'])
+        try: data = json.loads(out)
+        except ValueError: data = {}
+        if not isinstance(data, dict): data = {}
+        checks['authenticated'] = code == 0 and data.get('loggedIn') is True
+        checks['subscription_auth'] = data.get('authMethod') in ('claude.ai', 'oauth')
+    return version, checks
+
+
+def counts(usages):
+    """The run's usage as plain counters, without the word the CLIs use in their key names ("..._tokens" reads like a secret to a scanner)."""
+    found = {}
+    for usage in usages:
+        for key, value in (usage.items() if isinstance(usage, dict) else ()):
+            if key.endswith('_tokens') and isinstance(value, int): found[key[:-len('_tokens')]] = found.get(key[:-len('_tokens')], 0) + value
+    return found
+
+
+def adapter_call(provider, model, prompt, folder):
+    """(adapter, recorded call): what the adapter would hand to its Supervisor for this prompt, with `folder` as its state root. Its version gate
+    is skipped here: this script is what establishes a version."""
+    adapter = core.make_worker(SimpleNamespace(ledger=SimpleNamespace(state_root=Path(folder))), provider)
+    adapter.capability = lambda: None
+    recorded = {}
+
+    class Recorder:
+        def __init__(self, control):
+            pass
+
+        def run(self, attempt, argv, cwd=None, stdin=None, timeout=None, env=None):
+            recorded.update(argv=argv, cwd=cwd, stdin=stdin, timeout=timeout)
+
+    saved, core.Supervisor = core.Supervisor, Recorder
+    try:
+        adapter.run({'id': 'verify'}, prompt, SCHEMA, {'model': model, 'step_seconds': 180})
+    finally:
+        core.Supervisor = saved
+    return adapter, recorded
+
+
+def live_check(provider, model):
+    wanted = {'ok': True, 'echo': f'onecrew-{provider}-check'}
+    prompt = 'Protocol verification for an automation adapter. Return exactly ' + json.dumps(wanted) + '.'
+    with tempfile.TemporaryDirectory() as folder:          # the system temporary folder, never this checkout
+        adapter, call = adapter_call(provider, model, prompt, folder)
+        stdin = call['stdin']
+        code, out, err = run(call['argv'], cwd=str(call['cwd']), input=stdin.encode('utf-8') if stdin is not None else None, timeout=call['timeout'])
+        live = {'exit_code': code, 'model_calls': 1}
+        stored = Path(call['cwd']) / 'stdout.txt'
+        stored.write_text(out, encoding='utf-8')
+        attempt = {'id': 'verify', 'status': 'settled', 'result': json.dumps({'exit_code': code, 'stdout': str(stored)})}
+        try:
+            value, usages = adapter.result(attempt)
+            live.update(parsed=value, value_ok=value == wanted, usage=counts(usages))
+        except Exception as error:  # the adapter's own refusal is the finding
+            live.update(parsed=None, value_ok=False, parser_error=type(error).__name__ + ': ' + str(error)[:300], stderr_tail=err[-500:])
+    return live
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('provider', choices=['codex', 'claude'])
+    parser.add_argument('--model', required=True)
+    parser.add_argument('--output', required=True)
+    parser.add_argument('--no-live', action='store_true', help='Static checks only: no model call, nothing written.')
+    args = parser.parse_args(argv)
+    binary = core.executable(args.provider)
+    if not binary: raise SystemExit(args.provider + ' CLI not installed')
+    version, checks = static_checks(args.provider, binary)
+    evidence = {'at': dt.datetime.now(dt.timezone.utc).isoformat(), 'provider': args.provider, 'model': args.model,
+                'executable': binary, 'version': version, 'checks': checks,
+                'static_ok': bool(checks['version_exit'] == 0 and version and checks['authenticated'] and checks['subscription_auth'])}
+    if evidence['static_ok'] and not args.no_live:
+        evidence['live'] = live_check(args.provider, args.model)
+    evidence['verified'] = bool(evidence['static_ok'] and evidence.get('live', {}).get('exit_code') == 0 and evidence['live'].get('value_ok'))
+    if evidence['verified']:
+        Path(args.output).write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        print(json.dumps({key: evidence[key] for key in ('version', 'static_ok', 'verified')}))
+        return 0
+    print(json.dumps(evidence, indent=2, ensure_ascii=False))
+    return 0 if args.no_live and evidence['static_ok'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

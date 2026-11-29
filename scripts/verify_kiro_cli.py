@@ -65,7 +65,7 @@ def main():
                       '\nREQUIRED JSON SCHEMA\n' + canonical(schema))
             assert len(prompt) <= KIRO_PROMPT_CAP
             code, out, err = run(kiro_argv(binary, args.model, prompt), cwd=temp, timeout=180)
-            live = {'exit_code': code, 'stdout_events': len([l for l in out.splitlines() if l.strip()])}
+            live = {'exit_code': code, 'model_calls': 1, 'stdout_events': len([l for l in out.splitlines() if l.strip()])}
             try:
                 value, usages = kiro_stream(out)
                 live.update(parsed=value, value_ok=value == {'ok': True, 'echo': 'onecrew-kiro-check'},

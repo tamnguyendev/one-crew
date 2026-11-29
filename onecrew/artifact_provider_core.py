@@ -41,10 +41,13 @@ def doctor(provider, *, executable_fn=None):
     try:
         env = environment()
         version = subprocess.check_output([binary, '--version'], timeout=10, stderr=subprocess.DEVNULL, env=env).decode().strip()
-        # Versions with recorded protocol evidence only. Kiro auto-updates (2.29.0 -> 2.30.0 within minutes on 13/10/2026):
-        # an unverified version stays unavailable until scripts/verify_kiro_cli.py records evidence (docs/kiro-cli-*-evidence.json).
-        expected = {'codex': ('codex-cli 0.160.0',), 'claude': ('2.1.286 (Claude Code)',),
-                    'kiro': ('kiro-cli-chat 2.28.0', 'kiro-cli-chat 2.29.0', 'kiro-cli-chat 2.30.0')}[provider]
+        # Versions with recorded protocol evidence only, compared word for word. Kiro auto-updates (2.29.0 -> 2.30.0 within minutes on 13/10/2026):
+        # an unverified version stays unavailable until scripts/verify_kiro_cli.py records evidence (docs/kiro-cli-*-evidence.json); for codex
+        # and claude, scripts/verify_provider_cli.py records it (docs/codex-cli-*-evidence.json, docs/claude-*-evidence.json). Kiro 3.5.0 prints
+        # "kiro-cli", no longer "kiro-cli-chat".
+        expected = {'codex': ('codex-cli 0.160.0', 'codex-cli 0.171.0'),
+                    'claude': ('2.1.286 (Claude Code)', '2.1.331 (Claude Code)'),
+                    'kiro': ('kiro-cli-chat 2.28.0', 'kiro-cli-chat 2.29.0', 'kiro-cli-chat 2.30.0', 'kiro-cli 3.5.0')}[provider]
         result['version'] = version
         result['available'] = os.name == 'nt' and version in expected
         if not result['available']:
