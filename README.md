@@ -107,6 +107,14 @@ The ledger and dashboard are local. Model-backed work still uses the provider an
 
 For version-specific evidence and limitations, use the [release notes](https://github.com/tamnguyendev/one-crew/releases), not a feature name or passing test count alone.
 
+## What's new in 2.5.0.dev36
+
+- **NANGMAY:** one script, `scripts/upgrade-onecrew.ps1`, installs or upgrades OneCrew on another machine; it only says what it would do until you add `-Apply`, and `-Rollback -Apply` puts the last upgrade back.
+- **BAOVETEST:** a failed git read no longer counts as "this project has no tests to protect": `plan lint` warns, and the hook refuses to change files that look like tests until the list can be read again.
+- **TRANGCV:** the task page shows what each worker did, names a worker that failed or whose result is unknown in its headline, and shows what a review concluded.
+- **CLIPIN:** `codex-cli 0.171.0`, Claude Code `2.1.331` and `kiro-cli 3.5.0` are accepted, each with an evidence file from a real run; other versions are still refused.
+- **A1A2:** two test fixes: the packaging check accepts a dev build of any line, and a new test shows that one `plan lint` run reports both of the new test warnings.
+
 ## What's new in 2.5.0.dev35
 
 - **QLMAU:** every prompt template carries a name and a version; `onecrew mau list` shows them, `onecrew mau lint` checks them, and a delegation reminder says which template version it used.

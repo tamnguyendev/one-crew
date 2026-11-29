@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## v2.5.0.dev36 (bản nháp, chưa phát hành): lệnh nâng cấp cho máy khác (NANGMAY), lỗi đọc git không còn thành "không có test" (BAOVETEST), trang Công việc của worker (TRANGCV), nhận ba bản CLI đang cài (CLIPIN), hai sửa test (A1A2)
+
+- **NANGMAY, cài và nâng cấp trên máy khác:**
+  - `scripts/upgrade-onecrew.ps1` cài mới hoặc nâng cấp: mặc định chỉ thử, `-Apply` mới làm thật, `-Rollback -Apply` trả lần nâng cấp gần nhất. Hướng dẫn bắt đầu (`docs/GETTING-STARTED.en.md`) dùng script này.
+- **BAOVETEST, lỗi đọc git:**
+  - Đọc HEAD lỗi không còn thành danh sách test rỗng: `plan lint` cảnh báo `owned_tests_unknown`, hook từ chối sửa tệp trông như test trong phạm vi (`existing_test_unknown`) cho tới khi đọc được. Xem `docs/cam-sua-test-cu.vi.md`.
+- **TRANGCV, trang Công việc của worker:**
+  - Trang theo dõi hiện việc của từng worker, các lượt chạy song song, kết luận soát gắn với bản của plan và tóm tắt bàn giao; tiêu đề nêu worker lỗi hoặc chưa rõ kết quả.
+- **CLIPIN, ba bản CLI đang cài:**
+  - `provider doctor` nhận đúng ba chuỗi `codex-cli 0.171.0`, `2.1.331 (Claude Code)`, `kiro-cli 3.5.0`, mỗi bản có một tệp bằng chứng trong `docs/`; bản khác vẫn bị từ chối. Script kiểm: `scripts/verify_provider_cli.py`, `scripts/verify_kiro_cli.py`.
+- **A1A2, hai sửa test:**
+  - Phép kiểm số bản của `tests/test_g1_core.py` nhận bản dev của mọi dòng; thêm test cho một lần `plan lint` báo cùng lúc hai cảnh báo của LINTTEST và VER60B. Không đổi mã sản phẩm.
+- **Đóng gói:** thêm năm module `onecrew.v2.tracking_activity*`.
+- Mục này là bản nháp của bước gộp; chữ phát hành xem lại khi phát hành.
+
 ## v2.5.0.dev35 (bản nháp, chưa phát hành): mẫu prompt có phiên bản (QLMAU), nhắc tách phiên (TACHPHIEN), sổ quyết định của chủ theo repo (SQD), cấm sửa test có sẵn (LINTTEST), đo ca đỏ nền ngay trong lượt kiểm (VER60B), một trang theo dõi nhiều sổ (TRANGGOP), mẫu vai đi cùng gói cài (GOIVAI), bản xuất kế hoạch khớp sổ (BANXUAT)
 
 - **QLMAU, mẫu prompt có phiên bản:**
