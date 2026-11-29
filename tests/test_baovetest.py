@@ -126,13 +126,17 @@ class TestBaoVeTest(HookFixture):
             bare = Path(folder) / 'bare.git'                                   # a bare repository has no .git entry
             subprocess.run(['git', 'init', '--bare', '-q', str(bare)], check=True)
             self.assertEqual(lint.head_state(bare), ('no_commit', []))
-            (bare / 'HEAD').write_bytes(b'garbage\n')
+            (bare / 'config').write_bytes(b'[core\n')                            # git refuses it; its layout is still a repository's
             self.assertEqual(lint.head_state(bare), ('error', []))
             self.assertEqual(lint.head_state(bare / 'objects'), ('error', []))   # a folder inside it
-            plain = Path(folder) / 'plain'                                       # folders named objects and refs are not a repository
+            plain = Path(folder) / 'plain'                                       # folders named objects and refs are not a repository,
             (plain / 'objects').mkdir(parents=True); (plain / 'refs').mkdir(); (plain / 'tests').mkdir()
             self.assertEqual(lint.head_state(plain), ('no_repo', []))
+            (plain / 'HEAD').write_text('how to head a letter\n', encoding='utf-8')   # not even with an ordinary file named HEAD
+            self.assertEqual(lint.head_state(plain), ('no_repo', []))
             self.assertEqual(lint.head_state(plain / 'tests'), ('no_repo', []))
+            (plain / 'HEAD').write_bytes(b'0' * 40 + b'\n')                      # what git itself would write there is
+            self.assertEqual(lint.head_state(plain / 'tests'), ('error', []))
 
     def test_a_dot_git_link_whose_target_is_gone_is_an_error(self):
         with tempfile.TemporaryDirectory() as folder:

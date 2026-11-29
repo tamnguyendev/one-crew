@@ -66,7 +66,7 @@ OneCrew phân biệt bốn trạng thái khi đọc danh sách tệp của HEAD:
 | Trạng thái | Nghĩa | Cư xử |
 |---|---|---|
 | đọc được | git trả danh sách | như các mục trên |
-| ngoài git | git từ chối, và ở thư mục dự án hay phía trên không có kho nào: không mục `.git` (liên kết hỏng cũng tính là có), không bố cục kho bare (đủ cả tệp `HEAD`, `objects/`, `refs/`) | yên lặng: không cờ, không cảnh báo, danh sách rỗng |
+| ngoài git | git từ chối, và ở thư mục dự án hay phía trên không có kho nào: không mục `.git` (liên kết hỏng cũng tính là có), không bố cục kho bare (đủ cả `objects/`, `refs/` và tệp `HEAD` ghi `ref: refs/…` hay một mã commit) | yên lặng: không cờ, không cảnh báo, danh sách rỗng |
 | chưa có commit | kho git không chứa đối tượng commit nào | yên lặng như trên |
 | lỗi đọc | git không chạy được, quá giờ, hay trả lỗi dù có kho git | xem dưới |
 
@@ -75,7 +75,7 @@ Danh sách của `ok` và `no_commit` được giữ cho lần xuất sau. `no_r
 - Hợp đồng được duyệt khi dự án ở ngoài git: nếu sau đó dự án thành kho git có commit, lần xuất kế tiếp đóng băng mọi test đang có trong HEAD, kể cả test phiên vừa viết và commit.
 - Sau khi nâng OneCrew giữa chừng một việc: lần xuất kế tiếp chụp lại danh sách từ HEAD lúc đó.
 
-Giới hạn: kho đã bị dọn sạch mọi đối tượng commit được tính là chưa có commit. Phép nhận kho khi git từ chối chỉ là phỏng đoán theo tệp: kho bare mất tệp `HEAD` hay thư mục `refs/` bị coi là ngoài git; kết quả đó không được giữ lại.
+Giới hạn: kho đã bị dọn sạch mọi đối tượng commit được tính là chưa có commit. Phép nhận kho khi git từ chối chỉ là phỏng đoán theo tệp: kho bare hỏng `HEAD`, mất `HEAD` hay thư mục `refs/` bị coi là ngoài git, và trong lúc đó hook không chặn; kết quả đó không được giữ lại.
 
 Lỗi đọc không còn được coi là "không có test nào":
 

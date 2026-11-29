@@ -351,15 +351,21 @@ def _git_read(project, *args):
                           creationflags=0x08000000 if os.name == 'nt' else 0)
 
 
+_HEAD_CONTENT = re.compile(rb'(?:ref:[ \t]*refs/\S+|[0-9a-f]{40}|[0-9a-f]{64})\s*\Z')      # what git writes in a HEAD file
+
+
 def _repository_at(place):
     """True when `place` carries a repository by its files: a .git entry, also a link whose target is gone (lstat does not follow it), or the layout
-    of a bare repository, which needs all three of a HEAD file (whatever it says), objects/ and refs/. Any other file-system error propagates."""
+    of a bare repository: objects/, refs/ and a HEAD file that says "ref: refs/..." or a commit id (an ordinary folder with such names is not
+    one). Any other file-system error propagates."""
     try:
         os.lstat(place / '.git')
         return True
     except (FileNotFoundError, NotADirectoryError):
         pass
-    return (place / 'HEAD').is_file() and (place / 'objects').is_dir() and (place / 'refs').is_dir()
+    if not ((place / 'HEAD').is_file() and (place / 'objects').is_dir() and (place / 'refs').is_dir()): return False
+    with open(place / 'HEAD', 'rb') as stream:
+        return _HEAD_CONTENT.match(stream.read(4096)) is not None
 
 
 def head_state(project):
