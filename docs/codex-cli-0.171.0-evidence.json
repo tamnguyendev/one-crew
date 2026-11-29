@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-29T03:53:41.281852+00:00",
+  "at": "2026-11-29T05:55:02.548978+00:00",
   "provider": "codex",
   "model": "gpt-6-astra",
   "executable": "C:\\Users\\NUC\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.EXE",
@@ -13,9 +13,11 @@
   "live": {
     "exit_code": 0,
     "model_calls": 1,
+    "reported_turns": 1,
+    "failure_event": false,
     "parsed": {
-      "echo": "onecrew-codex-check",
-      "ok": true
+      "ok": true,
+      "echo": "onecrew-codex-check"
     },
     "value_ok": true,
     "usage": {

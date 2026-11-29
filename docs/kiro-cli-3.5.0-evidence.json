@@ -1,9 +1,10 @@
 {
-  "at": "2026-11-29T03:53:27.753403+00:00",
+  "at": "2026-11-29T05:54:48.187812+00:00",
   "executable": "C:\\Users\\NUC\\AppData\\Local\\Kiro-Cli\\kiro-cli.EXE",
   "checks": {
     "version_exit": 0,
     "authenticated": true,
+    "help_exit": 0,
     "flags_documented": {
       "--agent": true,
       "--agent-engine": true,
@@ -17,6 +18,7 @@
     },
     "agent_engine_v2": true,
     "agent_validate": true,
+    "list_models_exit": 0,
     "model_listed": true
   },
   "version": "kiro-cli 3.5.0",
@@ -24,20 +26,17 @@
   "live": {
     "exit_code": 0,
     "model_calls": 1,
-    "stdout_events": 11,
+    "reported_turns": 1,
+    "stdout_events": 10,
     "parsed": {
       "ok": true,
       "echo": "onecrew-kiro-check"
     },
     "value_ok": true,
     "metering": [
-      [
-        {
-          "value": 0.00655218056384743,
-          "unit": "credit",
-          "unitPlural": "credits"
-        }
-      ]
+      {
+        "value": 0.0063312197014925384
+      }
     ]
   },
   "verified": true

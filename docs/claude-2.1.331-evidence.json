@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-29T03:53:47.626201+00:00",
+  "at": "2026-11-29T05:55:12.149350+00:00",
   "provider": "claude",
   "model": "haiku",
   "executable": "C:\\Users\\NUC\\.local\\bin\\claude.exe",
@@ -13,6 +13,8 @@
   "live": {
     "exit_code": 0,
     "model_calls": 1,
+    "reported_turns": 2,
+    "failure_event": false,
     "parsed": {
       "ok": true,
       "echo": "onecrew-claude-check"
