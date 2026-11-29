@@ -14,6 +14,7 @@ import argparse
 import datetime as dt
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,8 @@ from onecrew.ledger import canonical  # noqa: E402
 from onecrew.providers import KIRO_AGENT, KIRO_PROMPT_CAP, executable, kiro_argv, kiro_stream  # noqa: E402
 from onecrew.subscription import environment  # noqa: E402
 
-FLAGS = ('--agent', '--agent-engine', '--no-interactive', '--trust-tools', '--model', '--output-format', 'stream-json',
+VERSION_LINE = re.compile(r'kiro-cli(?:-chat)? [0-9]+\.[0-9]+\.[0-9]+')
+FLAGS = ('--agent','--agent-engine', '--no-interactive', '--trust-tools', '--model', '--output-format', 'stream-json',
          '--list-models', '--format')
 
 
@@ -41,7 +43,9 @@ def main():
     binary = executable('kiro')
     evidence = {'at': dt.datetime.now(dt.timezone.utc).isoformat(), 'executable': binary, 'checks': {}}
     if not binary: raise SystemExit('kiro-cli not installed')
-    code, out, _ = run([binary, '--version']); evidence['version'] = out.strip(); evidence['checks']['version_exit'] = code
+    code, out, _ = run([binary, '--version']); evidence['checks']['version_exit'] = code
+    # only a version line is recorded or printed; anything else the CLI writes there is dropped and the static check fails
+    evidence['version'] = out.strip() if VERSION_LINE.fullmatch(out.strip()) else None
     code, _, _ = run([binary, 'whoami']); evidence['checks']['authenticated'] = code == 0
     code, out, err = run([binary, 'chat', '--help']); text = out + err
     evidence['checks']['flags_documented'] = {flag: flag in text for flag in FLAGS}
@@ -55,7 +59,7 @@ def main():
         try: models = {m['model_id'] for m in json.loads(out)['models']}
         except (ValueError, KeyError, TypeError): models = set()
         evidence['checks']['model_listed'] = args.model in models
-        static_ok = (evidence['checks']['authenticated'] and all(evidence['checks']['flags_documented'].values())
+        static_ok = (evidence['version'] is not None and evidence['checks']['authenticated'] and all(evidence['checks']['flags_documented'].values())
                      and evidence['checks']['agent_validate'] and evidence['checks']['model_listed'])
         evidence['static_ok'] = static_ok
         if static_ok and not args.no_live:

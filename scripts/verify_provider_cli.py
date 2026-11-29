@@ -14,6 +14,7 @@ import argparse
 import datetime as dt
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -27,15 +28,22 @@ SCHEMA = {'type': 'object', 'properties': {'ok': {'type': 'boolean'}, 'echo': {'
           'required': ['ok', 'echo'], 'additionalProperties': False}
 
 
+# What --version may say, per provider. Anything else is not a version: it is neither recorded nor printed, so nothing a CLI writes there can
+# end up in the evidence or on the screen.
+VERSION_LINE = {'codex': re.compile(r'codex-cli [0-9]+\.[0-9]+\.[0-9]+'), 'claude': re.compile(r'[0-9]+\.[0-9]+\.[0-9]+ \(Claude Code\)')}
+
+
 def run(argv, **extra):
     done = subprocess.run(argv, capture_output=True, env=environment(), **dict({'timeout': 30}, **extra))
     return done.returncode, done.stdout.decode('utf-8', errors='replace'), done.stderr.decode('utf-8', errors='replace')
 
 
 def static_checks(provider, binary):
-    """(version string exactly as the CLI prints it, checks): the same facts artifact_provider_core.doctor requires."""
+    """(version string exactly as the CLI prints it, or None when what it prints is not a version of this provider; checks): the same facts
+    artifact_provider_core.doctor requires."""
     code, out, _ = run([binary, '--version'])
     version, checks = out.strip(), {'version_exit': code}
+    if not VERSION_LINE[provider].fullmatch(version): version = None
     if provider == 'codex':
         code, out, err = run([binary, *CODEX_AUTH_ARGS, 'login', 'status'])
         checks['authenticated'] = code == 0

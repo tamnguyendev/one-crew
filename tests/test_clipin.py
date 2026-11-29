@@ -139,7 +139,7 @@ class TestClipin(unittest.TestCase):
         for provider in ('codex', 'claude'):
             for failure in ('login', 'exit', 'timeout'):
                 def fake(argv, **extra):
-                    if argv[-1] == '--version': return 0, 'some version', ''
+                    if argv[-1] == '--version': return 0, NEW[provider][0], ''
                     if 'status' in argv: return (1, secret, secret) if failure == 'login' else logins[provider]
                     if failure == 'timeout': raise subprocess.TimeoutExpired([*argv, secret], 180, output=secret.encode())
                     return 1, secret, secret
@@ -172,6 +172,54 @@ class TestClipin(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()) as printed:
                 self.assertEqual(kiro.main(), 1)
             self.assertNotIn(secret, printed.getvalue() + output.read_text(encoding='utf-8'))
+
+    def test_a_version_line_that_is_not_a_version_is_neither_recorded_nor_printed(self):
+        secret = 'user@example.com-SECRET-9137'
+        script = self.load_script('verify_provider_cli')
+        logins = {'codex': (0, 'Logged in using ChatGPT', ''), 'claude': (0, json.dumps({'loggedIn': True, 'authMethod': 'claude.ai'}), '')}
+        said_instead = {'codex': (f'codex-cli 0.171.0 {secret}', secret, NEW['claude'][0], 'codex-cli 0.171.0\n' + secret),
+                        'claude': (f'2.1.331 (Claude Code) {secret}', secret, NEW['codex'][0], secret + '\n2.1.331 (Claude Code)')}
+        for provider, lines in said_instead.items():
+            for line in lines:
+                calls = []
+
+                def fake(argv, **extra):
+                    calls.append(argv)
+                    if argv[-1] == '--version': return 0, line, ''
+                    return logins[provider]
+
+                with self.subTest(provider=provider, line=line), tempfile.TemporaryDirectory() as folder, \
+                        patch.object(script.core, 'executable', return_value='native.exe'), patch.object(script, 'run', fake):
+                    output = Path(folder) / 'evidence.json'
+                    with contextlib.redirect_stdout(io.StringIO()) as printed:
+                        code = script.main([provider, '--model', 'a-model', '--output', str(output)])
+                    self.assertEqual(code, 1)
+                    self.assertFalse(output.exists())
+                    self.assertIs(json.loads(printed.getvalue())['static_ok'], False)
+                    for part in (secret, line):
+                        self.assertNotIn(part, printed.getvalue())
+                    self.assertEqual(len(calls), 2, 'no model call after a failed static check')
+
+        kiro = self.load_script('verify_kiro_cli')
+        for line in (f'kiro-cli 3.5.0 {secret}', secret, NEW['codex'][0]):
+            asked = []
+
+            def fake_run(argv, cwd=None, timeout=30):
+                asked.append(argv)
+                if '--help' in argv: return 0, ' '.join(kiro.FLAGS) + ' v2', ''
+                if '--list-models' in argv: return 0, json.dumps({'models': [{'model_id': 'a-model'}]}), ''
+                return 0, line if argv[-1] == '--version' else '', ''
+
+            with self.subTest(provider='kiro', line=line), tempfile.TemporaryDirectory() as folder, \
+                    patch.object(kiro, 'executable', return_value='native.exe'), patch.object(kiro, 'run', fake_run):
+                output = Path(folder) / 'evidence.json'
+                with patch.object(sys, 'argv', ['verify_kiro_cli.py', '--model', 'a-model', '--output', str(output)]), \
+                        contextlib.redirect_stdout(io.StringIO()) as printed:
+                    self.assertEqual(kiro.main(), 1)
+                written = json.loads(output.read_text(encoding='utf-8'))
+                self.assertEqual((written['version'], written['static_ok'], written['verified']), (None, False, False))
+                self.assertNotIn(line, printed.getvalue() + output.read_text(encoding='utf-8'))
+                self.assertFalse([a for a in asked if '--no-interactive' in a], 'no model call after a failed static check')
 
     def test_probe_script_runs_the_adapter_command_once_and_reads_it_with_the_adapter(self):
         script = self.load_script('verify_provider_cli')
