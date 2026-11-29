@@ -160,7 +160,7 @@ Expected: M1 has a passing result tied to the checked artifact. Failed or inconc
 
 The local page lists recorded tasks and shows the selected plan's solution, changes, results, and timeline. Owner actions may have copyable commands when the runtime/project binding is verified; the page does not execute them.
 
-The dashboard is currently primarily Vietnamese. These labels help you navigate it:
+When a page is opened without `lang` in its address, the dashboard asks "Tiếng Việt" or "English" and remembers the answer for the open tab; `lang=en` in the address opens the English pages directly. Words people or other programs wrote are not translated, and the command line prints Vietnamese labels. If you read the Vietnamese pages, these labels help:
 
 | Label | Meaning |
 |---|---|

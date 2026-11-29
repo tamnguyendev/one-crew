@@ -5,7 +5,7 @@ from pathlib import PureWindowsPath
 from .. import budget_core
 from ..ledger import LedgerError, content_hash
 from ..snapshots import Snapshots
-from . import namespaces, report, tracking, tracking_activity_diff
+from . import namespaces, report, tracking, tracking_activity_diff, tracking_text
 from .diagnostics import redact
 
 
@@ -43,7 +43,7 @@ def _assignments(conn, task):
     if task['goal']:
         items.append({'kind': 'assignment', 'id': 'assignment:' + task['id'], 'at': task['created_at'],
                       'actor': 'OneCrew', 'worker': assignee, 'status': 'recorded',
-                      'summary': 'Giao việc cho ' + assignee if assignee else 'Giao việc theo hợp đồng',
+                      'summary': tracking_text.t('Giao việc cho ') + assignee if assignee else tracking_text.t('Giao việc theo hợp đồng'),
                       'detail': _display(task['goal'], 1400), 'source': _display(task['authority'], 200)})
 
     # These are attributed task notes. A provenance string identifies who the note credits, not an authenticated session.
@@ -82,13 +82,13 @@ def _worker_timeouts(conn, task_id):
         if row['kind'] == 'attempt.settled' and row['reason'] == 'timeout':
             timed_out = row['id']
             seconds = row['seconds']
-            duration = f' sau {seconds:.0f} giây' if isinstance(seconds, (float, int)) and seconds >= 1 else ''
+            duration = tracking_text.t(' sau {seconds:.0f} giây').format(seconds=seconds) if isinstance(seconds, (float, int)) and seconds >= 1 else ''
             items.append({'id': 'timeout:' + timed_out, 'kind': 'timeout', 'actor': 'OneCrew', 'at': row['created_at'],
-                          'attempt': timed_out, 'summary': 'Lượt gọi worker hết thời gian chờ' + duration})
+                          'attempt': timed_out, 'summary': tracking_text.t('Lượt gọi worker hết thời gian chờ') + duration})
         else:
             if row['kind'] == 'attempt.launched' and timed_out and timed_out != row['id']:
                 items.append({'id': 'retry:' + row['id'], 'kind': 'retry', 'actor': 'OneCrew', 'at': row['created_at'],
-                              'attempt': row['id'], 'summary': 'Đã khởi chạy lượt gọi tiếp theo trên cùng task'})
+                              'attempt': row['id'], 'summary': tracking_text.t('Đã khởi chạy lượt gọi tiếp theo trên cùng task')})
             timed_out = None
     return items, len(rows) > ITEM_LIMIT * 2
 
@@ -136,16 +136,16 @@ def _edits(conn, task_id, state_root):
         provider = PROVIDERS.get(row['actor'], _display(row['actor'], 60)) or 'Worker'
         result = _edit_result(store, row['blob'])
         item = {'kind': 'edit', 'id': f"edit:{row['seq']}:{row['number']}", 'actor': provider,
-                'at': row['created_at'], 'status': 'recorded', 'summary': 'Đã ghi nhận một lần sửa tệp'}
+                'at': row['created_at'], 'status': 'recorded', 'summary': tracking_text.t('Đã ghi nhận một lần sửa tệp')}
         if result:
             path, sha = result
             label = _display(path, 400)
-            item.update(path=label, candidate=sha, summary='Đã sửa ' + label)
+            item.update(path=label, candidate=sha, summary=tracking_text.t('Đã sửa ') + label)
             patch = tracking_activity_diff.edit_diff(conn, store, row, path, sha)
             if patch:
                 item['diff'] = patch
         else:
-            item.update(status='evidence_unavailable', detail='Chưa đọc được biên nhận để xác định tệp và bản sửa.')
+            item.update(status='evidence_unavailable', detail=tracking_text.t('Chưa đọc được biên nhận để xác định tệp và bản sửa.'))
         items.append(item)
     # The query takes the newest first (so LIMIT keeps them); hand them out oldest first: activity() orders by 'at' with a stable sort, and two
     # checkpoints written within one clock tick share that time.
@@ -171,7 +171,7 @@ def activity(state_root, task_id, *, project_id=None):
                         json_extract(payload,'$.owned_execution.contract.authorized_by.source') AS authority
                     FROM tasks WHERE id=? AND (? IS NULL OR project_id=?)""", (task_id, project_id, project_id)).fetchone()
         if task is None or task['request_key'].startswith((namespaces.LEGACY, namespaces.NAMESPACED)):
-            raise LedgerError('Không có công việc này trong phạm vi đang xem.')
+            raise LedgerError(tracking_text.t('Không có công việc này trong phạm vi đang xem.'))
         latest = conn.execute("""SELECT created_at, json_extract(payload,'$.phase') AS phase,
                                 json_extract(payload,'$.waiting_reason') AS waiting_reason,
                                 json_extract(payload,'$.verification') AS verification, json_extract(payload,'$.acceptance') AS acceptance
@@ -196,6 +196,7 @@ def activity(state_root, task_id, *, project_id=None):
     if chain:
         # Open tracking tabs compare the handoff on each poll. QA may update only a child task.
         handoff['chain_revision'] = content_hash(chain)
+        tracking_activity_chain.localize(chain)     # TRANGEN: after the hash, which is a code value: the same in both languages
     truncated = earlier_checkpoints or earlier_attempts or len(items) > ITEM_LIMIT
     if len(items) > ITEM_LIMIT:
         initial = next((item for item in assignments if item['id'].startswith('assignment:')), None)

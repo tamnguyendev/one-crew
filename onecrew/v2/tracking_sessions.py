@@ -10,12 +10,13 @@ sessions. Without any observed session every frame stays and says "chưa quan s�
 import datetime as dt
 import hashlib
 import json
+import re
 from collections import Counter, defaultdict
 from html import escape
 from urllib.parse import urlencode
 
 from ..ledger import LedgerError
-from . import owner_results, report, session_transcript, tracking, tracking_dashboard
+from . import owner_results, report, session_transcript, tracking, tracking_dashboard, tracking_text
 from .session_observe import SESSION_INPUT_LABELS, input_label
 from .tracking_dashboard import chip, icon
 
@@ -39,16 +40,27 @@ def _key(session):
 
 
 def _url(path, **query):
-    return escape(path + '?' + urlencode(query), quote=True)
+    return escape(tracking_text.href(path + '?' + urlencode(query)), quote=True)
 
 
 def _show(value):
     return escape(session_transcript.clean(value))
 
 
+def _note(note):
+    """session_transcript's fixed note in this view's language (that module unchanged): one sentence, then maybe the missing sub-agent logs."""
+    if not tracking_text.en(): return note
+    missing = re.search(r' Thiếu nhật ký của (\d+) agent con\.$', note)
+    head = note[:missing.start()] if missing else note
+    out = tracking_text.t(head) if head else ''
+    if missing:
+        out += tracking_text.t(' Thiếu nhật ký của {n} agent con.').format(n=missing[1])
+    return out
+
+
 def _clock(value):
     stamp = tracking._at(value)
-    return stamp.astimezone().strftime('%H:%M:%S · %d/%m/%Y') if stamp else 'Chưa rõ giờ'
+    return stamp.astimezone().strftime('%H:%M:%S · %d/%m/%Y') if stamp else tracking_text.t('Chưa rõ giờ')
 
 
 def _hm(value):
@@ -80,8 +92,13 @@ def category(row):
 def lane_of(row):
     agent = row.get('agent_id') or ''
     kind = row.get('observation') or row['kind']
-    if kind == 'background_shell': return 'Lệnh nền'
-    return 'Agent con · ' + session_transcript.clean(agent) if agent else 'Phiên chính'
+    if kind == 'background_shell': return tracking_text.t('Lệnh nền')
+    return tracking_text.t('Agent con') + ' · ' + session_transcript.clean(agent) if agent else tracking_text.t('Phiên chính')
+
+
+def _lane_order(name):
+    """Main session first, background commands last, the sub-agents between them."""
+    return name != tracking_text.t('Phiên chính'), name == tracking_text.t('Lệnh nền'), name
 
 
 def label_of(row):
@@ -89,7 +106,7 @@ def label_of(row):
     label = LABELS.get(kind) or LABELS.get(row.get('hook')) or 'Sự kiện'
     if kind in SESSION_INPUT_LABELS: label = input_label(row)
     if kind == 'tool_call' and row.get('hook') == 'PostToolUseFailure': label = LABELS['PostToolUseFailure']
-    return label
+    return tracking_text.t(label)
 
 
 def _normal(event):
@@ -118,10 +135,10 @@ def stats(rows):
 def _read(state_root, selector, project_id, selected=None):
     reader, source = tracking._source(state_root)
     if source['status'] != 'ok':
-        raise LedgerError(source['detail'])
+        raise LedgerError(tracking_text.t(source['detail']))
     with reader.transaction() as conn:
         if conn is None:
-            raise LedgerError('Sổ không mở được.')
+            raise LedgerError(tracking_text.t('Sổ không mở được.'))
         task = tracking._find(conn, reader, selector, project_id)
         revision = owner_results.latest_revision(conn, task['id'])
         args = (task['id'], *KINDS)
@@ -135,7 +152,7 @@ def _read(state_root, selector, project_id, selected=None):
         if selected is not None:
             session = next((r['sid'] for r in sessions if _key(r['sid']) == selected), None)
             if session is None:
-                raise LedgerError('Phiên chưa được ghi nhận cho việc này.')
+                raise LedgerError(tracking_text.t('Phiên chưa được ghi nhận cho việc này.'))
         records = conn.execute('SELECT kind, payload, created_at' + where + (" AND json_extract(payload,'$.session')=?" if session else '')
                                + ' ORDER BY seq', (*args, session) if session else args).fetchall()
     rows = sorted((_normal(e) for e in records), key=lambda r: r['time'])
@@ -149,7 +166,7 @@ def observed(state_root, selector, project_id):
         latest = sessions[0]['sid']
         rows = [r for r in rows if r.get('session') == latest]
     return {'rows': rows, 'stats': stats(rows), 'last_at': rows[-1]['time'] if rows else '',
-            'range': ('từ ' + _hm(rows[0]['time']) + ' đến ' + _hm(rows[-1]['time'])) if rows else ''}
+            'range': tracking_text.t('từ {first} đến {last}').format(first=_hm(rows[0]['time']), last=_hm(rows[-1]['time'])) if rows else ''}
 
 
 # ---- drawing -----------------------------------------------------------------------------------------------------------------------------
@@ -178,11 +195,12 @@ def lanes_svg(rows, window=None):
     t1 = max(times)
     t0 = max(min(times), t1 - window) if window else min(times)
     if t1 - t0 < 60: t0, t1 = t0 - 30, t1 + 30
-    lanes = sorted({lane_of(r) for r in rows}, key=lambda name: (name != 'Phiên chính', name == 'Lệnh nền', name))
+    lanes = sorted({lane_of(r) for r in rows}, key=_lane_order)
     W, L0, R, top, lane_h = 1000, 170, 16, 26, 34
     H = top + lane_h * len(lanes) + 8
     x = lambda t: L0 + (t - t0) / (t1 - t0) * (W - L0 - R)
-    g = [f'<svg class="lanes" viewBox="0 0 {W} {H}" role="img" aria-label="Các bước theo thời gian: {len(rows)} bước, {len(lanes)} làn">']
+    chart_name = tracking_text.t('Các bước theo thời gian: {steps} bước, {lanes} làn').format(steps=len(rows), lanes=len(lanes))
+    g = [f'<svg class="lanes" viewBox="0 0 {W} {H}" role="img" aria-label="{chart_name}">']
     span = t1 - t0
     step = next((s for s in (60, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400) if span / s <= 8), 86400)
     tick = (int(t0 // step) + 1) * step
@@ -207,7 +225,8 @@ def lanes_svg(rows, window=None):
 
 
 def legend_row():
-    return '<ul class="legend-row">' + ''.join(f'<li>{tracking_dashboard._shape(k)}{w}</li>' for k, w in tracking_dashboard.STEP_KINDS) + '</ul>'
+    return ('<ul class="legend-row">' + ''.join(f'<li>{tracking_dashboard._shape(k)}{tracking_text.t(w)}</li>' for k, w in tracking_dashboard.STEP_KINDS)
+            + '</ul>')
 
 
 def step_list(rows, reading):
@@ -223,7 +242,7 @@ def step_list(rows, reading):
         content = f'<details><summary>{title}</summary><p>{detail}</p></details>' if detail else f'<span class="st1">{title}</span>'
         lanes[lane_of(r)].append('<li>' + content + '</li>')
     return ''.join(f'<section class="lane-list"><h3>{escape(lane)}</h3><ol class="plain slist">{"".join(items)}</ol></section>'
-                   for lane, items in sorted(lanes.items(), key=lambda pair: (pair[0] != 'Phiên chính', pair[0] == 'Lệnh nền', pair[0])))
+                   for lane, items in sorted(lanes.items(), key=lambda pair: _lane_order(pair[0])))
 
 
 def per_quarter_svg(rows):
@@ -237,7 +256,8 @@ def per_quarter_svg(rows):
     top = max(buckets.values())
     bw = max(2, min(26, (W - L0 - 8) / n * .7))
     slot = (W - L0 - 8) / n
-    g = [f'<svg class="chart" viewBox="0 0 {W} {H}" role="img" aria-label="Số bước mỗi 15 phút; cao nhất {top}">',
+    chart_name = tracking_text.t('Số bước mỗi 15 phút; cao nhất {top}').format(top=top)
+    g = [f'<svg class="chart" viewBox="0 0 {W} {H}" role="img" aria-label="{chart_name}">',
          f'<line class="base" x1="{L0}" x2="{W - 8}" y1="{H - B}" y2="{H - B}"/><text x="{L0 - 6}" y="{T + 4}" text-anchor="end">{top}</text>'
          f'<text x="{L0 - 6}" y="{H - B + 4}" text-anchor="end">0</text>']
     for i in range(n):
@@ -245,7 +265,7 @@ def per_quarter_svg(rows):
         if not v: continue
         h = v / top * (H - B - T)
         g.append(f'<rect x="{L0 + i * slot + (slot - bw) / 2:.1f}" y="{H - B - h:.1f}" width="{bw:.1f}" height="{h:.1f}" rx="1.5" fill="var(--c-doc)">'
-                 f'<title>{dt.datetime.fromtimestamp(start + i * 900).strftime("%H:%M")}: {v} bước</title></rect>')
+                 f'<title>{dt.datetime.fromtimestamp(start + i * 900).strftime("%H:%M")}: {tracking_text.t("{n} bước").format(n=v)}</title></rect>')
     for i in sorted({0, n // 2, n - 1}):
         g.append(f'<text x="{L0 + i * slot + slot / 2:.1f}" y="{H - 5}" text-anchor="middle">{dt.datetime.fromtimestamp(start + i * 900).strftime("%H:%M")}</text>')
     return ''.join(g) + '</svg>'
@@ -257,12 +277,12 @@ def by_kind_svg(rows):
     top = max(counts.values())
     W, row_h = 600, 24
     H = row_h * len(tracking_dashboard.STEP_KINDS) + 4
-    g = [f'<svg class="chart" viewBox="0 0 {W} {H}" role="img" aria-label="Số bước theo loại">']
+    g = [f'<svg class="chart" viewBox="0 0 {W} {H}" role="img" aria-label="{tracking_text.t("Số bước theo loại")}">']
     colors = {'read': 'c-doc', 'edit': 'c-sua', 'cmd': 'c-lenh', 'check': 'c-kiem', 'agent': 'c-agent', 'talk': 'c-giao', 'other': 'c-khac'}
     for i, (k, word) in enumerate(tracking_dashboard.STEP_KINDS):
         y = i * row_h + 4
         w = counts[k] / top * (W - 220)
-        g.append(f'<text x="0" y="{y + 13}">{word}</text><rect x="110" y="{y + 3}" width="{W - 220}" height="12" rx="3" fill="var(--idle-bg)"/>'
+        g.append(f'<text x="0" y="{y + 13}">{tracking_text.t(word)}</text><rect x="110" y="{y + 3}" width="{W - 220}" height="12" rx="3" fill="var(--idle-bg)"/>'
                  f'<rect x="110" y="{y + 3}" width="{max(0, w):.1f}" height="12" rx="3" fill="var({"--" + colors[k]})"/><text x="{W - 4}" y="{y + 13}" text-anchor="end">{counts[k]}</text>')
     return ''.join(g) + '</svg>'
 
@@ -315,73 +335,90 @@ def page(state_root, selector, project_id, selected, *, comparison=True):
     s = stats(rows)
     empty = not rows
     first, last = (rows[0]['time'], rows[-1]['time']) if rows else (None, None)
-    head = (f'<div class="vhead"><h2>Phiên Claude</h2>{tracking_dashboard.source_chip(dt.datetime.now(dt.timezone.utc), "Phiên Claude")}'
-            + chip(f'{len(sessions)} phiên đã quan sát' if sessions else 'chưa quan sát phiên nào', None, 'eye')
-            + f'<a class="chip t-run" href="/sessions" title="Chọn việc khác">{icon("list", "sm")}Lọc theo việc {escape(name)} ×</a></div>')
-    head += (f'<p class="range">Khung giờ của {"phiên đang xem" if session else "các phiên"}: từ {_clock(first)} đến {_clock(last)}. Bước lấy từ quan sát của hook trong sổ.</p>'
-             if rows else f'<p class="range">Chưa quan sát phiên Claude nào gắn với việc {escape(name)}: hook quan sát chưa ghi gì vào sổ cho việc này.</p>')
+    say = tracking_text.t
+    head = (f'<div class="vhead"><h2>{say("Phiên Claude")}</h2>{tracking_dashboard.source_chip(dt.datetime.now(dt.timezone.utc), "Phiên Claude")}'
+            + chip(say('{n} phiên đã quan sát').format(n=len(sessions)) if sessions else say('chưa quan sát phiên nào'), None, 'eye')
+            + f'<a class="chip t-run" href="{tracking_text.href("/sessions")}" title="{say("Chọn việc khác")}">{icon("list", "sm")}'
+            + say('Lọc theo việc {name} ×').format(name=escape(name)) + '</a></div>')
+    if rows:
+        window_text = (say('Khung giờ của phiên đang xem: từ {first} đến {last}. Bước lấy từ quan sát của hook trong sổ.') if session else
+                       say('Khung giờ của các phiên: từ {first} đến {last}. Bước lấy từ quan sát của hook trong sổ.'))
+        head += '<p class="range">' + window_text.format(first=_clock(first), last=_clock(last)) + '</p>'
+    else:
+        head += ('<p class="range">' + say('Chưa quan sát phiên Claude nào gắn với việc {name}: hook quan sát chưa ghi gì vào sổ cho việc này.')
+                 .format(name=escape(name)) + '</p>')
     if reading is not None and reading.note:
-        head += f'<p role="status" class="empty-st">{icon("warn", "sm", "wait")}<span>{escape(reading.note.strip())}</span></p>'
+        head += f'<p role="status" class="empty-st">{icon("warn", "sm", "wait")}<span>{escape(_note(reading.note).strip())}</span></p>'
     models = ', '.join(escape(m) for m in sorted(reading.models)) if reading and reading.models else ''
     tokens = sum(reading.usage.values()) if reading and reading.usage else None
     cost = None
     if reading is not None and reading.cost is not None:
-        cost = f'{reading.cost:,.4f} USD' + ((' · từ ' + escape(reading.cost_since)) if reading.cost_since else ' · chưa rõ thời điểm bắt đầu')
+        cost = f'{reading.cost:,.4f} USD' + ' · ' + (say('từ {date}').format(date=escape(reading.cost_since)) if reading.cost_since
+                                                      else say('chưa rõ thời điểm bắt đầu'))
     tile = lambda name_, value, word, bad=False: (f'<div class="ntile{" bad" if bad else ""}">{icon(name_)}<span><b>{value}</b><small>{word}</small></span></div>')
     dash = '–'
-    strip = (f'<div class="swho"><b>{icon("robot")}{models or ("Chưa có model" if session else "Model: chọn một phiên")}</b>'
-             f'<span>{("Số dưới đây: " + _hm(first) + " đến " + _hm(last)) if rows else "Chưa quan sát"}</span></div>'
-             + tile('steps', dash if empty else s['steps'], 'bước') + tile('code', dash if empty else s['commands'], 'lệnh')
-             + tile('pencil', dash if empty else s['edits'], 'sửa') + tile('robot', dash if empty else s['agents'], 'nhánh agent')
-             + tile('warn', dash if empty else s['errors'], 'lệnh lỗi', bool(s['errors']))
-             + tile('out', f'{tokens:,}' if tokens is not None else dash, 'token (vào, ra, đệm)')
-             + tile('coin', escape(cost.split(' · ')[0]) if cost else dash, 'chi phí ước tính'))
+    strip = (f'<div class="swho"><b>{icon("robot")}{models or (say("Chưa có model") if session else say("Model: chọn một phiên"))}</b>'
+             f'<span>{say("Số dưới đây: {first} đến {last}").format(first=_hm(first), last=_hm(last)) if rows else say("Chưa quan sát")}</span></div>'
+             + tile('steps', dash if empty else s['steps'], say('bước', 'count')) + tile('code', dash if empty else s['commands'], say('lệnh', 'count'))
+             + tile('pencil', dash if empty else s['edits'], say('sửa', 'count')) + tile('robot', dash if empty else s['agents'], say('nhánh agent'))
+             + tile('warn', dash if empty else s['errors'], say('lệnh lỗi', 'count'), bool(s['errors']))
+             + tile('out', f'{tokens:,}' if tokens is not None else dash, say('token (vào, ra, đệm)'))
+             + tile('coin', escape(cost.split(' · ')[0]) if cost else dash, say('chi phí ước tính')))
     picker = ''
     if sessions:
         links = ''.join(f'<a href="{_url("/sessions", **scope, session=_key(r["sid"]))}"' + (' aria-current="page"' if r['sid'] == session else '')
                         + f'>{_show(r["sid"])}</a>' for r in sessions)
-        picker = (f'<nav class="picker" aria-label="Chọn phiên">{icon("eye", "sm")}<span class="mut">{len(sessions)} phiên:</span><span class="segs">'
-                  f'<a href="{_url("/sessions", **scope)}"' + ('' if session else ' aria-current="page"') + f'>Tất cả</a>{links}</span></nav>')
+        picker = (f'<nav class="picker" aria-label="{say("Chọn phiên")}">{icon("eye", "sm")}<span class="mut">'
+                  + say('{n} phiên', 'bar').format(n=len(sessions)) + ':</span><span class="segs">'
+                  f'<a href="{_url("/sessions", **scope)}"' + ('' if session else ' aria-current="page"') + f'>{say("Tất cả")}</a>{links}</span></nav>')
     if empty:
-        did = f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>Chưa quan sát: không có bước nào của Claude được ghi cho việc này, nên chưa có làn phiên chính, agent con hay lệnh chạy ngầm.</span></p>'
+        did = (f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>'
+               + say('Chưa quan sát: không có bước nào của Claude được ghi cho việc này, nên chưa có làn phiên chính, agent con hay lệnh chạy ngầm.')
+               + '</span></p>')
     else:
         svgs = ''.join(f'<div data-lanes="{key}"' + ('' if key == 'all' else ' hidden') + f'>{lanes_svg(rows, window)}</div>' for key, _w, window in WINDOWS)
-        did = (f'<div class="ctl"><span class="segs" role="group" aria-label="Khung giờ">'
-               + ''.join(f'<button type="button" data-window="{key}" aria-pressed="{str(key == "all").lower()}">{word}</button>' for key, word, _ in WINDOWS)
-               + f'</span><span class="wlabel">{_hm(first)}–{_hm(last)}, {s["steps"]} bước</span></div>{svgs}{legend_row()}'
+        did = (f'<div class="ctl"><span class="segs" role="group" aria-label="{say("Khung giờ")}">'
+               + ''.join(f'<button type="button" data-window="{key}" aria-pressed="{str(key == "all").lower()}">{say(word)}</button>' for key, word, _ in WINDOWS)
+               + f'</span><span class="wlabel">{_hm(first)}–{_hm(last)}, {say("{n} bước").format(n=s["steps"])}</span></div>{svgs}{legend_row()}'
                f'<div class="steps-box">{step_list(rows, reading)}</div>')
-    timeline = (f'<section class="panel" aria-label="Dòng thời gian"><h3 class="ptitle">{icon("clock", "sm")}<span class="grow">Claude đã làm gì</span></h3>{did}</section>')
+    timeline = (f'<section class="panel" aria-label="{say("Dòng thời gian")}"><h3 class="ptitle">{icon("clock", "sm")}<span class="grow">{say("Claude đã làm gì")}</span></h3>{did}</section>')
     summaries = ''.join('<p>' + escape(x) + '</p>' for x in reading.summaries) if reading else ''
-    side = (f'<section class="panel side" aria-label="Tóm tắt suy luận"><h3 class="ptitle">{icon("brain", "sm")}<span class="grow">Tóm tắt suy luận</span></h3>'
-            + (f'<div class="think">{summaries or "<p>Bị che · chưa có tóm tắt.</p>"}</div>' if reading else
-               f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>{"Chưa quan sát." if empty else "Chọn một phiên để đọc tóm tắt suy luận từ nhật ký của nó."}</span></p>'))
+    thought = say('Tóm tắt suy luận')
+    hidden = '<p>' + say('Bị che · chưa có tóm tắt.') + '</p>'
+    side = (f'<section class="panel side" aria-label="{thought}"><h3 class="ptitle">{icon("brain", "sm")}<span class="grow">{thought}</span></h3>'
+            + (f'<div class="think">{summaries or hidden}</div>' if reading else
+               f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>{say("Chưa quan sát.") if empty else say("Chọn một phiên để đọc tóm tắt suy luận từ nhật ký của nó.")}</span></p>'))
     if revision:
         scoped_reader = report._Reader(state_root, task['project_id'], task['project_path'])
         receipts = owner_results.status(scoped_reader, task['id'], revision)
         if session is not None:
             receipts = [r for r in receipts if r['session'] == session]
         if receipts:
-            side += f'<h4 class="sub">{icon("person", "sm")}Kết quả lệnh chủ</h4><ul class="owner-results">' + ''.join(
-                f'<li>{_show(owner_results.LABELS[r["kind"]])} {_show(r["detail"])} · {_show(owner_results.STAGES[r["stage"]])}'
+            side += f'<h4 class="sub">{icon("person", "sm")}{say("Kết quả lệnh chủ")}</h4><ul class="owner-results">' + ''.join(
+                f'<li>{_show(say(owner_results.LABELS[r["kind"]]))} {_show(r["detail"])} · {_show(say(owner_results.STAGES[r["stage"]]))}'
                 f'<small>{_show(r["host"] or "")} {_show(r["session"] or "")}</small></li>' for r in receipts) + '</ul>'
     side += '</section>'
     if reading is not None and reading.tasks:
-        items = ''.join(f'<li class="{escape(status)}">{icon(STATE_ICONS.get(status, ("question", "unknown"))[0], "sm", STATE_ICONS.get(status, ("question", "unknown"))[1])}<span>{escape(text)} · {escape(STATES.get(status, status))}</span></li>'
+        items = ''.join(f'<li class="{escape(status)}">{icon(STATE_ICONS.get(status, ("question", "unknown"))[0], "sm", STATE_ICONS.get(status, ("question", "unknown"))[1])}<span>{escape(text)} · {escape(say(STATES.get(status, status)))}</span></li>'
                         for text, status in reading.tasks)
-        plan_list = f'<p class="small mut">Lần cập nhật {_clock(reading.tasks_at)}</p><ul class="steps">{items}</ul>'
+        plan_list = f'<p class="small mut">{say("Lần cập nhật")} {_clock(reading.tasks_at)}</p><ul class="steps">{items}</ul>'
     elif reading is not None:
-        plan_list = f'<p class="empty-st">{icon("list", "sm", "idle")}<span>Chưa có bước tự báo trong nhật ký phiên này.</span></p>'
+        plan_list = f'<p class="empty-st">{icon("list", "sm", "idle")}<span>{say("Chưa có bước tự báo trong nhật ký phiên này.")}</span></p>'
     else:
-        plan_list = f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>{"Chưa quan sát: chưa có danh sách việc Claude tự báo." if empty else "Chọn một phiên để đọc danh sách việc Claude tự báo."}</span></p>'
-    tasks_panel = (f'<section class="panel" aria-label="Danh sách việc Claude tự báo"><h3 class="ptitle">{icon("list", "sm")}<span class="grow">Danh sách việc</span>'
-                   f'{chip("Claude tự báo", "wait")}</h3>{plan_list}</section>')
-    estimate = (f'<p class="small mut">Ước tính theo nhật ký của phiên · Model: {models or "Chưa có số liệu"} · Token: {f"{tokens:,}" if tokens is not None else "Chưa có số liệu"}'
-                f' (tổng vào, ra và bộ nhớ đệm) · Chi phí ước tính theo giá niêm yết: {cost or "Chưa có số liệu"}</p>' if reading is not None else '')
-    charts = (f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>Chưa quan sát: chưa có token, loại bước hay khối suy luận để vẽ.</span></p>' if empty else
-              f'{estimate}<h4 class="sub">{icon("chart", "sm")}Bước mỗi 15 phút</h4>{per_quarter_svg(rows)}<h4 class="sub">{icon("steps", "sm")}Bước theo loại</h4>{by_kind_svg(rows)}'
-              + (f'<h4 class="sub">{icon("brain", "sm")}Khối suy luận</h4><p class="small">{len(reading.summaries)} tóm tắt suy luận trong nhật ký; phần suy luận gốc bị che.</p>' if reading is not None else ''))
-    charts_panel = (f'<section class="panel" aria-label="Biểu đồ"><h3 class="ptitle">{icon("chart", "sm")}<span class="grow">Token, loại bước, suy luận</span></h3>{charts}</section>')
-    body = (f'<div class="pc">{head}<div class="strip" aria-label="Tóm tắt phiên">{strip}</div>{picker}<div class="pgrid">{timeline}{side}</div>'
+        plan_list = f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>{say("Chưa quan sát: chưa có danh sách việc Claude tự báo.") if empty else say("Chọn một phiên để đọc danh sách việc Claude tự báo.")}</span></p>'
+    tasks_panel = (f'<section class="panel" aria-label="{say("Danh sách việc Claude tự báo")}"><h3 class="ptitle">{icon("list", "sm")}<span class="grow">{say("Danh sách việc")}</span>'
+                   f'{chip(say("Claude tự báo"), "wait")}</h3>{plan_list}</section>')
+    none = say('Chưa có số liệu')
+    estimate = ('<p class="small mut">' + say('Ước tính theo nhật ký của phiên · Model: {model} · Token: {tokens} (tổng vào, ra và bộ nhớ đệm) · Chi phí ước tính theo giá niêm yết: {cost}')
+                .format(model=models or none, tokens=f'{tokens:,}' if tokens is not None else none, cost=cost or none)
+                + '</p>' if reading is not None else '')
+    charts = (f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>{say("Chưa quan sát: chưa có token, loại bước hay khối suy luận để vẽ.")}</span></p>' if empty else
+              f'{estimate}<h4 class="sub">{icon("chart", "sm")}{say("Bước mỗi 15 phút")}</h4>{per_quarter_svg(rows)}<h4 class="sub">{icon("steps", "sm")}{say("Bước theo loại")}</h4>{by_kind_svg(rows)}'
+              + (f'<h4 class="sub">{icon("brain", "sm")}{say("Khối suy luận")}</h4><p class="small">'
+                 + say('{n} tóm tắt suy luận trong nhật ký; phần suy luận gốc bị che.').format(n=len(reading.summaries)) + '</p>' if reading is not None else ''))
+    measures = say('Token, loại bước, suy luận')
+    charts_panel = (f'<section class="panel" aria-label="{say("Biểu đồ")}"><h3 class="ptitle">{icon("chart", "sm")}<span class="grow">{measures}</span></h3>{charts}</section>')
+    body = (f'<div class="pc">{head}<div class="strip" aria-label="{say("Tóm tắt phiên")}">{strip}</div>{picker}<div class="pgrid">{timeline}{side}</div>'
             f'<div class="prow">{tasks_panel}{charts_panel}</div></div>')
     return tracking_dashboard.document('Phiên Claude', 'sessions', body, STYLE, scope=scope, script=SCRIPT)
 
@@ -396,8 +433,10 @@ def picker_page(state_root, project_id=None, target='/sessions'):
     title = 'Phiên Claude' if target == '/sessions' else 'Hướng đi'
     rows = ''.join(f'<li><a href="{_url(target, plan=t["selector"], project_id=t["project_id"])}">{icon("robot" if seen.get(t.get("id")) else "eyeoff", "sm", "run" if seen.get(t.get("id")) else "idle")}'
                    f'<span>{escape(t.get("row_title") or plan_name(t["selector"]))}</span></a> '
-                   + (chip(f'{seen[t["id"]]} phiên', 'run') if seen.get(t.get('id')) else chip('chưa quan sát')) + '</li>' for t in tasks)
-    body = (f'<div class="pc"><div class="vhead"><h2>{title}</h2>{tracking_dashboard.source_chip(value["generated_at"])}</div>'
-            f'<p class="range">Chọn một việc. Việc có phiên Claude đã quan sát đứng trước.</p><ul class="plain picklist">{rows or "<li>Sổ chưa có việc nào.</li>"}</ul></div>')
+                   + (chip(tracking_text.t('{n} phiên').format(n=seen[t["id"]]), 'run') if seen.get(t.get('id')) else chip(tracking_text.t('chưa quan sát')))
+                   + '</li>' for t in tasks)
+    nothing = '<li>' + tracking_text.t('Sổ chưa có việc nào.') + '</li>'
+    body = (f'<div class="pc"><div class="vhead"><h2>{tracking_text.t(title)}</h2>{tracking_dashboard.source_chip(value["generated_at"])}</div>'
+            f'<p class="range">{tracking_text.t("Chọn một việc. Việc có phiên Claude đã quan sát đứng trước.")}</p><ul class="plain picklist">{rows or nothing}</ul></div>')
     style = STYLE + '.picklist{display:grid;gap:6px}.picklist a{display:inline-flex;align-items:center;gap:6px;text-decoration:none}.picklist a:hover{text-decoration:underline}'
     return tracking_dashboard.document(title, 'sessions' if target == '/sessions' else 'direction', body, style)

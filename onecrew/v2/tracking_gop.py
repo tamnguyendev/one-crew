@@ -26,7 +26,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from ..ledger import LedgerError
-from . import namespaces, session_observe, tracking, tracking_sessions
+from . import namespaces, session_observe, tracking, tracking_sessions, tracking_text
 
 PORT_FILE = 'tracking.json'
 KEYS = ('so', 'de_xuat_tu', 'phien_claude_thu_muc')
@@ -64,7 +64,7 @@ def mask(value, limit=400):
     """The text with secrets (the shared redaction), keys, e-mails and paths masked, cut to `limit` characters AFTER masking."""
     text = session_observe._clean(str(value or ''), 20000) or ''
     for pattern, word in _MASKS:
-        text = pattern.sub(word, text)
+        text = pattern.sub(word.replace(_PATH, tracking_text.t(_PATH)) if _PATH in word else tracking_text.t(word), text)
     return text if len(text) <= limit else text[:limit - 1] + '…'
 
 
@@ -128,7 +128,7 @@ def ledger_root(view, key):
     for ledger in view['ledgers']:
         if ledger['id'] == key:
             return ledger['root']
-    raise LedgerError('Sổ này không nằm trong các sổ trang đang xem.')
+    raise LedgerError(tracking_text.t('Sổ này không nằm trong các sổ trang đang xem.'))
 
 
 def _old(selector):
@@ -204,10 +204,10 @@ def overview(view, *, project_id=None, reuse_seconds=0, comparison=True):
             value = tracking.overview(ledger['root'], project_id=project_id if ledger['own'] else None, reuse_seconds=reuse_seconds,
                                       comparison=comparison)
         except Exception as error:
-            notes.append(f'sổ {ledger["label"]}: không đọc được ({type(error).__name__})')
+            notes.append(tracking_text.t('sổ {label}: không đọc được ({error})').format(label=ledger['label'], error=type(error).__name__))
             continue
         if value['source']['status'] != 'ok':
-            notes.append(f'sổ {ledger["label"]}: {value["source"]["status"]}')
+            notes.append(tracking_text.t('sổ {label}: {status}').format(label=ledger['label'], status=value['source']['status']))
         for project in value['projects']:
             for task in project['tasks']:
                 task['so'] = {'id': ledger['id'], 'label': ledger['label'], 'own': ledger['own'], 'old': _old(task.get('selector'))}
@@ -242,7 +242,7 @@ def cached_overview(view, *, project_id=None, comparison=False):
             except OSError:
                 out.append(None)
         return tuple(out)
-    key = (tuple((l['id'], l['label']) for l in view['ledgers']), project_id, comparison)
+    key = (tracking_text.lang(), tuple((l['id'], l['label']) for l in view['ledgers']), project_id, comparison)
     state = tuple(stamp(l['root']) for l in view['ledgers'])
     with _MERGED_LOCK:
         got = _MERGED.get(key)
@@ -258,13 +258,13 @@ def proposals(view):
     """(the "- " bullets of the named file, a note). The file is opened for reading only."""
     path = view.get('proposals')
     if path is None:
-        return [], 'Chưa chỉ định tệp đề xuất (tracking.json "de_xuat_tu").'
+        return [], tracking_text.t('Chưa chỉ định tệp đề xuất (tracking.json "de_xuat_tu").')
     try:
         text = path.read_text(encoding='utf-8-sig', errors='replace')[:400000]
     except OSError:
-        return [], 'Không đọc được tệp đề xuất.'
+        return [], tracking_text.t('Không đọc được tệp đề xuất.')
     found = [mask(m.group(1).strip(), 500) for m in re.finditer(r'(?m)^[ \t]*[-*][ \t]+(\S.*)$', text)]
-    return found[:PROPOSALS_CAP], '' if found else 'Tệp đề xuất không có gạch đầu dòng nào.'
+    return found[:PROPOSALS_CAP], '' if found else tracking_text.t('Tệp đề xuất không có gạch đầu dòng nào.')
 
 
 # ---- transcripts of the listed folders ---------------------------------------------------------------------------------------------------
@@ -351,12 +351,12 @@ def _scan(path, session, agent):
                         body = next((data[k] for k in ('message', 'prompt', 'content') if isinstance(data.get(k), str) and data[k].strip()), '')
                         lines = [x.strip() for x in body.splitlines() if x.strip()][:3]
                         if name in ('Agent', 'Task'):
-                            to = 'agent con ' + str(data.get('subagent_type') or 'agent')
+                            to = tracking_text.t('agent con ') + str(data.get('subagent_type') or 'agent')
                         elif name == 'mcp__ccd_session__start_session':
-                            to = 'phiên mới'
+                            to = tracking_text.t('phiên mới')
                         else:
-                            to = str(data.get('to') or data.get('session_id') or NONE)
-                            to = 'phiên khác' if to.startswith(('uds:', 'local_')) else to
+                            to = str(data.get('to') or data.get('session_id') or tracking_text.t(NONE))
+                            to = tracking_text.t('phiên khác') if to.startswith(('uds:', 'local_')) else to
                         handovers.append({'at': at, 'session': session, 'agent': agent, 'tool': name, 'id': str(block.get('id') or ''),
                                           'to': mask(to, 80), 'label': mask(label, 200) if isinstance(label, str) else '',
                                           'lines': [mask(x, 200) for x in lines]})
@@ -367,7 +367,7 @@ def transcripts(view):
     """{titles: {session: name}, handovers: [...], steps: [...]} of the listed folders only; nothing at all when none is listed."""
     out = {'titles': {}, 'handovers': [], 'steps': []}
     for mtime, size, path, session, agent in _files(view):
-        key = str(path)
+        key = (str(path), tracking_text.lang())          # the scan holds built words (recipient, masks)
         got = _FILE_CACHE.get(key)
         if not got or got[0] != (mtime, size):
             try:
@@ -414,7 +414,7 @@ def observed(view):
                          last=item['time'])
             if item.get('hook') == 'PreToolUse' and item.get('tool') in DELEGATION:
                 handovers.append({'at': str(item['time']), 'session': sid, 'agent': item.get('agent_id') or '', 'tool': item['tool'],
-                                  'id': str(item.get('tool_use_id') or ''), 'to': NONE,
+                                  'id': str(item.get('tool_use_id') or ''), 'to': tracking_text.t(NONE),
                                   'label': mask(item.get('summary'), 200) if item.get('summary') else '', 'lines': [], 'so': ledger['id']})
         sessions += by.values()
     sessions.sort(key=lambda s: str(s['last']), reverse=True)
@@ -455,36 +455,37 @@ def task_href(plan):
     query = {'plan': plan['selector'], 'project_id': plan['project_id']}
     if not plan['own']:
         query['so'] = plan['so']
-    return '?' + urlencode(query) + '#viec'
+    return tracking_text.href('?' + urlencode(query) + '#viec')
 
 
 def _session_href(entry):
     query = {'plan': entry['selector'], 'project_id': entry['project_id'], 'session': tracking_sessions._key(entry['session'])}
     if not entry['own']:
         query['so'] = entry['so']
-    return '/sessions?' + urlencode(query)
+    return tracking_text.href('/sessions?' + urlencode(query))
 
 
 def _name(session, titles):
-    return titles.get(session) or 'phiên ' + mask(session, 80)[:8]
+    return titles.get(session) or tracking_text.t('phiên ') + mask(session, 80)[:8]
 
 
 def _when(value):
     stamp = tracking._at(str(value).replace('Z', '+00:00'))
-    return stamp.astimezone().strftime('%H:%M %d/%m') if stamp else NONE
+    return stamp.astimezone().strftime('%H:%M %d/%m') if stamp else tracking_text.t(NONE)
 
 
 def _day(value):
     stamp = tracking._at(str(value).replace('Z', '+00:00'))
-    return stamp.astimezone().strftime('%d/%m/%Y') if stamp else NONE
+    return stamp.astimezone().strftime('%d/%m/%Y') if stamp else tracking_text.t(NONE)
 
 
 def _state(last):
     stamp = tracking._at(str(last).replace('Z', '+00:00'))
     if not stamp:
-        return 'đã kết thúc', 'idle'
+        return tracking_text.t('đã kết thúc'), 'idle'
     age = (dt.datetime.now(dt.timezone.utc) - stamp).total_seconds()
-    return ('đang làm', 'run') if age < 120 else ('rảnh', 'wait') if age < 3600 else ('đã kết thúc', 'idle')
+    return (tracking_text.t('đang làm', 'session'), 'run') if age < 120 else (tracking_text.t('rảnh'), 'wait') if age < 3600 \
+        else (tracking_text.t('đã kết thúc'), 'idle')
 
 
 def _block(name, title, body, note=''):
@@ -500,14 +501,16 @@ def _lanes(sessions, titles):
     """The dev33 view of one session: numbers, lane chart. The latest observed session; token and cost stay behind its own page (a transcript
     is opened only for the session the reader picks)."""
     if not sessions:
-        return _empty('Chưa quan sát phiên Claude nào trong các sổ đang xem.')
+        return _empty(tracking_text.t('Chưa quan sát phiên Claude nào trong các sổ đang xem.'))
     entry = sessions[0]
     s = tracking_sessions.stats(entry['rows'])
     tiles = ''.join(f'<div class="ntile"><span><b>{value}</b><small>{word}</small></span></div>' for value, word in
-                    ((s['steps'], 'bước'), (s['commands'], 'lệnh'), (s['edits'], 'sửa'), (s['agents'], 'nhánh agent'), (s['errors'], 'lệnh lỗi'),
-                     ('–', 'token: mở phiên')))
-    return (f'<p class="range">Phiên quan sát gần nhất: <b>{escape(_name(entry["session"], titles))}</b> · sổ {escape(entry["label"])} · '
-            f'<a href="{escape(_session_href(entry))}">mở làn, số, token của phiên này</a></p><div class="strip">{tiles}</div>'
+                    ((s['steps'], tracking_text.t('bước')), (s['commands'], tracking_text.t('lệnh')), (s['edits'], tracking_text.t('sửa')),
+                     (s['agents'], tracking_text.t('nhánh agent')), (s['errors'], tracking_text.t('lệnh lỗi', 'tile')),
+                     ('–', tracking_text.t('token: mở phiên'))))
+    return (f'<p class="range">{tracking_text.t("Phiên quan sát gần nhất:")} <b>{escape(_name(entry["session"], titles))}</b> · '
+            f'{tracking_text.t("sổ {label}").format(label=escape(entry["label"]))} · '
+            f'<a href="{escape(_session_href(entry))}">{tracking_text.t("mở làn, số, token của phiên này")}</a></p><div class="strip">{tiles}</div>'
             f'<div class="gsvg">{tracking_sessions.lanes_svg(entry["rows"])}</div>{tracking_sessions.legend_row()}')
 
 
@@ -520,23 +523,24 @@ def _cards(sessions, titles):
         what = last['what'] + (' · ' + mask(last.get('tool'), 60) if last.get('tool') else '')
         cards.append(f'<a class="gcard" data-so="{entry["so"]}" href="{escape(_session_href(entry))}"><b>{escape(_name(entry["session"], titles))}</b>'
                      f'<span class="chip t-{tone}">{word}</span><span class="small">{escape(what)}</span>'
-                     f'<span class="small mut">{s["steps"]} bước · {s["commands"]} lệnh · {s["edits"]} sửa · {_when(entry["last"])}</span>'
-                     f'<span class="small mut">{escape(mask(entry["project"], 60))} · sổ {escape(entry["label"])}</span></a>')
-    return '<div class="gcards">' + ''.join(cards) + '</div>' if cards else _empty('Chưa quan sát phiên nào.')
+                     f'<span class="small mut">{s["steps"]} {tracking_text.t("bước")} · {s["commands"]} {tracking_text.t("lệnh")} · '
+                     f'{s["edits"]} {tracking_text.t("sửa")} · {_when(entry["last"])}</span>'
+                     f'<span class="small mut">{escape(mask(entry["project"], 60))} · {tracking_text.t("sổ {label}").format(label=escape(entry["label"]))}</span></a>')
+    return '<div class="gcards">' + ''.join(cards) + '</div>' if cards else _empty(tracking_text.t('Chưa quan sát phiên nào.'))
 
 
 def _flow(rows, titles, by_name):
     if not rows:
-        return _empty('Chưa quan sát lần giao việc nào.')
+        return _empty(tracking_text.t('Chưa quan sát lần giao việc nào.'))
     out, day = [], None
     for row in rows:
         if _day(row['at']) != day:
             day = _day(row['at'])
             out.append(f'<li class="gday">{day}</li>')
-        sender = ('agent con của ' if row['agent'] else '') + _name(row['session'], titles)
-        label = row['label'] or ' / '.join(row['lines']) or 'không có dòng tóm tắt'
+        sender = (tracking_text.t('agent con của ') if row['agent'] else '') + _name(row['session'], titles)
+        label = row['label'] or ' / '.join(row['lines']) or tracking_text.t('không có dòng tóm tắt')
         task = by_name.get(row['task']) if row.get('task') else None
-        link = f' <a class="chip t-run" href="{escape(task_href(task))}">việc (đoán): {escape(task["plan"])}</a>' if task else ''
+        link = f' <a class="chip t-run" href="{escape(task_href(task))}">{tracking_text.t("việc (đoán):")} {escape(task["plan"])}</a>' if task else ''
         out.append(f'<li data-so="{row.get("so", "")}"><span class="small mut">{_when(row["at"])}</span> <b>{escape(sender)}</b> → {escape(row["to"])}'
                    f'<div>{escape(label)}{link}</div></li>')
     return '<ol class="plain glist">' + ''.join(out) + '</ol>'
@@ -544,22 +548,24 @@ def _flow(rows, titles, by_name):
 
 def _steps(steps, titles):
     if not steps:
-        return _empty('Chưa có dòng BƯỚC nào (chỉ đọc nhật ký phiên của thư mục trong tracking.json "phien_claude_thu_muc").')
+        return _empty(tracking_text.t('Chưa có dòng BƯỚC nào (chỉ đọc nhật ký phiên của thư mục trong tracking.json "phien_claude_thu_muc").'))
     out = []
     for step in steps:
-        who = ('agent con của ' if step['agent'] else '') + _name(step['session'], titles)
-        after = f'<div class="small mut">Lệnh ngay sau: {escape(step["next"])}</div>' if step['next'] else '<div class="small mut">Chưa thấy lệnh sau đó</div>'
-        out.append(f'<li><span class="small mut">{_when(step["at"])} · {escape(who)}</span><div>BƯỚC: {escape(step["text"])} '
-                   f'<span class="chip t-wait">chưa xác thực</span></div>{after}</li>')
-    return f'<p class="small mut">Dòng {STEP_LABEL}: chỉ để xem, không tính đạt, xong hay tiến độ.</p><ol class="plain glist">{"".join(out)}</ol>'
+        who = (tracking_text.t('agent con của ') if step['agent'] else '') + _name(step['session'], titles)
+        after = f'<div class="small mut">{tracking_text.t("Lệnh ngay sau:")} {escape(step["next"])}</div>' if step['next'] \
+            else f'<div class="small mut">{tracking_text.t("Chưa thấy lệnh sau đó")}</div>'
+        out.append(f'<li><span class="small mut">{_when(step["at"])} · {escape(who)}</span><div>{tracking_text.t("BƯỚC:")} {escape(step["text"])} '
+                   f'<span class="chip t-wait">{tracking_text.t("chưa xác thực")}</span></div>{after}</li>')
+    head = tracking_text.t('Dòng {label}: chỉ để xem, không tính đạt, xong hay tiến độ.').format(label=tracking_text.t(STEP_LABEL))
+    return f'<p class="small mut">{head}</p><ol class="plain glist">{"".join(out)}</ol>'
 
 
 def _strip(items):
     if not items:
-        return _empty('Không có việc nào đang mở trong các sổ đang xem.')
+        return _empty(tracking_text.t('Không có việc nào đang mở trong các sổ đang xem.'))
     return '<div class="gstrip">' + ''.join(
         f'<a class="gtask" data-viec="{escape(p["plan"])}" data-so="{p["so"]}" href="{escape(task_href(p))}" title="{escape(p["title"] or p["plan"])}">'
-        f'<b>{escape(p["plan"])}</b><span class="small mut">{escape(p["label"])} · {escape(STATUS_WORD.get(p["status"], p["status"]))}</span></a>'
+        f'<b>{escape(p["plan"])}</b><span class="small mut">{escape(p["label"])} · {escape(tracking_text.t(STATUS_WORD.get(p["status"], p["status"])))}</span></a>'
         for p in items) + '</div>'
 
 
@@ -568,9 +574,9 @@ STATUS_WORD = {'proposed': 'chờ duyệt', 'approved': 'đang làm', 'accepted'
 
 def switch(view):
     buttons = ''.join(f'<button type="button" data-gso="{l["id"]}" data-so="{l["id"]}" aria-pressed="false">{escape(l["label"])}'
-                      + (' (không đọc được)' if l['missing'] else '') + '</button>' for l in view['ledgers'])
-    return ('<nav class="gswitch" data-khoi="loc-so" aria-label="Lọc theo sổ"><span class="mut small">Sổ:</span><span class="segs">'
-            f'<button type="button" data-gso="" aria-pressed="true">Tất cả</button>{buttons}</span></nav>')
+                      + (tracking_text.t(' (không đọc được)') if l['missing'] else '') + '</button>' for l in view['ledgers'])
+    return (f'<nav class="gswitch" data-khoi="loc-so" aria-label="{tracking_text.t("Lọc theo sổ")}"><span class="mut small">{tracking_text.t("Sổ:")}</span><span class="segs">'
+            f'<button type="button" data-gso="" aria-pressed="true">{tracking_text.t("Tất cả")}</button>{buttons}</span></nav>')
 
 
 def render(view):
@@ -584,16 +590,18 @@ def render(view):
         by_name[plan['plan']] = plan
     items = strip(view, plans)
     old = sum(p['old'] for p in open_plans(view, plans))
-    note = f'<span class="chip">{len(items)} việc mở</span>' + (f'<span class="chip">{old} việc {OLD_WORD} ở tab Công việc</span>' if old else '')
+    note = f'<span class="chip">{tracking_text.t("{n} việc mở").format(n=len(items))}</span>' \
+        + (f'<span class="chip">{tracking_text.t("{n} việc {word} ở tab Công việc").format(n=old, word=tracking_text.t(OLD_WORD))}</span>' if old else '')
     found, why = proposals(view)
     listed = '<ul>' + ''.join(f'<li>{escape(x)}</li>' for x in found) + '</ul>' if found else _empty(why)
-    section = ('<section id="gop-phien" aria-label="Phiên Claude">'
-               + _block('dai-viec', 'Việc', _strip(items), note)
-               + _block('the-luoi', 'Phiên', _cards(sessions, titles))
-               + _block('lan', 'Claude đã làm gì', _lanes(sessions, titles))
-               + _block('luong', 'Luồng giao việc', _flow(rows, titles, by_name))
-               + _block('buoc', 'Bước agent tự báo', _steps(read['steps'], titles), '<span class="chip t-wait">chưa xác thực</span>')
-               + _block('de-xuat', 'Đề xuất chờ bạn', listed)
+    section = (f'<section id="gop-phien" aria-label="{tracking_text.t("Phiên Claude")}">'
+               + _block('dai-viec', tracking_text.t('Việc', 'gop'), _strip(items), note)
+               + _block('the-luoi', tracking_text.t('Phiên'), _cards(sessions, titles))
+               + _block('lan', tracking_text.t('Claude đã làm gì'), _lanes(sessions, titles))
+               + _block('luong', tracking_text.t('Luồng giao việc'), _flow(rows, titles, by_name))
+               + _block('buoc', tracking_text.t('Bước agent tự báo'), _steps(read['steps'], titles),
+                        f'<span class="chip t-wait">{tracking_text.t("chưa xác thực")}</span>')
+               + _block('de-xuat', tracking_text.t('Đề xuất chờ bạn'), listed)
                + '</section>')
     return switch(view), section
 
