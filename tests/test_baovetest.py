@@ -230,6 +230,15 @@ class TestBaoVeTest(HookFixture):
                         self.assertEqual(lint.head_state(plain), ('no_repo', []))
                 (plain / 'HEAD').write_text('ref: refs/heads/feature/one.two-3_x\n', encoding='utf-8')
                 self.assertEqual(lint.head_state(plain), ('error', []))
+                for written in (b'ref:refs/heads/main\n', b'ref:\trefs/heads/main\n', b'ref:  refs/heads/main\n', b'ref: refs/heads/main \n',
+                                b'ref: refs/heads/main\n\n', b'0' * 40 + b' \n'):          # git writes none of these
+                    with self.subTest(head=written):
+                        (plain / 'HEAD').write_bytes(written)
+                        self.assertEqual(lint.head_state(plain), ('no_repo', []))
+                for written in (b'ref: refs/heads/main', b'ref: refs/heads/main\n', b'0' * 64 + b'\n'):
+                    with self.subTest(head=written):
+                        (plain / 'HEAD').write_bytes(written)
+                        self.assertEqual(lint.head_state(plain), ('error', []))
 
     def test_the_common_folder_git_names_is_taken_as_written(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -351,7 +351,7 @@ def _git_read(project, *args):
                           creationflags=0x08000000 if os.name == 'nt' else 0)
 
 
-_HEAD_CONTENT = re.compile(rb'(?:ref:[ \t]*(?P<ref>refs/\S+)|[0-9a-f]{40}|[0-9a-f]{64})\s*\Z')      # what git writes in a HEAD file
+_HEAD_CONTENT = re.compile(rb'(?:ref: (?P<ref>refs/[^\r\n]+)|[0-9a-f]{40}|[0-9a-f]{64})(?:\r?\n)?\Z')      # a HEAD file as git writes it
 # what a ref name may not hold (git check-ref-format): "..", "@{", control characters, blanks, ~^:?*[\, an empty part, a part that starts with
 # "." or ends with ".lock", and a final "." or "/"
 _BAD_REF = re.compile(rb'\.\.|@\{|[\x00-\x20\x7f~^:?*\[\\]|//|(?:\A|/)\.|\.lock(?:/|\Z)|[./]\Z')
