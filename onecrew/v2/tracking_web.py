@@ -1600,7 +1600,8 @@ function chainTrouble(chain){   // before any merge, a worker that failed or who
 function chainOutcome(chain,fallback,d){
   if(d.acceptance==='accepted')return fallback;
   var trouble=chainTrouble(chain);
-  if(d.verification==='failed'||['failed','blocked','cancelled','cancelling','paused','waiting_input'].includes(d.execution))return trouble&&fallback.tone!=='attention'?trouble:fallback;
+  if(d.verification==='failed'||['failed','blocked','cancelled','cancelling','paused','waiting_input'].includes(d.execution))   // the worker is always named; a headline
+    return !trouble?fallback:fallback.tone==='attention'&&fallback.headline?{headline:trouble.headline+' · '+fallback.headline,tone:'attention'}:trouble;           // that already asks for attention is kept after it
   if(trouble)return trouble;
   if(chain.latest_status==='unavailable')return {headline:'Chưa xác minh được lượt QA mới nhất',tone:'attention'};
   if(chain.latest_status==='pending')return {headline:'Đang chờ kết quả QA mới',tone:'neutral'};

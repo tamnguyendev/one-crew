@@ -74,6 +74,27 @@ class TestTrangCV(Fixture):
         got = self.headline([('Kiro', 'failed'), ('Codex', 'returned')])
         self.assertEqual((got['headline'], got['tone']), ('Kiro gặp lỗi', 'attention'))
 
+    def test_f1_failed_worker_is_named_when_the_job_already_needs_attention(self):
+        """Review of c31fa63 (R1): a failed, blocked or unverified job kept its own headline and dropped the worker's name."""
+        failed = {'headline': 'Lượt chạy gặp lỗi', 'tone': 'attention'}
+        for others in ([], [('Claude', 'running')], [('Claude', 'returned')]):
+            for execution in ('failed', 'blocked', 'cancelled', 'cancelling', 'paused', 'waiting_input'):
+                with self.subTest(execution=execution, others=others):
+                    got = self.headline([('Codex', 'failed'), *others], fallback=failed, execution=execution)
+                    self.assertIn('Codex gặp lỗi', got['headline'])
+                    self.assertTrue(got['headline'].endswith(' · Lượt chạy gặp lỗi'), got)
+                    self.assertEqual(got['tone'], 'attention')
+        waiting = self.headline([('Codex', 'unknown')], fallback={'headline': 'Worker đang tạm dừng', 'tone': 'neutral'}, execution='paused')
+        self.assertEqual((waiting['headline'], waiting['tone']), ('Codex chưa rõ kết quả', 'attention'))
+        quiet = self.headline([('Codex', 'returned')], fallback=failed, execution='failed')
+        self.assertEqual(quiet, failed)
+
+    def test_f1_accepted_job_keeps_its_headline(self):
+        accepted = {'headline': 'Đã nghiệm thu', 'tone': 'positive'}
+        got = self.script("chainOutcome({events:[{kind:'dispatch',to:'Codex',attempt_status:'failed'}],commit:null},%s,{acceptance:'accepted'})"
+                          % json.dumps(accepted))
+        self.assertEqual(got, accepted)
+
     # ---- F2 and P3 a -------------------------------------------------------------------------------------------------------------------
 
     def test_f2_version_is_the_version_of_main(self):
