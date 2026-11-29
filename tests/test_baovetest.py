@@ -115,6 +115,10 @@ class TestBaoVeTest(HookFixture):
         ref.write_bytes(saved)
         self.git('switch', '-q', '--orphan', 'empty')                          # HEAD names no commit, but the repository holds some
         self.assertEqual(lint.head_state(self.root)[0], 'error')
+        tip = self.git('rev-parse', branch)
+        self.git('branch', '-q', '-D', branch)                                  # no ref left at all: the commits are still in the repository
+        self.assertEqual(lint.head_state(self.root), ('error', []))
+        self.git('branch', branch, tip)
         self.git('switch', '-q', branch)
         (self.root / '.git' / 'HEAD').write_bytes(b'garbage\n')                 # git refuses the repository: not "outside git"
         self.assertEqual(lint.head_state(self.root)[0], 'error')

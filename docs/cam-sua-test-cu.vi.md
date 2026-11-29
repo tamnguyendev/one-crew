@@ -67,7 +67,7 @@ OneCrew phân biệt bốn trạng thái khi đọc danh sách tệp của HEAD:
 |---|---|---|
 | đọc được | git trả danh sách | như các mục trên |
 | ngoài git | git từ chối và không có `.git` ở thư mục dự án hay phía trên | yên lặng: không cờ, không cảnh báo, danh sách rỗng |
-| chưa có commit | kho git chưa có commit nào | yên lặng như trên |
+| chưa có commit | kho git không chứa đối tượng commit nào | yên lặng như trên |
 | lỗi đọc | git không chạy được, quá giờ, hay trả lỗi dù có kho git | xem dưới |
 
 Lỗi đọc không còn được coi là "không có test nào":
@@ -80,7 +80,7 @@ Lỗi đọc không còn được coi là "không có test nào":
 
 Cách xử lý: chạy `git -C <dự án> ls-tree -r HEAD` để thấy lỗi, sửa git, rồi xuất lại kế hoạch (`onecrew hook export <plan>` hoặc mở phiên mới).
 
-Nhánh mới chưa có commit nào (`git switch --orphan`) trong một kho đã có commit được tính là lỗi đọc cho tới khi nhánh đó có commit đầu.
+Trong một kho đã từng có commit, HEAD không trỏ tới commit nào (nhánh `git switch --orphan`, nhánh bị xóa hay hỏng) được tính là lỗi đọc cho tới khi HEAD đọc được.
 
 ## Giới hạn
 

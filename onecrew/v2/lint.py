@@ -20,7 +20,6 @@ from .plan import refuse_owner_author
 from .ownership import OWNER_ACTORS
 from .verifiers import command
 from .verifiers.reviewer import MODEL_LIKE
-from .where import git_root
 
 # The reasons of evaluate() that are about the form of the contract. The rest (unknowns open, options not chosen, advice, preconditions)
 # belong to the approval itself and say nothing about a typo, so lint leaves them to approve.
@@ -354,7 +353,7 @@ def _git_read(project, *args):
 
 def head_state(project):
     """BAOVETEST: (state, files of HEAD under the project folder, project-relative posix paths). state is
-    'ok'; 'no_repo' (outside git: git refuses and there is no .git at or above the folder); 'no_commit' (a repository that holds no commit at all);
+    'ok'; 'no_repo' (outside git: git refuses and there is no .git at or above the folder); 'no_commit' (a repository that holds no commit object);
     or 'error' (git could not be read: it cannot be started, times out, or fails although a repository is there). files is [] unless 'ok'. A failed
     read is never reported as an empty repository, so it is never taken for "there are no tests"."""
     try:
@@ -363,11 +362,17 @@ def head_state(project):
             done = _git_read(project, '-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', '-z', 'HEAD')
             if done.returncode != 0: return 'error', []
             return 'ok', [p for p in done.stdout.decode('utf-8', 'replace').split('\0') if p]
-        if head.returncode == 1:                  # HEAD names no commit: quiet only when the repository holds none and no ref is broken
-            every = _git_read(project, 'rev-list', '-n', '1', '--all')
-            if every.returncode == 0 and not every.stdout.strip() and b'broken' not in every.stderr: return 'no_commit', []
+        if head.returncode == 1:
+            # HEAD names no commit. Quiet only for a repository that holds no commit OBJECT at all: a deleted or torn branch, or an orphan
+            # branch, leaves its commits behind (reachable from a reflog or from nothing), and then this is a failed read, not "no commit".
+            every = _git_read(project, 'cat-file', '--batch-all-objects', '--batch-check=%(objecttype)')
+            if every.returncode == 0 and b'commit' not in every.stdout.split(): return 'no_commit', []
             return 'error', []
-        return ('error' if git_root(project) else 'no_repo'), []
+        # git refused. A file-system look only (no further git call, and its errors end below): with a .git at or above the folder a repository is
+        # there and git cannot read it; without one the folder is outside git.
+        folder = Path(project).resolve()
+        if any((place / '.git').exists() for place in (folder, *folder.parents)): return 'error', []
+        return 'no_repo', []
     except (OSError, subprocess.SubprocessError):
         return 'error', []
 
