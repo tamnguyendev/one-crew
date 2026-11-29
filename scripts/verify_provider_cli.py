@@ -6,6 +6,8 @@
 
 The evidence file is written only when both pass; no identity, token or environment value is recorded, and no path of this checkout (the path
 of the installed CLI is). A failed run writes nothing, exits non-zero and prints only its own facts: no output and no exception text of the CLI.
+live.model_calls counts the CLI runs that call a model (this script makes one); live.reported_turns is what that run reports. Codex must report
+exactly one; Claude's count is recorded, not gated, because Claude Code may count the round that returns the schema result as a turn.
 
 Usage: python scripts/verify_provider_cli.py codex --model <model> --output docs/codex-cli-<version>-evidence.json
        python scripts/verify_provider_cli.py claude --model haiku --output docs/claude-<version>-evidence.json
@@ -82,11 +84,10 @@ def expected(value, wanted):
             and type(value['echo']) is str and value['echo'] == wanted['echo'])
 
 
-def completed_turns(provider, out, usages):
-    """How many model turns the run reports: codex says one turn.completed per turn; claude says num_turns in its result when it says it at
-    all (without it, the one result object read by the adapter stands for one turn)."""
+def reported_turns(provider, out, usages):
+    """The turns the run itself reports: codex one turn.completed per turn; claude the num_turns of its result, or None when it gives none."""
     if provider == 'codex': return len(usages)
-    turns = json.loads(out).get('num_turns', 1)
+    turns = json.loads(out).get('num_turns')
     return turns if type(turns) is int else None
 
 
@@ -119,7 +120,7 @@ def live_check(provider, model):
         adapter, call = adapter_call(provider, model, prompt, folder)
         stdin = call['stdin']
         code, out, _ = run(call['argv'], cwd=str(call['cwd']), input=stdin.encode('utf-8') if stdin is not None else None, timeout=call['timeout'])
-        live = {'exit_code': code, 'model_calls': None}          # filled from what the run reports, never assumed
+        live = {'exit_code': code, 'model_calls': 1, 'reported_turns': None}          # model_calls: the CLI runs that call a model
         stored = Path(call['cwd']) / 'stdout.txt'
         stored.write_text(out, encoding='utf-8')
         attempt = {'id': 'verify', 'status': 'settled', 'result': json.dumps({'exit_code': code, 'stdout': str(stored)})}
@@ -127,7 +128,7 @@ def live_check(provider, model):
             value, usages = adapter.result(attempt)
             ok = expected(value, wanted)
             live.update(parsed=wanted if ok else None, value_ok=ok, usage=counts(provider, usages),
-                        model_calls=completed_turns(provider, out, usages))
+                        reported_turns=reported_turns(provider, out, usages))
         except Exception as error:  # the adapter's own refusal; only its class is kept, the text may carry what the CLI printed
             live.update(parsed=None, value_ok=False, parser_error=type(error).__name__)
     return live
@@ -166,7 +167,8 @@ def verify(args):
     if evidence['static_ok'] and not args.no_live:
         evidence['live'] = live_check(args.provider, args.model)
     live = evidence.get('live', {})
-    evidence['verified'] = bool(evidence['static_ok'] and live.get('exit_code') == 0 and live.get('value_ok') and live.get('model_calls') == 1)
+    evidence['verified'] = bool(evidence['static_ok'] and live.get('exit_code') == 0 and live.get('value_ok')
+                                and (args.provider == 'claude' or live.get('reported_turns') == 1))
     if evidence['verified']:
         Path(args.output).write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         print(json.dumps({key: evidence[key] for key in ('version', 'static_ok', 'verified')}))

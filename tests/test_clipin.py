@@ -370,7 +370,8 @@ class TestClipin(unittest.TestCase):
                           self.verify_provider(provider, options=['--no-live']))
                 code, written, printed, calls = result
                 self.assertEqual((code, written), (0, None), printed)
-                self.assertEqual((json.loads(printed)['static_ok'], json.loads(printed)['verified']), (True, False))
+                said = json.loads(printed)
+                self.assertEqual((said['static_ok'], said['verified'], said['checks']['version_exit']), (True, False, 0))
                 self.assertFalse([a for a in calls if '--no-interactive' in a or 'exec' in a or '--print' in a])
 
     def test_kiro_static_checks_include_every_exit_code_and_the_agent_engine(self):
@@ -383,15 +384,20 @@ class TestClipin(unittest.TestCase):
                 self.assertIs(json.loads(result[2])['static_ok'], False)
                 self.assertFalse([a for a in result[3] if '--no-interactive' in a], 'no model call after a failed static check')
 
-    def test_a_run_that_does_not_report_exactly_one_model_turn_is_not_verified(self):
-        for provider, turns in (('codex', 0), ('codex', 2), ('claude', 0), ('claude', 2), ('claude', True)):
-            with self.subTest(provider=provider, turns=turns):
-                self.assert_not_verified(self.verify_provider(provider, turns=turns))
-        for finished in (0, 2):
-            with self.subTest(provider='kiro', finished=finished):
-                self.assert_not_verified(self.verify_kiro(finished=finished))
-        self.assert_verified(self.verify_provider('claude', turns=1))
-        self.assert_verified(self.verify_kiro())
+    def test_codex_and_kiro_must_report_exactly_one_turn(self):
+        for turns in (0, 2):
+            with self.subTest(turns=turns):
+                self.assert_not_verified(self.verify_provider('codex', turns=turns))
+                self.assert_not_verified(self.verify_kiro(finished=turns))
+        self.assertEqual(self.assert_verified(self.verify_provider('codex'))['live']['reported_turns'], 1)
+        self.assertEqual(self.assert_verified(self.verify_kiro())['live']['reported_turns'], 1)
+
+    def test_the_turns_claude_reports_are_recorded_and_not_gated(self):
+        for turns, recorded in ((None, None), (1, 1), (2, 2), (True, None), ('alice@example.com', None)):
+            with self.subTest(turns=turns):
+                result = self.verify_provider('claude', turns=turns)
+                self.assertEqual(self.assert_verified(result)['live']['reported_turns'], recorded)
+                self.assertNotIn('alice', result[1] + result[2])
 
     def test_the_answer_is_checked_by_type_not_by_equality(self):
         for provider in ('codex', 'claude', 'kiro'):

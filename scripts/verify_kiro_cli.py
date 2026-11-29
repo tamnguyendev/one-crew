@@ -99,7 +99,8 @@ def main():
                       '\nREQUIRED JSON SCHEMA\n' + canonical(schema))
             assert len(prompt) <= KIRO_PROMPT_CAP
             code, out, err = run(kiro_argv(binary, args.model, prompt), cwd=temp, timeout=180)
-            live = {'exit_code': code, 'model_calls': finished_runs(out), 'stdout_events': len([l for l in out.splitlines() if l.strip()])}
+            live = {'exit_code': code, 'model_calls': 1, 'reported_turns': finished_runs(out),          # one CLI run; its runFinished count
+                    'stdout_events': len([l for l in out.splitlines() if l.strip()])}
             try:
                 value, usages = kiro_stream(out)
                 value_ok = (type(value) is dict and set(value) == {'ok', 'echo'} and value['ok'] is True          # `==` would take 1 for true
@@ -109,10 +110,13 @@ def main():
                 live.update(parsed=None, value_ok=False, parser_error=type(error).__name__)
             evidence['live'] = live
     live = evidence.get('live', {})
-    evidence['verified'] = bool(evidence['static_ok'] and live.get('exit_code') == 0 and live.get('value_ok') and live.get('model_calls') == 1)
+    evidence['verified'] = bool(evidence['static_ok'] and live.get('exit_code') == 0 and live.get('value_ok') and live.get('reported_turns') == 1)
+    said = {k: evidence[k] for k in ('version', 'static_ok', 'verified')}
     if evidence['verified']:          # a run that did not pass writes nothing
         Path(args.output).write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-    print(json.dumps({k: evidence[k] for k in ('version', 'static_ok', 'verified')}))
+    else:
+        said['checks'] = evidence['checks']          # booleans and exit codes this script made itself, nothing the CLI printed
+    print(json.dumps(said))
     return 0 if evidence['verified'] or (args.no_live and evidence['static_ok']) else 1
 
 
