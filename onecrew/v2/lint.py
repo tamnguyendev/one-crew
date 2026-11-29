@@ -378,7 +378,9 @@ def _surely_no_commit(project):
     if every.returncode != 0 or b'error:' in every.stderr or {b'commit', b'missing'} & set(every.stdout.split()): return False
     found = _git_read(project, 'rev-parse', '--git-common-dir')
     if found.returncode != 0: return False
-    common = Path(project) / found.stdout.decode('utf-8', 'surrogateescape').strip()
+    # only the line end git adds is removed: spaces at either end belong to the folder's name
+    common = Path(project) / found.stdout.decode('utf-8', 'surrogateescape').rstrip('\r\n')
+    if not common.is_dir(): return False                         # a folder that cannot be found has not been looked into
     if any(True for _ in (common / 'objects' / 'pack').glob('*.pack')) or (common / 'objects' / 'info' / 'alternates').exists(): return False
     packed = common / 'packed-refs'
     if packed.exists() and any(line and not line.startswith(b'#') for line in packed.read_bytes().splitlines()): return False

@@ -158,6 +158,28 @@ class TestBaoVeTest(HookFixture):
             (project / '.git' / 'refs' / 'heads' / 'left').write_bytes(b'')    # a ref, even torn, means there was a commit
             self.assertEqual(lint.head_state(project), ('error', []))
 
+    def test_the_common_folder_git_names_is_taken_as_written(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / 'p'; project.mkdir()
+            subprocess.run(['git', '-C', str(project), 'init', '-q'], check=True)
+            for name in (' side', 'side'): (project / name / 'objects' / 'pack').mkdir(parents=True)
+            (project / ' side' / 'objects' / 'pack' / 'pack-1.pack').write_bytes(b'PACK')     # the folder git names holds a pack; its look-alike not
+            real = subprocess.run
+            named = {'value': b' side\n'}
+
+            def fake(argv, *args, **kwargs):
+                if '--git-common-dir' in argv: return subprocess.CompletedProcess(argv, 0, named['value'], b'')
+                return real(argv, *args, **kwargs)
+
+            proxy = types.SimpleNamespace(run=fake, SubprocessError=subprocess.SubprocessError, TimeoutExpired=subprocess.TimeoutExpired,
+                                          CompletedProcess=subprocess.CompletedProcess)
+            with mock.patch.object(lint, 'subprocess', proxy):
+                self.assertEqual(lint.head_state(project), ('error', []))
+                named['value'] = b'gone\n'                                       # a folder that is not there was not looked into
+                self.assertEqual(lint.head_state(project), ('error', []))
+                named['value'] = b'side\n'
+                self.assertEqual(lint.head_state(project), ('no_commit', []))
+
     def test_a_missing_or_slow_git_outside_any_repository_is_not_flagged(self):
         with tempfile.TemporaryDirectory() as folder:
             project = Path(folder) / 'p'; (project / 'tests').mkdir(parents=True)
