@@ -10,7 +10,7 @@ import json
 import sqlite3
 from collections import Counter
 from html import escape
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.parse import urlencode
 
 from ..ledger import LedgerError
@@ -340,17 +340,36 @@ def link(label, **filters):
     return f'<a href="{escape(href(**filters))}">{label}</a>'
 
 
+WORKER_ROWS = 8                    # job rows on the landing page; the rest are one line that leads to the list
+WORKER_IDLE_DAYS = 14              # a finished job nobody waits for and not updated for longer is only in the list
+
+
 def worker_tasks_html(tasks, ledger_id):
     scope = {'so': ledger_id} if ledger_id else {}
-    rows = []
+    old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=WORKER_IDLE_DAYS)
+    never = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    shown = []
     for task in tasks:
         if not (task.get('id') and task.get('project_id') and task.get('execution')):
             continue
-        label = escape(task.get('title') or task.get('key') or task['id'])
+        updated = tracking._at(task.get('updated_at'))
+        if task['execution'] in ('completed', 'cancelled') and not task.get('needs_owner') and updated and updated < old:
+            continue
+        shown.append((bool(task.get('needs_owner') or task['execution'] == 'running'), updated or never, task))
+    shown.sort(key=lambda row: row[:2], reverse=True)                    # what needs the owner or runs first, then the most recently updated
+    listed = [row[2] for row in shown[:WORKER_ROWS]]
+    names = Counter(t.get('title') or t.get('key') or t['id'] for t in listed)
+    rows = []
+    for task in listed:
+        name = task.get('title') or task.get('key') or task['id']
+        where = PureWindowsPath(task.get('project') or '').name          # the folder name only, never the path; shown for equal titles
+        label = escape(name + ' · ' + where if names[name] > 1 and where else name)
         target = link(f'{icon("robot", "sm")}<span>{label}</span>', task_id=task['id'], project_id=task['project_id'], **scope)
         rows.append(f'<li>{target}</li>')
     if not rows:
         return ''
+    if len(shown) > WORKER_ROWS:
+        rows.append('<li>' + link(f'{len(shown) - WORKER_ROWS} việc khác', **scope) + '</li>')
     return ('<section class="dsec" id="dash-workers"><h3 class="sec">Hoạt động của worker</h3>'
             '<ul class="owners">' + ''.join(rows) + '</ul></section>')
 

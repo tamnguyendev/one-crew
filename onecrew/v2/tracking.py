@@ -1922,7 +1922,8 @@ def render_overview(value):
             for n in t['needs_user']: lines.append('    CẦN BẠN: ' + (n.get('question') or n['kind']) + (f"  → {n['reply_command']}" if n.get('reply_command') else ''))
     u = value['untracked']
     lines += ['', 'Chưa được theo dõi: ' + u['statement']]
-    for o in u['other_tasks'][:10]: lines.append(f"  - task {o['id'][:12]} ({o['key']}) phase {o['phase']}: {o['note']}")
+    for o in u['other_tasks'][:10]:                       # `note` speaks of the web page: it stays in the data, not in this line
+        lines.append(f"  - task {o['id'][:12]} ({o['key']}) phase {o['phase']}" + (f", {o['execution']}" if o.get('execution') else ''))
     for r in u['registry_projects_without_plan'][:10]: lines.append(f"  - {r['project']}: {r['note']}")
     for s in u['hook_sessions'][:10]: lines.append(f"  - phiên hook {s['session']} @ {s['project']}: {s['note']}")
     lines.append('Điều khiển: ' + value['controls'])

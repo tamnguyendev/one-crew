@@ -48,12 +48,19 @@ def display_outcome(verdict, findings):
     label = _LABEL.match(value)
     if label and label[1].upper() != "PASS":
         return label[1].upper()
+    if code == "CHANGES REQUESTED":
+        return "FAIL"
     if not (label or _SCOPED_REVIEW.match(value)):
         return None
     # A named subset can pass even when the reviewer explicitly fails the revision.
     # Prefer the declared whole-revision result only when the scopes are distinct.
     evidence = value + "\n" + findings
     if re.fullmatch(r"(?:.*[.;\n]\s*)?(?:overall|final)\s+(?:review\s+)?verdict\s*:\s*changes requested[.!]?\s*", findings, re.I | re.S):
+        return "FAIL"
+    # The verdict line passes a named test subset and the findings, which claim no PASS of their own, declare the final verdict FAIL: the scopes are
+    # distinct, so the final one stands. Any other conflict stays unclear (None). Only FAIL: this never turns anything into PASS.
+    if (not reported and re.search(_TEST_SCOPE, value, re.I)
+            and {match.upper() for match in _FINAL_OUTCOME.findall(evidence)} == {"FAIL"}):
         return "FAIL"
     if re.search(r"\b(?:changes?\s+requested|request(?:ed)?\s+changes?)\b", evidence, re.I):
         return None

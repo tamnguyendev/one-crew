@@ -160,7 +160,7 @@ def activity(state_root, task_id, *, project_id=None):
     with reader.transaction() as conn:
         task = None
         if conn is not None:
-            task = conn.execute("""SELECT id, project_id, request_key, created_at,
+            task = conn.execute("""SELECT id, project_id, project_path, request_key, created_at,
                         json_extract(payload,'$.title') AS title, json_extract(payload,'$.owned_execution.provider') AS provider,
                         json_extract(payload,'$.owned_execution.contract.goal') AS goal,
                         CASE WHEN json_extract(payload,'$.owned_execution.contract.authority.edit')=1
@@ -206,6 +206,7 @@ def activity(state_root, task_id, *, project_id=None):
         latest_times.append(items[-1]['at'])
     updated = max(latest_times, key=lambda stamp: tracking._at(stamp) or unknown_time)
     return tracking.outward({'task_id': task_id, 'project_id': task['project_id'], 'title': _display(task['title'], 180),
+                             'project_name': _display(PureWindowsPath(task['project_path'] or '').name, 100) or '',   # the folder name only, never the path
                              'execution': status, 'handoff': handoff, 'checkpoint': checkpoint.get('phase'), 'waiting_reason': checkpoint.get('waiting_reason'),
                              'verification': checkpoint.get('verification') or 'pending',
                              'acceptance': checkpoint.get('acceptance') or 'not_requested', 'updated_at': updated,
