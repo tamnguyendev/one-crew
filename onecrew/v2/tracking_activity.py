@@ -1,5 +1,6 @@
 """A read-only activity stream for an existing v1 job in the selected ledger."""
 import datetime as dt
+import json
 from pathlib import PureWindowsPath
 
 from .. import budget_core
@@ -152,6 +153,22 @@ def _edits(conn, task_id, state_root):
     return items[::-1], bool(predecessor)
 
 
+def _contract_link(conn, task_id, project_id):
+    """TRANGV2: the contract (plan) page holding this job, from its sealed plan binding; None when no record binds it to a plan."""
+    submitted = conn.execute("SELECT payload FROM events WHERE task_id=? AND kind='task.submitted' ORDER BY seq LIMIT 1", (task_id,)).fetchone()
+    task = conn.execute('SELECT payload FROM tasks WHERE id=?', (task_id,)).fetchone()
+    try:
+        binding = ((json.loads(submitted['payload']).get('plan_binding') if submitted else None)
+                   or json.loads(task['payload']).get('plan_binding'))
+        root = conn.execute('SELECT request_key FROM tasks WHERE id=? AND project_id=?', (binding['root_task_id'], project_id)).fetchone()
+        selector = root['request_key']
+        if not selector.startswith((namespaces.LEGACY, namespaces.NAMESPACED)):
+            return None
+        return {'plan': _display(namespaces.parse(selector)[0], 100), 'selector': selector, 'project_id': project_id}
+    except (LedgerError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
 def activity(state_root, task_id, *, project_id=None):
     """Own one scoped read transaction, even when a live UI poll overlaps a writer."""
     from .tracking_activity_reviews import review_items
@@ -187,6 +204,7 @@ def activity(state_root, task_id, *, project_id=None):
         timeouts, earlier_attempts = _worker_timeouts(conn, task_id)
         items = assignments + edits + timeouts + review_items(conn, task_id, task['project_id'])
         chain = tracking_activity_chain.project(conn, state_root, task_id, task['project_id'])
+        contract_link = _contract_link(conn, task_id, task['project_id'])
     unknown_time = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
     items.sort(key=lambda item: tracking._at(item['at']) or unknown_time)
     scope_path = task['scope_path']
@@ -213,4 +231,4 @@ def activity(state_root, task_id, *, project_id=None):
                              'execution': status, 'handoff': handoff, 'checkpoint': checkpoint.get('phase'), 'waiting_reason': checkpoint.get('waiting_reason'),
                              'verification': checkpoint.get('verification') or 'pending',
                              'acceptance': checkpoint.get('acceptance') or 'not_requested', 'updated_at': updated,
-                             'items': items, 'truncated': truncated, **({'chain': chain} if chain else {})})
+                             'items': items, 'truncated': truncated, **({'chain': chain} if chain else {}), 'contract_link': contract_link})

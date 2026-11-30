@@ -1647,6 +1647,11 @@ function chainOutcome(chain,fallback,d){
   }[last.kind];
   return {headline:phase||fallback.headline,tone:'neutral'};
 }
+// TRANGV2 (D8): a worker job's page has its details section: the contract page holding the job, or the statement that none does
+function jobDeep(d){var c=d.contract_link;if(c===undefined)return '';
+  return '<section class="deep" data-k="job-deep" aria-label="Xem sâu"><h3>Xem sâu</h3>'
+    +(c?'<p>Việc này thuộc hợp đồng '+esc(c.plan)+'. <a class="golink" data-job-contract="1" href="'+esc(urlOf({plan:c.selector,project:c.project_id,so:typeof selected!=='undefined'&&selected?selected.so:''}))+'">Mở trang hợp đồng</a> để xem yêu cầu và phạm vi, mốc và lần kiểm, bằng chứng, thời gian và ai chờ ai, phiên đã làm.</p>'
+      :'<p data-job-contract="0">Việc này không thuộc hợp đồng nào, nên không có trang hợp đồng để xem sâu.</p>')+'</section>'}
 function renderJobActivity(d){
   var h=d.handoff||{},items=d.items||[],edits=new Map(),tone=h.tone||'neutral';
   var chain=d.chain&&Array.isArray(d.chain.events)&&d.chain.events.length?d.chain:null;
@@ -1674,7 +1679,7 @@ function renderJobActivity(d){
   html+='<div id="handoff-feed"'+(handoffView==='feed'?'':' hidden')+'>'+(chain?chainFeed(chain):feed.length?'<ol class="act-feed">'+entries+'</ol>':'<p class="act-empty">Chưa có trao đổi được ghi nhận.</p>')+'</div>'
     +'<div id="handoff-log" class="act-raw"'+(handoffView==='log'?'':' hidden')+'>'+(items.length?'<ol>'+items.map(activityLog).join('')+'</ol>':'Chưa có sự kiện.')+'</div>'
     +'<div class="act-facts"><span data-execution="'+esc(d.execution)+'">Worker · '+esc(jobStatus(d.execution))+'</span>'
-    +[d.verification&&'Kiểm chứng chính thức · '+jobStatus(d.verification),d.acceptance&&'Nghiệm thu · '+jobStatus(d.acceptance)].filter(Boolean).map(function(v){return '<span>'+esc(v)+'</span>'}).join('')+'</div></section>';
+    +[d.verification&&'Kiểm chứng chính thức · '+jobStatus(d.verification),d.acceptance&&'Nghiệm thu · '+jobStatus(d.acceptance)].filter(Boolean).map(function(v){return '<span>'+esc(v)+'</span>'}).join('')+'</div>'+jobDeep(d)+'</section>';
   $('#detail').innerHTML=html}
 function renderDetail(d){   // UIMOCK: the task's head (title, a short line with icons), the four tiles, the reader's decisions, then "Xem sâu"
   if(selected&&selected.job){renderJobActivity(d);return}

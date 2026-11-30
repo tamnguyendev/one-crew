@@ -5,18 +5,22 @@ called. A check is evidence only with its issuing event and exact historical
 root/node/generation/artifact/definition binding. An output never inherits another
 output's green colour merely because its node or content key happens to match.
 """
+import difflib
 import json
 import re
 
-from .. import contract_diff
+from .. import budget_core, contract_diff
 from ..ledger import LedgerError, content_hash
 from ..snapshots import Snapshots
 from . import namespaces, plan as plans, solution_link, step0, survey, tracking_text
+from .diagnostics import redact
 
 VERSION = 1
 STATUSES = ('pass', 'fail', 'skip', 'error', 'unknown')
 DISPLAY_LIMIT = 1800
 DIFF_LIMIT = 80
+FILE_DIFF_LINES = 200      # TRANGV2: diff lines per file
+OUTPUT_FILES = 20          # TRANGV2: files per output
 
 
 def _display(value):
@@ -71,6 +75,15 @@ class _Blobs:
                 self.cache[key] = None
                 self.limitations.append(tracking_text.t('Không đọc được receipt/definition/register: ') + str(key))
         return self.cache[key]
+
+    def snapshot(self, key):
+        """The files of a snapshot in the state root's store (every blob it names verified), or None when it cannot be read any more."""
+        if ('snapshot', key) not in self.cache:
+            try:
+                self.cache['snapshot', key] = self.store.load(key)['files']
+            except (LedgerError, OSError, ValueError, TypeError, KeyError, AttributeError):
+                self.cache['snapshot', key] = None
+        return self.cache['snapshot', key]
 
     def exists(self, key):
         try: self.store.read_blob(key); return True
@@ -148,9 +161,16 @@ def _changes(reader, state, events, blobs, root):
     return rows
 
 
+def _reported_models(data):
+    """The models a provider itself reported in a receipt (`usage.modelUsage`); never the pinned or requested `model`."""
+    usage = data.get('usage')
+    used = usage.get('modelUsage') if isinstance(usage, dict) else None
+    return [m for m in used if isinstance(m, str)] if isinstance(used, dict) else []
+
+
 def _actor(role, node, attempt, source, data=None):
     data = data if isinstance(data, dict) else {}
-    return {'role': role, 'node': node, 'attempt': attempt, 'provider': data.get('provider'), 'model': data.get('model'),
+    return {'quan_sat': _reported_models(data), 'role': role, 'node': node, 'attempt': attempt, 'provider': data.get('provider'), 'model': data.get('model'),
             'actor': data.get('actor') or data.get('by'), 'source': source,
             'status': 'recorded' if any(data.get(k) for k in ('actor', 'by', 'provider', 'model')) else 'unknown'}
 
@@ -265,6 +285,10 @@ def _checks(reader, state, events, root, blobs, engine, limitations):
                'outputs': command_outputs(body),
                'actor': _actor('reviewer', nid or p.get('milestone'), p.get('attempt'), source,
                                reviewer_data)}
+        if kind == 'node.verification':                                    # TRANGV2: which bytes this check looked at
+            tree = observed.get('candidate_tree')
+            run.update(sha_kiem=artifact, cay_kiem=tree if all_proven and isinstance(tree, str) else None, ban_truoc=bool(stale),
+                       ban_truoc_chu=tracking_text.t('bản trước') if stale else None)
         run['actors'] = []
         for check in check_rows:
             proof = blobs.get(check.get('evidence'), optional_json=True) if isinstance(check.get('evidence'), str) and check['authentic'] else None
@@ -407,6 +431,138 @@ def _repairs(events, root, blobs, checks, engine):
     return rows
 
 
+# ---- TRANGV2: files of a node output, the root budget, the granted / observed model -------------------------------------------------------
+
+def _decode(data):
+    if b'\0' in data: return None
+    try: return data.decode('utf-8')
+    except UnicodeDecodeError: return None
+
+
+def _file_row(blobs, path, before, after):
+    """One written file of an output. `before` is the entry of the node's own source snapshot (None: that snapshot is gone or was never
+    taken), `after` the blob key of the candidate. Only bytes of the state root's blob store are read."""
+    row = {'path': path, 'sha_truoc': None, 'sha_sau': after, 'kind': 'unknown', 'binary': False, 'diff': [], 'cat': False,
+           'size_truoc': None, 'size_sau': None, 'note': None}
+    try:
+        new = blobs.store.read_blob(after) if after else b''
+        old = blobs.store.read_blob(before['working']) if before and before.get('working') else b''
+    except (LedgerError, OSError, ValueError, TypeError):
+        row['note'] = tracking_text.t('không còn bản gốc')
+        return row
+    row['size_sau'] = len(new) if after else None
+    if before is not None:
+        row['sha_truoc'] = before.get('working')
+        row['size_truoc'] = len(old) if row['sha_truoc'] else None
+        row['kind'] = 'added' if not row['sha_truoc'] else 'removed' if not after else 'changed'
+    old_text, new_text = _decode(old), _decode(new)
+    if old_text is None or new_text is None:
+        row['binary'] = True
+        row['note'] = tracking_text.t('tệp nhị phân: chỉ hiện mã và cỡ')
+        return row
+    if before is None: return row
+    lines = []
+    for line in difflib.unified_diff(old_text.splitlines(), new_text.splitlines(), 'a/' + path, 'b/' + path, lineterm=''):
+        if len(lines) >= FILE_DIFF_LINES:
+            row['cat'], row['note'] = True, tracking_text.t('đã cắt: chỉ hiện 200 dòng đầu của đoạn khác nhau')
+            break
+        lines.append(line)
+    row['diff'] = [_display(line) for line in redact('\n'.join(lines), line_limit=None)[0].split('\n')] if lines else []
+    return row
+
+
+def _files(outputs, events, definitions, blobs):
+    """Under each node output that has a write scope: what changed, from the source snapshot of the very attempt that produced it."""
+    sources, writes, current = {}, {}, {n['id']: n.get('write') or [] for n in definitions}
+    for _, kind, p, _ in events:
+        if kind == 'node.started':
+            sources[p.get('node'), p.get('generation'), p.get('attempt')] = p.get('source')
+        elif kind == 'plan.revised':
+            body = blobs.cache.get(p.get('definition')) or {}
+            for n in body.get('nodes', []):
+                writes[p.get('internal_revision'), n.get('id')] = n.get('write') or []
+    for output in outputs:
+        if output['source']['kind'] == 'verdict.recorded': continue
+        nid = output['node']
+        write = writes.get((output['internal_revision'], nid), current.get(nid)) or []
+        if not write: continue
+        after = blobs.snapshot(output['artifact'])
+        if after is None:
+            output.update(files=[], files_total=0, files_cat=False, files_note=tracking_text.t('không đọc được bản chụp của đầu ra'))
+            continue
+        producer = ((output.get('from_generation'), output.get('from_attempt')) if 'from_generation' in output
+                    else (output['generation'], output['attempt']))
+        source = sources.get((nid, *producer))
+        before = blobs.snapshot(source) if source else None
+        absent = None if before is not None else tracking_text.t('không còn bản gốc' if source else 'không có bản gốc')
+        changed = []
+        for path in write:
+            new = (after.get(path) or {}).get('working')
+            old = before.get(path, {'working': None}) if before is not None else None
+            if old is not None and old.get('working') == new: continue
+            changed.append((path, old, new))
+        rows = [_file_row(blobs, path, old, new) for path, old, new in changed[:OUTPUT_FILES]]
+        for row in rows:
+            if absent and row['sha_truoc'] is None: row['note'] = absent
+        cut = len(changed) > OUTPUT_FILES
+        output.update(files=rows, files_total=len(changed), files_cat=cut,
+                      files_note=tracking_text.t('đã cắt: chỉ hiện 20 tệp đầu') if cut else None)
+
+
+def _budget(conn, root, events, blobs, definitions):
+    """The root budget group exactly as budget_core.group counts it, and which child task spent the calls."""
+    try:
+        group = budget_core.group(conn, root)
+        if not group: return None
+        box = {k: group.get(k) for k in ('max_calls', 'used_calls', 'reserved_calls', 'remaining_calls', 'deadline')}
+        members = [m['task_id'] for m in group.get('members', [])]
+        integration, started = {n['id']: bool(n.get('integration')) for n in definitions}, {}
+        for _, kind, p, _ in events:
+            if kind == 'plan.revised':
+                for n in (blobs.cache.get(p.get('definition')) or {}).get('nodes', []):
+                    integration[n.get('id')] = bool(n.get('integration'))
+            elif kind == 'node.started' and p.get('child'):
+                started[p['child']] = (p.get('node'), 'ghep' if integration.get(p.get('node')) else 'nguoi_sua')
+        rows = []
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE name IN ('executions','attempts')")}
+        if members and 'executions' in tables:
+            marks = ','.join('?' for _ in members)
+            spent = {r[0]: (r[1], r[2]) for r in conn.execute(
+                f'SELECT task_id,used_calls,reserved_calls FROM executions WHERE task_id IN ({marks})', members)}
+            for task in members:
+                used, held = spent.get(task, (0, 0))
+                if not used and not held: continue
+                nid, role = started.get(task, (None, 'chua_ro'))
+                if role == 'chua_ro' and 'attempts' in tables and conn.execute(
+                        "SELECT 1 FROM attempts WHERE task_id=? AND json_extract(operation,'$.stage')='verifier' "
+                        "AND json_extract(operation,'$.advisory') IS NULL LIMIT 1", (task,)).fetchone():
+                    role = 'nguoi_soat'
+                rows.append({'task': task, 'node': nid, 'vai': role, 'used_calls': used, 'reserved_calls': held})
+        box['rows'] = rows
+        box['lead'] = tracking_text.t('Phiên giao việc (lead) là phiên Claude tương tác: lượt của nó nằm ngoài phạm vi đo.')
+        return box
+    except (LedgerError, OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _models(actors, contract, engine):
+    """The granted and the observed model beside each actor of an engine root; a pin or a requested model is never an observation."""
+    listed = (contract or {}).get('models')
+    for actor in actors:
+        reported = actor.pop('quan_sat', [])
+        if not engine: continue
+        provider = actor.get('provider')
+        if not isinstance(listed, dict):
+            granted = tracking_text.t('chưa có danh sách')
+        elif not provider:
+            granted = tracking_text.t('chưa rõ provider')
+        else:
+            names = listed.get(provider)
+            granted = ', '.join(names) if isinstance(names, list) and names else tracking_text.t('provider này không có trong danh sách')
+        actor['duoc_cap'] = _display(granted)
+        actor['quan_sat'] = _display(', '.join(reported)) if reported else tracking_text.t('chưa quan sát được')
+
+
 def project(reader, conn, row, state, events, engine, evidence_keys, recheck=frozenset()):
     """Detail-only addition; caller already holds report._Reader's RO transaction.
 
@@ -434,7 +590,12 @@ def project(reader, conn, row, state, events, engine, evidence_keys, recheck=fro
                      and body.get('attempt') == output['attempt'])
         actors.append(_actor('executed', output['node'], output['attempt'], output['source'],
                               (body.get('producer') or body) if bound else None))
-    actors += [a for r in checks['runs'] for a in (r['actors'] or [r['actor']])]
+    actors += [dict(a) for r in checks['runs'] for a in (r['actors'] or [r['actor']])]
+    for run in checks['runs']:
+        for actor in [run['actor'], *run['actors']]: actor.pop('quan_sat', None)
+    _models(actors, contract, engine)
+    _files(outputs, events, definitions, blobs)
+    budget = _budget(conn, row['id'], events, blobs, definitions) if engine else None
     return {'schema_version': VERSION, 'solution': solution,
             'nodes': {n['id']: {'title': _display(n.get('goal') or n['id']), 'outputs': _display(n.get('output') or []),
                                'integration': n.get('integration', False)} for n in definitions},
@@ -442,7 +603,8 @@ def project(reader, conn, row, state, events, engine, evidence_keys, recheck=fro
             'findings': _findings(reader, conn, state, contract, engine, limitations) if contract else [],
             'finding_register': namespaces.has_capability(state, 'finding-register'),
             'repairs': _repairs(events, row['id'], blobs, checks, engine), 'actors': actors,
-            'limitations': list(dict.fromkeys(limitations)), 'history_complete': True, 'read_only': True}
+            'limitations': list(dict.fromkeys(limitations)), 'history_complete': True, 'read_only': True,
+            **({'budget': budget} if budget else {})}
 
 
 # ---- 2.5-A cycle 2: review trace (data only, for OBS-2B) ------------------------------------------------------------------------------
