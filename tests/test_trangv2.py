@@ -349,10 +349,13 @@ class TestTrangV2(CandidateReviewerFixture):
         self.assertIn('budget', before)
         self.assertTrue(before['budget']['rows'])
         self.assertNotIn('other_note', before['budget'])
+        with self.ledger.transaction() as conn:                               # the plan-root group itself keeps one project's tasks only
+            shared = budget_core.group(conn, plans.anchor_events(self.ledger, conn, 'P1')['task_id'])
         with self.ledger.transaction(write=True) as conn:                     # temporary ledger: the spending child now belongs elsewhere
             for row_ in before['budget']['rows']:
                 conn.execute('UPDATE tasks SET project_id=? WHERE id=?', ('another-project', row_['task']))
-        box = self.work()['budget']
+        with mock.patch.object(budget_core, 'group', return_value=shared):     # a goal budget may keep members of several projects
+            box = self.work()['budget']
         self.assertEqual(box['rows'], [])
         self.assertIn('dự án khác', box['other_note'])
         self.assertEqual(box['used_calls'], before['budget']['used_calls'])
