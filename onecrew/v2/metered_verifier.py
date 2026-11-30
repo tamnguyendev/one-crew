@@ -27,11 +27,9 @@ class ProviderCall:
             with ledger.transaction() as conn:
                 root, contract, sha = ip.context(ledger, conn, self.selector, 'root-budget')
                 remaining = ip.ceilings(ledger, conn, root)
-            # MODELCAP: only a labelled call to something that is not a job provider (Jev advice) is exempt; a label alone exempts nothing.
-            # That exemption is decision D8 of the approved contract: a labelled call to a provider outside claude/codex/kiro is not checked,
-            # and jev could not be listed anyway, because a models list takes only those three providers.
-            if self.label is None or config['provider'] in providers.PROVIDERS:
-                contracts.require_model(contract, config['provider'], config['model'], 'verifier call')
+            # MODELCAP (decision D8): every metered call is checked, labelled or not. A models list takes only claude/codex/kiro,
+            # so a root with a list refuses Jev advice.
+            contracts.require_model(contract, config['provider'], config['model'], 'verifier call')
             seconds = min(float(limit) * 60, remaining['remaining_seconds'])
             if seconds < 1 or remaining['remaining_calls'] < 1:
                 raise LedgerError('The shared root budget/deadline cannot admit another verifier provider call.')

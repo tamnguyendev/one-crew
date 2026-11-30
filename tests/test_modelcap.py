@@ -225,10 +225,13 @@ class ModelListCallTests(Repo):
         self.ok(self.send, 'codex', 'gpt-5.1')
         self.assertEqual((self.calls, self.used()), (['gpt-5.1'], used + 1))
 
-    def test_labelled_call_is_not_checked(self):
+    def test_labelled_jev_call_is_refused(self):
         self.approved_root()
-        self.ok(self.send, 'jev', 'jev-latest', label='jev')
-        self.assertEqual(self.calls, ['jev-latest'])
+        before = (self.count('tasks'), self.used())
+        error = self.refused('model jev-latest of provider jev', self.send, 'jev', 'jev-latest', label='jev')
+        self.assertIs(error.verifier_started, False)
+        self.assertEqual(self.calls, [])
+        self.assertEqual((self.count('tasks'), self.used()), before)
 
     def test_label_does_not_exempt_a_job_provider(self):
         self.approved_root()
