@@ -243,7 +243,7 @@ def header_html(current, scope=None, overview_scope=None, extra='', work_href=No
 
 def _header_vi(current, scope, overview_scope, extra, work_href, limits_extra):
     return (f'<header class="shell"><a class="brand" href="{tracking_text.href("/")}">OneCrew</a><nav class="views" id="nav" aria-label="Phần của trang">'
-            f'{nav_html(current, scope, overview_scope, work_href)}</nav><span class="hsp"></span>{extra}'
+            f'{nav_html(current, scope, overview_scope, work_href)}</nav><span class="hsp"></span>{extra}{tracking_text.SWITCH_MARK}'
             '<button type="button" class="hbtn" id="limits-btn" aria-expanded="false" aria-controls="limits" aria-label="Dữ liệu này không cho thấy gì"'
             ' title="Dữ liệu này không cho thấy gì (giới hạn)">i</button>'
             '<button type="button" class="hbtn" id="legend-btn" aria-expanded="false" aria-controls="legend" aria-label="Chú giải biểu tượng" title="Chú giải biểu tượng">?</button>'
@@ -259,8 +259,8 @@ def document(title, current, body, style='', *, scope=None, overview_scope=None,
     if tracking_text.en():
         styles, scripts = tracking_text.page(styles), tracking_text.page(scripts)
     return (f'<!doctype html><html lang="{tracking_text.lang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{escape(tracking_text.t(title))} · OneCrew</title><style>{styles}</style></head><body data-page="{current}">{tracking_text.choice_html()}{SPRITE}'
-            f'{header_html(current, scope, overview_scope, work_href=work_href)}<main>{body}</main><script data-shell="1">{tracking_text.CHOICE_SCRIPT}{scripts}</script></body></html>').encode('utf-8')
+            f'<title>{escape(tracking_text.t(title))} · OneCrew</title><style>{styles}</style></head><body data-page="{current}">{SPRITE}'
+            f'{header_html(current, scope, overview_scope, work_href=work_href)}<main>{body}</main><script data-shell="1">{tracking_text.SCRIPT}{scripts}</script></body></html>').encode('utf-8')
 
 
 def source_chip(read_at, what='Sổ'):

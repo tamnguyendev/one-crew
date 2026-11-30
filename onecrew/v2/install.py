@@ -31,8 +31,8 @@ from pathlib import Path
 
 from ..ledger import Ledger, LedgerError
 from ..snapshots import control_part, is_link
-from . import claude_cli, hook_cli, where
-from .messages import TEXT, lang, t
+from . import claude_cli, hook_cli, messages, where
+from .messages import TEXT, t
 from .session_observe import KEY_FLAG, KEY_MIN, OBSERVE_EVENTS, accepted as accepted_key, key_id, registered_keys
 
 EXE_NAMES = ('onecrew', 'onecrew.exe', 'onecrew.cmd')
@@ -42,7 +42,7 @@ HOOK_VERBS = tuple(verb for _, verb, _, _, _ in hook_cli.HOOK_EVENTS) + ('backgr
 def remind_text(key, **values):
     """GSDP-A: what init says about the delegation reminder; the words are in giao_viec.INIT_TEXT (English by default, ONECREW_LANG=vi for Vietnamese)."""
     from . import giao_viec
-    return giao_viec.init_text(key, lang(), **values)
+    return giao_viec.init_text(key, messages.lang(), **values)
 
 
 def has_remind(settings):
@@ -423,11 +423,27 @@ def say(line):
     print(line, flush=True)
 
 
-def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=input, claude=claude_status, remind=None):
+def save_page_language(state, value):
+    """NGONNGU: set "lang" of <state root>/tracking.json, every other key kept; a file that cannot be read or written stays as it is."""
+    path = state / 'tracking.json'
+    try:
+        data = json.loads(path.read_text(encoding='utf-8-sig')) if path.exists() else {}
+        if not isinstance(data, dict):
+            raise ValueError('not an object')
+        if data.get('lang') != value:
+            write_text(path, dump(dict(data, lang=value)))
+    except (OSError, ValueError):
+        say(t('init.lang_bad_file', path=path))
+
+
+def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=input, claude=claude_status, remind=None, lang=None,
+         ask_lang=None):
     """Exit code: 0 done; 1 done but the Claude CLI is missing or logged out; 2 nothing written (not a git repo, bad settings file, a config.json
     or wiki folder init cannot use, no installed command, declined); 3 done except the wiki skeleton (what was written and the error are told).
     `remind` (GSDP-A, D11): 'on' adds the delegation reminder entry (and the template plans/mau-giao-viec.md when the state root has none), 'off'
-    removes it, None keeps what the settings file has (a plain re-init neither adds nor drops it; it is never doubled)."""
+    removes it, None keeps what the settings file has (a plain re-init neither adds nor drops it; it is never doubled).
+    `lang` ('en' or 'vi') is saved as the language of the tracking pages; without it and without `yes` it is asked (`ask_lang`, else `input`
+    on a terminal), and any other answer keeps what is saved."""
     start = Path(project) if project else where.project_from_environment()
     root = where.git_root(start)
     if root is None:
@@ -497,7 +513,7 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
             from .verifiers import advisor
             if todo['state']:
                 with ledger.transaction(write=True): pass                  # creates ledger.sqlite3 with its schema; an existing ledger is left alone
-            if todo['rules']: advisor.init_rules(ledger, 'vi' if lang() == 'vi' else 'en')
+            if todo['rules']: advisor.init_rules(ledger, 'vi' if messages.lang() == 'vi' else 'en')
         if todo['config']: write_text(config_path, dump(wanted_config))
         if todo['ignore']: write_text(ignore_path, '*\n')
         if todo['settings']:
@@ -505,9 +521,19 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
             if settings_path.exists() and not backup.exists(): shutil.copyfile(settings_path, backup)
             write_text(settings_path, dump(merged))
         if todo['template'] and giao_viec.write_default(state): say(remind_text('template', path=template_path))
-        if todo['wiki']: wiki_written, wiki_failed = write_wiki(wiki_step, 'vi' if lang() == 'vi' else 'en', root)     # last: a wiki error never undoes the rest
+        if todo['wiki']: wiki_written, wiki_failed = write_wiki(wiki_step, 'vi' if messages.lang() == 'vi' else 'en', root)     # last: a wiki error never undoes the rest
     else:
         say(t('init.nothing'))
+    if lang is None and not yes:           # NGONNGU: the language of the tracking pages, asked only of a person
+        asker = ask_lang or (input if sys.stdin is not None and sys.stdin.isatty() else None)
+        if asker:
+            try:
+                answer = asker(t('init.ask_lang')).strip().casefold()
+            except EOFError:
+                answer = ''
+            lang = {'1': 'en', 'en': 'en', '2': 'vi', 'vi': 'vi'}.get(answer)
+    if lang in ('en', 'vi'):
+        save_page_language(state, lang)
     where.register_project(root, state)       # a second pointer to the state root, outside .onecrew/, for the hook when that folder is gone
     say(t('init.done', state=state, settings=settings_path, command=exe, rules=rules_path))
     if wiki_failed: say(t('init.wiki_failed', name=wiki_failed[0], path=wiki_step['shown'], why=wiki_failed[1], done=', '.join(wiki_written) or '-'))
@@ -1020,6 +1046,7 @@ def _parser():
     p.add_argument('--project', type=Path, default=argparse.SUPPRESS); p.add_argument('--state-root', type=Path, default=argparse.SUPPRESS)
     p.add_argument('--shared', action='store_true', help=t('cli.shared'))
     p.add_argument('--yes', '-y', action='store_true', help=t('cli.yes'))
+    p.add_argument('--lang', choices=['en', 'vi'], help=t('cli.lang'))
     p.add_argument('--remind', choices=['on', 'off'], help='GSDP-A: on adds the delegation reminder entry (hook remind, never blocks) and its template; off removes it; '
                                                           'without it a re-init keeps what is there.')
     p = groups.add_parser('doctor', help=t('cli.doctor'))
@@ -1033,7 +1060,7 @@ def main(argv=None):
     except (AttributeError, ValueError):
         pass
     args = _parser().parse_args(argv)
-    if args.group == 'init': return init(args.project, args.state_root, args.shared, args.yes, remind=args.remind)
+    if args.group == 'init': return init(args.project, args.state_root, args.shared, args.yes, remind=args.remind, lang=args.lang)
     return doctor(args.project, args.state_root)
 
 

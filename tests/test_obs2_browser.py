@@ -12,6 +12,7 @@ from onecrew.v2 import tracking_web
 from tests import obs1_ux_harness as ux
 from tests.obs2_ux_harness import HARNESS
 from tests.test_obs1_web import find_browser
+from ngonngu_vi import keep_vietnamese
 
 
 class WorkBrowser(unittest.TestCase):
@@ -24,6 +25,7 @@ class WorkBrowser(unittest.TestCase):
             self.skipTest('No executable browser')
         scenario = Path(__file__).resolve().parents[1] / 'docs/obs2/tools/scenario_obs2.py'
         fixture = runpy.run_path(str(scenario))['create'](temp.name)
+        keep_vietnamese(fixture['state_root'])
         server = tracking_web.make_server(fixture['state_root'], interval=1)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(lambda: (server.shutdown(), server.server_close()))

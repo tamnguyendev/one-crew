@@ -21,6 +21,7 @@ from unittest import mock
 from onecrew.ledger import Ledger
 from onecrew.v2 import plan as plans, tracking_cli, tracking_web
 from tests.v2_fixture import Fixture, plan_json
+from ngonngu_vi import keep_vietnamese
 
 NOW = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
@@ -81,6 +82,7 @@ class TestTrangGop(Fixture):
         return folder
 
     def serve(self, **kw):
+        keep_vietnamese(self.state)
         server = tracking_web.make_server(self.state, **kw)
         thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
         thread.start()

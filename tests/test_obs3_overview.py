@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from onecrew.v2 import diagnostics, tracking, tracking_dashboard as dash, tracking_list
 from tests.test_ui33_task_first import Project, Served, drive, js, local_chromium_flags, milestone
+from ngonngu_vi import keep_vietnamese
 
 
 class Overview(unittest.TestCase):
@@ -30,6 +31,7 @@ class Overview(unittest.TestCase):
         cls.project.plan('ASK', [milestone()], approve=False, title='Owner decision')
         cls.project.plan('RUN', [milestone()], title='Checked work')
         cls.project.timed_out('RUN')
+        keep_vietnamese(cls.state)
         cls.server = Served(cls.state)
         cls.server.__enter__()
         cls.addClassCleanup(cls.server.__exit__, None, None, None)
@@ -72,6 +74,7 @@ class Overview(unittest.TestCase):
             second = Project(base, 'second', state)
             for project in (first, second):
                 project.plan('ASK', [milestone()], approve=False)
+            keep_vietnamese(state)
             with Served(state) as server:
                 for project_id, expected in ((first.ledger.project_id, 1), ('0' * 64, 0)):
                     with self.subTest(project_id=project_id):

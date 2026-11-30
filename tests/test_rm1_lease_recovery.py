@@ -14,6 +14,7 @@ from onecrew.control_core import Control
 from onecrew.ledger import Ledger, LedgerError
 from onecrew.v2 import engine, tracking_web
 from tests import test_dev31_resources as fixtures
+from ngonngu_vi import keep_vietnamese
 
 
 def step(case, node='A', callback=None):
@@ -165,6 +166,7 @@ class LeaseRecovery(unittest.TestCase):
         token = json.loads(token_file.read_text(encoding='utf-8'))['token']
         row = self.gate()
         self.assertEqual(row['waiters'][0]['reason'], 'resource_held')
+        keep_vietnamese(self.a.ledger.state_root)
         server = tracking_web.make_server(self.a.ledger.state_root)
         thread = threading.Thread(target=server.serve_forever)
         thread.start()

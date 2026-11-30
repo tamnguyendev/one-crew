@@ -15,6 +15,7 @@ from tests.obs1_ux_fixture import populate
 from tests.test_obs1_tracking import QUESTION
 from tests.test_obs1_web import find_browser
 from tests.test_wf_engine import EngineFixture
+from ngonngu_vi import keep_vietnamese
 
 SCENARIOS = [('ux01', 'desktop'), ('ux02', 'desktop'), ('ux03', 'desktop'), ('ux04', 'desktop'), ('ux05', 'desktop'), ('ux06', 'desktop'), ('ux07', 'desktop'),
              ('ux08', 'desktop'), ('ux08', 'split'), ('ux08', 'mobile'), ('ux04', 'mobile'), ('ux01', 'mobile'), ('race', 'desktop'), ('disc', 'desktop'),
@@ -45,6 +46,7 @@ class BrowserUX(EngineFixture):
         # slow_detail, p2a), so the temp project gets a real settings file; the fixture executable is never run (tests/obs2_binding_fixture.py).
         from tests.obs2_binding_fixture import bind
         bind(self, self.ledger)
+        keep_vietnamese(self.ledger.state_root)
         self.server = tracking_web.make_server(self.ledger.state_root, interval=1.0)
         threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.2}, daemon=True).start()
         self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close()))

@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from onecrew.v2 import background, hook_cli
+from ngonngu_vi import keep_vietnamese
 
 PLAN = {'plan': 'P1', 'revision': 2, 'anchor': 'A1', 'owned': [], 'status': 'approved'}
 T0 = '2026-11-18T10:00:00+00:00'
@@ -548,6 +549,7 @@ class PageSection(Base):
         state = Path(self.tmp.name) / 'state'
         fake = dict(tracking._overview_shell(state, tracking._now(None), {'status': 'ok'}), **self.overview(self.project))
         with mock.patch.object(tracking, 'overview', return_value=fake):
+            keep_vietnamese(state)
             with dev31_page_js.Served(state) as served:
                 status, page = served.get('/')
                 status2, body = served.get('/api/overview')

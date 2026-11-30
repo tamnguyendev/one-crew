@@ -21,6 +21,7 @@ from onecrew.v2 import engine, tracking, tracking_web
 from tests.test_obs1_tracking import _Blocking
 from tests.test_wf_engine import EngineFixture, node
 from tests.test_v2_l1 import Fixture
+from ngonngu_vi import keep_vietnamese
 
 LATENCY_CEILING = 5.0          # seconds from the ledger write to its appearance in /api/overview (poll 1 s in these tests + one read)
 BROWSERS = (r'C:\Program Files\Google\Chrome\Application\chrome.exe', r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
@@ -62,6 +63,7 @@ def screenshot(exe, url, profile_dir, path, budget=4000, *, flags=()):
 class WebFixture(EngineFixture):
     def setUp(self):
         super().setUp()
+        keep_vietnamese(self.ledger.state_root)
         self.server = tracking_web.make_server(self.ledger.state_root, interval=1.0)
         self.url = tracking_web.url_of(self.server)
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.2}, daemon=True); self.thread.start()

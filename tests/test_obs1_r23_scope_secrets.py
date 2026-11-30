@@ -29,6 +29,7 @@ from onecrew.snapshots import Snapshots
 from onecrew.v2 import engine, executors, plan as plans, progress_track, tracking, tracking_cli, tracking_web
 from tests.test_v2_l1 import Fixture, plan_json
 from tests.test_wf_engine import EngineFixture, node
+from ngonngu_vi import keep_vietnamese
 
 
 class Managed(executors.Executor):
@@ -53,6 +54,7 @@ def get(url):
 
 
 def serve(case, state_root, project_id=None):
+    keep_vietnamese(state_root)
     server = tracking_web.make_server(state_root, project_id=project_id)
     thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.2}, daemon=True); thread.start()
     def stop():
