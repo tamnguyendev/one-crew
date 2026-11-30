@@ -249,7 +249,7 @@ def main(argv=None):
     else:
         if args.group == 'plan' and args.command == 'batch-confirm':
             # BAMTHAT: the owner and the page sha are judged first, on a ledger that refuses writes: a refused confirmation opens nothing for
-            # writing and syncs nothing (sync_refusals below writes the ledger)
+            # writing. This command never syncs (below): a page that changes after this check is refused with no event of any kind written
             from . import lint, plan as plans
             try: plans.batch_check(lint.ReadOnlyLedger(args.project, args.state_root), args.by, args.reference, args.page_sha)
             except Exception as error: return _failed(error)
@@ -257,7 +257,8 @@ def main(argv=None):
     try:
         read_only = (read_survey or read_retention or dry_close or (args.group == 'plan' and args.command in ('show', 'report', 'digest', 'present', 'batch'))
                      or (args.group == 'verdict' and args.command in ('diff', 'artifact')))     # review of dev22 (P2): show too (verdict status records lost runs: it writes)
-        if not read_only:      # sync_refusals writes the ledger; these never do
+        # sync_refusals writes the ledger; the read-only commands never do, and batch-confirm writes only what batch_confirm accepted
+        if not read_only and not (args.group == 'plan' and args.command == 'batch-confirm'):
             from .gate import sync_refusals
             sync_refusals(ledger)
         result = _dispatch(ledger, args)

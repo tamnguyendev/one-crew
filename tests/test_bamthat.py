@@ -383,20 +383,22 @@ class TestBamThat(Fixture):
     def test_batch_confirm_refuses_a_page_that_changes_before_the_write(self):
         self.new_module()
         self.waiting()
-        sha, real, after_amend = self.sha(), report.batch_items, []
+        sha, real, calls, after_amend = self.sha(), report.batch_items, [], []
 
         def interleaved(*args):
-            items = real(*args)                                                 # the page the first check sees is still the one the owner read
-            if not after_amend:
-                after_amend.append(None)
-                self.amend(gated(REWORDED.replace('exactly', 'only')))          # another writer, before the confirmation writes
-                after_amend[0] = self.event_count()
+            items = real(*args)
+            calls.append(1)
+            if len(calls) == 2:         # the command checked, batch_confirm checked once; another writer comes before the write transaction
+                self.amend(gated(REWORDED.replace('exactly', 'only')))
+                after_amend.append(self.event_count())
             return items
 
-        with patch.object(report, 'batch_items', interleaved):
-            with self.assertRaises(LedgerError) as caught: plans.batch_confirm(self.ledger, 'owner', 'seen', sha)
-        self.assertIn('Nothing was written', str(caught.exception))
-        self.assertEqual(self.event_count(), after_amend[0])
+        with patch.object(report, 'batch_items', interleaved), patch.object(gate, 'sync_refusals') as sync, redirect_stdout(io.StringIO()) as out:
+            code = plan_cli.main(['--project', str(self.ledger.project), '--state-root', str(self.ledger.state_root),
+                                  'plan', 'batch-confirm', '--by', 'owner', '--reference', 'seen', '--page-sha', sha])
+        self.assertEqual((code, len(calls), sync.call_count), (2, 3, 0))        # refused by the third check, inside the transaction
+        self.assertIn('Nothing was written', out.getvalue())
+        self.assertEqual([self.event_count()], after_amend)
         self.assertNotIn('plan.batch_seen', self.kinds('P1'))
         self.assertNotIn('plan.accepted', self.kinds('N1'))
 

@@ -442,7 +442,7 @@ def _question_blocks(question):
 
 def _budget_time(f, cutoff):
     """Integrate once on the task clock. Only evidenced root-wide waits suspend the budget."""
-    latest = approved = 0
+    latest = running = 0      # running: the revision the plan runs on, not a statement of who approved it (BAMTHAT)
     questions, passed = {}, set()
     runnable = None
     start = previous = None
@@ -454,7 +454,7 @@ def _budget_time(f, cutoff):
         if at.tzinfo is None or (previous and at < previous):
             raise ValueError('Incomplete clock')
         if start is not None and at > previous:
-            if not approved or any(questions.values()) or (runnable is not None and not (runnable - passed)):
+            if not running or any(questions.values()) or (runnable is not None and not (runnable - passed)):
                 waiting += (at - previous).total_seconds()
             elif None in questions.values():
                 uncertain = True
@@ -466,8 +466,8 @@ def _budget_time(f, cutoff):
             latest = revision
             if start is None:
                 start = at
-            if approved:
-                old = plans.load(reader, f['state'], approved)[0]
+            if running:
+                old = plans.load(reader, f['state'], running)[0]
                 new = {m['id']: m for m in plans.load(reader, f['state'], latest)[0]['milestones']}
                 runnable = {m['id'] for m in old['milestones'] if m['id'] in new and
                             (m['title'], m['verifier']) == (new[m['id']]['title'], new[m['id']]['verifier'])
@@ -475,14 +475,14 @@ def _budget_time(f, cutoff):
         elif kind == 'plan.approved':
             if not latest or payload['revision'] != latest:
                 raise ValueError('Missing proposal')
-            approved, runnable = latest, None
+            running, runnable = latest, None
             passed.clear()
-        elif kind == plans.RECORD_KIND and approved and payload['revision'] == latest:    # BAMTHAT: the plan runs on, nothing waits for the owner
-            approved, runnable = latest, None
+        elif kind == plans.RECORD_KIND and running and payload['revision'] == latest:     # BAMTHAT: the plan runs on, nothing waits for the owner
+            running, runnable = latest, None                                             # a recorded revision runs; the owner did not approve it
             passed.clear()
-        elif kind == 'verdict.recorded' and not approved:
+        elif kind == 'verdict.recorded' and not running:
             raise ValueError('Missing approval')
-        elif kind == 'verdict.recorded' and payload.get('revision') == approved:
+        elif kind == 'verdict.recorded' and payload.get('revision') == running:
             if payload['result'] == 'pass':
                 passed.add(payload['milestone'])
             else:
@@ -494,7 +494,7 @@ def _budget_time(f, cutoff):
         elif kind in ('request.answered', 'request.superseded'):
             del questions[payload['request_id']]
         elif kind in ('plan.accepted', 'plan.closed'):
-            if not approved:
+            if not running:
                 raise ValueError('Missing approval')
             break
     if start is None:
