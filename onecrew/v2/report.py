@@ -725,7 +725,10 @@ def render_digest(state_root):
                 next_step = '; chưa xác minh được bước engine tiếp theo: ' + str(error)[:160]
         if kind == 'stopped' and not next_step:
             next_step = '; đã dừng ở mốc ' + str((f['state']['stopped'].get(f['state']['latest']) or {}).get('milestone')) + ': xem plan show'
-        opened.append((last, f'{label:<38} {f["state"]["status"]:<12} mốc {total:<5} cần bạn làm gì: {need}' + next_step))
+        word, runs_on = f['state']['status'], f['state']['approved']
+        if word == 'approved' and runs_on.get('recorded'):      # BAMTHAT: a recorded revision is never listed as approved
+            word, next_step = 'ghi sổ', next_step + f'; máy ghi sổ, chạy theo lời duyệt bản {runs_on["based_on_owner_revision"]}'
+        opened.append((last, f'{label:<38} {word:<12} mốc {total:<5} cần bạn làm gì: {need}' + next_step))
     opened.sort(key=lambda item: item[0], reverse=True)
     lines = [f'TÓM TẮT CÁC VIỆC ({len(anchors)} kế hoạch) — sổ: {Path(state_root).resolve()}']
     lines += [text for _, text in opened[:OPEN_CAP]]
@@ -810,12 +813,15 @@ def batch_items(state_root, project_id):
         if artifact is None: continue
         request = (f['contract'].get('presentation') or {}).get('request') or f['contract']['title']
         line = (f'- nội bộ · {name} · bản {f["revision"]} · «{request}» · mốc đạt: {", ".join(v["id"] for v in f["views"])} · artifact {artifact[:12]}')
-        items.append({'type': 'internal', 'plan': name, 'anchor': row['request_key'], 'revision': f['revision'], 'artifact': artifact, 'line': _one_line(line)})
+        items.append({'type': 'internal', 'plan': name, 'anchor': row['request_key'], 'revision': f['revision'], 'sha': state['revisions'][f['revision']]['sha'],
+                      'artifact': artifact, 'line': _one_line(line)})
     return items
 
 
 def page_sha(items):
-    return hashlib.sha256('\n'.join(i['line'] for i in items).encode('utf-8')).hexdigest()
+    """Over every line AND what a confirmation acts on in full: the plan, its revision, the contract sha and the artifact (the line shows less)."""
+    bound = [[i['type'], i['anchor'], i['revision'], i['sha'], i.get('artifact'), i['line']] for i in items]
+    return hashlib.sha256(json.dumps(bound, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest()
 
 
 def render_batch(state_root, project_id, project):
@@ -955,7 +961,10 @@ def _limits(f):
 
 def _heading(f, word):
     state, c = f['state'], f['contract']
-    lines = [f'{word}: {f["name"]} — bản {f["revision"]}/{state["latest"]}, trạng thái {state["status"]}']
+    status, runs_on = state['status'], state['approved']
+    if status == 'approved' and runs_on.get('recorded'):        # BAMTHAT
+        status = f'máy ghi sổ, chạy theo lời duyệt bản {runs_on["based_on_owner_revision"]}'
+    lines = [f'{word}: {f["name"]} — bản {f["revision"]}/{state["latest"]}, trạng thái {status}']
     lines += _wrap(f'Tiêu đề: «{c["title"]}»' if c else f'Tiêu đề: {NO_DATA}', '', '  ')
     return lines + _wrap(f'Dự án: {f["row"]["project_path"]}', '', '  ')
 
@@ -990,7 +999,7 @@ def _pending(f):
     record = _record_of(f)
     if record: return record['owner_revision'], True      # BAMTHAT: the same block for a revision that was only recorded
     if f['revision'] != state['latest'] or state['latest'] < 2 or state['status'] != 'proposed': return None
-    approved = state['approved']
+    approved = state['owner_approved']          # BAMTHAT: "đã duyệt" names only a revision the owner approved
     if approved and approved['revision'] < state['latest']: return approved['revision'], True
     return state['revisions'][state['latest']].get('from_revision') or state['latest'] - 1, False
 
@@ -1023,7 +1032,9 @@ def _amend_block(f):
     if _record_of(f):
         lines += _wrap(f'Ảnh hưởng: các mốc chạy tiếp trên bản {f["revision"]} theo lời duyệt bản {base} của chủ', '', '    ')
     elif frozen:
-        lines += _wrap('Ảnh hưởng: mốc chạy tiếp được trên bản đã duyệt: ' + (', '.join(frozen['runnable']) or 'không có') +
+        on = (f'bản {frozen["recorded_revision"]} (máy ghi sổ, chạy theo lời duyệt bản {frozen["approved_revision"]})'
+              if frozen.get('recorded_revision') else 'bản đã duyệt')
+        lines += _wrap(f'Ảnh hưởng: mốc chạy tiếp được trên {on}: ' + (', '.join(frozen['runnable']) or 'không có') +
                        '; mốc chờ bản mới được duyệt: ' + (', '.join(frozen['frozen']) or 'không có'), '', '    ')
     else:
         lines += _wrap('Ảnh hưởng: chưa mốc nào chạy được cho tới khi bản mới được duyệt', '', '    ')
@@ -1043,12 +1054,14 @@ def _gate_lines(f):
     if record:
         kinds = ', '.join(KIND_WORDS.get(k, k) for k in record['kinds']) or 'trở về đúng chữ bạn đã duyệt'
         seen = 'bạn đã xem trên bảng gộp' if f['revision'] in f['state']['batch_seen'] else 'chờ xem gộp lúc phát hành'
-        return ([''] + _wrap(f'GHI SỔ (loại: {kinds}): bản {f["revision"]} không phải lời duyệt; việc chạy tiếp theo lời duyệt bản '
-                             f'{record["owner_revision"]} của chủ; {seen}.', '', '  '))
+        return ([''] + _wrap(f'GHI SỔ (loại: {kinds}): máy ghi sổ, chạy theo lời duyệt bản {record["owner_revision"]} của chủ; bản '
+                             f'{f["revision"]} không phải lời duyệt; {seen}.', '', '  '))
     event = f['state']['revisions'].get(f['revision']) or {}
-    categories = (event.get('gate') or {}).get('categories')
-    if not categories or f['revision'] != f['state']['latest'] or f['state']['status'] != 'proposed': return []
-    return _wrap('cần bạn duyệt vì: ' + ' / '.join(CATEGORY_WORDS.get(c, c) for c in categories), '', '  ')
+    gate = event.get('gate') or {}
+    why = [CATEGORY_WORDS.get(c, c) for c in gate.get('categories') or ()]
+    if gate.get('behind'): why.append(f'bản {gate["behind"]} trước đó còn chờ bạn duyệt')
+    if not why or f['revision'] != f['state']['latest'] or f['state']['status'] != 'proposed': return []
+    return _wrap('cần bạn duyệt vì: ' + ' / '.join(why), '', '  ')
 
 
 def _present_request(f):

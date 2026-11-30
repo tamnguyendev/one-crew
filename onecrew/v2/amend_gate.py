@@ -47,31 +47,56 @@ def classify(before, after):
     return out.done()
 
 
+def _differs(old, new, key):
+    """A key that is absent is not a key that says null: every comparison goes through _MISSING."""
+    return old.get(key, _MISSING) != new.get(key, _MISSING)
+
+
+def _objects(out, category, path, old, new):
+    """Both values as dicts (absent = empty); None, after asking for the owner, when one of them is something else, null included."""
+    if any(value is not _MISSING and not isinstance(value, dict) for value in (old, new)):
+        if old != new: out.need(category, path, f'{path} changed')
+        return None
+    return tuple({} if value is _MISSING else value for value in (old, new))
+
+
 def _presentation(out, old, new):
-    old, new = ({} if value is _MISSING or value is None else value for value in (old, new))
+    pair = _objects(out, 'phuong-an', 'presentation', old, new)
+    if pair is None: return
+    if not (pair[0] or pair[1]): return out.need('phuong-an', 'presentation', 'presentation changed')     # an empty block added or removed
+    old, new = pair
     for key in sorted(set(old) | set(new)):
-        before, after = old.get(key), new.get(key)
-        if before == after: continue
-        if key == 'risk' and list(after or [])[:len(before or [])] == list(before or []): out.kinds.add('su-viec')
+        if not _differs(old, new, key): continue
+        if key == 'risk' and _appended(old.get(key, _MISSING), new.get(key, _MISSING)): out.kinds.add('su-viec')
         else: out.need('phuong-an', 'presentation.' + key, f'presentation.{key} changed' + (' (not only an added risk)' if key == 'risk' else ''))
 
 
+def _appended(before, after):
+    before = [] if before is _MISSING else before
+    return isinstance(before, list) and isinstance(after, list) and len(after) > len(before) and after[:len(before)] == before
+
+
 def _stop(out, before, after, raised):
-    old, new = contracts.stop_limits(before), contracts.stop_limits(after)
+    if _objects(out, 'chi-phi', 'stop', before.get('stop', _MISSING), after.get('stop', _MISSING)) is None: return
+    old, new = contracts.stop_limits(before), contracts.stop_limits(after)      # the defaults filled in; unknown keys are kept
     for key in sorted(set(old) | set(new)):
-        if old.get(key) == new.get(key): continue
-        if key == 'max_repairs_total' and 0 < new[key] - old[key] <= raised: out.kinds.add('luot-soat')
+        if not _differs(old, new, key): continue
+        was, now = old.get(key), new.get(key)
+        if key == 'max_repairs_total' and isinstance(was, int) and isinstance(now, int) and 0 < now - was <= raised: out.kinds.add('luot-soat')
         else: out.need('chi-phi', 'stop.' + key, f'stop.{key} changed beyond the extra review rounds')
 
 
 def _scope(out, old, new):
-    old, new = ({} if value is _MISSING else value for value in (old, new))
-    before, after = old.get('owned') or [], new.get('owned') or []
-    wider = sorted(set(after) - set(before))
-    if wider: out.need('quyen', 'scope.owned', 'owned scope widened: ' + ', '.join(wider))
-    if before != after and not wider: out.need('pham-vi', 'scope.owned', 'owned scope changed')
+    pair = _objects(out, 'pham-vi', 'scope', old, new)
+    if pair is None: return
+    old, new = pair
+    if _differs(old, new, 'owned'):
+        before, after = old.get('owned') or [], new.get('owned') or []
+        wider = sorted(set(after) - set(before))
+        if wider: out.need('quyen', 'scope.owned', 'owned scope widened: ' + ', '.join(wider))
+        else: out.need('pham-vi', 'scope.owned', 'owned scope changed')
     for key in sorted((set(old) | set(new)) - {'owned'}):
-        if old.get(key) != new.get(key): out.need('pham-vi', 'scope.' + key, f'scope.{key} changed')
+        if _differs(old, new, key): out.need('pham-vi', 'scope.' + key, f'scope.{key} changed')
 
 
 def _type(milestone):
@@ -116,18 +141,19 @@ def _added_milestone(out, before, milestone, is_last):
     problems = []
     if not is_last: problems.append(('phuong-an', 'added before an approved milestone'))
     if set(milestone) - {'id', 'title', 'verifier', 'mode', 'max_repairs', 'covers'}: problems.append(('phuong-an', 'it has an unknown field'))
+    if set(milestone.get('verifier') or {}) - {'type', 'config'}: problems.append(('phuong-an', 'its verifier has an unknown key'))
+    if None in milestone.values() or None in _config(milestone).values(): problems.append(('phuong-an', 'it has a null value'))
     if set(milestone.get('covers') or []) - set(contracts.output_ids(before.get('output') or [])): problems.append(('pham-vi', 'it covers a new output'))
     if milestone.get('mode', 'once') != 'once': problems.append(('phuong-an', 'its mode is not once'))
-    if milestone.get('max_repairs', 1) > MAX_EXTRA_REPAIRS: problems.append(('chi-phi', 'it allows more than 2 repair rounds'))
+    rounds = milestone.get('max_repairs', 1)
+    if not isinstance(rounds, int) or rounds > MAX_EXTRA_REPAIRS: problems.append(('chi-phi', 'it allows more than 2 repair rounds'))
     config = _config(milestone)
     if set(config) - {'provider', 'model', 'criteria', 'max_minutes', 'auth'}: problems.append(('phuong-an', 'its config has an unknown key'))
     reviewers = [_config(m) for m in before.get('milestones') or [] if _type(m) == 'reviewer']
-    if reviewers:
-        if (config.get('provider'), config.get('model'), config.get('auth')) not in {(c.get('provider'), c.get('model'), c.get('auth')) for c in reviewers}:
-            problems.append(('chi-phi', 'its provider, model or auth is not one the owner approved'))
-        if config.get('max_minutes', 0) > max(c.get('max_minutes', 0) for c in reviewers): problems.append(('chi-phi', 'its max_minutes is higher'))
-    elif config.get('auth') == 'api':
-        problems.append(('chi-phi', 'it uses a paid API key'))
+    if (config.get('provider'), config.get('model'), config.get('auth')) not in {(c.get('provider'), c.get('model'), c.get('auth')) for c in reviewers}:
+        problems.append(('chi-phi', 'its provider, model or auth is not one the owner approved for a review'))      # none approved: none matches
+    if reviewers and (config.get('max_minutes') or 0) > max(c.get('max_minutes') or 0 for c in reviewers):
+        problems.append(('chi-phi', 'its max_minutes is higher'))
     criteria = config.get('criteria') or []
     if not criteria or len({c.get('id') for c in criteria}) != len(criteria) or len(criteria) > contracts.MAX_CRITERIA:
         problems.append(('phuong-an', 'its criteria are missing, given twice or too many'))
@@ -153,10 +179,14 @@ def _milestone(out, mid, old, new):
                 out.need('chi-phi', path + '.max_repairs', 'max_repairs changed beyond 2 more review rounds')
         else:
             out.need('phuong-an', path + '.' + key, f'the milestone field {key} changed')
-    old_v, new_v = old.get('verifier') or {}, new.get('verifier') or {}
+    pair = _objects(out, 'phuong-an', path + '.verifier', old.get('verifier', _MISSING), new.get('verifier', _MISSING))
+    if pair is None: return raised
+    old_v, new_v = pair
     for key in sorted((set(old_v) | set(new_v)) - {'config'}):
-        if old_v.get(key) != new_v.get(key): out.need('phuong-an', f'{path}.verifier.{key}', f'the verifier {key} changed')
-    old_c, new_c = _config(old), _config(new)
+        if _differs(old_v, new_v, key): out.need('phuong-an', f'{path}.verifier.{key}', f'the verifier {key} changed')
+    pair = _objects(out, 'phuong-an', path + '.verifier.config', old_v.get('config', _MISSING), new_v.get('config', _MISSING))
+    if pair is None: return raised
+    old_c, new_c = pair
     for key in sorted(set(old_c) | set(new_c)):
         before, after = old_c.get(key, _MISSING), new_c.get(key, _MISSING)
         if before == after: continue

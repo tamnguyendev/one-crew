@@ -247,6 +247,12 @@ def main(argv=None):
         from . import lint
         ledger = lint.ReadOnlyLedger(args.project, args.state_root)
     else:
+        if args.group == 'plan' and args.command == 'batch-confirm':
+            # BAMTHAT: the owner and the page sha are judged first, on a ledger that refuses writes: a refused confirmation opens nothing for
+            # writing and syncs nothing (sync_refusals below writes the ledger)
+            from . import lint, plan as plans
+            try: plans.batch_check(lint.ReadOnlyLedger(args.project, args.state_root), args.by, args.reference, args.page_sha)
+            except Exception as error: return _failed(error)
         ledger = Ledger(args.project, args.state_root)
     try:
         read_only = (read_survey or read_retention or dry_close or (args.group == 'plan' and args.command in ('show', 'report', 'digest', 'present', 'batch'))
@@ -258,10 +264,15 @@ def main(argv=None):
         _print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except Exception as error:
-        import sqlite3
-        if not isinstance(error, (ValueError, OSError, sqlite3.Error)): raise
-        print(json.dumps({'error': str(error), 'type': type(error).__name__, **(error.structured() if hasattr(error, 'structured') else {})}, ensure_ascii=False))
-        return 2
+        return _failed(error)
+
+
+def _failed(error):
+    """The JSON line and exit 2 of a refused command; anything unexpected is raised again."""
+    import sqlite3
+    if not isinstance(error, (ValueError, OSError, sqlite3.Error)): raise error
+    print(json.dumps({'error': str(error), 'type': type(error).__name__, **(error.structured() if hasattr(error, 'structured') else {})}, ensure_ascii=False))
+    return 2
 
 
 if __name__ == '__main__':

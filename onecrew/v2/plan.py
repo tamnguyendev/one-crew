@@ -22,6 +22,10 @@ BASELINE_KIND = 'plan.baseline_recorded'       # P1-D: class A; the old reader i
 # BAMTHAT: class B, plan-ns roots only. plan.amend_recorded: the machine records a minor amendment, it is not an approval; plan.batch_seen: the owner
 # saw that record on the batch page.
 RECORD_KIND, SEEN_KIND = 'plan.amend_recorded', 'plan.batch_seen'
+# What a recorded revision takes over from the owner's plan.approved: never by, reference or session. A baseline (plan.baseline_recorded) has
+# its own by, reference and actor; only the keys of BASELINE_CARRIED travel with it.
+CARRIED = ('plan', 'chosen', 'ticked', 'at', 'recorded_at', 'base_artifact', 'base_tracked', 'baseline')
+BASELINE_CARRIED = ('plan', 'revision', 'from_commit', 'tree', 'source')
 READ_KINDS = KINDS + NS_KINDS + (BASELINE_KIND, 'plan.goal_pinned', 'verdict.run_started', RECORD_KIND, SEEN_KIND)
 OWNER_ACTORS = ('user', 'owner')
 # DONGVIEC: `onecrew owner close` marks its plan.closed with closed_by=owner_close; the stop answer's plan.closed has no such field
@@ -85,11 +89,16 @@ def derive(ledger, conn, name):
             # the ledger's own time of the approval row is provenance even when an old build's payload carries no 'at'
             state['approved'] = dict(p, recorded_at=event['created_at']) if event['created_at'] and not p.get('at') else p
             state['owner_approved'], state['owner_approval_seq'] = state['approved'], event['seq']
-        elif kind == RECORD_KIND:      # BAMTHAT: the owner's approval carries over to this revision; state['owner_approved'] stays the real one
+        elif kind == RECORD_KIND:      # BAMTHAT: this revision runs on the owner's earlier approval; state['owner_approved'] stays the real one
             owner = state['owner_approved']
             if (owner and owner['revision'] == p.get('owner_revision') and p.get('owner_approval_seq') == state['owner_approval_seq']
                     and state['revisions'].get(p.get('revision'), {}).get('sha') == p.get('sha')):
-                state['approved'] = dict(owner, revision=p['revision'], sha=p['sha'], recorded=True, owner_revision=owner['revision'])
+                # What runs the revision, never an approval of it: only what the machine needs from the owner's approval (the choice, the ticked
+                # items, its time, the base trees), no name, reference or words of the owner.
+                carried = {k: owner[k] for k in CARRIED if k in owner}
+                if 'baseline' in carried: carried['baseline'] = _bare_baseline(carried['baseline'])
+                state['approved'] = {**carried, 'revision': p['revision'], 'sha': p['sha'],
+                                     'recorded': True, 'by': 'machine', 'based_on_owner_revision': owner['revision']}
                 state['recorded'].append(dict(p, seq=event['seq']))
         elif kind == SEEN_KIND: state['batch_seen'].add(p.get('revision'))
         elif kind == 'plan.goal_pinned':
@@ -97,8 +106,9 @@ def derive(ledger, conn, name):
             state['advice'].pop(1, None)
         elif kind == BASELINE_KIND:
             if state['approved'] is not None and p.get('revision') == state['approved'].get('revision'):
-                state['approved'] = dict(state['approved'], baseline=p)
-                if not state['approved'].get('recorded'): state['owner_approved'] = state['approved']
+                recorded = state['approved'].get('recorded')
+                state['approved'] = dict(state['approved'], baseline=_bare_baseline(p) if recorded else p)
+                if not recorded: state['owner_approved'] = state['approved']
         elif kind == 'plan.accepted': state['accepted'] = p
         # DONGVIEC: a plan the owner closed with `owner close` (closed_by owner_close) is closed whatever its capabilities; the stop answer's
         # plan.closed keeps counting on an engine root only, as before
@@ -122,6 +132,11 @@ def derive(ledger, conn, name):
         elif kind == 'plan.advised': state['advice'][p['revision']] = p       # the latest advice of a revision; it informs, it never decides
     state['status'] = status(state)
     return state
+
+
+def _bare_baseline(baseline):
+    """BAMTHAT: a baseline as a recorded revision holds it: which tree and where from, not who."""
+    return {k: baseline[k] for k in BASELINE_CARRIED if k in baseline}
 
 
 def status(state):
@@ -514,8 +529,10 @@ def resolve(ledger, state):
     now = {m['id']: m for m in new['milestones']}
     same = [m['id'] for m in old['milestones'] if m['id'] in now and (m['title'], m['verifier']) == (now[m['id']]['title'], now[m['id']]['verifier'])]
     changed = [m['id'] for m in old['milestones'] if m['id'] not in same]
-    return {'revision': approved['revision'], 'frozen': {'approved_revision': approved['revision'], 'pending_revision': latest,
-                                                         'frozen': changed, 'runnable': same}}
+    # BAMTHAT: approved_revision is only ever one the owner approved; a recorded revision that still runs is named apart
+    ran = ({'approved_revision': approved['based_on_owner_revision'], 'recorded_revision': approved['revision']} if approved.get('recorded')
+           else {'approved_revision': approved['revision']})
+    return {'revision': approved['revision'], 'frozen': {**ran, 'pending_revision': latest, 'frozen': changed, 'runnable': same}}
 
 
 def anchor_events(ledger, conn, name):
@@ -715,7 +732,8 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
                                                                                    'changes': [{k: c[k] for k in ('path', 'kind', 'acceptance')} for c in diff['changes'][:20]]},
                                                                'author': author, 'title': contract['title'],
                                                                'content_author': (state['revisions'][latest].get('content_author') or state['revisions'][latest].get('author')) if keep_content_author else author,
-                                                               **({'gate': {k: gate_view[k] for k in ('gate', 'kinds', 'categories')}} if gate_view else {})})
+                                                               **({'gate': {k: gate_view[k] for k in ('gate', 'kinds', 'categories', 'behind') if k in gate_view}}
+                                                                  if gate_view else {})})
         for kind, payload in (events(revision) if events else ()): emit(ledger, conn, state['task_id'], kind, payload)
         solution_link.record(ledger, conn, state['task_id'], state['selector'], revision, sha, contract)
         if gate_view and gate_view['gate'] == 'record':      # BAMTHAT: the same transaction; never plan.approved
@@ -750,10 +768,14 @@ def _amend_gate(ledger, state, approved_contract, contract):
     if (state['status'] in ('stopped_with_report', 'accepted', 'closed') or state['accepted'] or state.get('closed')
             or any(owner is None or r >= owner['revision'] for r in state['stopped'])):
         blocked.append('the plan was stopped, accepted or closed')
-    blocked += [f'[{code}] {text}' for code, text in step0.contract_rules(ledger, contract)]
+    # a revision that still waits for the owner is never replaced quietly by a record written after it
+    behind = state['latest'] if owner and state['latest'] != (state['approved'] or {}).get('revision') else None
+    if behind: blocked.append(f'revision {behind} still waits for the owner')
+    blocked +=[f'[{code}] {text}' for code, text in step0.contract_rules(ledger, contract)]
     categories = [c for c in CATEGORY_ORDER if any(r['category'] == c for r in judged['reasons'])]
     record = judged['gate'] == 'record' and not blocked
     return {'gate': 'record' if record else 'approve', 'kinds': judged['kinds'], 'categories': categories, 'reasons': judged['reasons'],
+            **({'behind': behind} if behind else {}),
             **({'not_recorded_because': blocked} if blocked else {}),
             'text': (f'Recorded, not approved: the plan runs on under the owner\'s approval of revision {owner["revision"]}; the owner sees it on '
                      'the batch page (plan batch).' if record else 'The owner has to approve this revision.'
@@ -984,16 +1006,23 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
     return _show(ledger, name)
 
 
-def batch_confirm(ledger, by, reference, page_sha):
-    """BAMTHAT: the owner confirms exactly the batch page they saw (`plan batch`). Refused with nothing written when the page built now has another
-    sha. A recorded amendment gets plan.batch_seen (by owner; it is not an approval); a finished internal plan is accepted through accept() with
-    the artifact of its final verdict, so every check of an acceptance applies. A refused plan is named in the result and stays on the page."""
+def batch_check(ledger, by, reference, page_sha):
+    """BAMTHAT: what batch_confirm judges before anything is written: the owner, and the page sha against the page built now. It only reads;
+    `plan batch-confirm` calls it on a ledger that refuses writes, before the ledger is opened for writing or synced. Returns the page items."""
     require_owner(by, 'Confirming the batch page'); text_field(reference, 'reference', 490)
     from . import report
     items = report.batch_items(ledger.state_root, ledger.project_id)
     if not items or report.page_sha(items) != page_sha:
         raise LedgerError('Cannot confirm: the batch page changed or is empty, so --page-sha is not the page there is now. Nothing was written. '
                           'Read plan batch again.')
+    return items
+
+
+def batch_confirm(ledger, by, reference, page_sha):
+    """BAMTHAT: the owner confirms exactly the batch page they saw (`plan batch`). Refused with nothing written when the page built now has another
+    sha. A recorded amendment gets plan.batch_seen (by owner; it is not an approval); a finished internal plan is accepted through accept() with
+    the artifact of its final verdict, so every check of an acceptance applies. A refused plan is named in the result and stays on the page."""
+    items = batch_check(ledger, by, reference, page_sha)          # first: nothing below runs for another page
     seen, accepted, refused = [], [], []
     with ledger.transaction(write=True) as conn:
         for item in (i for i in items if i['type'] == 'recorded'):
@@ -1067,8 +1096,13 @@ def _show(ledger, name, revision=None):
         target = resolve(ledger, state)
         frozen = target['frozen'] if target and revision in (state['latest'], target['revision']) else None
         out = {'plan': state['name'], 'anchor': state['selector'], 'status': state['status'], 'revision': revision, 'latest_revision': state['latest'], 'sha': sha,
-                'approved_revision': state['approved']['revision'] if state['approved'] else None,
-                **({'owner_approved_revision': state['owner_approved']['revision'] if state['owner_approved'] else None,
+                # BAMTHAT: approved_revision is the OWNER's approval only; a revision that runs on a record has its own fields
+                'approved_revision': state['owner_approved']['revision'] if state['owner_approved'] else None,
+                **({'recorded_revision': state['approved']['revision'], 'based_on_owner_revision': state['approved']['based_on_owner_revision']}
+                   if state['approved'] and state['approved'].get('recorded') else {}),
+                # status 'approved' only says the revision may run; this says whether the owner approved the one that runs
+                **({'approved_by_owner': bool(state['approved']) and not state['approved'].get('recorded'),
+                    'owner_approved_revision': state['owner_approved']['revision'] if state['owner_approved'] else None,
                     'recorded_amendments': [{k: r[k] for k in ('revision', 'owner_revision', 'kinds', 'by')} for r in state['recorded']]}
                    if state['recorded'] or contract.get('owner_gate') else {}),
                 'revisions': [{'revision': r, 'sha': p['sha'], 'reason': p.get('reason')} for r, p in sorted(state['revisions'].items())],

@@ -3,14 +3,16 @@ waits and names its category, internal plans and recorded amendments are confirm
 have passed, the Claude CLI is the fake script of tests.test_v2_reviewer. Every case of new behaviour first asserts that the new module exists."""
 import copy
 import importlib.util
+import io
 import json
 import os
 import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 from onecrew.ledger import LedgerError
-from onecrew.v2 import acceptance_diff, compat, contract as contracts, hook_cli, lint, ownership, plan as plans, report, verdict
+from onecrew.v2 import acceptance_diff, compat, contract as contracts, gate, hook_cli, lint, ownership, plan as plans, plan_cli, report, verdict
 from onecrew.v2.verifiers import advisor, command, reviewer
 from tests.test_v2_l1 import BAD, OK, PY, Fixture, milestone, plan_json
 from tests.test_v2_reviewer import CRITERIA, FAKE, answer, reviewer_milestone, row
@@ -157,7 +159,9 @@ class TestBamThat(Fixture):
         self.new_module()
         self.start()
         shown = self.amend(gated(REWORDED))
-        self.assertEqual((shown['status'], shown['latest_revision'], shown['approved_revision'], shown['owner_approved_revision']), ('approved', 2, 2, 1))
+        self.assertEqual((shown['status'], shown['latest_revision'], shown['recorded_revision'], shown['based_on_owner_revision']), ('approved', 2, 2, 1))
+        self.assertEqual((shown['approved_revision'], shown['owner_approved_revision']), (1, 1))      # approved is the owner's revision only
+        self.assertIs(shown['approved_by_owner'], False)
         self.assertEqual((shown['amend_gate']['gate'], shown['amend_gate']['kinds']), ('record', ['cau-soat']))
         self.assertNotIn('frozen', shown)
         verdict.run(self.ledger, 'P1', 'M1', self.root)
@@ -178,7 +182,11 @@ class TestBamThat(Fixture):
         self.assertEqual((compat.event_class('plan.amend_recorded'), compat.event_class('plan.batch_seen')), ('B', 'B'))
         with self.assertRaises(LedgerError): compat.check_write('plan.amend_recorded', {}, 'plan:old')
         state = self.state()
-        self.assertEqual((state['owner_approved']['revision'], state['approved']['recorded'], state['approved']['owner_revision']), (1, True, 1))
+        running = state['approved']
+        self.assertEqual((state['owner_approved']['revision'], running['recorded'], running['by'], running['based_on_owner_revision']), (1, True, 'machine', 1))
+        self.assertNotIn('reference', running)                                  # none of the owner's words or session travel to the record
+        self.assertFalse([k for k in running if 'session' in k])
+        self.assertNotIn('said yes in chat', json.dumps(running, ensure_ascii=False))
 
     def test_amendment_that_needs_approval_waits_and_names_categories(self):
         self.new_module()
@@ -199,6 +207,45 @@ class TestBamThat(Fixture):
         self.assertEqual([p['revision'] for k, p in self.events() if k == 'plan.amend_recorded'], [2])
         amended = [p for k, p in self.events() if k == 'plan.amended'][-1]
         self.assertEqual(amended['acceptance_diff']['compared_with'], 1)
+
+    def test_a_recorded_baseline_keeps_the_tree_and_not_who(self):
+        self.new_module()
+        self.start()
+        payload = {'plan': 'P1', 'revision': 1, 'from_commit': 'c' * 40, 'tree': 'd' * 40, 'source': 'owner-recorded baseline',
+                   'by': 'owner', 'reference': 'said yes to the base', 'actor': 'owner-terminal'}
+        task = self.state()['task_id']
+        with self.ledger.transaction(write=True) as conn:
+            plans.emit(self.ledger, conn, task, plans.BASELINE_KIND, payload)
+        self.amend(gated(REWORDED))
+        state = self.state()
+        self.assertEqual(sorted(state['approved']['baseline']), ['from_commit', 'plan', 'revision', 'source', 'tree'])
+        self.assertEqual(state['owner_approved']['baseline']['reference'], 'said yes to the base')      # the owner's own approval is untouched
+
+    def test_no_record_while_a_revision_waits_for_the_owner(self):
+        self.new_module()
+        self.start()
+        wider = gated(); wider['scope']['owned'].append('b.txt')
+        self.assertEqual(self.amend(wider)['status'], 'proposed')
+        shown = self.amend(gated(REWORDED))                                     # minor against the owner's revision, but revision 2 still waits
+        self.assertEqual((shown['status'], shown['amend_gate']['gate'], shown['amend_gate']['behind']), ('proposed', 'approve', 2))
+        self.assertNotIn('plan.amend_recorded', self.kinds())
+        self.assertIn('bản 2 trước đó còn chờ bạn duyệt', ' '.join(self.present().split()))
+
+    def test_an_added_review_needs_an_approved_reviewer(self):
+        self.new_module()
+        from onecrew.v2 import amend_gate
+        before = contracts.validate(gated(second=milestone('M2')))              # the owner approved no review at all
+        after = copy.deepcopy(before)
+        after['milestones'].append(contracts.validate(gated(second=review('M3')))['milestones'][1])
+        got = amend_gate.classify(before, after)
+        self.assertEqual((got['gate'], [r['category'] for r in got['reasons']]), ('approve', ['chi-phi']))
+
+    def test_the_page_sha_binds_revision_contract_and_artifact_in_full(self):
+        self.new_module()
+        item = {'type': 'internal', 'anchor': 'plan-ns:N1', 'revision': 1, 'sha': 'a' * 64, 'artifact': 'b' * 40, 'line': 'x'}
+        for key, other in (('revision', 2), ('sha', 'a' * 63 + 'b'), ('artifact', 'b' * 39 + 'c')):
+            with self.subTest(key):
+                self.assertNotEqual(report.page_sha([item]), report.page_sha([dict(item, **{key: other})]))
 
     def test_a_record_does_not_give_repair_rounds_back(self):
         self.new_module()
@@ -225,7 +272,7 @@ class TestBamThat(Fixture):
         self.amend(gated(REWORDED))
         self.assertEqual(len(report.batch_items(self.ledger.state_root, self.ledger.project_id)), 1)
         shown = plans.approve(self.ledger, 'P1', 'owner', 'I read it')
-        self.assertEqual((shown['approved_revision'], shown['owner_approved_revision']), (2, 2))
+        self.assertEqual((shown['approved_revision'], shown['owner_approved_revision'], shown['approved_by_owner']), (2, 2, True))
         self.assertEqual([p['revision'] for k, p in self.events() if k == 'plan.approved'], [1, 2])
         self.assertEqual(report.batch_items(self.ledger.state_root, self.ledger.project_id), [])
         self.assertNotIn('recorded', self.state()['approved'])
@@ -318,6 +365,41 @@ class TestBamThat(Fixture):
         for sha in (old, 'a' * 64):
             with self.assertRaises(LedgerError): plans.batch_confirm(self.ledger, 'owner', 'seen', sha)
         self.assertEqual((self.kinds('P1'), self.kinds('N1')), before)
+        count = self.event_count()
+        with patch.object(gate, 'sync_refusals') as sync, redirect_stdout(io.StringIO()) as out:         # the command itself: refused before any sync
+            code = plan_cli.main(['--project', str(self.ledger.project), '--state-root', str(self.ledger.state_root),
+                                  'plan', 'batch-confirm', '--by', 'owner', '--reference', 'seen', '--page-sha', old])
+        self.assertEqual((code, sync.call_count, self.event_count()), (2, 0, count))
+        self.assertIn('Nothing was written', out.getvalue())
+
+    def event_count(self):
+        with self.ledger.transaction() as conn:
+            return conn.execute('SELECT COUNT(*) FROM events').fetchone()[0]
+
+    def test_a_null_or_unknown_key_is_never_only_recorded(self):
+        self.new_module()
+        from onecrew.v2 import amend_gate
+        base = contracts.validate(gated(second=review()))
+        added = copy.deepcopy(contracts.validate(gated(second=review('M3')))['milestones'][1])
+        changes = {'presentation': lambda c: c['presentation'].update(extra=None),
+                   'presentation null': lambda c: c.update(presentation=None),
+                   'scope': lambda c: c['scope'].update(extra=None),
+                   'stop': lambda c: c.update(stop=dict(c.get('stop') or {}, extra=None)),
+                   'milestone': lambda c: c['milestones'][1].update(extra=None),
+                   'verifier': lambda c: c['milestones'][1]['verifier'].update(extra=None),
+                   'config': lambda c: c['milestones'][1]['verifier']['config'].update(extra=None),
+                   'added milestone': lambda c: c['milestones'].append(dict(added, extra=None)),
+                   'added verifier null': lambda c: c['milestones'].append(dict(added, verifier=dict(added['verifier'], extra=None))),
+                   'added verifier value': lambda c: c['milestones'].append(dict(added, verifier=dict(added['verifier'], extra='x'))),
+                   'added config null': lambda c: c['milestones'].append(
+                       dict(added, verifier=dict(added['verifier'], config=dict(added['verifier']['config'], auth=None))))}
+        control = copy.deepcopy(base); control['milestones'].append(copy.deepcopy(added))
+        self.assertEqual(amend_gate.classify(base, control)['gate'], 'record')          # the same added review without the stray key
+        for name, change in changes.items():
+            with self.subTest(name):
+                after = copy.deepcopy(base)
+                change(after)
+                self.assertEqual(amend_gate.classify(base, after)['gate'], 'approve')
 
     def test_batch_confirm_records_seen_and_accepts_internal_plans(self):
         self.new_module()
@@ -382,6 +464,18 @@ class TestBamThat(Fixture):
             self.assertIn(words, page)
         needs = next(l for l in self.present().splitlines() if l.startswith('Cần bạn làm'))
         self.assertNotIn('duyệt', needs)
+        self.assertIn('máy ghi sổ, chạy theo lời duyệt bản 1', self.present().splitlines()[0])      # the heading too
+        self.assertNotIn('trạng thái approved', page)
+        digest = next(l for l in report.render_digest(self.ledger.state_root).splitlines() if l.startswith('P1'))
+        self.assertIn('máy ghi sổ, chạy theo lời duyệt bản 1', digest)
+        self.assertNotIn('approved', digest)
+        value = gated(REWORDED); value['scope']['owned'].append('b.txt')        # a change that waits, on top of the record
+        shown = self.amend(value)
+        self.assertEqual((shown['approved_revision'], shown['recorded_revision'], shown['frozen']['approved_revision'], shown['frozen']['recorded_revision']),
+                         (1, 2, 1, 2))
+        page = ' '.join(self.present().split())
+        for words in ('ĐỔI SO VỚI BẢN ĐÃ DUYỆT (bản 1 → bản 3)', 'trên bản 2 (máy ghi sổ, chạy theo lời duyệt bản 1)'):
+            self.assertIn(words, page)
 
     def test_present_names_the_categories_of_a_waiting_amendment(self):
         self.new_module()

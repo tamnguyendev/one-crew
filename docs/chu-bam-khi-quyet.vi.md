@@ -29,6 +29,10 @@ Không bao giờ ghi sổ: việc đã dừng, đã nghiệm thu hay đã đóng
 
 Bản ghi sổ là một sự kiện `plan.amend_recorded`. Việc chạy tiếp theo lời duyệt cũ của bạn; **máy không bao giờ ghi lời duyệt hay nghiệm thu**. Số lượt kiểm hỏng của các bản trong chuỗi được cộng dồn, nên ghi sổ không trả lại lượt sửa. Bạn vẫn duyệt được một bản ghi sổ như bản thường; khi đó có lời duyệt thật.
 
+Cũng không ghi sổ khi hợp đồng bạn duyệt chưa có mốc soát mà bản sửa thêm mốc soát, và khi còn một bản trước đó đang chờ bạn duyệt: bản sau chờ theo.
+
+Bản ghi sổ không mang tên hay lời duyệt của bạn. Trong `plan show`, `approved_revision` chỉ là bản bạn duyệt; bản đang chạy do ghi sổ nằm ở `recorded_revision` (kèm `based_on_owner_revision`), và `approved_by_owner` là `false`; `status: approved` chỉ nói bản đó được chạy. Trang trình và trang tóm tắt ghi "máy ghi sổ, chạy theo lời duyệt bản N".
+
 ## Nghiệm thu
 
 - `visible`: phải có một mốc của chủ (owner-manual) và `presentation.acceptance_steps` đúng một câu hỏi, kết thúc bằng "?".

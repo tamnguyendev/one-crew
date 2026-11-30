@@ -244,8 +244,10 @@ def _refuse_frozen(name, target, milestone_id):
     replaced) and not on the pending one (not approved)."""
     frozen = target['frozen']
     if frozen and milestone_id in frozen['frozen']:
+        runs_on = (f'revision {frozen["recorded_revision"]} (recorded by the machine, on the owner\'s approval of revision {frozen["approved_revision"]})'
+                   if frozen.get('recorded_revision') else f'revision {frozen["approved_revision"]}')
         raise LedgerError(f'Milestone {milestone_id} of plan {name} is frozen: revision {frozen["pending_revision"]} changes it and is not approved yet. '
-                          f'Unchanged milestones ({", ".join(frozen["runnable"]) or "none"}) still run on revision {frozen["approved_revision"]}.')
+                          f'Unchanged milestones ({", ".join(frozen["runnable"]) or "none"}) still run on {runs_on}.')
 
 
 def stop_reason(contract, state, views, milestone, failures, artifact_sha, revision=None):
