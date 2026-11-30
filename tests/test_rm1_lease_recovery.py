@@ -14,7 +14,7 @@ from onecrew.control_core import Control
 from onecrew.ledger import Ledger, LedgerError
 from onecrew.v2 import engine, tracking_web
 from tests import test_dev31_resources as fixtures
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 
 def step(case, node='A', callback=None):

@@ -19,7 +19,7 @@ from tests.test_v24_a_installed import build_fake_wheel
 from tests.test_v2_l1 import plan_json
 from tests.test_wf_engine import node
 from tests.wf_env import owner_terminal
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 BODY = r'''
 import json, subprocess, sys, time

@@ -21,7 +21,7 @@ from unittest.mock import patch
 
 from onecrew.v2 import tracking, tracking_dashboard, tracking_list, tracking_web
 from tests.test_ui33_task_first import Project, Served, js, milestone, text
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 INTERNAL = re.compile(r'plan-ns:\S+|TASK-[0-9a-f]{8}|(?:^|[\s·:(])[0-9a-f]{40,}(?=$|[\s·)])')
 

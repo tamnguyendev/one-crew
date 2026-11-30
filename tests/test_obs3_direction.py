@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 from onecrew.snapshots import Snapshots
 from onecrew.v2 import plan, session_observe, tracking_direction
 from tests.test_ui33_task_first import Project, Served, milestone
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 
 class Packaging(unittest.TestCase):

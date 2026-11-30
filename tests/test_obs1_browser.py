@@ -15,7 +15,7 @@ from tests.obs1_ux_fixture import populate
 from tests.test_obs1_tracking import QUESTION
 from tests.test_obs1_web import find_browser
 from tests.test_wf_engine import EngineFixture
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 SCENARIOS = [('ux01', 'desktop'), ('ux02', 'desktop'), ('ux03', 'desktop'), ('ux04', 'desktop'), ('ux05', 'desktop'), ('ux06', 'desktop'), ('ux07', 'desktop'),
              ('ux08', 'desktop'), ('ux08', 'split'), ('ux08', 'mobile'), ('ux04', 'mobile'), ('ux01', 'mobile'), ('race', 'desktop'), ('disc', 'desktop'),

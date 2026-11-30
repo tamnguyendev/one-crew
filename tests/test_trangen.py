@@ -24,7 +24,7 @@ from onecrew.v2 import plan as plans, tracking, tracking_web
 from tests import dev31_page_js as page
 from tests import test_tracking_activity_chain as chain
 from tests.v2_fixture import Fixture, OK, PY, milestone, plan_json
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 VI = re.compile('[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]')
 BLOCK = re.compile(r'<!--lang-choice-->.*?<!--/lang-choice-->|/\*lang-choice\*/.*?/\*/lang-choice\*/', re.S)

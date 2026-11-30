@@ -12,7 +12,7 @@ from onecrew.v2 import tracking_web
 from tests import obs1_ux_harness as ux
 from tests.obs2_ux_harness import HARNESS
 from tests.test_obs1_web import find_browser
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 
 class WorkBrowser(unittest.TestCase):

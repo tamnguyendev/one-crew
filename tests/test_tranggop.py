@@ -21,7 +21,7 @@ from unittest import mock
 from onecrew.ledger import Ledger
 from onecrew.v2 import plan as plans, tracking_cli, tracking_web
 from tests.v2_fixture import Fixture, plan_json
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 NOW = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 

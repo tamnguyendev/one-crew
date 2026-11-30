@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from onecrew.v2 import session_transcript, tracking, tracking_dashboard
 from tests.test_ui33_task_first import Project, Served, drive, milestone
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 
 class SessionPage(unittest.TestCase):

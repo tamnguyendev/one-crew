@@ -15,7 +15,7 @@ from onecrew.ledger import LedgerError
 from onecrew import resource_lease
 from onecrew.resource_lease import Leases, Unmanaged
 from onecrew.v2 import engine
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 SLEEP = [sys.executable, '-c', 'import time; time.sleep(120)']
 

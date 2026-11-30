@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from onecrew.v2 import diagnostics, tracking, tracking_dashboard as dash, tracking_list
 from tests.test_ui33_task_first import Project, Served, drive, js, local_chromium_flags, milestone
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 
 class Overview(unittest.TestCase):

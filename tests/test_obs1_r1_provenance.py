@@ -24,7 +24,7 @@ from onecrew.ledger import utcnow
 from onecrew.v2 import engine, plan as plans, tracking, tracking_web
 from tests.obs1_ux_fixture import Managed
 from tests.test_wf_engine import EngineFixture, node
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 
 class Provenance(EngineFixture):

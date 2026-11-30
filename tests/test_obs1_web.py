@@ -21,7 +21,7 @@ from onecrew.v2 import engine, tracking, tracking_web
 from tests.test_obs1_tracking import _Blocking
 from tests.test_wf_engine import EngineFixture, node
 from tests.test_v2_l1 import Fixture
-from ngonngu_vi import keep_vietnamese
+from tests.ngonngu_vi import keep_vietnamese
 
 LATENCY_CEILING = 5.0          # seconds from the ledger write to its appearance in /api/overview (poll 1 s in these tests + one read)
 BROWSERS = (r'C:\Program Files\Google\Chrome\Application\chrome.exe', r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
