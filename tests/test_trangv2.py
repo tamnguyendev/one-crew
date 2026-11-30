@@ -326,6 +326,35 @@ class TestTrangV2(CandidateReviewerFixture):
         self.assertIsNone(re.search(r'\d', lead))
         self.assertNotIn('lead', [r.get('vai') for r in value['budget']['rows']])
 
+    def test_budget_hides_tasks_of_another_project(self):
+        self.revise(self.nodes())
+        self.run_step()
+        before = self.work()
+        self.assertIn('budget', before)
+        self.assertTrue(before['budget']['rows'])
+        self.assertNotIn('other_note', before['budget'])
+        with self.ledger.transaction(write=True) as conn:                     # temporary ledger: the spending child now belongs elsewhere
+            for row_ in before['budget']['rows']:
+                conn.execute('UPDATE tasks SET project_id=? WHERE id=?', ('another-project', row_['task']))
+        box = self.work()['budget']
+        self.assertEqual(box['rows'], [])
+        self.assertIn('dự án khác', box['other_note'])
+        self.assertEqual(box['used_calls'], before['budget']['used_calls'])
+
+    def test_unreadable_old_definition_claims_no_files(self):
+        self.disk('a.txt', b'base\n')
+        self.revise(self.nodes())
+        self.run_step()
+        self.revise(self.nodes('Produce evidence for O1 again'))
+        self.run_step()
+        first = next(p for k, p in self.events('P1') if k == 'plan.revised')
+        (self.ledger.state_root / 'snapshots' / 'blobs' / first['definition']).unlink()
+        old, new = self.node_outputs(self.work())
+        self.assertIn('files', old)
+        self.assertEqual(old['files'], [])
+        self.assertIn('không đoán phạm vi ghi', old['files_note'])
+        self.assertTrue(self.files_of(new))
+
     # ---- I6: models ----------------------------------------------------------------------------------------------------------------------
     def test_model_columns_absent(self):
         self.rebuild(with_reviewer=True)

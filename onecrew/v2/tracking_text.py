@@ -1029,6 +1029,8 @@ PY = {
     'đã cắt: chỉ hiện 200 dòng đầu của đoạn khác nhau': 'cut: only the first 200 lines of the difference are shown',
     'không đọc được bản chụp của đầu ra': 'the snapshot of the output cannot be read',
     'đã cắt: chỉ hiện 20 tệp đầu': 'cut: only the first 20 files are shown',
+    'không đọc được định nghĩa của lần này: không đoán phạm vi ghi': 'the definition of this run cannot be read: the write scope is not guessed',
+    'Ngân sách này dùng chung với dự án khác: việc của dự án đó không được liệt kê.': 'This budget is shared with another project: the work of that project is not listed.',
     'Phiên giao việc (lead) là phiên Claude tương tác: lượt của nó nằm ngoài phạm vi đo.': 'The delegating session (lead) is an interactive Claude session: its calls are outside measurement.',
     'chưa có danh sách': 'no list yet',
     'chưa rõ provider': 'provider unknown',

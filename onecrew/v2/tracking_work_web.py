@@ -487,6 +487,7 @@ function workChecked(x){if(!x.sha_kiem)return '';
 function workBudget(d,w){var b=w.budget;if(!b)return '';
   return '<section class="work-card wbudget" data-k="work-budget"><h3>'+TV.tvBudget+'</h3><p>'+TV.tvMax+workEsc(b.max_calls)+TV.tvCalls+TV.tvUsed+workEsc(b.used_calls)+TV.tvHeld+workEsc(b.reserved_calls)+TV.tvLeft+workEsc(b.remaining_calls)+TV.tvUntil+workEsc(when(b.deadline))+'</p>'
     +((b.rows||[]).length?'<table><thead><tr><th>'+TV.tvRole+'</th><th>'+TV.tvPart+'</th><th>'+TV.tvSpent+'</th><th>'+TV.tvHolding+'</th></tr></thead><tbody>'+b.rows.map(function(r){return '<tr data-vai="'+workEsc(r.vai)+'"><td>'+workEsc(TV_ROLE[r.vai]||TV_ROLE.chua_ro)+'</td><td>'+(r.node?esc(nodeName(d,r.node)):'<code>'+workEsc(String(r.task).slice(0,12))+'</code>')+'</td><td>'+workEsc(r.used_calls)+'</td><td>'+workEsc(r.reserved_calls)+'</td></tr>'}).join('')+'</tbody></table>':'')
+    +(b.other_note?'<p class="work-meta">'+workEsc(b.other_note)+'</p>':'')
     +'<p class="work-meta">'+workEsc(b.lead)+'</p></section>'}
 function workResults(d,w){var outputs=w.outputs||[],runs=(w.checks||{}).runs||[],findings=w.findings||[],repairs=w.repairs||[],actors=w.actors||[];
   var levels={produced:'Đã tạo',verified:'Đã kiểm',failed:'Đã kiểm · không đạt',accepted:'Đã nghiệm thu',unknown:'Chưa xác định'};

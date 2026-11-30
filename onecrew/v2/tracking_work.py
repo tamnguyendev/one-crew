@@ -477,20 +477,32 @@ def _file_row(blobs, path, before, after):
     return row
 
 
-def _files(outputs, events, definitions, blobs):
-    """Under each node output that has a write scope: what changed, from the source snapshot of the very attempt that produced it."""
-    sources, writes, current = {}, {}, {n['id']: n.get('write') or [] for n in definitions}
+def _definitions(events, blobs):
+    """internal revision -> its definition, only when the stored body still has the hash the revision event recorded."""
+    found = {}
+    for _, kind, p, _ in events:
+        if kind != 'plan.revised': continue
+        body = blobs.get(p.get('definition'))
+        if body and content_hash(body) == p.get('definition_sha'): found[p.get('internal_revision')] = body
+    return found
+
+
+def _files(outputs, events, blobs):
+    """Under each node output that has a write scope: what changed, from the source snapshot of the very attempt that produced it.
+    The write scope is that of the output's own internal revision; it is never borrowed from the current definition."""
+    sources, definitions = {}, _definitions(events, blobs)
     for _, kind, p, _ in events:
         if kind == 'node.started':
             sources[p.get('node'), p.get('generation'), p.get('attempt')] = p.get('source')
-        elif kind == 'plan.revised':
-            body = blobs.cache.get(p.get('definition')) or {}
-            for n in body.get('nodes', []):
-                writes[p.get('internal_revision'), n.get('id')] = n.get('write') or []
     for output in outputs:
         if output['source']['kind'] == 'verdict.recorded': continue
         nid = output['node']
-        write = writes.get((output['internal_revision'], nid), current.get(nid)) or []
+        definition = definitions.get(output['internal_revision'])
+        if definition is None:
+            output.update(files=[], files_total=0, files_cat=False,
+                          files_note=tracking_text.t('không đọc được định nghĩa của lần này: không đoán phạm vi ghi'))
+            continue
+        write = next((n.get('write') or [] for n in definition.get('nodes', []) if n.get('id') == nid), [])
         if not write: continue
         after = blobs.snapshot(output['artifact'])
         if after is None:
@@ -515,29 +527,34 @@ def _files(outputs, events, definitions, blobs):
                       files_note=tracking_text.t('đã cắt: chỉ hiện 20 tệp đầu') if cut else None)
 
 
-def _budget(conn, root, events, blobs, definitions):
-    """The root budget group exactly as budget_core.group counts it, and which child task spent the calls."""
+def _budget(conn, root, project_id, events, blobs, definitions):
+    """The root budget group exactly as budget_core.group counts it, and which child task spent the calls. A goal budget may share a
+    group across projects: a member of another project (or without a task row) is never named on this project's page."""
     try:
         group = budget_core.group(conn, root)
         if not group: return None
         box = {k: group.get(k) for k in ('max_calls', 'used_calls', 'reserved_calls', 'remaining_calls', 'deadline')}
         members = [m['task_id'] for m in group.get('members', [])]
         integration, started = {n['id']: bool(n.get('integration')) for n in definitions}, {}
+        for body in _definitions(events, blobs).values():
+            for n in body.get('nodes', []):
+                integration[n.get('id')] = bool(n.get('integration'))
         for _, kind, p, _ in events:
-            if kind == 'plan.revised':
-                for n in (blobs.cache.get(p.get('definition')) or {}).get('nodes', []):
-                    integration[n.get('id')] = bool(n.get('integration'))
-            elif kind == 'node.started' and p.get('child'):
+            if kind == 'node.started' and p.get('child'):
                 started[p['child']] = (p.get('node'), 'ghep' if integration.get(p.get('node')) else 'nguoi_sua')
-        rows = []
+        rows, other = [], False
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE name IN ('executions','attempts')")}
         if members and 'executions' in tables:
             marks = ','.join('?' for _ in members)
             spent = {r[0]: (r[1], r[2]) for r in conn.execute(
                 f'SELECT task_id,used_calls,reserved_calls FROM executions WHERE task_id IN ({marks})', members)}
+            own = {r[0] for r in conn.execute(f'SELECT id FROM tasks WHERE project_id=? AND id IN ({marks})', [project_id, *members])}
             for task in members:
                 used, held = spent.get(task, (0, 0))
                 if not used and not held: continue
+                if task not in own:
+                    other = True
+                    continue
                 nid, role = started.get(task, (None, 'chua_ro'))
                 if role == 'chua_ro' and 'attempts' in tables and conn.execute(
                         "SELECT 1 FROM attempts WHERE task_id=? AND json_extract(operation,'$.stage')='verifier' "
@@ -545,6 +562,7 @@ def _budget(conn, root, events, blobs, definitions):
                     role = 'nguoi_soat'
                 rows.append({'task': task, 'node': nid, 'vai': role, 'used_calls': used, 'reserved_calls': held})
         box['rows'] = rows
+        if other: box['other_note'] = tracking_text.t('Ngân sách này dùng chung với dự án khác: việc của dự án đó không được liệt kê.')
         box['lead'] = tracking_text.t('Phiên giao việc (lead) là phiên Claude tương tác: lượt của nó nằm ngoài phạm vi đo.')
         return box
     except (LedgerError, OSError, ValueError, KeyError, TypeError):
@@ -600,8 +618,8 @@ def project(reader, conn, row, state, events, engine, evidence_keys, recheck=fro
     for run in checks['runs']:
         for actor in [run['actor'], *run['actors']]: actor.pop('quan_sat', None)
     _models(actors, contract, engine)
-    _files(outputs, events, definitions, blobs)
-    budget = _budget(conn, row['id'], events, blobs, definitions) if engine else None
+    _files(outputs, events, blobs)
+    budget = _budget(conn, row['id'], row['project_id'], events, blobs, definitions) if engine else None
     return {'schema_version': VERSION, 'solution': solution,
             'nodes': {n['id']: {'title': _display(n.get('goal') or n['id']), 'outputs': _display(n.get('output') or []),
                                'integration': n.get('integration', False)} for n in definitions},
