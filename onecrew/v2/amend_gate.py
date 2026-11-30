@@ -3,8 +3,9 @@ of the owner's last approval and answers {'gate': 'record'|'approve', 'kinds': [
 
 An allow-list: only the three kinds below are a record; every other difference, a field nobody listed included, needs the owner.
   cau-soat   a review question reworded (same criterion id, same order, same other keys; the new text still says "fail if")
-  luot-soat  a review milestone with 1 or 2 more repair rounds than the owner approved (stop.max_repairs_total raised by no more than that),
-             a criterion added to a review milestone, one review milestone added after all the approved ones
+  luot-soat  a review milestone with 1 or 2 more repair rounds than the owner approved, a criterion added to a review milestone, one review
+             milestone added after all the approved ones. The limits in `stop` are never part of it: a changed stop.max_repairs_total needs
+             the owner, with extra review rounds too
   su-viec    a risk appended to presentation.risk, a review milestone renamed (an added or changed decision is NOT: owner rule R7)
 The reasons name their category: quyen, pham-vi, chi-phi, phuong-an. Pure functions: no ledger, no model. acceptance_diff.classify_contract
 (issue #9) is a different question and is not changed."""
@@ -35,12 +36,12 @@ class _Result:
 def classify(before, after):
     """`before` is the contract the owner approved last, `after` the amended one (both as contracts.validate returns them)."""
     out = _Result()
-    raised = _milestones(out, before, after)
+    _milestones(out, before, after)
     for field in sorted(set(before) | set(after)):
         old, new = before.get(field, _MISSING), after.get(field, _MISSING)
-        if field == 'milestones' or (old == new and field != 'stop'): continue
+        if field == 'milestones' or old == new: continue
         if field == 'presentation': _presentation(out, old, new)
-        elif field == 'stop': _stop(out, before, after, raised)
+        elif field == 'stop': _stop(out, before, after)
         elif field == 'scope': _scope(out, old, new)
         elif field in FIELD_CATEGORY: out.need(FIELD_CATEGORY[field], field, f'{field} changed')
         else: out.need('phuong-an', field, f'{field}: a field this classifier does not know changed')
@@ -76,14 +77,11 @@ def _appended(before, after):
     return isinstance(before, list) and isinstance(after, list) and len(after) > len(before) and after[:len(before)] == before
 
 
-def _stop(out, before, after, raised):
+def _stop(out, before, after):
     if _objects(out, 'chi-phi', 'stop', before.get('stop', _MISSING), after.get('stop', _MISSING)) is None: return
     old, new = contracts.stop_limits(before), contracts.stop_limits(after)      # the defaults filled in; unknown keys are kept
     for key in sorted(set(old) | set(new)):
-        if not _differs(old, new, key): continue
-        was, now = old.get(key), new.get(key)
-        if key == 'max_repairs_total' and isinstance(was, int) and isinstance(now, int) and 0 < now - was <= raised: out.kinds.add('luot-soat')
-        else: out.need('chi-phi', 'stop.' + key, f'stop.{key} changed beyond the extra review rounds')
+        if _differs(old, new, key): out.need('chi-phi', 'stop.' + key, f'stop.{key} changed')
 
 
 def _scope(out, old, new):
@@ -112,17 +110,16 @@ def _asks_for_a_fail(question):
 
 
 def _milestones(out, before, after):
-    """Judge the milestones; returns the number of repair rounds added to existing review milestones (what stop.max_repairs_total may follow)."""
+    """Judge the milestones."""
     old_list, new_list = list(before.get('milestones') or []), list(after.get('milestones') or [])
     old = {m['id']: m for m in old_list}
     new = {m['id']: m for m in new_list}
     if len(old) != len(old_list) or len(new) != len(new_list):
         if old_list != new_list: out.need('phuong-an', 'milestones', 'a milestone id appears twice')
-        return 0
-    raised = 0
+        return
     for mid, m in old.items():
         if mid not in new: out.need('phuong-an', 'milestones.' + mid, 'a milestone was removed')
-        else: raised += _milestone(out, mid, m, new[mid])
+        else: _milestone(out, mid, m, new[mid])
     order = [m['id'] for m in new_list]
     if [i for i in order if i in old] != [i for i in (m['id'] for m in old_list) if i in new]:
         out.need('phuong-an', 'milestones', 'the milestones were reordered')
@@ -131,7 +128,6 @@ def _milestones(out, before, after):
         last_old = max((n for n, i in enumerate(order) if i in old), default=-1)
         if len(added) > 1: out.need('chi-phi', 'milestones', 'more than one milestone added')
         for mid in added: _added_milestone(out, before, new[mid], order.index(mid) > last_old)
-    return raised
 
 
 def _added_milestone(out, before, milestone, is_last):
@@ -164,8 +160,8 @@ def _added_milestone(out, before, milestone, is_last):
 
 
 def _milestone(out, mid, old, new):
-    """One milestone present in both; returns the repair rounds added to it when it is a review."""
-    path, raised = 'milestones.' + mid, 0
+    """One milestone present in both."""
+    path = 'milestones.' + mid
     review = _type(old) == 'reviewer' and _type(new) == 'reviewer'
     for key in sorted(set(old) | set(new)):
         before, after = old.get(key, _MISSING), new.get(key, _MISSING)
@@ -174,18 +170,18 @@ def _milestone(out, mid, old, new):
         elif key == 'max_repairs':
             more = after - before if isinstance(before, int) and isinstance(after, int) else None
             if review and more is not None and 0 < more <= MAX_EXTRA_REPAIRS and after <= contracts.MAX_REPAIRS_CAP:
-                out.kinds.add('luot-soat'); raised = more
+                out.kinds.add('luot-soat')
             else:
                 out.need('chi-phi', path + '.max_repairs', 'max_repairs changed beyond 2 more review rounds')
         else:
             out.need('phuong-an', path + '.' + key, f'the milestone field {key} changed')
     pair = _objects(out, 'phuong-an', path + '.verifier', old.get('verifier', _MISSING), new.get('verifier', _MISSING))
-    if pair is None: return raised
+    if pair is None: return
     old_v, new_v = pair
     for key in sorted((set(old_v) | set(new_v)) - {'config'}):
         if _differs(old_v, new_v, key): out.need('phuong-an', f'{path}.verifier.{key}', f'the verifier {key} changed')
     pair = _objects(out, 'phuong-an', path + '.verifier.config', old_v.get('config', _MISSING), new_v.get('config', _MISSING))
-    if pair is None: return raised
+    if pair is None: return
     old_c, new_c = pair
     for key in sorted(set(old_c) | set(new_c)):
         before, after = old_c.get(key, _MISSING), new_c.get(key, _MISSING)
@@ -193,7 +189,6 @@ def _milestone(out, mid, old, new):
         if key == 'criteria' and review: _criteria(out, path, old_c.get('criteria') or [], new_c.get('criteria') or [])
         elif key == 'max_minutes' or (review and key in ('provider', 'model', 'auth')): out.need('chi-phi', f'{path}.{key}', f'{key} changed')
         else: out.need('phuong-an', f'{path}.{key}', f'the verifier setting {key} changed')
-    return raised
 
 
 def _criteria(out, path, old_list, new_list):

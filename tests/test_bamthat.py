@@ -81,12 +81,20 @@ class TestBamThat(Fixture):
 
     def test_gate_classifies_review_rounds_as_record(self):
         self.new_module()
-        for more, total in ((1, 9), (2, 10), (2, 8)):
-            with self.subTest(more=more, total=total):
-                self.assert_record(lambda c: (c['milestones'][1].update(max_repairs=1 + more), c.update(stop={'max_repairs_total': total})), ['luot-soat'])
+        for more in (1, 2):
+            with self.subTest(more=more):
+                self.assert_record(lambda c: c['milestones'][1].update(max_repairs=1 + more), ['luot-soat'])
+        # the default total written out is not a change of it
+        self.assert_record(lambda c: (c['milestones'][1].update(max_repairs=3), c.update(stop={'max_repairs_total': 8})), ['luot-soat'])
         self.assert_record(lambda c: c['milestones'][1]['verifier']['config']['criteria'].append(
             {'id': 'R3', 'question': 'Does the diff of a.txt keep line one? fail if not.'}), ['luot-soat'])
         self.assert_record(lambda c: c['milestones'].append(review('M3')), ['luot-soat'])
+
+    def test_changing_the_total_of_repairs_is_never_only_recorded(self):
+        self.new_module()
+        for more, total in ((0, 9), (1, 9), (2, 10), (2, 9), (2, 7)):
+            with self.subTest(more=more, total=total):
+                self.assert_needs(lambda c: (c['milestones'][1].update(max_repairs=1 + more), c.update(stop={'max_repairs_total': total})), 'chi-phi')
 
     def test_gate_classifies_appended_facts_as_record(self):
         self.new_module()
@@ -371,6 +379,26 @@ class TestBamThat(Fixture):
                                   'plan', 'batch-confirm', '--by', 'owner', '--reference', 'seen', '--page-sha', old])
         self.assertEqual((code, sync.call_count, self.event_count()), (2, 0, count))
         self.assertIn('Nothing was written', out.getvalue())
+
+    def test_batch_confirm_refuses_a_page_that_changes_before_the_write(self):
+        self.new_module()
+        self.waiting()
+        sha, real, after_amend = self.sha(), report.batch_items, []
+
+        def interleaved(*args):
+            items = real(*args)                                                 # the page the first check sees is still the one the owner read
+            if not after_amend:
+                after_amend.append(None)
+                self.amend(gated(REWORDED.replace('exactly', 'only')))          # another writer, before the confirmation writes
+                after_amend[0] = self.event_count()
+            return items
+
+        with patch.object(report, 'batch_items', interleaved):
+            with self.assertRaises(LedgerError) as caught: plans.batch_confirm(self.ledger, 'owner', 'seen', sha)
+        self.assertIn('Nothing was written', str(caught.exception))
+        self.assertEqual(self.event_count(), after_amend[0])
+        self.assertNotIn('plan.batch_seen', self.kinds('P1'))
+        self.assertNotIn('plan.accepted', self.kinds('N1'))
 
     def event_count(self):
         with self.ledger.transaction() as conn:

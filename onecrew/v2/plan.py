@@ -1022,9 +1022,11 @@ def batch_confirm(ledger, by, reference, page_sha):
     """BAMTHAT: the owner confirms exactly the batch page they saw (`plan batch`). Refused with nothing written when the page built now has another
     sha. A recorded amendment gets plan.batch_seen (by owner; it is not an approval); a finished internal plan is accepted through accept() with
     the artifact of its final verdict, so every check of an acceptance applies. A refused plan is named in the result and stays on the page."""
-    items = batch_check(ledger, by, reference, page_sha)          # first: nothing below runs for another page
+    batch_check(ledger, by, reference, page_sha)                  # first: another page never opens the ledger for writing
     seen, accepted, refused = [], [], []
     with ledger.transaction(write=True) as conn:
+        # again under the write lock: the page is rebuilt here, and no other writer can commit between this comparison and the events below
+        items = batch_check(ledger, by, reference, page_sha)
         for item in (i for i in items if i['type'] == 'recorded'):
             state = anchor_events(ledger, conn, item['anchor'])
             emit(ledger, conn, state['task_id'], SEEN_KIND, {'plan': state['name'], 'revision': item['revision'], 'sha': item['sha'], 'page_sha': page_sha,
