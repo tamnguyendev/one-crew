@@ -19,11 +19,8 @@ KINDS = ('plan.proposed', 'plan.amended', 'plan.approved', 'plan.accepted', 'ver
 # `plan:` anchor may carry (00 section 6.1, T13a). compat.check_write refuses them on a `plan:` anchor.
 NS_KINDS = ('plan.closed',)
 BASELINE_KIND = 'plan.baseline_recorded'       # P1-D: class A; the old reader ignores it, the new one reads it when base_artifact is missing
-# BAMTHAT: class B, plan-ns roots only. plan.amend_recorded: the machine records a minor amendment, it is not an approval; plan.batch_seen: the owner
-# saw that record on the batch page.
-RECORD_KIND, SEEN_KIND = 'plan.amend_recorded', 'plan.batch_seen'
-# What a recorded revision takes over from the owner's plan.approved: never by, reference or session. A baseline (plan.baseline_recorded) has
-# its own by, reference and actor; only the keys of BASELINE_CARRIED travel with it.
+RECORD_KIND, SEEN_KIND = 'plan.amend_recorded', 'plan.batch_seen'     # BAMTHAT: a machine record (never an approval); the owner saw it
+# a recorded revision takes over only these: never who, their words or their session
 CARRIED = ('plan', 'chosen', 'ticked', 'at', 'recorded_at', 'base_artifact', 'base_tracked', 'baseline')
 BASELINE_CARRIED = ('plan', 'revision', 'from_commit', 'tree', 'source')
 READ_KINDS = KINDS + NS_KINDS + (BASELINE_KIND, 'plan.goal_pinned', 'verdict.run_started', RECORD_KIND, SEEN_KIND)
@@ -89,12 +86,10 @@ def derive(ledger, conn, name):
             # the ledger's own time of the approval row is provenance even when an old build's payload carries no 'at'
             state['approved'] = dict(p, recorded_at=event['created_at']) if event['created_at'] and not p.get('at') else p
             state['owner_approved'], state['owner_approval_seq'] = state['approved'], event['seq']
-        elif kind == RECORD_KIND:      # BAMTHAT: this revision runs on the owner's earlier approval; state['owner_approved'] stays the real one
+        elif kind == RECORD_KIND:      # runs on the earlier approval; owner_approved stays
             owner = state['owner_approved']
             if (owner and owner['revision'] == p.get('owner_revision') and p.get('owner_approval_seq') == state['owner_approval_seq']
                     and state['revisions'].get(p.get('revision'), {}).get('sha') == p.get('sha')):
-                # What runs the revision, never an approval of it: only what the machine needs from the owner's approval (the choice, the ticked
-                # items, its time, the base trees), no name, reference or words of the owner.
                 carried = {k: owner[k] for k in CARRIED if k in owner}
                 if 'baseline' in carried: carried['baseline'] = _bare_baseline(carried['baseline'])
                 state['approved'] = {**carried, 'revision': p['revision'], 'sha': p['sha'],
@@ -135,7 +130,7 @@ def derive(ledger, conn, name):
 
 
 def _bare_baseline(baseline):
-    """BAMTHAT: a baseline as a recorded revision holds it: which tree and where from, not who."""
+    """A recorded revision keeps which tree, not who."""
     return {k: baseline[k] for k in BASELINE_CARRIED if k in baseline}
 
 
@@ -351,13 +346,12 @@ def _inherited(ledger, state, revision, milestone, contract):
 
 
 def chain_floor(state, revision):
-    """BAMTHAT: for a revision that was only recorded, the owner-approved revision its chain starts from; else the revision itself."""
+    """The owner-approved revision a recorded one chains from, else itself."""
     return next((r['owner_revision'] for r in state.get('recorded', ()) if r['revision'] == revision), revision)
 
 
 def _carried_failures(state, revision):
-    """BAMTHAT: failed verdicts of the earlier revisions of a recorded chain. A record is the machine's, not a new approval, so it never gives the
-    repair rounds back: the limits stay the ones the owner approved, plus what luot-soat allows."""
+    """Earlier failures of a recorded chain: a record gives no repair round back."""
     floor = chain_floor(state, revision)
     return [v for v in state['verdicts'] if floor <= v['revision'] < revision and v['result'] != 'pass']
 
@@ -515,9 +509,8 @@ def resolve(ledger, state):
 
     Normally that is the latest revision, once it is approved. While a newer revision is only proposed (an amendment waiting for the
     owner), a milestone whose title and verifier are the same in both may still run on the APPROVED revision: `frozen` says which
-    milestones changed (blocked until the new revision is approved) and which did not. Invariant 1 (BAMTHAT): the revision a verdict runs on
-    leads back to a plan.approved event of the owner: either it has one itself, or a plan.amend_recorded event with its sha names the
-    owner's approval it runs on (a minor amendment amend_gate.classify allows, under a rule the owner approved). Its sha matches its file."""
+    milestones changed (blocked until the new revision is approved) and which did not. Invariant 1: the revision a verdict runs on has a
+    plan.approved event, or a plan.amend_recorded one naming the owner's approval; its sha matches its file."""
     if state['status'] == 'approved': return {'revision': state['latest'], 'frozen': None}
     approved, latest = state['approved'], state['latest']
     if (state['status'] != 'proposed' or not approved or approved['revision'] >= latest or state['accepted']
@@ -529,7 +522,6 @@ def resolve(ledger, state):
     now = {m['id']: m for m in new['milestones']}
     same = [m['id'] for m in old['milestones'] if m['id'] in now and (m['title'], m['verifier']) == (now[m['id']]['title'], now[m['id']]['verifier'])]
     changed = [m['id'] for m in old['milestones'] if m['id'] not in same]
-    # BAMTHAT: approved_revision is only ever one the owner approved; a recorded revision that still runs is named apart
     ran = ({'approved_revision': approved['based_on_owner_revision'], 'recorded_revision': approved['revision']} if approved.get('recorded')
            else {'approved_revision': approved['revision']})
     return {'revision': approved['revision'], 'frozen': {**ran, 'pending_revision': latest, 'frozen': changed, 'runnable': same}}
@@ -711,7 +703,7 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
         solution_link.validate_revision(ledger, conn, state['selector'], contract)
         # review of dev17 (P1): the card tells the owner what approving changes, so the base is the last APPROVED revision, not the one just
         # before (rev 2 unapproved inserts M0, rev 3 only retitles: rev 3 is still a change of acceptance from rev 1). No approval yet: the latest.
-        # BAMTHAT: approved by the OWNER; a recorded revision is not a base, so a chain of records is always judged as one change.
+        # BAMTHAT: the OWNER's approval, so a chain of records is judged as one change
         base = state['owner_approved']['revision'] if state.get('owner_approved') else latest
         previous_contract = load(ledger, state, base)[0]
         from . import goal_history
@@ -736,7 +728,7 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
                                                                   if gate_view else {})})
         for kind, payload in (events(revision) if events else ()): emit(ledger, conn, state['task_id'], kind, payload)
         solution_link.record(ledger, conn, state['task_id'], state['selector'], revision, sha, contract)
-        if gate_view and gate_view['gate'] == 'record':      # BAMTHAT: the same transaction; never plan.approved
+        if gate_view and gate_view['gate'] == 'record':      # never plan.approved
             owner = state['owner_approved']
             emit(ledger, conn, state['task_id'], RECORD_KIND, {'plan': state['name'], 'revision': revision, 'sha': sha, 'owner_revision': owner['revision'],
                                                                 'owner_approval_seq': state['owner_approval_seq'], 'kinds': gate_view['kinds'],
@@ -751,8 +743,7 @@ CATEGORY_ORDER = ('pham-vi', 'quyen', 'chi-phi', 'phuong-an')
 
 
 def _amend_gate(ledger, state, approved_contract, contract):
-    """BAMTHAT: is this amendment only recorded? None when neither the owner-approved contract nor the new one has owner_gate (such a plan is
-    treated exactly as before). `approved_contract` is the contract of the owner's last approval whenever there is one."""
+    """Record or wait? None when neither contract has owner_gate: as before."""
     owner = state.get('owner_approved')
     old_gate = (approved_contract.get('owner_gate') or {}) if owner else {}
     new_gate = contract.get('owner_gate') or {}
@@ -768,7 +759,7 @@ def _amend_gate(ledger, state, approved_contract, contract):
     if (state['status'] in ('stopped_with_report', 'accepted', 'closed') or state['accepted'] or state.get('closed')
             or any(owner is None or r >= owner['revision'] for r in state['stopped'])):
         blocked.append('the plan was stopped, accepted or closed')
-    # a revision that still waits for the owner is never replaced quietly by a record written after it
+    # a waiting revision is never replaced by a record
     behind = state['latest'] if owner and state['latest'] != (state['approved'] or {}).get('revision') else None
     if behind: blocked.append(f'revision {behind} still waits for the owner')
     blocked +=[f'[{code}] {text}' for code, text in step0.contract_rules(ledger, contract)]
@@ -845,7 +836,7 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
         advice = state['advice'].get(revision)
         goal_pin = state.get('goal_pin')
         proposal_check = step0.latest_proposal_check(conn, state['task_id'], revision)      # W47
-    # BAMTHAT: a recorded revision has no approval of its own yet: approving it is a real approval, written below, not a repeat.
+    # approving a recorded revision is a real approval, not a repeat
     if approved and not approved.get('recorded') and approved['revision'] == revision and approved['sha'] == sha:   # a repeat is a no-op, but the choice is made once
         if choose is not None and choose != approved.get('chosen'):
             raise LedgerError(f'The choice was made once ({approved.get("chosen")}); changing it needs plan amend (a change request).')
@@ -1007,8 +998,7 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
 
 
 def batch_check(ledger, by, reference, page_sha):
-    """BAMTHAT: what batch_confirm judges before anything is written: the owner, and the page sha against the page built now. It only reads;
-    `plan batch-confirm` calls it on a ledger that refuses writes, before the ledger is opened for writing or synced. Returns the page items."""
+    """Read-only: the owner, and the page sha against the page built now. Returns the items."""
     require_owner(by, 'Confirming the batch page'); text_field(reference, 'reference', 490)
     from . import report
     items = report.batch_items(ledger.state_root, ledger.project_id)
@@ -1019,13 +1009,11 @@ def batch_check(ledger, by, reference, page_sha):
 
 
 def batch_confirm(ledger, by, reference, page_sha):
-    """BAMTHAT: the owner confirms exactly the batch page they saw (`plan batch`). Refused with nothing written when the page built now has another
-    sha. A recorded amendment gets plan.batch_seen (by owner; it is not an approval); a finished internal plan is accepted through accept() with
-    the artifact of its final verdict, so every check of an acceptance applies. A refused plan is named in the result and stays on the page."""
-    batch_check(ledger, by, reference, page_sha)                  # first: another page never opens the ledger for writing
+    """The owner confirms the `plan batch` page they saw: plan.batch_seen (not an approval); internal plans go through accept()."""
+    batch_check(ledger, by, reference, page_sha)                  # another page never opens the ledger for writing
     seen, accepted, refused = [], [], []
     with ledger.transaction(write=True) as conn:
-        # again under the write lock: the page is rebuilt here, and no other writer can commit between this comparison and the events below
+        # again under the write lock, so no writer comes between
         items = batch_check(ledger, by, reference, page_sha)
         for item in (i for i in items if i['type'] == 'recorded'):
             state = anchor_events(ledger, conn, item['anchor'])
@@ -1098,11 +1086,10 @@ def _show(ledger, name, revision=None):
         target = resolve(ledger, state)
         frozen = target['frozen'] if target and revision in (state['latest'], target['revision']) else None
         out = {'plan': state['name'], 'anchor': state['selector'], 'status': state['status'], 'revision': revision, 'latest_revision': state['latest'], 'sha': sha,
-                # BAMTHAT: approved_revision is the OWNER's approval only; a revision that runs on a record has its own fields
                 'approved_revision': state['owner_approved']['revision'] if state['owner_approved'] else None,
                 **({'recorded_revision': state['approved']['revision'], 'based_on_owner_revision': state['approved']['based_on_owner_revision']}
                    if state['approved'] and state['approved'].get('recorded') else {}),
-                # status 'approved' only says the revision may run; this says whether the owner approved the one that runs
+                # status 'approved' only says it may run
                 **({'approved_by_owner': bool(state['approved']) and not state['approved'].get('recorded'),
                     'owner_approved_revision': state['owner_approved']['revision'] if state['owner_approved'] else None,
                     'recorded_amendments': [{k: r[k] for k in ('revision', 'owner_revision', 'kinds', 'by')} for r in state['recorded']]}

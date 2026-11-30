@@ -16,7 +16,7 @@ SCHEMA_VERSION = 2
 FIELDS = {'schema_version', 'title', 'size', 'understanding', 'options', 'preconditions', 'output', 'scope', 'non_goals', 'items',
           'milestones', 'budget', 'attention', 'stop', 'profile_version', 'origin', 'decisions', 'presentation', 'authority', 'review_policy', 'solution_ref',
           'standing', 'owner_gate'}
-# BAMTHAT: owner_gate says which amendments are only recorded and how the result is accepted. Optional; absent, the contract stays byte-identical.
+# BAMTHAT: optional; absent, a contract stays byte-identical
 OWNER_GATE = {'amendments': ('record-minor', 'approve-all'), 'acceptance': ('visible', 'internal')}
 # GSDP-A (#63, D6): `standing: true` is a standing plan (a coordinator session): it expires at the owner's approval + budget.time minutes (a re-export
 # never extends it) and its Stop hook never blocks nor records. Optional; false or absent is a plain plan, and a plain contract stays byte-identical.

@@ -206,7 +206,7 @@ def owner_view(ledger, contract):
 
 
 def owner_gate_rules(contract):
-    """BAMTHAT: [(code, text)] when the milestones and the question do not fit the declared kind of acceptance. Nothing without owner_gate."""
+    """BAMTHAT: milestones and question that do not fit the declared acceptance."""
     gate = contract.get('owner_gate')
     if not gate: return []
     types = [m['verifier']['type'] for m in contract['milestones']]

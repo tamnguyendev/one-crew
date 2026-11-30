@@ -1,19 +1,14 @@
-"""BAMTHAT: is an amendment only a record, or does the owner have to approve it? classify(before, after) compares a revision with the contract
-of the owner's last approval and answers {'gate': 'record'|'approve', 'kinds': [...], 'reasons': [{'category', 'path', 'why'}]}.
+"""BAMTHAT: record or owner approval? classify() compares a revision with the owner's last approved contract. Pure.
 
-An allow-list: only the three kinds below are a record; every other difference, a field nobody listed included, needs the owner.
-  cau-soat   a review question reworded (same criterion id, same order, same other keys; the new text still says "fail if")
-  luot-soat  a review milestone with 1 or 2 more repair rounds than the owner approved, a criterion added to a review milestone, one review
-             milestone added after all the approved ones. The limits in `stop` are never part of it: a changed stop.max_repairs_total needs
-             the owner, with extra review rounds too
-  su-viec    a risk appended to presentation.risk, a review milestone renamed (an added or changed decision is NOT: owner rule R7)
-The reasons name their category: quyen, pham-vi, chi-phi, phuong-an. Pure functions: no ledger, no model. acceptance_diff.classify_contract
-(issue #9) is a different question and is not changed."""
+An allow-list; every other difference needs the owner:
+  cau-soat   a review question reworded (same id, order, keys; still "fail if")
+  luot-soat  1-2 more review repair rounds, an added criterion, one review milestone appended (never a change in `stop`)
+  su-viec    an appended risk, a renamed review milestone (not a decision: R7)"""
 from . import contract as contracts
 
 KINDS = ('cau-soat', 'luot-soat', 'su-viec')
 MAX_EXTRA_REPAIRS = 2
-# the category of a changed top-level contract field that is never a record
+# top-level fields that are never a record
 FIELD_CATEGORY = {
     'authority': 'quyen', 'owner_gate': 'quyen', 'review_policy': 'quyen', 'standing': 'quyen',
     'non_goals': 'pham-vi', 'items': 'pham-vi', 'output': 'pham-vi', 'understanding': 'pham-vi', 'preconditions': 'pham-vi', 'origin': 'pham-vi',
@@ -34,7 +29,7 @@ class _Result:
 
 
 def classify(before, after):
-    """`before` is the contract the owner approved last, `after` the amended one (both as contracts.validate returns them)."""
+    """Both as contracts.validate returns them."""
     out = _Result()
     _milestones(out, before, after)
     for field in sorted(set(before) | set(after)):
@@ -49,12 +44,12 @@ def classify(before, after):
 
 
 def _differs(old, new, key):
-    """A key that is absent is not a key that says null: every comparison goes through _MISSING."""
+    """Absent is not null."""
     return old.get(key, _MISSING) != new.get(key, _MISSING)
 
 
 def _objects(out, category, path, old, new):
-    """Both values as dicts (absent = empty); None, after asking for the owner, when one of them is something else, null included."""
+    """Both as dicts (absent = empty), else ask the owner and return None."""
     if any(value is not _MISSING and not isinstance(value, dict) for value in (old, new)):
         if old != new: out.need(category, path, f'{path} changed')
         return None
@@ -110,7 +105,6 @@ def _asks_for_a_fail(question):
 
 
 def _milestones(out, before, after):
-    """Judge the milestones."""
     old_list, new_list = list(before.get('milestones') or []), list(after.get('milestones') or [])
     old = {m['id']: m for m in old_list}
     new = {m['id']: m for m in new_list}
@@ -131,7 +125,7 @@ def _milestones(out, before, after):
 
 
 def _added_milestone(out, before, milestone, is_last):
-    """One more review, after everything the owner approved, over outputs that exist, with a reviewer the owner already approved to pay for."""
+    """One last review, of approved outputs, by an approved reviewer."""
     path = 'milestones.' + milestone['id']
     if _type(milestone) != 'reviewer': return out.need('phuong-an', path, 'an added milestone that is not a review')
     problems = []
@@ -160,7 +154,6 @@ def _added_milestone(out, before, milestone, is_last):
 
 
 def _milestone(out, mid, old, new):
-    """One milestone present in both."""
     path = 'milestones.' + mid
     review = _type(old) == 'reviewer' and _type(new) == 'reviewer'
     for key in sorted(set(old) | set(new)):
