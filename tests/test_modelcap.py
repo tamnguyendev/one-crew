@@ -223,6 +223,14 @@ class ModelListCallTests(Repo):
         self.ok(self.send, 'jev', 'jev-latest', label='jev')
         self.assertEqual(self.calls, ['jev-latest'])
 
+    def test_label_does_not_exempt_a_job_provider(self):
+        self.approved_root()
+        before = (self.count('tasks'), self.used())
+        error = self.refused('gpt-9-nope', self.send, 'codex', 'gpt-9-nope', label='jev')
+        self.assertIs(error.verifier_started, False)
+        self.assertEqual(self.calls, [])
+        self.assertEqual((self.count('tasks'), self.used()), before)
+
     def test_root_without_a_list_calls_any_model(self):
         self.approved_root(models=None)
         self.send('codex', 'gpt-9-nope')

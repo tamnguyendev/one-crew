@@ -19,7 +19,7 @@ Không có khóa `models` thì mọi thứ chạy như trước, không giới h
 
 - `plan propose`, `plan amend`, `plan lint`: người soát của mốc hoặc cố vấn (`advisor`) dùng model ngoài danh sách.
 - Sửa kế hoạch nội bộ (kể cả sửa lỗi, lập lại kế hoạch, chuẩn bị test): việc con ghim model ngoài danh sách, hoặc không ghim `executor`. Việc tích hợp cũng phải ghim.
-- Lượt gọi model đo của gốc (người soát): từ chối trước khi tạo việc hay tính lượt. Lượt có nhãn riêng (lời khuyên Jev) không bị kiểm.
+- Lượt gọi model đo của gốc (người soát): từ chối trước khi tạo việc hay tính lượt. Chỉ lượt có nhãn riêng mà provider không phải `claude`, `codex` hay `kiro` (lời khuyên Jev) mới không bị kiểm; có nhãn mà gọi một trong ba provider đó thì vẫn bị kiểm.
 - `plan advise`: từ chối trước khi gọi, không ghi gì.
 
 Lời từ chối nêu provider, model và danh sách.

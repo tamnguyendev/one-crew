@@ -27,7 +27,8 @@ class ProviderCall:
             with ledger.transaction() as conn:
                 root, contract, sha = ip.context(ledger, conn, self.selector, 'root-budget')
                 remaining = ip.ceilings(ledger, conn, root)
-            if self.label is None:                     # MODELCAP: a labelled call (Jev advice) is not one of the job providers
+            # MODELCAP: only a labelled call to something that is not a job provider (Jev advice) is exempt; a label alone exempts nothing
+            if self.label is None or config['provider'] in providers.PROVIDERS:
                 contracts.require_model(contract, config['provider'], config['model'], 'verifier call')
             seconds = min(float(limit) * 60, remaining['remaining_seconds'])
             if seconds < 1 or remaining['remaining_calls'] < 1:
