@@ -725,7 +725,7 @@ def render_digest(state_root):
                 next_step = '; chưa xác minh được bước engine tiếp theo: ' + str(error)[:160]
         if kind == 'stopped' and not next_step:
             next_step = '; đã dừng ở mốc ' + str((f['state']['stopped'].get(f['state']['latest']) or {}).get('milestone')) + ': xem plan show'
-        word, runs_on = f['state']['status'], f['state']['approved']
+        word, runs_on = f['state']['status'], f['state'].get('approved') or {}
         if word == 'approved' and runs_on.get('recorded'):      # never listed as approved
             word, next_step = 'ghi sổ', next_step + f'; máy ghi sổ, chạy theo lời duyệt bản {runs_on["based_on_owner_revision"]}'
         opened.append((last, f'{label:<38} {word:<12} mốc {total:<5} cần bạn làm gì: {need}' + next_step))
@@ -959,7 +959,7 @@ def _limits(f):
 
 def _heading(f, word):
     state, c = f['state'], f['contract']
-    status, runs_on = state['status'], state['approved']
+    status, runs_on = state['status'], state.get('approved') or {}
     if status == 'approved' and runs_on.get('recorded'):        # BAMTHAT
         status = f'máy ghi sổ, chạy theo lời duyệt bản {runs_on["based_on_owner_revision"]}'
     lines = [f'{word}: {f["name"]} — bản {f["revision"]}/{state["latest"]}, trạng thái {status}']
@@ -997,7 +997,7 @@ def _pending(f):
     record = _record_of(f)
     if record: return record['owner_revision'], True      # same block for a record
     if f['revision'] != state['latest'] or state['latest'] < 2 or state['status'] != 'proposed': return None
-    approved = state['owner_approved']          # "đã duyệt" is the owner's only
+    approved = state.get('owner_approved')      # "đã duyệt" is the owner's only
     if approved and approved['revision'] < state['latest']: return approved['revision'], True
     return state['revisions'][state['latest']].get('from_revision') or state['latest'] - 1, False
 
@@ -1174,7 +1174,7 @@ def render_present(state_root, name, revision=None, project_id=None):
     """`plan present`: one page of plain text, from the ledger, no model - what the owner reads before approving or accepting."""
     f = _lookup(state_root, name, revision, project_id)
     state = f['state']
-    approved = state['owner_approved']['revision'] if state['owner_approved'] else 'chưa có'      # never a record
+    approved = state['owner_approved']['revision'] if state.get('owner_approved') else 'chưa có'  # never a record
     lines = _heading(f, 'TRÌNH') + [f'Bản đã duyệt: {approved}', f'Sha bản: {state["revisions"][f["revision"]]["sha"]}', f'Mã việc: {state["task_id"]}']
     lines += _wrap(f'Cần bạn làm: {_needs(f)}', '', '  ') + _standing_flag(f) + _gate_lines(f) + _amend_block(f)
     lines += _forecast_lines(f)
