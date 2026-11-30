@@ -191,6 +191,13 @@ class TestQswt(unittest.TestCase):
                 self.assertEqual(self.binding(), ('unbound', None))
                 self.assertEqual(self.observed(w, 'PW'), [])
 
+    def test_a_declared_folder_without_an_export_does_not_fall_back_to_the_session_folder(self):
+        w = self.worktree()                 # the SESSION place has an export; CLAUDE_PROJECT_DIR names a folder that has none
+        os.environ['CLAUDE_PROJECT_DIR'] = str(self.other)
+        self.turn(w.root)
+        self.assertEqual(self.binding(), ('unbound', None))
+        self.assertEqual(self.observed(w, 'PW'), [])
+
     def test_registered_project_unchanged(self):
         self.turn(self.a.root)
         self.assertEqual(self.binding(), ('bound', 'PA'))

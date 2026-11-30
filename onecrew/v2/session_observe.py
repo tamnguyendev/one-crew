@@ -203,8 +203,7 @@ def _targets(event):
         if started: own = started
     if not started:        # QSWT: the same order for an unregistered one: CLAUDE_PROJECT_DIR, else the SESSION place (never a cwd or limited one)
         session_place = next((place for place, role in places if role == hook_cli.SESSION), None)
-        exported = ((_session_export(declared, projects) if declared else None)
-                    or (_session_export(session_place, projects) if session_place else None))
+        exported = _session_export(declared, projects) if declared else (_session_export(session_place, projects) if session_place else None)
         if exported: own = exported
     return [target for target in targets.values() if target], own
 
@@ -229,7 +228,8 @@ def _binding(event, session):
             registered = where.registered_state_root(previous['project'])
             current = (_active(previous['project'], registered)
                        if registered and os.path.normcase(str(registered.resolve())) == previous['state_root'] else None)
-            if previous['project'] not in where._read_registry(where.registry_file()):        # QSWT: the same lookup that bound it
+            if (prior.get('reason') == 'exported active plan'        # QSWT: only a target the export lookup bound, of a project still unregistered
+                    and os.path.normcase(str(Path(previous['project']).resolve())) not in where._read_registry(where.registry_file())):
                 current = _exported(previous['project'])
                 if current and current['state_root'] != previous['state_root']: current = None
             if current: candidates.append(current)
