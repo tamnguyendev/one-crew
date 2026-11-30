@@ -32,6 +32,7 @@ from pathlib import Path
 from ..ledger import Ledger, LedgerError
 from ..snapshots import control_part, is_link
 from . import claude_cli, hook_cli, messages, where
+# NGONNGU: `lang` is not imported by name (init has a parameter `lang`); every message-language call in this file is messages.lang().
 from .messages import TEXT, t
 from .session_observe import KEY_FLAG, KEY_MIN, OBSERVE_EVENTS, accepted as accepted_key, key_id, registered_keys
 

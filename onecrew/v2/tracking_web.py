@@ -212,6 +212,8 @@ def _page(interval, comparison=True, language=None, carry=None):
     with tracking_text.use(language, carry):
         label = tracking_text.t('Sổ công việc') if comparison else tracking_text.t('Bản sao sổ')
         base = (PAGE_EN if carry else PAGE_EN_PLAIN) if tracking_text.en() else PAGE
+    # NGONNGU: "/" takes the shared header (_assemble -> tracking_dashboard.header_html, whose _header_vi holds SWITCH_MARK); PAGE_EN and
+    # PAGE_EN_PLAIN are built from that same header, so the English pages carry the switch too.
     return (base.replace('@@INTERVAL@@', str(int(max(0.5, float(interval)) * 1000)))
             .replace('@@LEDGER_LABEL@@', label)
             .replace(tracking_text.SWITCH_MARK, tracking_text.switch_html('/'), 1))       # the server puts the request's address here
