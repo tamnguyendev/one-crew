@@ -29,7 +29,8 @@ class ProviderCall:
                 remaining = ip.ceilings(ledger, conn, root)
             # MODELCAP (decision D8): every metered call is checked, labelled or not. A models list takes only claude/codex/kiro,
             # so a root with a list refuses Jev advice.
-            contracts.require_model(contract, config['provider'], config['model'], 'verifier call')
+            if contracts.allowed_models(contract) is not None:      # without a list nothing new is read: unchanged
+                contracts.require_model(contract, config['provider'], config['model'], 'verifier call')
             seconds = min(float(limit) * 60, remaining['remaining_seconds'])
             if seconds < 1 or remaining['remaining_calls'] < 1:
                 raise LedgerError('The shared root budget/deadline cannot admit another verifier provider call.')
