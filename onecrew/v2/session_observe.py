@@ -1,4 +1,4 @@
-"""User-level Claude observations. A session binds to one registered project and plan.
+"""User-level Claude observations. A session binds to one project and plan: a registered project, or its own project with an exported active plan.
 
 The binding lives outside all checkouts. Only a bound event gets a filtered payload.
 Tool calls append to a private outbox. At the end of a turn (or via hook sync) the
@@ -131,11 +131,50 @@ def _active(project, state_root):
             'plan': plan['plan'], 'anchor': plan['anchor'], 'task': plan['anchor_task'], 'revision': plan['revision']}
 
 
+# QSWT: what the two copies of one export must agree on before the project copy of an unregistered project is believed
+EXPORT_KEYS = ('plan', 'revision', 'plan_sha', 'anchor', 'anchor_task', 'project')
+
+
+def _exported(folder):
+    """QSWT: the active target of a project that is NOT in the registry (a worktree nobody ran init in), from its exported active plan; else None.
+    The project copy only names a ledger: it must be the default one or one the registry already holds, and that ledger must keep its own copy of
+    this very project that says the same. Reads only. For the session's own project (and its previous target), never a place a call only reaches."""
+    try:
+        root = Path(folder).resolve()
+        here = os.path.normcase(str(root))
+        projects = where._read_registry(where.registry_file())
+        if here in projects: return None
+        plan, error = hook_cli.load_plan(root / '.onecrew' / hook_cli.FILE)
+        if error or os.path.normcase(str(Path(plan['project']).resolve())) != here: return None
+        state_root = os.path.normcase(str(Path(plan['state_root']).resolve()))
+        known = {os.path.normcase(str(Path(value).resolve())) for value in (where.default_state_root(), *projects.values())}
+        if state_root not in known: return None
+        copy = hook_cli.state_copy(state_root, root)
+        if copy is None: return None
+        kept, error = hook_cli.load_plan(copy)
+        if error or any(plan.get(k) != kept.get(k) for k in EXPORT_KEYS) or hook_cli.tampered(plan, kept): return None
+        return _active(root, state_root)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _session_export(folder, projects):
+    """QSWT: _exported of the session's own folder or of a parent of it inside its repository, nearest first; None when one of them is registered."""
+    try:
+        folders = where.repository_dirs(folder)
+    except (OSError, ValueError):
+        return None
+    if any(os.path.normcase(str(d)) in projects for d in folders): return None
+    return next(filter(None, map(_exported, folders)), None)
+
+
 def _targets(event):
     """([the active target of every registered project this call reaches], the active target of the session's own project or None).
     QSAT: the session's own project is the registered project of CLAUDE_PROJECT_DIR when it has an active plan (a `cd` that persists in the
     session's shell moves the hook process directory, not the project Claude was started in); else the SESSION place of candidate_dirs (the hook
-    process directory). Both are looked up in the owner profile's registry, never in a .onecrew folder of the working directory."""
+    process directory). Both are looked up in the owner profile's registry, never in a .onecrew folder of the working directory.
+    QSWT: only when the session's own project (CLAUDE_PROJECT_DIR, else the hook process directory) is not in the registry, its exported active
+    plan is looked up (_exported); a place the call only reaches never is."""
     # Use the owner profile's project registry and the external export. A plan
     # or config planted in a tool's working directory cannot select a ledger.
     projects = where._read_registry(where.registry_file())
@@ -153,6 +192,7 @@ def _targets(event):
                 if role == hook_cli.SESSION: own = targets[key]
                 break
     declared = os.environ.get('CLAUDE_PROJECT_DIR')
+    started = None
     if declared:
         try:
             folders = where.repository_dirs(declared)
@@ -161,6 +201,9 @@ def _targets(event):
         key = next((k for k in (os.path.normcase(str(d)) for d in folders) if k in projects), None)
         started = (targets[key] if key in targets else _active(key, projects[key])) if key else None
         if started: own = started
+    if not started:        # QSWT: the same order for an unregistered one: CLAUDE_PROJECT_DIR, else places[0], the SESSION place of candidate_dirs
+        exported = (_session_export(declared, projects) if declared else None) or _session_export(places[0][0], projects)
+        if exported: own = exported
     return [target for target in targets.values() if target], own
 
 
@@ -184,6 +227,9 @@ def _binding(event, session):
             registered = where.registered_state_root(previous['project'])
             current = (_active(previous['project'], registered)
                        if registered and os.path.normcase(str(registered.resolve())) == previous['state_root'] else None)
+            if previous['project'] not in where._read_registry(where.registry_file()):        # QSWT: the same lookup that bound it
+                current = _exported(previous['project'])
+                if current and current['state_root'] != previous['state_root']: current = None
             if current: candidates.append(current)
         reached = {(t['state_root'], t['project'], t['task']) for t in candidates}
         identities = set(reached)
@@ -193,6 +239,8 @@ def _binding(event, session):
         record = {'session': session, 'target': target, 'ambiguous': ambiguous,
                   'status': 'bound' if target else 'unbound',
                   'reason': 'registered active plan' if target else ('multiple plans' if ambiguous else 'no active target')}
+        if target and target['project'] not in where._read_registry(where.registry_file()):     # QSWT D4
+            record['reason'] = 'exported active plan'
         if ambiguous:       # QSAT D4: a record written by this release says why, so it stays apart from an older release's record
             record['cause'] = 'plan_changed' if len({identity[1] for identity in identities}) == 1 else 'places'
         if record != prior:
