@@ -144,8 +144,10 @@ class TestNgonNgu(Fixture):
         self.assertEqual(tracking_web.default_port(self.state), 9701)
         self.settings(lang='vi', port='9701')
         self.assertRaises(LedgerError, tracking_web.default_port, self.state)
+        (self.state / 'tracking.json').write_text('{}', encoding='utf-8')
+        self.assertEqual(tracking_web.default_port(self.state), tracking_web.DEFAULT_PORT)
 
-    # ---- the switch, no question -------------------------------------------------------------------------------------------------------
+    # ---- the switch, no question-------------------------------------------------------------------------------------------------------
     def test_no_question_overlay(self):
         with self.served() as server:
             for path in PAGES:

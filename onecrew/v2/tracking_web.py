@@ -113,7 +113,8 @@ def root_id(state_root):
 def default_port(state_root):
     """The port `track open` and `track serve` use without --port (URL9692): `port` of <state root>/tracking.json when the file exists, else
     DEFAULT_PORT (0, a free port: rev 3). The file is only read. A file that is not a JSON object with an integer port 1-65535 is an error
-    (never a silent fallback: the owner wrote that file to get a fixed address)."""
+    (never a silent fallback: the owner wrote that file to get a fixed address), except an object without "port" that is empty, holds only
+    "lang", or names merged ledgers, proposals or folders (tracking_gop.KEYS): DEFAULT_PORT."""
     path = Path(state_root) / PORT_FILE
     if not path.exists():
         return DEFAULT_PORT
@@ -121,8 +122,8 @@ def default_port(state_root):
         value = json.loads(path.read_text(encoding='utf-8-sig'))
     except (OSError, ValueError) as error:
         raise LedgerError(f'{PORT_FILE} của sổ không đọc được ({type(error).__name__}): cần {{"port": N}}, N từ 1 đến 65535.') from None
-    if isinstance(value, dict) and 'port' not in value and (any(k in value for k in tracking_gop.KEYS) or set(value) == {'lang'}):
-        return DEFAULT_PORT                      # TRANGGOP, NGONNGU: a file that only names ledgers, proposals, folders or the language
+    if isinstance(value, dict) and 'port' not in value and (any(k in value for k in tracking_gop.KEYS) or set(value) <= {'lang'}):
+        return DEFAULT_PORT                      # TRANGGOP, NGONNGU: it names ledgers, proposals or folders, or nothing but the language
     port = value.get('port') if isinstance(value, dict) else None
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
         raise LedgerError(f'{PORT_FILE} của sổ phải có dạng {{"port": N}}, N từ 1 đến 65535 (đang là {str(port if isinstance(value, dict) else value)[:40]!r}).')
