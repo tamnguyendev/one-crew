@@ -9,7 +9,7 @@ from ..control_core import Control, migrate
 from ..ledger import LedgerError, canonical, content_hash, utcnow
 from ..snapshots import Snapshots
 from ..task_intake import submit
-from . import internal_plan as ip
+from . import contract as contracts, internal_plan as ip
 
 
 class ProviderCall:
@@ -27,6 +27,8 @@ class ProviderCall:
             with ledger.transaction() as conn:
                 root, contract, sha = ip.context(ledger, conn, self.selector, 'root-budget')
                 remaining = ip.ceilings(ledger, conn, root)
+            if self.label is None:                     # MODELCAP: a labelled call (Jev advice) is not one of the job providers
+                contracts.require_model(contract, config['provider'], config['model'], 'verifier call')
             seconds = min(float(limit) * 60, remaining['remaining_seconds'])
             if seconds < 1 or remaining['remaining_calls'] < 1:
                 raise LedgerError('The shared root budget/deadline cannot admit another verifier provider call.')

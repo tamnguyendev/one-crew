@@ -166,6 +166,7 @@ def advise(ledger, name, model=None, provider=None, auth=None):
     if auth is None and pinned and provider == pinned['provider']: auth = pinned.get('auth')
     auth = auth or 'subscription'
     if auth == 'api' and provider != PROVIDER: raise LedgerError(f'auth: api is offered for the claude advisor only (the {provider} advisor keeps its own login).')
+    contracts.require_model(contract, provider, model, 'advisor')     # MODELCAP: before any call; nothing is recorded
     level = reviewer.check_independence(state['revisions'][revision], {'provider': provider, 'model': model})
     store = Snapshots(ledger.state_root)
     rules = rules_path(ledger)

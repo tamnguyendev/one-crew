@@ -198,6 +198,41 @@ def _auth(value, provider, name):
 
 FIELDS = FIELDS | {'advisor'}
 
+# MODELCAP: `models` = {provider: [model, ...]}, the models the owner allows for this contract, sealed with the approval (changed by amend only).
+# Optional: without it nothing is restricted and the normalized contract is byte-identical. A model is compared as the exact string.
+FIELDS = FIELDS | {'models'}
+MAX_MODELS = 20
+
+
+def _models(value):
+    from .providers import PROVIDERS
+    if not isinstance(value, dict) or not value or set(value) - set(PROVIDERS):
+        raise LedgerError('models: expected {provider: [model, ...]} naming one or more of ' + ', '.join(PROVIDERS) + '.')
+    for provider, listed in value.items():
+        if (not isinstance(listed, list) or not 1 <= len(listed) <= MAX_MODELS
+                or not all(isinstance(m, str) and MODEL.fullmatch(m) for m in listed) or len(set(listed)) != len(listed)):
+            raise LedgerError(f'models.{provider}: a list of 1 to {MAX_MODELS} different model ids such as claude-haiku-5-5.')
+    return {provider: list(listed) for provider, listed in value.items()}
+
+
+def allowed_models(contract):
+    """The contract's models list {provider: [model, ...]}, or None when it has none."""
+    return contract.get('models')
+
+
+def model_allowed(contract, provider, model):
+    """True when the contract has no models list, or `model` is listed, spelled exactly so, under `provider`."""
+    allowed = allowed_models(contract)
+    return allowed is None or model in allowed.get(provider, [])
+
+
+def require_model(contract, provider, model, name):
+    """LedgerError when the contract has a models list and (provider, model) is not in it."""
+    if model_allowed(contract, provider, model): return
+    listed = '; '.join(p + ': ' + ', '.join(m) for p, m in sorted(allowed_models(contract).items()))
+    raise LedgerError(f"{name}: model {model} of provider {provider} is not in the contract's models list ({listed}). "
+                      'Choose a listed model, or amend the contract.')
+
 
 def _advisor(value):
     """The advisor `plan advise` uses when no model is given on the command line: {provider, model}, the same providers and model ids as a reviewer."""
@@ -267,6 +302,12 @@ def validate(value):
     if 'standing' in value:
         if not isinstance(value['standing'], bool): raise LedgerError('standing: true or false (a standing plan: expiry = approval + budget.time, Stop never blocks).')
         if value['standing']: optional['standing'] = True
+    if 'models' in value:       # MODELCAP: every reviewer and the advisor the contract names are in its own list
+        optional['models'] = _models(value['models'])
+        for m in milestones:
+            if m['verifier']['type'] == 'reviewer':
+                require_model(optional, m['verifier']['config']['provider'], m['verifier']['config']['model'], 'milestone ' + m['id'] + ' reviewer')
+        if 'advisor' in optional: require_model(optional, optional['advisor']['provider'], optional['advisor']['model'], 'advisor')
     return {**optional, 'schema_version': SCHEMA_VERSION, 'title': text_field(value.get('title'), 'title', 200),
             'size': size, 'understanding': _understanding(value.get('understanding'), size),
             'options': _options(value.get('options'), size),
