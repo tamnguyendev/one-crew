@@ -287,8 +287,14 @@ def _checks(reader, state, events, root, blobs, engine, limitations):
                                reviewer_data)}
         if kind == 'node.verification':                                    # TRANGV2: which bytes this check looked at
             tree = observed.get('candidate_tree')
-            run.update(sha_kiem=artifact, cay_kiem=tree if all_proven and isinstance(tree, str) else None, ban_truoc=bool(stale),
-                       ban_truoc_chu=tracking_text.t('bản trước') if stale else None)
+            # sha_kiem = the candidate manifest this receipt checked (receipt 'artifact'). It is compared with the manifest the node holds
+            # now (record['artifact'], where the current output's after-SHA values come from) and its generation with the current one.
+            # cay_kiem (receipt candidate_tree, a Git tree) is shown only for a proven run. A run without a checked artifact is never current.
+            other_candidate = artifact is None or artifact != record.get('artifact')
+            other_generation = gen != record.get('generation')
+            earlier = bool(other_candidate or other_generation or stale)      # stale also covers an internal revision no longer valid
+            run.update(sha_kiem=artifact, cay_kiem=tree if all_proven and isinstance(tree, str) else None, ban_truoc=earlier,
+                       ban_truoc_chu=tracking_text.t('bản trước') if earlier else None)
         run['actors'] = []
         for check in check_rows:
             proof = blobs.get(check.get('evidence'), optional_json=True) if isinstance(check.get('evidence'), str) and check['authentic'] else None

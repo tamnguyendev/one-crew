@@ -91,7 +91,7 @@ button.linkish{border:0;background:none;padding:0 2px;color:var(--run);text-deco
 .repair-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.repair-flow>div{border:1px solid var(--line);border-radius:8px;padding:12px;overflow-wrap:anywhere}.repair-flow b{display:block;margin-bottom:8px}
 #legacy-progress[hidden]{display:none}.work-warning{border-left:3px solid var(--wait);padding:8px 12px;background:var(--need);color:var(--needfg)}
 .gnselect strong{-webkit-line-clamp:3}
-.wfile{border-top:1px dashed var(--line);margin-top:8px;padding-top:6px;overflow-wrap:anywhere}.wfile p{margin:4px 0}.wbudget{margin-bottom:12px}
+.wfile{border-top:1px dashed var(--line);margin-top:8px;padding-top:6px;overflow-wrap:anywhere}.wfile p{margin:4px 0}.wbudget{margin-bottom:12px}.work-row.wpass h4{color:var(--acc)}
 .org{display:inline-block;font-size:11.5px;font-weight:650;padding:0 7px;border-radius:9px;border:1px solid var(--line);margin-right:4px;white-space:nowrap;line-height:1.6;vertical-align:baseline}
 .org.owner{background:#e6f4ea;color:#1e4620;border-color:#b7dfc2}.org.ai{background:#ede7f6;color:#3f2a77;border-color:#cfc2ee}.org.unknown{background:var(--card);color:var(--mut);border-style:dashed}
 li.task .links{font-size:12px;color:var(--mut);margin-right:2px}
@@ -503,7 +503,8 @@ function workResults(d,w){var outputs=w.outputs||[],runs=(w.checks||{}).runs||[]
   h+='<div class="work-grid">'+workCard('Check duy nhất / lượt chạy',summary.unique_checks!=null?summary.unique_checks+' / '+summary.check_executions:null,'Tổng trong lịch sử có receipt, không phải độ bao phủ của bản hiện tại.')
     +workCard('Testcase duy nhất / lượt chạy',cases?cases.unique+' / '+cases.executions:null,cases?'Các trạng thái là số lượt: pass '+cases.pass+', fail '+cases.fail+', skip '+cases.skip+', error '+cases.error+', chưa rõ '+cases.unknown: 'Receipt chưa cung cấp đủ testcase có định danh.')+'</div>';
   h+=runs.length?runs.map(function(x){var tally={};(x.checks||[]).forEach(function(c){var k=c.status||c.result||'unknown';tally[k]=(tally[k]||0)+1});
-    return '<article class="work-row"><h4>'+esc(nodeName(d,x.node))+' · '+workEsc(x.status||x.result)+'</h4><p>'+Object.keys(tally).map(function(k){return esc(k)+': '+tally[k]}).join(' · ')+'</p>'
+    var currentPass=x.status==='pass'&&x.ban_truoc===false;   // pass colour only for a node check of the current candidate and generation
+    return '<article class="work-row'+(currentPass?' wpass':'')+'"><h4>'+esc(nodeName(d,x.node))+' · '+workEsc(x.status||x.result)+'</h4><p>'+Object.keys(tally).map(function(k){return esc(k)+': '+tally[k]}).join(' · ')+'</p>'
     +(x.testcases&&x.testcases.length?'<p>Testcase có định danh: '+x.testcases.length+' lượt trong receipt này.</p>'+workList(x.testcases.map(function(c){return c.id+': '+c.status}), ''):'<p class="work-meta">Chưa có thống kê testcase có định danh.</p>')
     +(x.stale?'<p class="work-warning">Kết quả lịch sử, không chứng nhận bản hiện tại.</p>':'')+workChecked(x)+workEvidence(d,x.receipt)+workOutputs(d,x.outputs)+workSource(x)+'</article>'}).join(''):workEmpty('Chưa có receipt kiểm đọc được; không thể kết luận không có lỗi.');
   h+='<h3>Finding và xử lý</h3>'+(findings.length?findings.map(function(x){var resolution=x.resolution||{};return '<article class="work-row"><h4>'+workEsc(x.id)+' · '+workEsc(x.status||x.state)+'</h4><p>'+workEsc(x.text||x.head||x.claim)+'</p>'+(x.severity?'<p class="work-meta">Mức độ: '+workEsc(x.severity)+'</p>':'')

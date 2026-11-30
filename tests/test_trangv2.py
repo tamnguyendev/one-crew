@@ -266,6 +266,40 @@ class TestTrangV2(CandidateReviewerFixture):
         self.assertEqual(latest['sha_kiem'], current['artifact'])
         self.assertEqual(self.files_of(current)['a.txt']['sha_sau'], self.manifest_working(latest['sha_kiem'], 'a.txt'))
 
+    def checked_page(self):
+        detail = tracking.detail(self.ledger.state_root, 'plan-ns:P1')
+        run = [r for r in detail['work']['checks']['runs'] if r['node'] == 'C'][-1]
+        self.assertIn('ban_truoc', run)
+        self.assertEqual(run['status'], 'pass')
+        return detail['work'], run, self.render(detail)
+
+    def current_then_next_generation(self, after):
+        """Same candidate and generation: pass colour, no mark. After a new generation producing `after`: mark, no pass colour."""
+        self.revise(self.nodes())
+        self.run_step()
+        self.verify_c()
+        _, run, html = self.checked_page()
+        self.assertFalse(run['ban_truoc'])
+        self.assertIn('work-row wpass', html)
+        self.assertNotIn('data-ban-truoc', html)
+        self.revise(self.nodes('Produce evidence for O1 again'))
+        self.after = {'a.txt': after}
+        self.run_step()
+        work, run, html = self.checked_page()
+        self.assertTrue(run['ban_truoc'])
+        self.assertIn('data-ban-truoc="1"', html)
+        self.assertNotIn('work-row wpass', html)
+        return [o for o in work['outputs'] if o['node'] == 'C' and o['source']['kind'] == 'node.produced']
+
+    def test_check_of_an_old_candidate_has_no_pass_colour(self):
+        old, new = self.current_then_next_generation(b'candidate two\n')
+        self.assertNotEqual(old['artifact'], new['artifact'])
+
+    def test_check_of_an_old_generation_has_no_pass_colour(self):
+        old, new = self.current_then_next_generation(b'candidate\n')
+        self.assertEqual(old['artifact'], new['artifact'])                    # same bytes: only the generation differs
+        self.assertNotEqual(old['generation'], new['generation'])
+
     # ---- I4, I5: budget -----------------------------------------------------------------------------------------------------------------
     def test_budget_box_matches_group(self):
         self.rebuild(with_reviewer=True)
