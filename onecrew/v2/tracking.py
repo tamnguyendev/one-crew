@@ -1803,6 +1803,67 @@ def _untracked(conn, rows, state_root, projects_seen, children=frozenset(), *, p
     return {'statement': tracking_text.t(STATEMENT), 'other_tasks': v1, 'registry_projects_without_plan': registry, 'registry': registry_note, 'hook_sessions': sessions}
 
 
+# ---- the sub-agents of the lead sessions (PHIENWT) -------------------------------------------------------------------------------------
+
+SUBAGENT_RECENT = dt.timedelta(hours=24)      # a finished sub-agent stays listed this long
+SUBAGENT_SILENT = dt.timedelta(hours=6)       # no stop after this long: the state is unknown, not running
+SUBAGENT_CAP = 20
+
+
+def _subagents(conn, rows, now):
+    """The sub-agents of the plans among `rows` (already scoped), newest start first, from their `hook.observed` rows alone: unstopped ones and
+    those stopped within SUBAGENT_RECENT, at most SUBAGENT_CAP. A summary is given only when exactly one Agent / Task call row of the same
+    session lies between the previous sub-agent start and this one: it is never paired by order. `session` is the key the sessions page takes."""
+    from .tracking_sessions import _key, plan_name
+    roots = {r['id']: r for r in rows if r['request_key'].startswith((namespaces.LEGACY, namespaces.NAMESPACED))}
+    if not roots: return []
+    marks = ','.join('?' for _ in roots)
+    found = conn.execute(f"""SELECT task_id, json_extract(payload,'$.observation') AS observation, json_extract(payload,'$.session') AS session,
+            json_extract(payload,'$.agent_id') AS agent_id, json_extract(payload,'$.agent_type') AS agent_type,
+            json_extract(payload,'$.summary') AS summary, json_extract(payload,'$.recorded_at') AS recorded_at
+        FROM events WHERE task_id IN ({marks}) AND kind='hook.observed'
+            AND (json_extract(payload,'$.observation') IN ('subagent_start','subagent_stop')
+                 OR (json_extract(payload,'$.hook')='PreToolUse' AND json_extract(payload,'$.tool') IN ('Agent','Task')))
+        ORDER BY seq""", list(roots))
+    calls, agents = {}, {}
+    for e in found:
+        session = (e['task_id'], e['session'])
+        if e['observation'] == 'tool_call':
+            calls.setdefault(session, []).append(e['summary'])
+            continue
+        if e['observation'] == 'subagent_start':
+            between = calls.pop(session, [])       # consumed by this start, whether or not it can be paired
+        if not (e['session'] and e['agent_id']): continue
+        key = (*session, e['agent_id'])
+        if e['observation'] == 'subagent_start':
+            root = roots[e['task_id']]
+            agents[key] = {'plan': plan_name(root['request_key']), 'project_id': root['project_id'], 'session': _key(e['session']),
+                           'agent_id': e['agent_id'], 'agent_type': e['agent_type'], 'started_at': e['recorded_at'], 'ended_at': None}
+            if len(between) == 1 and between[0]: agents[key]['summary'] = between[0]
+        elif e['observation'] == 'subagent_stop' and key in agents:
+            agents[key]['ended_at'] = e['recorded_at']
+    listed = []
+    for agent in reversed(list(agents.values())):      # equal start times (one clock tick) keep the later row first
+        started, ended = _at(agent['started_at']), _at(agent['ended_at'])
+        if not started or (ended and now - ended > SUBAGENT_RECENT): continue
+        agent['state'] = 'done' if ended else ('unknown' if now - started > SUBAGENT_SILENT else 'running')
+        listed.append((started, agent))
+    listed.sort(key=lambda pair: pair[0], reverse=True)
+    return [agent for _started, agent in listed[:SUBAGENT_CAP]]
+
+
+def subagents(state_root, *, project_id=None, now=None):
+    """The sub-agent list alone, for an answer that is not built by `overview` (a page of the work list). Read-only, through the outbound guard."""
+    reader, source = _source(state_root)
+    if source['status'] != 'ok': return []
+    try:
+        with reader.transaction() as conn:
+            if conn is None: return []
+            return outward(_subagents(conn, _rows(conn, project_id), _now(now)))
+    except (LedgerError, sqlite3.Error, OSError):
+        return []
+
+
 # ---- public -------------------------------------------------------------------------------------------------------------------------
 
 def overview(state_root, *, project_id=None, now=None, reuse_seconds=0, comparison=True):
@@ -1877,6 +1938,8 @@ def _overview_read(state_root, reader, source, project_id, now, observe, rhythm=
             seen_ids = {item.get('project_id') for items in projects.values() for item in items}
             result['untracked'] = _untracked(conn, rows, reader.state_root, {p.casefold() for p in projects}, children,
                                              project_id=project_id, seen_ids=seen_ids, comparison=observe.comparison)
+            agents = _subagents(conn, rows, now)
+            if agents: result['subagents'] = agents     # PHIENWT: the key is there only when there is a sub-agent to show
             try:
                 source['ledger_mtime'] = dt.datetime.fromtimestamp(reader.path.stat().st_mtime, dt.timezone.utc).isoformat()
             except OSError:
