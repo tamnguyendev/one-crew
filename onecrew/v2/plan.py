@@ -941,6 +941,11 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
             if state['status'] != 'approved': raise LedgerError(f'Cannot accept: the plan is {state["status"]}, not approved.')
             revision = state['latest']
             contract, sha = load(ledger, state, revision)
+            running = state['approved']         # BAMHIEN: the owner sees a machine-recorded revision before accepting it
+            if contract.get('owner_gate') and running.get('recorded') and running['revision'] not in state['batch_seen']:
+                raise LedgerError(f'Cannot accept: revision {running["revision"]} was recorded by the machine and you have not seen it on the batch page. '
+                                  'Nothing was written. Run `onecrew plan batch` (shows the page and prints its page-sha), then `onecrew owner '
+                                  'batch-confirm --reference "<lời của chủ>" --page-sha <mã trang vừa in>`.')
             from .verifiers import artifact as identities
             if not identities.is_git(ledger.project) and any(m['verifier']['type'] != 'owner-manual' for m in contract['milestones']):
                 artifact_sha = identities.canonical(ledger, artifact_sha)

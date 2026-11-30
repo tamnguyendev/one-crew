@@ -57,7 +57,7 @@ def build(ledger, name, context=None):
     standing, who = report._standing(facts)
     needs = report._needs(facts)
     views = facts['views']
-    approved = state['approved']
+    approved = state['owner_approved']      # BAMHIEN: a machine record is never shown as the owner's approval
     decided = {'approved': ({k: approved.get(k) for k in ('revision', 'sha', 'by', 'reference', 'chosen', 'at')} if approved else None),
                'accepted': ({k: state['accepted'].get(k) for k in ('revision', 'by', 'reference', 'artifact_sha', 'at')} if state['accepted'] else None),
                'answered_questions': [{'request': r['id'], 'revision': r['revision'], 'question': r['question'].get('question'),
@@ -91,6 +91,8 @@ def build(ledger, name, context=None):
             'pending_change': _pending_change(facts, ledger), 'remaining': remaining, 'context': []}
     pack['header'] = HEADER.format(seq=pack['max_seq'])
     if runtime_unknowns: pack['runtime_unknowns'] = runtime_unknowns
+    running = state['approved']
+    if running and running.get('recorded'): pack['running'] = {k: running[k] for k in ('revision', 'recorded', 'based_on_owner_revision')}
     if standing == 'closed':
         pack['open_questions'] = []
         pack['decided']['closed'] = state.get('closed')
@@ -107,8 +109,12 @@ def render(pack):
     lines += ['  (không đọc được hợp đồng)'] if req is None else [f'  Tên: «{req["title"]}»', f'  Mục tiêu: «{req["goal"]}»'] + [f'  Output: «{o}»' for o in req['outputs']]
     lines.append('2. Quyết định đã chốt')
     d = pack['decided']
-    if d['approved']: lines.append(f'  Đã duyệt bản {d["approved"]["revision"]} · tham chiếu «{d["approved"]["reference"]}» · lựa chọn {d["approved"]["chosen"]}')
+    if d['approved']:
+        said = f' · tham chiếu «{d["approved"]["reference"]}»' if d['approved']['reference'] is not None else ''
+        lines.append(f'  Đã duyệt bản {d["approved"]["revision"]}{said} · lựa chọn {d["approved"]["chosen"]}')
     else: lines.append('  Chưa có bản nào được duyệt')
+    running = pack.get('running')
+    if running: lines.append(f'  Máy ghi sổ bản {running["revision"]}, chạy theo lời duyệt bản {running["based_on_owner_revision"]}')
     if d['accepted']: lines.append(f'  Đã nghiệm thu bản {d["accepted"]["revision"]} · «{d["accepted"]["reference"]}»')
     lines += [f'  Câu {q["request"]} đã trả lời: {q["choice"]} · «{q["reference"]}»' for q in d['answered_questions']]
     lines.append('3. Câu hỏi còn mở')

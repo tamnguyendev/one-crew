@@ -91,16 +91,17 @@ class _Blobs:
 
 
 def _solution(reader, conn, state, engine, limitations):
-    approved = state.get('approved') or {}
+    approved = state.get('approved') or {}             # what runs, possibly a machine record
+    owner = state.get('owner_approved') or {}          # BAMHIEN: what the owner approved
     effective = (engine or {}).get('definition_contract_revision') or approved.get('revision')
     display_revision = effective or state['latest']
     contract, sha = plans.load(reader, state, display_revision)
     try: runnable = plans.resolve(reader, state)
     except (LedgerError, OSError, ValueError, KeyError): runnable = None
-    view = {'latest_revision': state['latest'], 'approved_revision': approved.get('revision'),
+    view = {'latest_revision': state['latest'], 'approved_revision': owner.get('revision'), 'running_revision': approved.get('revision'),
             'effective_revision': effective, 'display_revision': display_revision,
             'runnable_revision': runnable.get('revision') if runnable else None,
-            'frozen': runnable.get('frozen') if runnable else None, 'approval': _display(approved) or None,
+            'frozen': runnable.get('frozen') if runnable else None, 'approval': _display(owner) or None,
             'contract': {'revision': display_revision, 'sha': sha, 'title': _display(contract.get('title')),
                          'goal': _display(contract['understanding']['restated_goal']), 'outputs': _display(contract['output']),
                          'acceptance': _display(contract.get('items')), 'scope': _display(contract.get('scope')),
@@ -605,7 +606,8 @@ def project(reader, conn, row, state, events, engine, evidence_keys, recheck=fro
     blobs = _Blobs(reader, limitations)
     try: solution, contract = _solution(reader, conn, state, engine, limitations)
     except (LedgerError, OSError, ValueError, KeyError, TypeError):
-        solution, contract = {'latest_revision': state['latest'], 'approved_revision': (state.get('approved') or {}).get('revision'),
+        solution, contract = {'latest_revision': state['latest'], 'approved_revision': (state.get('owner_approved') or {}).get('revision'),
+            'running_revision': (state.get('approved') or {}).get('revision'),
             'effective_revision': None, 'contract': None, 'source_solution': None, 'card': None}, None
         limitations.append(tracking_text.t('Không đọc được hợp đồng có hash hợp lệ; không suy quyền hay nội dung solution.'))
     checks = _checks(reader, state, events, row['id'], blobs, engine, limitations)

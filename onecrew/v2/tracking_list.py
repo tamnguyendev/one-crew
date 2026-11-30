@@ -128,6 +128,11 @@ def origin(state, contract, error=None):
     elif isinstance((contract or {}).get('title'), str): request, request_source = contract['title'], 'contract.title'
     else: request, request_source = None, None
     when = ', ' + _clean(record.get('at'), 40) if record and record.get('at') else ''
+    approved = approval((state or {}).get('owner_approved'))     # BAMHIEN: the owner's; a running machine record is named apart
+    running = (state or {}).get('approved') or {}
+    if running.get('recorded'):
+        approved['running'] = {'revision': running['revision'], 'based_on_owner_revision': running['based_on_owner_revision'],
+                               'source': f"plan.amend_recorded:rev{running['revision']}"}
     return {'source': source, 'label': tracking_text.t(SOURCE_WORDS[source]), 'why': _clean(why, 400), 'basis': basis,
             'request': _clean(request, 500), 'request_source': request_source,
             'request_note': {'contract.origin.quote': tracking_text.t('lời chủ được ghi trong hợp đồng (origin{when})').format(when=when),
@@ -135,7 +140,7 @@ def origin(state, contract, error=None):
                              'contract.title': tracking_text.t('tên hợp đồng (không phải lời chủ)')}.get(
                                  request_source, tracking_text.t('yêu cầu ban đầu {tracked}').format(tracked=tracking_text.t(NOT_TRACKED))),
             'by': _clean(by, 100), 'author': _clean(author, 100), 'content_author': _clean(content_author, 100),
-            'author_is_owner': author in OWNER, 'approval': approval((state or {}).get('approved'))}
+            'author_is_owner': author in OWNER, 'approval': approved}
 
 
 # ---- what a root spawned ---------------------------------------------------------------------------------------------------------------
