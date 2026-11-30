@@ -179,6 +179,18 @@ class TestQswt(unittest.TestCase):
                 self.assertEqual(self.binding()[1], expected)
                 self.assertEqual(self.observed(w, 'PW'), [])
 
+    def test_a_worktree_a_call_only_reaches_is_not_looked_up(self):
+        w = self.worktree()
+        self.home_dir = self.other          # the SESSION place is another folder; W is only reached by the call
+        path = str(w.root / 'a.txt')
+        for tool, given in (('Read', {'file_path': path}), ('Edit', {'file_path': path, 'old_string': 'one', 'new_string': 'two'}),
+                            ('Bash', {'command': 'cd "' + w.root.as_posix() + '" && echo two > a.txt'})):
+            with self.subTest(tool=tool):
+                self.call('PreToolUse', tool_name=tool, tool_use_id='reach-' + tool, tool_input=given)
+                self.call('Stop')
+                self.assertEqual(self.binding(), ('unbound', None))
+                self.assertEqual(self.observed(w, 'PW'), [])
+
     def test_registered_project_unchanged(self):
         self.turn(self.a.root)
         self.assertEqual(self.binding(), ('bound', 'PA'))

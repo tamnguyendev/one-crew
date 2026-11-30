@@ -201,8 +201,10 @@ def _targets(event):
         key = next((k for k in (os.path.normcase(str(d)) for d in folders) if k in projects), None)
         started = (targets[key] if key in targets else _active(key, projects[key])) if key else None
         if started: own = started
-    if not started:        # QSWT: the same order for an unregistered one: CLAUDE_PROJECT_DIR, else places[0], the SESSION place of candidate_dirs
-        exported = (_session_export(declared, projects) if declared else None) or _session_export(places[0][0], projects)
+    if not started:        # QSWT: the same order for an unregistered one: CLAUDE_PROJECT_DIR, else the SESSION place (never a cwd or limited one)
+        session_place = next((place for place, role in places if role == hook_cli.SESSION), None)
+        exported = ((_session_export(declared, projects) if declared else None)
+                    or (_session_export(session_place, projects) if session_place else None))
         if exported: own = exported
     return [target for target in targets.values() if target], own
 
