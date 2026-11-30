@@ -4,6 +4,7 @@ import re
 
 from ..ledger import LedgerError, content_hash
 from ..snapshots import scoped_path
+from . import tracking_text
 from .diagnostics import redact
 from .tracking import clean
 from .tracking_activity_diff import text_hash
@@ -164,7 +165,7 @@ def review_items(conn, task_id, project_id):
         item = {
             "id": "review:" + row["id"], "kind": "review", "actor": clean(route["provider"], 40),
             "at": clean(when, 40), "requested_at": clean(state.get("created_at"), 40),
-            "summary": _STATUS[status], "status": status,
+            "summary": tracking_text.t(_STATUS[status]), "status": status,
             "candidate": candidate, "consultation_id": row["id"], "solution_revision": row["revision"],
             "stale": row["current_solution"] != row["solution"],
         }

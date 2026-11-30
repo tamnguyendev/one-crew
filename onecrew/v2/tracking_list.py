@@ -31,7 +31,7 @@ import json
 import sqlite3
 
 from ..ledger import LedgerError
-from . import namespaces, plan as plans
+from . import namespaces, plan as plans, tracking_text
 
 PAGE, MAX_PAGE, SCAN_CAP = 50, 200, 300
 OWNER = tuple(plans.OWNER_ACTORS)
@@ -89,13 +89,15 @@ def _clean(value, limit=300):
 
 def approval(record):
     """The recorded approval with its session as written: ai_session False / True / anything else = unknown (never read as AI)."""
-    if not record: return {'state': 'none', 'label': 'chưa duyệt', 'session': None, 'session_label': None, 'by': None, 'revision': None}
+    if not record: return {'state': 'none', 'label': tracking_text.t('chưa duyệt'), 'session': None, 'session_label': None, 'by': None, 'revision': None}
     raw = record.get('ai_session', 'unknown')
     session = raw if raw is True or raw is False else 'unknown'
     words = {False: 'phiên tự khai là của chủ sở hữu', True: 'phiên AI', 'unknown': 'chưa rõ phiên (không khai báo; không suy là phiên AI)'}
+    said = tracking_text.t(words[session])
+    who = tracking_text.t('chủ sở hữu') if record.get('by') in OWNER else _clean(record.get('by'), 100) or tracking_text.t('chưa rõ người')
     return {'state': 'approved', 'by': _clean(record.get('by'), 100), 'revision': record.get('revision'), 'session': session,
-            'session_label': words[session], 'at': record.get('at') or record.get('recorded_at'),
-            'label': f"{'chủ sở hữu' if record.get('by') in OWNER else _clean(record.get('by'), 100) or 'chưa rõ người'} duyệt bản {record.get('revision')} · {words[session]}",
+            'session_label': said, 'at': record.get('at') or record.get('recorded_at'),
+            'label': tracking_text.t('{who} duyệt bản {revision} · {session}').format(who=who, revision=record.get('revision'), session=said),
             'source': f"plan.approved:rev{record.get('revision')}"}
 
 
@@ -108,26 +110,30 @@ def origin(state, contract, error=None):
     by = record['by'].strip() if record and isinstance(record.get('by'), str) and record['by'].strip() else None
     quote = record.get('quote') if record and isinstance(record.get('quote'), str) and record['quote'].strip() else None
     if author in OWNER:
-        source, why, basis = 'owner', 'chủ sở hữu là tác giả bản 1 của hợp đồng (một phiên AI không ghi được tên này)', ['plan.proposed:rev1.author']
+        source, why, basis = 'owner', tracking_text.t('chủ sở hữu là tác giả bản 1 của hợp đồng (một phiên AI không ghi được tên này)'), ['plan.proposed:rev1.author']
     elif by and by.casefold() in OWNER and quote:
-        source, why, basis = 'owner', 'hợp đồng ghi chủ sở hữu giao việc, kèm lời của chủ (origin)', ['contract.origin']
+        source, why, basis = 'owner', tracking_text.t('hợp đồng ghi chủ sở hữu giao việc, kèm lời của chủ (origin)'), ['contract.origin']
     elif by and by.casefold() not in OWNER:
-        source, why, basis = 'ai', f'hợp đồng ghi người giao việc là {by}, không phải chủ sở hữu (origin)', ['contract.origin']
+        source, why, basis = 'ai', tracking_text.t('hợp đồng ghi người giao việc là {by}, không phải chủ sở hữu (origin)').format(by=by), ['contract.origin']
     else:
         source, basis = 'unknown', ['plan.proposed:rev1.author'] + (['contract.origin'] if contract else [])
-        why = ('hợp đồng không ghi người giao việc (origin): ' + NOT_TRACKED + '; người viết hợp đồng ' + (str(author) if author else 'không được ghi')
-               + ' — viết hay duyệt hợp đồng không phải là giao việc') if contract else ('không đọc được hợp đồng' + (f' ({error})' if error else '')
-               + '; tác giả bản 1: ' + (str(author) if author else 'không được ghi') + ' — nguồn giao việc ' + NOT_TRACKED)
+        written = str(author) if author else tracking_text.t('không được ghi')
+        why = tracking_text.t('hợp đồng không ghi người giao việc (origin): {tracked}; người viết hợp đồng {author}'
+                              ' — viết hay duyệt hợp đồng không phải là giao việc').format(tracked=tracking_text.t(NOT_TRACKED), author=written) if contract \
+            else tracking_text.t('không đọc được hợp đồng') + (f' ({error})' if error else '') \
+            + tracking_text.t('; tác giả bản 1: {author} — nguồn giao việc {tracked}').format(author=written, tracked=tracking_text.t(NOT_TRACKED))
     shown = (contract or {}).get('presentation') or {}
     if quote: request, request_source = quote, 'contract.origin.quote'
     elif isinstance(shown.get('request'), str) and shown['request'].strip(): request, request_source = shown['request'], 'contract.presentation.request'
     elif isinstance((contract or {}).get('title'), str): request, request_source = contract['title'], 'contract.title'
     else: request, request_source = None, None
-    return {'source': source, 'label': SOURCE_WORDS[source], 'why': _clean(why, 400), 'basis': basis,
+    when = ', ' + _clean(record.get('at'), 40) if record and record.get('at') else ''
+    return {'source': source, 'label': tracking_text.t(SOURCE_WORDS[source]), 'why': _clean(why, 400), 'basis': basis,
             'request': _clean(request, 500), 'request_source': request_source,
-            'request_note': {'contract.origin.quote': 'lời chủ được ghi trong hợp đồng (origin' + (', ' + _clean(record.get('at'), 40) if record and record.get('at') else '') + ')',
-                             'contract.presentation.request': 'mô tả cho chủ do người viết hợp đồng soạn (không phải lời chủ)',
-                             'contract.title': 'tên hợp đồng (không phải lời chủ)'}.get(request_source, 'yêu cầu ban đầu ' + NOT_TRACKED),
+            'request_note': {'contract.origin.quote': tracking_text.t('lời chủ được ghi trong hợp đồng (origin{when})').format(when=when),
+                             'contract.presentation.request': tracking_text.t('mô tả cho chủ do người viết hợp đồng soạn (không phải lời chủ)'),
+                             'contract.title': tracking_text.t('tên hợp đồng (không phải lời chủ)')}.get(
+                                 request_source, tracking_text.t('yêu cầu ban đầu {tracked}').format(tracked=tracking_text.t(NOT_TRACKED))),
             'by': _clean(by, 100), 'author': _clean(author, 100), 'content_author': _clean(content_author, 100),
             'author_is_owner': author in OWNER, 'approval': approval((state or {}).get('approved'))}
 
@@ -172,11 +178,11 @@ def relations(reader, conn, row, state, events, item, work):
             approvals.append(dict(a, reference=_clean(p.get('reference'), 200), source={'kind': kind, 'seq': seq, 'at': at}))
         elif kind == 'plan.advised':
             advice.append({'revision': p.get('revision'), 'at': at, 'by': _clean(p.get('by') or p.get('model') or p.get('provider'), 100),
-                           'note': 'gợi ý của cố vấn: chỉ để tham khảo, không quyết định', 'source': {'kind': kind, 'seq': seq, 'at': at}})
+                           'note': tracking_text.t('gợi ý của cố vấn: chỉ để tham khảo, không quyết định'), 'source': {'kind': kind, 'seq': seq, 'at': at}})
         elif kind in ('plan.accepted', 'plan.closed'):
             end = {'kind': 'accepted' if kind == 'plan.accepted' else 'closed', 'at': p.get('at') or at, 'by': _clean(p.get('by'), 100),
                    'reason': _clean(p.get('reason') or p.get('reference'), 300), 'accepted': kind == 'plan.accepted',
-                   'label': 'chủ sở hữu nghiệm thu' if kind == 'plan.accepted' else 'đã đóng — đóng không phải nghiệm thu, không phải thành công',
+                   'label': tracking_text.t('chủ sở hữu nghiệm thu') if kind == 'plan.accepted' else tracking_text.t('đã đóng — đóng không phải nghiệm thu, không phải thành công'),
                    'source': {'kind': kind, 'seq': seq, 'at': at}}
     if end and end['kind'] == 'closed' and state.get('status') != 'closed': end = None     # a plan.closed the plan model does not count (no engine)
     spawned = []
@@ -184,12 +190,15 @@ def relations(reader, conn, row, state, events, item, work):
               if (n or {}).get('title') and (n or {}).get('title') != nid}                         # the node goals of the definition (tracking_work); an id is no name
     for r in (work or {}).get('repairs') or []:
         node = r.get('node')
-        spawned.append({'kind': 'repair', 'id': r.get('id'), 'label': KIND_WORDS['repair'], 'source_label': 'AI/engine phát sinh sau một lần kiểm không đạt',
-                        'name': _clean(titles.get(node), 200) if titles.get(node) else None, 'name_source': 'plan.revised: tên phần việc được sửa' if titles.get(node) else None,
+        spawned.append({'kind': 'repair', 'id': r.get('id'), 'label': tracking_text.t(KIND_WORDS['repair']),
+                        'source_label': tracking_text.t('AI/engine phát sinh sau một lần kiểm không đạt'),
+                        'name': _clean(titles.get(node), 200) if titles.get(node) else None,
+                        'name_source': tracking_text.t('plan.revised: tên phần việc được sửa') if titles.get(node) else None,
                         'node': node, 'reason': _clean(r.get('reason'), 400), 'failed_checks': [_clean(c, 100) for c in (r.get('failed_checks') or [])[:10]],
                         'from_check': {'seq': r.get('source_event'), 'receipt': r.get('source_receipt'), 'authentic': r.get('authentic_source')},
                         'affected_nodes': list(r.get('affected_nodes') or [])[:20], 'status': r.get('status'), 'applicable': r.get('applicable'),
-                        'state': r.get('status'), 'state_label': REPAIR_STATES.get(r.get('status'), NO_STATE) + (' · lịch sử, không chứng nhận bản hiện hành' if r.get('applicable') is False else ''),
+                        'state': r.get('status'), 'state_label': tracking_text.t(REPAIR_STATES.get(r.get('status'), NO_STATE))
+                        + (tracking_text.t(' · lịch sử, không chứng nhận bản hiện hành') if r.get('applicable') is False else ''),
                         'rechecks': list(r.get('verification') or [])[:20], 'rebindings': len(r.get('rebindings') or []),
                         'short_id': _short(r.get('id')), 'opens': 'results', 'root': root, 'source': r.get('source')})
     kids = children(events)
@@ -204,21 +213,23 @@ def relations(reader, conn, row, state, events, item, work):
             name = body.get('title') or body.get('goal')
             runs = attempts.get(cid, [])
             latest = runs[-1]['status'] if runs else None              # the attempts table, in the order the ledger created them
-            spawned.append({'kind': 'child', 'id': cid, 'label': KIND_WORDS['child'], 'source_label': 'engine tạo cho một phần việc (node.started)',
+            spawned.append({'kind': 'child', 'id': cid, 'label': tracking_text.t(KIND_WORDS['child']),
+                            'source_label': tracking_text.t('engine tạo cho một phần việc (node.started)'),
                             'name': _clean(name, 200) if isinstance(name, str) and name.strip() else None,
-                            'name_source': 'tasks: tên của việc con' if isinstance(name, str) and name.strip() else None,
+                            'name_source': tracking_text.t('tasks: tên của việc con') if isinstance(name, str) and name.strip() else None,
                             'node': c['node'], 'generation': c['generation'], 'attempt': c['attempt'],
                             'title': _clean(name, 200) if isinstance(name, str) and name.strip() else None, 'attempts': runs[:10],
-                            'state': latest, 'state_label': ATTEMPT_STATES.get(latest, 'lượt chạy: ' + str(latest)) if latest else 'chưa có lượt chạy ghi nhận',
+                            'state': latest, 'state_label': (tracking_text.t(ATTEMPT_STATES[latest]) if latest in ATTEMPT_STATES else tracking_text.t('lượt chạy: ') + str(latest))
+                            if latest else tracking_text.t('chưa có lượt chạy ghi nhận'),
                             'known_task': cid in payloads, 'short_id': _short(cid), 'opens': 'progress',
                             'root': root, 'source': {'kind': 'node.started', 'seq': c['seq'], 'at': c['at']}, 'also': c['also'][:10]})
     return {'origin': (item or {}).get('origin'), 'root': root, 'revisions': revisions, 'approvals': approvals, 'spawned': spawned,
             'advice': advice, 'end': end,
             'counts': {'repairs': sum(1 for s in spawned if s['kind'] == 'repair'), 'children': sum(1 for s in spawned if s['kind'] == 'child'),
                        'revisions': len(revisions)},
-            'parent': {'link': NOT_TRACKED, 'note': 'sổ không ghi việc này được tách hay sinh ra từ một việc gốc khác'},
-            'not_tracked': UNTRACKED_LINKS,
-            'basis': 'mỗi quan hệ lấy từ một sự kiện của chính việc này (seq ghi kèm); một việc con hay việc sửa được nhiều sự kiện nêu vẫn chỉ đếm một lần'}
+            'parent': {'link': tracking_text.t(NOT_TRACKED), 'note': tracking_text.t('sổ không ghi việc này được tách hay sinh ra từ một việc gốc khác')},
+            'not_tracked': tracking_text.t(UNTRACKED_LINKS),
+            'basis': tracking_text.t('mỗi quan hệ lấy từ một sự kiện của chính việc này (seq ghi kèm); một việc con hay việc sửa được nhiều sự kiện nêu vẫn chỉ đếm một lần')}
 
 
 # ---- the index of every root (cheap: no full item) ---------------------------------------------------------------------------------------
@@ -284,7 +295,8 @@ def _index(reader, conn, roots):
                                     o.get('by'), o.get('author')))
         except (LedgerError, OSError, ValueError, KeyError, TypeError) as e:
             entry.update(plan=tracking.clean(row['request_key'], 100), status='unknown', contract_error=None, ended=None,
-                         origin={'source': 'unknown', 'label': SOURCE_WORDS['unknown'], 'why': 'không đọc được việc này: ' + tracking.clean(str(e), 200),
+                         origin={'source': 'unknown', 'label': tracking_text.t(SOURCE_WORDS['unknown']),
+                                 'why': tracking_text.t('không đọc được việc này: ') + tracking.clean(str(e), 200),
                                  'basis': [], 'request': None, 'request_source': None, 'approval': approval(None)},
                          links={'repairs': 0, 'children': 0, 'spawned': 0}, text=_text(row['request_key'], row['id']), error=tracking.clean(str(e), 200))
         entries.append(entry)
@@ -300,15 +312,15 @@ def _instant(value, name):
     text = str(value).strip()
     if len(text) == 10: text += 'T00:00:00+00:00'                 # a bare date is that day at 00:00 UTC; the page sends local midnights as instants
     at = _at(text)
-    if at is None: raise ValueError(f'{name}: thời điểm ISO 8601 hoặc ngày YYYY-MM-DD')
+    if at is None: raise ValueError(tracking_text.t('{name}: thời điểm ISO 8601 hoặc ngày YYYY-MM-DD').format(name=name))
     return at
 
 
 def _int(value, name, low, high, default):
     if value in (None, ''): return default
     try: number = int(value)
-    except (TypeError, ValueError): raise ValueError(f'{name}: số nguyên {low}-{high}') from None
-    if not low <= number <= high: raise ValueError(f'{name}: số nguyên {low}-{high}')
+    except (TypeError, ValueError): raise ValueError(tracking_text.t('{name}: số nguyên {low}-{high}').format(name=name, low=low, high=high)) from None
+    if not low <= number <= high: raise ValueError(tracking_text.t('{name}: số nguyên {low}-{high}').format(name=name, low=low, high=high))
     return number
 
 
@@ -351,13 +363,13 @@ def _stage_ok(item, stage, now=None):
     if stage == 'need': return bool(item.get('needs_user'))
     if stage in GROUPS: return group(item) == stage[2:]
     situation = item.get('situation') or {}
-    if stage == 'inconclusive': return situation.get('label') == 'Chưa kết luận'
+    if stage == 'inconclusive': return situation.get('label') == tracking_text.t('Chưa kết luận')
     if stage == 'idle':
         from .tracking import _at
         updated = _at((item.get('last_update') or {}).get('at') or item.get('created_at'))
         return bool(updated and now and situation.get('stage') not in ('done', 'closed') and now - updated > dt.timedelta(days=3))
     if stage == 'running': return bool((situation.get('activity') or {}).get('running'))
-    if stage == 'recheck': return (item.get('validity') or {}).get('kind') == 'recheck' or situation.get('label') == 'Cần kiểm lại'   # UI58 MC: the card's word
+    if stage == 'recheck': return (item.get('validity') or {}).get('kind') == 'recheck' or situation.get('label') == tracking_text.t('Cần kiểm lại')   # UI58 MC: the card's word
     return (situation.get('stage') or 'unknown') == stage
 
 
@@ -386,18 +398,18 @@ def _page(state_root, f, *, project_id=None, now=None, reuse_seconds=0, comparis
 
 def _page_read(state_root, f, reader, source, project_id, now, observe):
     from . import tracking
-    listed = {'order': 'created_seq_desc', 'order_basis': ORDER_BASIS, 'total': 0, 'matched': 0, 'matched_exact': True, 'scanned': 0, 'shown': 0,
+    listed = {'order': 'created_seq_desc', 'order_basis': tracking_text.t(ORDER_BASIS),'total': 0, 'matched': 0, 'matched_exact': True, 'scanned': 0, 'shown': 0,
               'remaining': 0, 'floor': 0, 'next_cursor': None, 'complete': True, 'limit': f['limit'], 'as_of_seq': None,
               'filters': {k: (tracking._iso(v) if isinstance(v, dt.datetime) else v) for k, v in f.items()},
               'counts': {}, 'projects': [], 'unreadable': 0, 'attention_outside': {'count': 0, 'items': []},
-              'coverage': COVERAGE_NOTE, 'not_tracked': UNTRACKED_LINKS, 'read_only': True}
+              'coverage': tracking_text.t(COVERAGE_NOTE), 'not_tracked': tracking_text.t(UNTRACKED_LINKS), 'read_only': True}
     result = tracking._overview_shell(state_root, now, source)
     result['list'] = listed
     if source['status'] != 'ok': return result
     try:
         with reader.transaction() as conn:
             if conn is None:
-                source.update(status='missing', detail='sổ không mở được'); return result
+                source.update(status='missing', detail=tracking_text.t('sổ không mở được')); return result
             rows = tracking._rows(conn, project_id)
             source['last_seq'] = listed['as_of_seq'] = conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]
             source['schema_version'] = tracking._schema_version(conn)
@@ -439,7 +451,7 @@ def _page_read(state_root, f, reader, source, project_id, now, observe):
             validity = [(i.get('validity') or {}) for i in items]       # UI58 MC: how many shown results were compared with the project, and when
             listed['validity'] = {'not_compared': sum(1 for v in validity if v.get('kind') == 'not_compared'),
                                   'reused': sum(1 for v in validity if v.get('compared')), 'recheck': sum(1 for v in validity if v.get('kind') == 'recheck'),
-                                  'note': NOT_COMPARED}
+                                  'note': tracking_text.t(NOT_COMPARED)}
             listed.update(scanned=scanned, shown=len(items), remaining=len(left), complete=not left,
                           floor=bottom if left else 0, next_cursor=bottom if left else None,
                           matched_exact=stage is None or not left, stage_matched=len(items) if stage else None)
@@ -449,10 +461,11 @@ def _page_read(state_root, f, reader, source, project_id, now, observe):
             outside = [e for e in entries if left and e['seq'] < bottom and (e['status'] in ('proposed', 'stopped_with_report') or e['pending'] or e.get('owner_try'))]
             listed['attention_outside'] = {'count': len(outside), 'items': [
                 {'plan': e['plan'], 'id': e['id'], 'project': e['project'], 'project_id': e['project_id'],
-                 'why': 'chờ bạn trả lời ' + str(e['pending']) + ' câu hỏi' if e['pending'] else 'chờ bạn duyệt' if e['status'] == 'proposed'
-                        else 'dừng có báo cáo, chờ bạn quyết định' if e['status'] == 'stopped_with_report' else 'chờ bạn thử và ghi kết quả mốc ' + str(e['owner_try'])}
+                 'why': tracking_text.t('chờ bạn trả lời {n} câu hỏi').format(n=e['pending']) if e['pending'] else tracking_text.t('chờ bạn duyệt') if e['status'] == 'proposed'
+                        else tracking_text.t('dừng có báo cáo, chờ bạn quyết định') if e['status'] == 'stopped_with_report'
+                        else tracking_text.t('chờ bạn thử và ghi kết quả mốc {id}').format(id=e['owner_try'])}
                 for e in outside[:10]],
-                'note': 'việc cũ hơn phần đã tải đang chờ bạn (theo sổ: chờ duyệt, câu hỏi chưa trả lời, dừng có báo cáo, mốc chờ bạn tự thử); chọn lọc "Cần bạn quyết định" để đọc đủ'}
+                'note': tracking_text.t('việc cũ hơn phần đã tải đang chờ bạn (theo sổ: chờ duyệt, câu hỏi chưa trả lời, dừng có báo cáo, mốc chờ bạn tự thử); chọn lọc "Cần bạn quyết định" để đọc đủ')}
             projects = {}
             for item in items: projects.setdefault(item['project'], []).append(item)
             result['projects'] = [{'path': path, 'tasks': group} for path, group in projects.items()]

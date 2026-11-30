@@ -44,7 +44,7 @@ from pathlib import Path
 
 from ..ledger import LedgerError, utcnow
 from ..specs import digest
-from . import namespaces, plan as plans, report, tracking_list
+from . import namespaces, plan as plans, report, tracking_list, tracking_text
 
 VERSION = 1
 UNKNOWN = 'unknown'
@@ -148,12 +148,83 @@ def _now(now):
 
 # ---- the ledger door ----------------------------------------------------------------------------------------------------------------
 
+# ---- words of this view (TRANGEN): the command line and --json set no language, so they stay Vietnamese ------------------------------
+
+def _fixed(text):
+    """A fixed sentence (or several joined by '; ') that another module put into the model, in this view's language; anything else, and every
+    other part, stays as written."""
+    if not text or not tracking_text.en(): return text
+    whole = tracking_text.t(text)
+    if whole != text: return whole
+    return '; '.join(tracking_text.t(part) for part in str(text).split('; '))
+
+
+# the sentences engine.next_action composes (its `reason`): translated here, engine.py unchanged; ids, counts and free reasons stay
+ENGINE_SENTENCES = (
+    'Hạn và số call của root được niêm phong từ lần duyệt đầu: amend chỉ có thể siết, không nới, và bản này không có lệnh gia hạn. '
+    'Bằng chứng được giữ nguyên; phần việc còn lại cần một plan mới do chủ sở hữu duyệt.',
+    'Dừng có báo cáo ở mốc {milestone} ({why}). Không việc mới nào chạy. Chủ sở hữu chọn: duyệt một bản amend để đi tiếp, hoặc kết thúc; bằng chứng được giữ.',
+    'Chủ sở hữu đã đóng root này; bằng chứng được giữ, không việc mới nào chạy.',
+    'Bản duyệt mới cần chạy lại {calls} call ({nodes}); root còn {left} call và {seconds} giây.',
+    'Bản duyệt đã đổi: gắn kế hoạch nội bộ vào bản {revision} bằng engine revise (giữ nguyên các node trong engine state nếu không cần đổi). ',
+    'Bằng chứng cũ thuộc bản trước nên mọi node chạy lại: {calls} call, tối đa {seconds} giây.',
+    'Lần kiểm của node {node} không rõ kết quả và không có kết quả nào đã phát hành: xem nó đã làm gì, rồi ghi quyết định bằng release-check để cho chạy lại. '
+    'Không gì tự chạy lại.',
+    'Lần chạy verdict của mốc {milestone} không rõ kết quả: xem verifier đã làm gì, rồi ghi quyết định bằng release-run để cho chạy lại. Không gì tự chạy lại.',
+    ' Việc sửa ở {node} cần {calls} call; root còn {left} call và {seconds} giây.',
+    'Finding {finding} cần sửa nhưng không đủ ngân sách còn lại.',
+    ' Đã dùng hết đường sửa tự động cho lỗi này ({next}). Bằng chứng được giữ. Đi tiếp cần một bản amend do chủ sở hữu duyệt.',
+    ' Đã sửa đủ số lần cho phép với cùng lỗi: đề xuất một cách khác thật sự bằng engine replan (failed_node, nodes đã đổi, reason, evidence gồm receipt lỗi). '
+    'Mỗi lỗi có một lần.',
+    ' Q5 chưa giao: lệnh sẽ tạo câu hỏi cho chủ sở hữu.',
+    ' Xem chẩn đoán bằng engine diagnose, rồi engine repair --file với target là node sửa',
+    ' (chọn một trong: ',
+    ' Q5 chưa giao: engine repair sẽ tạo câu hỏi cho chủ sở hữu, không tạo bản sửa.',
+    ' Chủ sở hữu trả lời câu hỏi {request} bằng một trong: ',
+    ' Chủ sở hữu đã chọn sửa hợp đồng: đề xuất bản amend giao đúng quyền này, rồi chủ sở hữu duyệt. Trả lời đó chưa cấp quyền gì.',
+    'Mốc {milestone} đỏ ở verdict cuối (finding {finding}).',
+    'Finding {finding} mở trên đúng cây vừa kiểm đạt, nên đây không phải bản đã sửa và recheck sẽ từ chối. Nếu lần đỏ là do môi trường hoặc không phải lỗi, '
+    'ghi lý do có bằng chứng bằng findings reject; nếu là lỗi thật, sửa rồi kiểm lại.',
+    'Finding {finding} của node {node} còn mở.',
+    'Đầu ra đã tạo, chờ kiểm.',
+    'Chưa bàn giao được: ',
+    'bằng chứng đầu vào của một node không còn khớp node nguồn',
+    '. Xem engine state; không có lệnh nào được phép bỏ qua điều này.',
+    'điều chưa biết giữ ',
+    'finding giữ ',
+    'kế hoạch thiếu node tích hợp',
+    'Các node đã kiểm xong; bước tiếp theo: engine handoff để bàn giao trong quyền đã duyệt.',
+    'Đã bàn giao; cần ghi verdict mốc {milestone}: verdict run (bằng chứng còn hiệu lực được xét dùng lại).',
+    'Đủ bằng chứng bàn giao và verdict; chờ chủ sở hữu nghiệm thu, không có worker đang chạy.',
+    ' Lệnh nghiệm thu sẽ kiểm lại cây hiện tại.',
+)
+
+
+@functools.lru_cache(maxsize=1)
+def _engine_patterns():
+    """(pattern, sentence) of ENGINE_SENTENCES, longest first; a {name} place matches the id, count or reason engine put there."""
+    out = []
+    for sentence in sorted(ENGINE_SENTENCES, key=len, reverse=True):
+        pieces = re.split(r'\{(\w+)\}', sentence)
+        out.append((re.compile(''.join(re.escape(x) if i % 2 == 0 else f'(?P<{x}>.*?)' for i, x in enumerate(pieces)), re.S), sentence))
+    return tuple(out)
+
+
+def _guidance_words(guidance):
+    """engine.next_action's answer with its `reason` in this view's language (the same object in Vietnamese)."""
+    if not guidance or not tracking_text.en() or not isinstance(guidance.get('reason'), str): return guidance
+    text = guidance['reason']
+    for pattern, sentence in _engine_patterns():
+        text = pattern.sub(lambda m, sentence=sentence: tracking_text.t(sentence).format(**m.groupdict()), text)
+    return dict(guidance, reason=text)
+
+
 def _source(state_root):
     """(reader, source record): the read-only reader of the state root and what the overview says about its ledger."""
     reader = report._Reader(state_root)
     record = {'ledger': str(reader.path), 'status': 'ok', 'detail': None}
     if not reader.path.exists():
-        record.update(status='missing', detail='không có sổ tại đường dẫn này (chưa có task nào, hoặc sai --state-root)')
+        record.update(status='missing', detail=tracking_text.t('không có sổ tại đường dẫn này (chưa có task nào, hoặc sai --state-root)'))
     return reader, record
 
 
@@ -289,7 +360,7 @@ def _folder(paths, names=2):
         parts = path.rstrip('/').split('/')[:-1]
         for depth in range(1, len(parts) + 1): counts[tuple(parts[:depth])] = counts.get(tuple(parts[:depth]), 0) + 1
     held = [folder for folder, n in counts.items() if n * 2 >= len(set(paths))]
-    if not held: return ROOT_FOLDER
+    if not held: return tracking_text.t(ROOT_FOLDER)
     best = max(held, key=lambda folder: (len(folder), counts[folder], [-ord(c) for c in '/'.join(folder)]))
     return '/'.join(best[-names:])
 
@@ -302,12 +373,15 @@ def work_name(verb, own, reads, writes, waits):
     'sửa' when it also reads the file it writes, else 'viết'; (+K) when it writes K more files. None when nothing gives a name."""
     if not verb: return None
     first = writes[0] if writes else None
-    arrow = (f' → {"sửa" if first in reads else "viết"} {_base(first)}' + (f' (+{len(writes) - 1})' if len(writes) > 1 else '')) if first else ''
+    word = tracking_text.t(verb, 'verb')       # the Vietnamese verb of the table is the code; the word shown is the view's
+    action = (tracking_text.t('sửa', 'verb') if first in reads else tracking_text.t('viết', 'verb')) if first else ''
+    arrow = (f' → {action} {_base(first)}' + (f' (+{len(writes) - 1})' if len(writes) > 1 else '')) if first else ''
     if own:
-        name = f'{verb} {_folder(own)} ({len(own)} tệp){arrow}'
-        return name if len(name) <= NODE_NAME else f'{verb} {_folder(own, 1)} ({len(own)} tệp){arrow}'    # too long: the folder's last name only
-    if waits >= 2: return f'{verb} kết quả {waits} việc con{arrow}'
-    if first: return f'{verb} {_base(first)}'
+        shape = tracking_text.t('{verb} {folder} ({n} tệp){arrow}')
+        name = shape.format(verb=word, folder=_folder(own), n=len(own), arrow=arrow)
+        return name if len(name) <= NODE_NAME else shape.format(verb=word, folder=_folder(own, 1), n=len(own), arrow=arrow)    # too long: the folder's last name only
+    if waits >= 2: return tracking_text.t('{verb} kết quả {waits} việc con{arrow}').format(verb=word, waits=waits, arrow=arrow)
+    if first: return f'{word} {_base(first)}'
     return None
 
 
@@ -443,7 +517,7 @@ class _Observations:
         full = (key, sig)
         if full in self.values: return self.values[full]
         if self.reuse > 0:
-            with _reused_lock: hit = _reused.get(key)
+            with _reused_lock: hit = _reused.get((tracking_text.lang(),) + key)     # TRANGEN: a reused observation never crosses languages
             made = _at(hit['at']) if hit else None
             if hit and hit['sig'] == sig and made and 0 <= (self.now - made).total_seconds() < self.reuse:
                 self.values[full] = ('ok', hit['value'], hit['at'])
@@ -460,9 +534,10 @@ class _Observations:
             except Exception as error: got = ('raise', error, at)        # raised again where the read uses it, as when it was made in place
             self.values[full] = got
             if got[0] == 'ok':
+                kept = (tracking_text.lang(),) + full[0]
                 with _reused_lock:
-                    if full[0] not in _reused and len(_reused) >= REUSE_CAP: _reused.pop(next(iter(_reused)))
-                    _reused[full[0]] = {'sig': full[1], 'value': copy.deepcopy(got[1]), 'at': at}
+                    if kept not in _reused and len(_reused) >= REUSE_CAP: _reused.pop(next(iter(_reused)))
+                    _reused[kept] = {'sig': full[1], 'value': copy.deepcopy(got[1]), 'at': at}
         self.needs = {}
 
 
@@ -631,6 +706,13 @@ def _runtime():
     return '& ' + _quote(exe) if exe else '& ' + _quote(sys.executable) + ' -I -X utf8 -m onecrew.console'
 
 
+def _reference_arg():
+    """The --reference value of a command template. Vietnamese: the quoted REFERENCE_PLACEHOLDER, which `owner ... --human` refuses unfilled.
+    English: that guard (owner_cli) knows the Vietnamese words only, so the translated place stays unquoted: PowerShell then refuses to run
+    the template until the '<...>' is replaced."""
+    return tracking_text.t(REFERENCE_PLACEHOLDER) if tracking_text.en() else _quote(REFERENCE_PLACEHOLDER)
+
+
 def _runtime_binding(project, state_root):
     """Read the existing init/doctor binding; never run a binary supplied by the project."""
     from . import install
@@ -641,7 +723,7 @@ def _runtime_binding(project, state_root):
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
         pass
     return {'verified': False, 'runtime': str(exe) if exe else None,
-            'reason': 'Chưa xác minh hook project dùng đúng runtime của trang và đúng sổ. Không cung cấp lệnh ghi quyết định. Mở trang bằng runtime đã gắn với project; không đổi hook chỉ để sao chép lệnh.'}
+            'reason': tracking_text.t('Chưa xác minh hook project dùng đúng runtime của trang và đúng sổ. Không cung cấp lệnh ghi quyết định. Mở trang bằng runtime đã gắn với project; không đổi hook chỉ để sao chép lệnh.')}
 
 
 def _bind_actions(needs, binding):
@@ -669,12 +751,12 @@ def _acceptance(reader, conn, state, contract, engine_view, level, *, free=None,
             opened = list_findings(reader, state['selector'], task_id=state['task_id'], open_only=True)
             if opened:
                 ids = [item['id'] for item in opened]
-                result.update(open_findings=ids, reason=report.finding_blocker(ids))
+                result.update(open_findings=ids, reason=tracking_text.finding_blocker(report.finding_blocker(ids)))
                 return result
         if level != 'verified': return result
         if engine_view is not None:
             from . import engine
-            guidance = engine.next_action(reader, state['selector'], conn=conn, view=engine_view, observe_project=False)
+            guidance = _guidance_words(engine.next_action(reader, state['selector'], conn=conn, view=engine_view, observe_project=False))
             result['next_action'] = guidance
             if guidance['kind'] != 'owner_accept':
                 result['reason'] = guidance['reason']
@@ -682,7 +764,7 @@ def _acceptance(reader, conn, state, contract, engine_view, level, *, free=None,
         views = plans.milestone_views(contract, state, state['latest'])
         missing = [v['id'] for v in views if v['state'] != 'passed' or v.get('stale')]
         if not views or missing:
-            result['reason'] = 'Chờ bộ thực thi kiểm mốc ' + ', '.join(missing) + '; chưa đến bước nghiệm thu.'
+            result['reason'] = tracking_text.t('Chờ bộ thực thi kiểm mốc {ids}; chưa đến bước nghiệm thu.').format(ids=', '.join(missing))
             return result
         from .contract import delivery_milestone
         final = delivery_milestone(contract)
@@ -690,10 +772,10 @@ def _acceptance(reader, conn, state, contract, engine_view, level, *, free=None,
         delivery = next((v for v in views if v['id'] == final), views[-1])
         recorded = delivery['last_verdict']['artifact_sha']
         if any(v['verifier'] == 'owner-manual' and v['last_verdict']['artifact_sha'] != recorded for v in views):
-            result['reason'] = 'Chờ bộ thực thi kiểm các mốc trên cùng bản bàn giao.'
+            result['reason'] = tracking_text.t('Chờ bộ thực thi kiểm các mốc trên cùng bản bàn giao.')
             return result
         if not isinstance(recorded, str) or not _ARTIFACT.fullmatch(recorded):
-            result['reason'] = 'Chưa xác minh định danh bản bàn giao để nghiệm thu.'
+            result['reason'] = tracking_text.t('Chưa xác minh định danh bản bàn giao để nghiệm thu.')
             return result
         free = free or report._Reader(reader.state_root, reader.project_id, reader.project_path)
 
@@ -705,27 +787,27 @@ def _acceptance(reader, conn, state, contract, engine_view, level, *, free=None,
             return {'artifact': current, 'views': checked}
         got = observe.get(('acceptance',) + tuple(key) + (recorded,), sig, seen) if observe is not None else None
         if got is None:
-            result['reason'] = 'Chưa xác minh đủ bằng chứng nghiệm thu; cần kiểm lại mốc và bàn giao.'
+            result['reason'] = tracking_text.t('Chưa xác minh đủ bằng chứng nghiệm thu; cần kiểm lại mốc và bàn giao.')
             return result
         observed, _ = _taken(got)
         artifact = observed['artifact']
         if not isinstance(artifact, str) or not _ARTIFACT.fullmatch(artifact):
-            result['reason'] = 'Chưa xác minh định danh bản bàn giao để nghiệm thu.'
+            result['reason'] = tracking_text.t('Chưa xác minh định danh bản bàn giao để nghiệm thu.')
             return result
         if engine_view is not None:
             from . import engine
             proof = engine.handoff_evidence(reader, state['selector'])
             if not proof or proof.get('delivered_artifact') != artifact:
-                result['reason'] = 'Chờ bộ thực thi hoàn tất kiểm tích hợp và bằng chứng bàn giao; chưa đến bước nghiệm thu.'
+                result['reason'] = tracking_text.t('Chờ bộ thực thi hoàn tất kiểm tích hợp và bằng chứng bàn giao; chưa đến bước nghiệm thu.')
                 return result
         views = observed['views']
         result['views'] = views                     # review of dev24d (P3): the milestone rows show this live view, not the ledger-only one
         if any(v['state'] != 'passed' or v.get('stale') for v in views):
-            result['reason'] = 'Chờ bộ thực thi kiểm lại bằng chứng các mốc của bản bàn giao.'
+            result['reason'] = tracking_text.t('Chờ bộ thực thi kiểm lại bằng chứng các mốc của bản bàn giao.')
             return result
-        result.update(ready=True, artifact=artifact, reason='Đủ bằng chứng trong sổ để trình nghiệm thu; lệnh sẽ kiểm lại hiện trạng project.')
+        result.update(ready=True, artifact=artifact, reason=tracking_text.t('Đủ bằng chứng trong sổ để trình nghiệm thu; lệnh sẽ kiểm lại hiện trạng project.'))
     except (LedgerError, OSError, ValueError, KeyError, TypeError):
-        result['reason'] = 'Chưa xác minh đủ bằng chứng nghiệm thu; cần kiểm lại mốc và bàn giao.'
+        result['reason'] = tracking_text.t('Chưa xác minh đủ bằng chứng nghiệm thu; cần kiểm lại mốc và bàn giao.')
     return result
 
 
@@ -745,7 +827,7 @@ def _needs_user(state, requests, views, level, engine_view, project=None, state_
         # P2-B (03/11): the command the owner runs must be complete for the wheel's parser: project, state root, request, revision, choice AND the
         # mandatory --reference. The reference is the owner's own words: a marked placeholder, so this is a TEMPLATE to complete, never "ready to run".
         command = f"{prefix} question answer {r['id']} --revision {r['revision']} --choice "
-        suffix = f' --reference {_quote(REFERENCE_PLACEHOLDER)}'
+        suffix = f' --reference {_reference_arg()}'
         human = f"{prefix} owner answer {_quote(r['id'])} --revision {_quote(r['revision'])} --choice "
         expected = {'task': state.get('task_id'), 'request': r['id'], 'revision': r['revision']}
         options = []
@@ -758,15 +840,16 @@ def _needs_user(state, requests, views, level, engine_view, project=None, state_
                             'reply_command': command + clean(option.get('id'), 60) + suffix,
                             'human_command': template, 'action': _action(template, dict(expected, choice=option.get('id')), ['reference'])})
         needs.append({'kind': 'request', 'id': r['id'], 'revision': r['revision'], 'question': clean(q.get('question'), 2000),
-                      'source_kind': 'ledger_request', 'source_label': 'Yêu cầu trong sổ (chờ bạn trả lời)', 'asked_at': r.get('created_at'),
+                      'source_kind': 'ledger_request', 'source_label': tracking_text.t('Yêu cầu trong sổ (chờ bạn trả lời)'), 'asked_at': r.get('created_at'),
                       'reason': clean(q.get('reason'), 300), 'impact': clean(q.get('impact'), 300), 'recommendation': clean(q.get('recommendation'), 60),
                       'options': options,          # UX-03: one template per option; the page copies, never runs
                       'reply_command': command + '<option-id>' + suffix,
                       'human_command': human + _quote('<option-id>') + suffix + ' --human' if complete else None,
-                      'placeholders': ['reference'], 'reference_placeholder': REFERENCE_PLACEHOLDER, 'reply_shell': REPLY_SHELL,
-                      'reply_note': 'mẫu lệnh cho ' + REPLY_SHELL + ' (nháy đơn giữ nguyên $, khoảng trắng, dấu nháy trong đường dẫn): thay ' + REFERENCE_PLACEHOLDER
-                                    + ' bằng lý do/bằng chứng của bạn (tối đa 500 ký tự) rồi chạy trong PowerShell của bạn; quyền chủ sở hữu, bản (revision) và các guard hiện có vẫn áp dụng; trang này không chạy lệnh',
-                      'note': 'đọc, đóng cửa sổ hay bỏ qua không phải là trả lời; request vẫn chờ', 'source': ['request:' + r['id']]})
+                      'placeholders': ['reference'], 'reference_placeholder': tracking_text.t(REFERENCE_PLACEHOLDER), 'reply_shell': REPLY_SHELL,
+                      'reply_note': tracking_text.t('mẫu lệnh cho ') + REPLY_SHELL + tracking_text.t(' (nháy đơn giữ nguyên $, khoảng trắng, dấu nháy trong đường dẫn): thay ')
+                                    + tracking_text.t(REFERENCE_PLACEHOLDER)
+                                    + tracking_text.t(' bằng lý do/bằng chứng của bạn (tối đa 500 ký tự) rồi chạy trong PowerShell của bạn; quyền chủ sở hữu, bản (revision) và các guard hiện có vẫn áp dụng; trang này không chạy lệnh'),
+                      'note': tracking_text.t('đọc, đóng cửa sổ hay bỏ qua không phải là trả lời; request vẫn chờ'), 'source': ['request:' + r['id']]})
     if state['status'] == 'proposed':
         revision = state['latest']; written = state['revisions'].get(revision) or {}
         choices = ((contract or {}).get('options') or {}).get('items') or []
@@ -774,44 +857,44 @@ def _needs_user(state, requests, views, level, engine_view, project=None, state_
         placeholders = ['reference'] + (['option-id'] if choices else [])
         template = (f'{prefix} owner approve {_quote(selector)} --revision {revision}'
                     + (f' --choose {_quote("<option-id>")}' if choices else '')
-                    + f' --reference {_quote(REFERENCE_PLACEHOLDER)} --human') if complete and selector and contract else None
+                    + f' --reference {_reference_arg()} --human') if complete and selector and contract else None
         owner = _owner_view(contract)
         reason = clean(written.get('reason'))
         if advice_pending:
             template = None
-            reason = (reason + '. ' if reason else '') + f'Chờ kết quả cố vấn. AI chạy onecrew plan advise {selector} trước khi chủ duyệt.'
-        needs.append({**({'owner_ask': 'Duyệt việc: ' + owner['request']} if owner['present'] else {}),
+            reason = (reason + '. ' if reason else '') + tracking_text.t('Chờ kết quả cố vấn. AI chạy onecrew plan advise {selector} trước khi chủ duyệt.').format(selector=selector)
+        needs.append({**({'owner_ask': tracking_text.t('Duyệt việc: ') + owner['request']} if owner['present'] else {}),
                       'source_kind': 'scope_change' if revision > 1 else 'plan_approval',
-                      'source_label': (f'Đề xuất đổi phạm vi: bản {revision} chờ bạn duyệt' if revision > 1 else 'Kế hoạch chờ bạn duyệt'),
-                      'kind': 'approve','question': f"Duyệt bản {state['latest']} của plan {state['name']} (plan approve, lệnh của chủ sở hữu)",
+                      'source_label': (tracking_text.t('Đề xuất đổi phạm vi: bản {revision} chờ bạn duyệt').format(revision=revision) if revision > 1 else tracking_text.t('Kế hoạch chờ bạn duyệt')),
+                      'kind': 'approve','question': tracking_text.t('Duyệt bản {revision} của plan {name} (plan approve, lệnh của chủ sở hữu)').format(revision=state['latest'], name=state['name']),
                       'id': state.get('task_id'), 'revision': revision, 'title': clean((contract or {}).get('title')),
                       'reason': reason, 'impact': clean((written.get('acceptance_diff') or {}).get('summary')),
                       'reply_command': template, 'human_command': template, 'reply_shell': REPLY_SHELL,
-                      'reference_placeholder': REFERENCE_PLACEHOLDER, 'placeholders': placeholders,
+                      'reference_placeholder': tracking_text.t(REFERENCE_PLACEHOLDER), 'placeholders': placeholders,
                       'plan_choices': [{'id': o.get('id'), 'title': clean(o.get('title')), 'summary': clean(o.get('summary'))} for o in choices],
                       'optional_items': [{'id': i['id'], 'title': clean(i.get('title')), 'selected': False} for i in optional],
                       'action': _action(template, {'task': state.get('task_id'), 'selector': selector, 'revision': revision}, placeholders),
-                      'reply_note': 'Điền --reference của bạn' + (' và --choose từ danh sách phương án' if choices else '')
-                                    + '; mục should chỉ chạy nếu bạn chủ động thêm --tick ID. Không tự chọn mục phụ; duyệt không có nghĩa worker đã chạy.',
+                      'reply_note': tracking_text.t('Điền --reference của bạn') + (tracking_text.t(' và --choose từ danh sách phương án') if choices else '')
+                                    + tracking_text.t('; mục should chỉ chạy nếu bạn chủ động thêm --tick ID. Không tự chọn mục phụ; duyệt không có nghĩa worker đã chạy.'),
                       'source': [f"plan.{'amended' if state['latest'] > 1 else 'proposed'}:rev{state['latest']}"]})
     elif state['status'] == 'stopped_with_report':
         stopped = state['stopped'].get(state['latest']) or {}
-        needs.append({'kind': 'stopped', 'question': 'Đọc báo cáo dừng ở mốc ' + clean(stopped.get('milestone'), 50) + ' và quyết định (amend để đi tiếp / kết thúc)',
+        needs.append({'kind': 'stopped', 'question': tracking_text.t('Đọc báo cáo dừng ở mốc {milestone} và quyết định (amend để đi tiếp / kết thúc)').format(milestone=clean(stopped.get('milestone'), 50)),
                       'source': [f"milestone.stopped:rev{state['latest']}"]})
     elif state['status'] == 'approved' and level == 'verified':
         if acceptance and acceptance['ready']:
             revision = (state.get('approved') or {}).get('revision')
             artifact = acceptance['artifact']
             template = (f'{prefix} owner accept {_quote(selector)} --revision {revision} --artifact-sha {_quote(artifact)}'
-                        + f' --reference {_quote(REFERENCE_PLACEHOLDER)} --human') if complete and selector and revision and artifact else None
-            why = None if template else 'Chưa tạo lệnh nghiệm thu: nguồn hiện có chưa có một artifact bàn giao chung đã kiểm hợp lệ; không lấy snapshot node thay artifact được bàn giao. Đọc báo cáo ghim revision và đối chiếu bằng chứng trước.'
+                        + f' --reference {_reference_arg()} --human') if complete and selector and revision and artifact else None
+            why = None if template else tracking_text.t('Chưa tạo lệnh nghiệm thu: nguồn hiện có chưa có một artifact bàn giao chung đã kiểm hợp lệ; không lấy snapshot node thay artifact được bàn giao. Đọc báo cáo ghim revision và đối chiếu bằng chứng trước.')
             owner = _owner_view(contract)
-            needs.append({**({'owner_ask': 'Nghiệm thu: ' + ('; '.join(owner['acceptance_steps']) or owner['request'])} if owner['present'] else {}),
-                          'kind': 'accept', 'question': 'Mọi mốc đã có verdict đạt: nghiệm thu (plan accept, lệnh của chủ sở hữu) hoặc nêu điều chưa đạt',
+            needs.append({**({'owner_ask': tracking_text.t('Nghiệm thu: ') + ('; '.join(owner['acceptance_steps']) or owner['request'])} if owner['present'] else {}),
+                          'kind': 'accept', 'question': tracking_text.t('Mọi mốc đã có verdict đạt: nghiệm thu (plan accept, lệnh của chủ sở hữu) hoặc nêu điều chưa đạt'),
                           'id': state.get('task_id'), 'revision': revision, 'artifact_sha': artifact,
                           'reply_command': template, 'human_command': template, 'reply_shell': REPLY_SHELL,
-                          'reference_placeholder': REFERENCE_PLACEHOLDER, 'placeholders': ['reference'] if template else [],
-                          'reply_note': 'Điền --reference của bạn; CLI kiểm lại revision và artifact trong giao dịch nghiệm thu, không duyệt từ thao tác sao chép.' if template else why,
+                          'reference_placeholder': tracking_text.t(REFERENCE_PLACEHOLDER), 'placeholders': ['reference'] if template else [],
+                          'reply_note': tracking_text.t('Điền --reference của bạn; CLI kiểm lại revision và artifact trong giao dịch nghiệm thu, không duyệt từ thao tác sao chép.') if template else why,
                           'binding_reason': why,
                           'inspect_command': f'{prefix} plan report {_quote(selector)} --revision {state["approved"]["revision"]}' if complete and selector and state.get('approved') else None,
                           'action': _action(template, {'task': state.get('task_id'), 'selector': selector,
@@ -823,19 +906,20 @@ def _needs_user(state, requests, views, level, engine_view, project=None, state_
         if mine is not None:     # UI58 MC: the owner-manual milestone waits for the owner (plan report: "Cần bạn làm: nghiệm thu"); no command is invented
             owner = _owner_view(contract)
             ask = owner_try_step(mine)
+            note = tracking_text.t(OWNER_TRY_NOTE)
             needs.append({'kind': 'owner_try', 'owner_ask': ask, 'id': state.get('task_id'), 'revision': state['latest'], 'milestone': mine['id'],
                           'milestone_title': clean(mine.get('title'), 200),
-                          'question': ask + '; khi đạt, bạn nghiệm thu việc (mốc này do bạn tự kiểm, bộ kiểm OneCrew không chạy nó)',
-                          'source_kind': 'owner_manual', 'source_label': 'Mốc chờ bạn tự thử và ghi kết quả',
+                          'question': ask + tracking_text.t('; khi đạt, bạn nghiệm thu việc (mốc này do bạn tự kiểm, bộ kiểm OneCrew không chạy nó)'),
+                          'source_kind': 'owner_manual', 'source_label': tracking_text.t('Mốc chờ bạn tự thử và ghi kết quả'),
                           'steps': owner['acceptance_steps'] if owner['present'] else [],
                           'reply_command': None, 'human_command': None, 'placeholders': [], 'reply_shell': REPLY_SHELL,
-                          'binding_reason': OWNER_TRY_NOTE, 'note': OWNER_TRY_NOTE,
+                          'binding_reason': note, 'note': note,
                           'inspect_command': f'{prefix} plan report {_quote(selector)}' if complete and selector else None,
                           'action': _action(None, {'task': state.get('task_id'), 'selector': selector, 'revision': state['latest'], 'milestone': mine['id']},
-                                            note=OWNER_TRY_NOTE),
+                                            note=note),
                           'source': ['milestone.pending:' + str(mine['id']), 'verifier:owner-manual']})
     binding = (_runtime_binding(project, state_root) if comparison else
-               {'verified': False, 'runtime': None, 'reason': 'Bản sao sổ dùng để xem. Quyết định được ghi trên sổ nguồn.'})
+               {'verified': False, 'runtime': None, 'reason': tracking_text.t('Bản sao sổ dùng để xem. Quyết định được ghi trên sổ nguồn.')})
     return _bind_actions(needs, binding)
 
 
@@ -857,13 +941,13 @@ def _status(state, engine_view, attempts, progress, waits, requests, views, veri
     """(kind, reason, sources): the sourced status of a root. Order: done > blocked > activity (running / unknown attempt) > waiting > not started."""
     src = []
     if state['status'] == 'accepted':
-        return 'done', 'đã nghiệm thu', ['plan.accepted']
+        return 'done', tracking_text.t('đã nghiệm thu'), ['plan.accepted']
     if state['status'] == 'closed':
-        return 'done', f"chủ sở hữu đã đóng plan (đóng không phải nghiệm thu; đầu ra: {LEVEL_WORDS[level]})", ['plan.closed']
+        return 'done', tracking_text.t('chủ sở hữu đã đóng plan (đóng không phải nghiệm thu; đầu ra: {level})').format(level=tracking_text.t(LEVEL_WORDS[level])), ['plan.closed']
     if state['status'] == 'stopped_with_report':
-        return 'blocked', 'dừng có báo cáo ở mốc ' + clean((state['stopped'].get(state['latest']) or {}).get('milestone'), 50), [f"milestone.stopped:rev{state['latest']}"]
+        return 'blocked', tracking_text.t('dừng có báo cáo ở mốc ') + clean((state['stopped'].get(state['latest']) or {}).get('milestone'), 50), [f"milestone.stopped:rev{state['latest']}"]
     if state['status'] == 'proposed':
-        return 'waiting', 'chờ chủ sở hữu duyệt bản ' + str(state['latest']), [f"plan.proposed:rev{state['latest']}"]
+        return 'waiting', tracking_text.t('chờ chủ sở hữu duyệt bản ') + str(state['latest']), [f"plan.proposed:rev{state['latest']}"]
     active = [a for a in attempts if a['status'] in ('reserved', 'running', 'unknown')]
     unknown = [a['id'] for a in active if a['status'] == 'unknown']
     if (guidance or {}).get('state') == 'stopped' and not active:
@@ -877,82 +961,85 @@ def _status(state, engine_view, attempts, progress, waits, requests, views, veri
         stalled = [nid for nid, p in progress.items() if p['status'] == 'blocked' and engine_view['nodes'].get(nid, {}).get('phase') == 'running']
         if held or blockers or stalled:
             parts = []
-            if held: parts.append('node bị giữ: ' + ', '.join(f"{nid} ({clean(engine_view['nodes'][nid].get('reason'), 80)})" for nid in held)); src += ['node.held:' + n for n in held]
+            if held: parts.append(tracking_text.t('node bị giữ: ') + ', '.join(f"{nid} ({clean(engine_view['nodes'][nid].get('reason'), 80)})" for nid in held)); src += ['node.held:' + n for n in held]
             for key, value in blockers.items():
-                parts.append(key.replace('_blockers', '') + ' chặn ' + ', '.join(sorted(value))); src.append(key)
-            if stalled: parts.append('quan sát tiến độ báo blocked ở ' + ', '.join(stalled)); src += [f"executor.observed:{progress[n]['seq']}" for n in stalled]
-            if unknown: parts.append('attempt ở trạng thái unknown: ' + ', '.join(unknown)); src += ['attempt:' + a for a in unknown]
+                parts.append(key.replace('_blockers', '') + tracking_text.t(' chặn ') + ', '.join(sorted(value))); src.append(key)
+            if stalled: parts.append(tracking_text.t('quan sát tiến độ báo blocked ở ') + ', '.join(stalled)); src += [f"executor.observed:{progress[n]['seq']}" for n in stalled]
+            if unknown: parts.append(tracking_text.t('attempt ở trạng thái unknown: ') + ', '.join(unknown)); src += ['attempt:' + a for a in unknown]
             others = [a for a in active if a['status'] != 'unknown' and not any(engine_view['nodes'].get(n, {}).get('attempt') == a['id'] for n in held + stalled)]
-            if others: parts.append('node khác vẫn có attempt đang chạy: ' + ', '.join(a['id'] for a in others))
+            if others: parts.append(tracking_text.t('node khác vẫn có attempt đang chạy: ') + ', '.join(a['id'] for a in others))
             return 'blocked', '; '.join(parts), src
     if unknown:
-        return 'unknown', 'attempt ở trạng thái unknown (kết quả tiến trình chưa được xác định): ' + ', '.join(unknown), ['attempt:' + a for a in unknown]
+        return 'unknown', tracking_text.t('attempt ở trạng thái unknown (kết quả tiến trình chưa được xác định): ') + ', '.join(unknown), ['attempt:' + a for a in unknown]
     if active:
         waiting = [w for w in waits if w['source'] == 'executor.observed' and w.get('attempt') in {a['id'] for a in active}]
         if waiting:         # the running attempt's own executor reported an open wait: it is waiting, with the reason the executor gave
-            return 'waiting', 'attempt đang chạy nhưng đang chờ: ' + '; '.join(f"{clean(w.get('reason'), 120) or 'không rõ lý do'} (attempt {w['attempt']}, từ {w['since']})" for w in waiting), \
-                [f"executor.observed:{w['seq']}" for w in waiting]
+            return 'waiting', tracking_text.t('attempt đang chạy nhưng đang chờ: ') + '; '.join(
+                tracking_text.t('{reason} (attempt {attempt}, từ {since})').format(reason=clean(w.get('reason'), 120) or tracking_text.t('không rõ lý do'), attempt=w['attempt'], since=w['since'])
+                for w in waiting), [f"executor.observed:{w['seq']}" for w in waiting]
         words = []
         for a in active:
             node = next((nid for nid, r in (engine_view or {}).get('nodes', {}).items() if r.get('attempt') == a['id']), None)
             p = progress.get(node) if node else None
-            live = f", quan sát gần nhất {p['status']} lúc {p['observed_at'] or p['received_at']}" if p else ', chưa có quan sát tiến độ (im lặng không phải là không tiến triển)'
+            live = (tracking_text.t(', quan sát gần nhất {status} lúc {at}').format(status=p['status'], at=p['observed_at'] or p['received_at']) if p
+                    else tracking_text.t(', chưa có quan sát tiến độ (im lặng không phải là không tiến triển)'))
             words.append(f"attempt {a['id']} [{a['status']}]" + (f" node {node}" if node else '') + live)
         return 'running', '; '.join(words), ['attempt:' + a['id'] for a in active]
     open_runs = [r for r in verifier_runs if r['receipt'] is None and r['abandoned'] is None]
     if open_runs:
-        return 'running', 'verdict đang chạy ở mốc ' + ', '.join(clean(r.get('milestone'), 50) for r in open_runs), ['verdict.run_started:' + str(r.get('run_id')) for r in open_runs]
+        return 'running', tracking_text.t('verdict đang chạy ở mốc ') + ', '.join(clean(r.get('milestone'), 50) for r in open_runs), ['verdict.run_started:' + str(r.get('run_id')) for r in open_runs]
     pending = [r for r in requests if r['state'] == 'pending']
     if pending:                                      # the full ids are the sources; the sentence stays readable when many questions wait (UX round 2)
-        named = ', '.join(r['id'] for r in pending) if len(pending) <= 2 else f"{len(pending)} câu hỏi ({', '.join(r['id'][:12] + '…' for r in pending[:3])}{', …' if len(pending) > 3 else ''})"
-        return 'waiting', 'chờ chủ sở hữu trả lời ' + named, ['request:' + r['id'] for r in pending]
+        named = ', '.join(r['id'] for r in pending) if len(pending) <= 2 else tracking_text.t('{n} câu hỏi ({ids}{more})').format(
+            n=len(pending), ids=', '.join(r['id'][:12] + '…' for r in pending[:3]), more=', …' if len(pending) > 3 else '')
+        return 'waiting', tracking_text.t('chờ chủ sở hữu trả lời ') + named, ['request:' + r['id'] for r in pending]
     if waits:
-        return 'waiting', 'đang chờ: ' + '; '.join(clean(w.get('reason'), 120) or 'không rõ lý do' for w in waits), [f"{w['source']}:{w['seq']}" for w in waits]
+        return 'waiting', tracking_text.t('đang chờ: ') + '; '.join(clean(w.get('reason'), 120) or tracking_text.t('không rõ lý do') for w in waits), [f"{w['source']}:{w['seq']}" for w in waits]
     if level == 'verified':
         if acceptance and acceptance['ready']:
             return 'done', acceptance['reason'], ['milestone.passed', 'acceptance.recorded_evidence']
         if (acceptance or {}).get('next_action', {}).get('state') in ('blocked', 'handoff_blocked', 'held', 'stopped'):
             return 'blocked', acceptance['reason'], ['engine.next_action']
-        return 'waiting', (acceptance or {}).get('reason') or 'Chờ kiểm đủ điều kiện bàn giao, chưa đến bước nghiệm thu.', ['acceptance.recorded_evidence']
+        return 'waiting', (acceptance or {}).get('reason') or tracking_text.t('Chờ kiểm đủ điều kiện bàn giao, chưa đến bước nghiệm thu.'), ['acceptance.recorded_evidence']
     if engine_view is not None:
         if not engine_view['nodes']:
-            return 'waiting', 'đã duyệt, chưa có kế hoạch nội bộ; bước tiếp theo engine revise', ['engine.state']
+            return 'waiting', tracking_text.t('đã duyệt, chưa có kế hoạch nội bộ; bước tiếp theo engine revise'), ['engine.state']
         produced = [nid for nid, r in engine_view['nodes'].items() if r.get('state') == 'produced']
         pending_nodes = [nid for nid, r in engine_view['nodes'].items() if r.get('phase') == 'pending']
         if produced:
-            return 'waiting', 'đầu ra đã tạo, chờ kiểm; bước tiếp theo engine verify cho node: ' + ', '.join(produced), ['node.produced:' + n for n in produced]
+            return 'waiting', tracking_text.t('đầu ra đã tạo, chờ kiểm; bước tiếp theo engine verify cho node: ') + ', '.join(produced), ['node.produced:' + n for n in produced]
         if pending_nodes and not first_started:
-            return 'waiting', 'đã duyệt, chưa có worker nào được bắt đầu (chờ engine step)', ['plan.approved']
+            return 'waiting', tracking_text.t('đã duyệt, chưa có worker nào được bắt đầu (chờ engine step)'), ['plan.approved']
         if pending_nodes:
-            return 'waiting', 'chờ bước tiếp theo cho ' + ', '.join(pending_nodes), ['engine.state']
-        return 'unknown', 'không có node đang chạy, bị giữ hay chờ; không suy được từ sổ', ['engine.state']
+            return 'waiting', tracking_text.t('chờ bước tiếp theo cho ') + ', '.join(pending_nodes), ['engine.state']
+        return 'unknown', tracking_text.t('không có node đang chạy, bị giữ hay chờ; không suy được từ sổ'), ['engine.state']
     if views:
         from .tracking_situation import owner_try
         mine = owner_try(views)
         if mine is not None:        # UI58 MC: the owner's own check of an owner-manual milestone, then acceptance (plan report: "nghiệm thu")
-            return 'waiting', f"chờ chủ sở hữu tự thử và ghi kết quả mốc {mine['id']}, rồi nghiệm thu (root không có engine: chỉ theo dõi mốc)", \
+            return 'waiting', tracking_text.t('chờ chủ sở hữu tự thử và ghi kết quả mốc {id}, rồi nghiệm thu (root không có engine: chỉ theo dõi mốc)').format(id=mine['id']), \
                 ['plan.approved', 'milestone.pending:' + str(mine['id'])]
         # R7-2: a milestone whose latest verdict on this revision failed is checked-and-not-passed, not "waiting for a verdict".
         failed = [v['id'] for v in views if v['state'] == 'failed']
         left = [v['id'] for v in views if v['state'] not in ('passed', 'failed')]
-        parts = (['mốc ' + ', '.join(failed) + ' kiểm chưa đạt (verdict gần nhất không đạt), chờ sửa và kiểm lại'] if failed else []) \
-            + (['chờ verdict của mốc ' + ', '.join(left)] if left else [])
-        return 'waiting', '; '.join(parts or ['chờ verdict của mốc']) + ' (root không có engine: chỉ theo dõi mốc)', \
+        parts = ([tracking_text.t('mốc {ids} kiểm chưa đạt (verdict gần nhất không đạt), chờ sửa và kiểm lại').format(ids=', '.join(failed))] if failed else []) \
+            + ([tracking_text.t('chờ verdict của mốc ') + ', '.join(left)] if left else [])
+        return 'waiting', '; '.join(parts or [tracking_text.t('chờ verdict của mốc')]) + tracking_text.t(' (root không có engine: chỉ theo dõi mốc)'), \
             ['plan.approved'] + ['milestone.failed:' + m for m in failed]
-    return 'unknown', 'hợp đồng không đọc được; không suy được trạng thái', ['plan.approved']
+    return 'unknown', tracking_text.t('hợp đồng không đọc được; không suy được trạng thái'), ['plan.approved']
 
 
 def _elapsed(state, events, now):
     approved = state.get('approved') or {}
     start = _at(approved.get('at') or approved.get('recorded_at'))
     if start is None:
-        return {'since': None, 'seconds': UNKNOWN, 'label': ELAPSED_LABEL, 'basis': 'chưa duyệt: thời gian đã chạy đo từ lúc duyệt'}
+        return {'since': None, 'seconds': UNKNOWN, 'label': tracking_text.t(ELAPSED_LABEL), 'basis': tracking_text.t('chưa duyệt: thời gian đã chạy đo từ lúc duyệt')}
     end = None
     for seq, kind, p, at in events:
         if kind in ('plan.accepted', 'plan.closed'): end = _at(p.get('at') or at)
     stop = end or now
-    return {'since': _iso(start), 'until': _iso(end), 'seconds': _seconds(start, stop), 'label': ELAPSED_LABEL,
-            'basis': 'plan.approved → ' + ('plan.accepted/closed' if end else 'bây giờ') + ' (thời gian lịch, gồm cả chờ)'}
+    return {'since': _iso(start), 'until': _iso(end), 'seconds': _seconds(start, stop), 'label': tracking_text.t(ELAPSED_LABEL),
+            'basis': 'plan.approved → ' + ('plan.accepted/closed' if end else tracking_text.t('bây giờ')) + tracking_text.t(' (thời gian lịch, gồm cả chờ)')}
 
 
 def _outcome(state, kind, level):
@@ -965,29 +1052,29 @@ def _outcome(state, kind, level):
 
 def _current_step(kind, state, engine_view, active, requests, nodes_progress):
     """One short line for the list: what the task is at right now (never a guess: each branch names the source it rests on)."""
-    if state['status'] == 'accepted': return 'kết thúc: đã nghiệm thu'
-    if state['status'] == 'closed': return 'kết thúc: plan đã đóng'
+    if state['status'] == 'accepted': return tracking_text.t('kết thúc: đã nghiệm thu')
+    if state['status'] == 'closed': return tracking_text.t('kết thúc: plan đã đóng')
     pending_count = sum(1 for r in requests if r['state'] == 'pending')
-    if pending_count > 1: return f'chờ bạn trả lời {pending_count} câu hỏi'
-    if state['status'] == 'proposed': return f"chờ bạn duyệt bản {state['latest']}"
-    if state['status'] == 'stopped_with_report': return 'dừng có báo cáo: chờ bạn quyết định'
+    if pending_count > 1: return tracking_text.t('chờ bạn trả lời {n} câu hỏi').format(n=pending_count)
+    if state['status'] == 'proposed': return tracking_text.t('chờ bạn duyệt bản {revision}').format(revision=state['latest'])
+    if state['status'] == 'stopped_with_report': return tracking_text.t('dừng có báo cáo: chờ bạn quyết định')
     pending = [r['id'] for r in requests if r['state'] == 'pending']
-    if pending: return 'chờ bạn trả lời câu hỏi ' + ', '.join(pending)
+    if pending: return tracking_text.t('chờ bạn trả lời câu hỏi ') + ', '.join(pending)
     if active:
         parts = []
         for a in active:
             p = nodes_progress.get(a.get('node')) if a.get('node') else None
-            parts.append(f"phần việc {a['node']}" if a.get('node') else f"attempt {a['attempt'][:12]}")
+            parts.append(tracking_text.t('phần việc {node}').format(node=a['node']) if a.get('node') else f"attempt {a['attempt'][:12]}")
             if p: parts[-1] += f" ({p['status']})"
-        return ('đang chạy ' if kind != 'blocked' else 'bị chặn ở ') + ', '.join(parts)
+        return (tracking_text.t('đang chạy ') if kind != 'blocked' else tracking_text.t('bị chặn ở ')) + ', '.join(parts)
     if engine_view is not None:
         held = [n for n, r in engine_view['nodes'].items() if r.get('phase') == 'held']
-        if held: return 'bị giữ: ' + ', '.join(held)
+        if held: return tracking_text.t('bị giữ: ') + ', '.join(held)
         produced = [n for n, r in engine_view['nodes'].items() if r.get('state') == 'produced']
-        if produced: return 'chờ kiểm phần việc ' + ', '.join(produced)
+        if produced: return tracking_text.t('chờ kiểm phần việc ') + ', '.join(produced)
         pending_nodes = [n for n, r in engine_view['nodes'].items() if r.get('phase') == 'pending']
-        if kind == 'done': return 'mọi phần việc đã kiểm: chờ bạn nghiệm thu'
-        if pending_nodes: return 'chưa bắt đầu phần việc ' + ', '.join(pending_nodes)
+        if kind == 'done': return tracking_text.t('mọi phần việc đã kiểm: chờ bạn nghiệm thu')
+        if pending_nodes: return tracking_text.t('chưa bắt đầu phần việc ') + ', '.join(pending_nodes)
     return None
 
 
@@ -995,11 +1082,11 @@ def _last_evidence(events):
     best = None
     for seq, kind, p, at in events:
         ref, label = None, None
-        if kind == 'node.produced': ref, label = p.get('receipt'), f"đầu ra node {p.get('node')}"
-        elif kind == 'node.verification': ref, label = p.get('receipt'), f"kiểm node {p.get('node')}: {p.get('result')}"
-        elif kind == 'verdict.recorded': ref, label = p.get('receipt'), f"verdict mốc {p.get('milestone')}: {p.get('result')}"
-        elif kind == 'executor.observed': ref, label = (p.get('basis') or {}).get('ref'), f"quan sát {p.get('what')} ({(p.get('checkpoint') or {}).get('status', '')})".replace(' ()', '')
-        elif kind == 'support.feedback': ref, label = None, 'báo lỗi S1'
+        if kind == 'node.produced': ref, label = p.get('receipt'), tracking_text.t('đầu ra node {node}').format(node=p.get('node'))
+        elif kind == 'node.verification': ref, label = p.get('receipt'), tracking_text.t('kiểm node {node}: {result}').format(node=p.get('node'), result=p.get('result'))
+        elif kind == 'verdict.recorded': ref, label = p.get('receipt'), tracking_text.t('verdict mốc {milestone}: {result}').format(milestone=p.get('milestone'), result=p.get('result'))
+        elif kind == 'executor.observed': ref, label = (p.get('basis') or {}).get('ref'), tracking_text.t('quan sát {what} ({status})').format(what=p.get('what'), status=(p.get('checkpoint') or {}).get('status', '')).replace(' ()', '')
+        elif kind == 'support.feedback': ref, label = None, tracking_text.t('báo lỗi S1')
         else: continue
         when = p.get('observed_at') or at
         item = {'seq': seq, 'kind': kind, 'at': when, 'received_at': at, 'label': label, 'ref': ref,
@@ -1011,48 +1098,51 @@ def _last_evidence(events):
 
 def _summary(kind, p):
     n, g = p.get('node'), p.get('generation')
-    if kind in ('plan.proposed', 'plan.amended'): return f"{'đề xuất' if kind.endswith('proposed') else 'sửa'} bản {p.get('revision')} bởi {p.get('author') or '?'}"
-    if kind == 'plan.approved': return f"chủ sở hữu duyệt bản {p.get('revision')}"
-    if kind == 'plan.accepted': return f"chủ sở hữu nghiệm thu bản {p.get('revision')}"
-    if kind == 'plan.closed': return 'chủ sở hữu đóng plan'
-    if kind == 'plan.revised': return f"kế hoạch nội bộ bản {p.get('internal_revision')}: {p.get('reason') or ''}"
-    if kind == 'node.started': return f"node {n} (thế hệ {g}) bắt đầu — attempt {p.get('attempt')}, task con {p.get('child')}"
-    if kind == 'node.produced': return f"node {n} (thế hệ {g}) đã tạo đầu ra"
-    if kind == 'node.verification': return f"kiểm node {n} (thế hệ {g}): {p.get('result')}"
-    if kind == 'node.accepted': return f"node {n} được nghiệm thu"
-    if kind == 'node.held': return f"node {n} bị giữ: {p.get('reason') or ''} ({p.get('classification') or ''})"
-    if kind == 'node.resumed': return f"node {n}: thế hệ mới sau thế hệ {g}" + (' (tiếp tục từ đầu ra dở)' if p.get('resume_artifact') else '')
-    if kind == 'node.result_retained': return f"node {n}: kết quả được giữ lại ({p.get('reason') or ''})"
-    if kind == 'workflow.mode': return f"cách chạy node {n}: {p.get('mode')} — {p.get('mode_reasons') or p.get('reasons') or ''}"
+    def say(words, **places): return tracking_text.t(words).format(**places) if places else tracking_text.t(words)      # TRANGEN
+    if kind in ('plan.proposed', 'plan.amended'):
+        words = 'đề xuất bản {revision} bởi {author}' if kind.endswith('proposed') else 'sửa bản {revision} bởi {author}'
+        return say(words, revision=p.get('revision'), author=p.get('author') or '?')
+    if kind == 'plan.approved': return say('chủ sở hữu duyệt bản {revision}', revision=p.get('revision'))
+    if kind == 'plan.accepted': return say('chủ sở hữu nghiệm thu bản {revision}', revision=p.get('revision'))
+    if kind == 'plan.closed': return say('chủ sở hữu đóng plan')
+    if kind == 'plan.revised': return say('kế hoạch nội bộ bản {revision}: {reason}', revision=p.get('internal_revision'), reason=p.get('reason') or '')
+    if kind == 'node.started': return say('node {n} (thế hệ {g}) bắt đầu — attempt {attempt}, task con {child}', n=n, g=g, attempt=p.get('attempt'), child=p.get('child'))
+    if kind == 'node.produced': return say('node {n} (thế hệ {g}) đã tạo đầu ra', n=n, g=g)
+    if kind == 'node.verification': return say('kiểm node {n} (thế hệ {g}): {result}', n=n, g=g, result=p.get('result'))
+    if kind == 'node.accepted': return say('node {n} được nghiệm thu', n=n)
+    if kind == 'node.held': return say('node {n} bị giữ: {reason} ({classification})', n=n, reason=p.get('reason') or '', classification=p.get('classification') or '')
+    if kind == 'node.resumed': return say('node {n}: thế hệ mới sau thế hệ {g}', n=n, g=g) + (say(' (tiếp tục từ đầu ra dở)') if p.get('resume_artifact') else '')
+    if kind == 'node.result_retained': return say('node {n}: kết quả được giữ lại ({reason})', n=n, reason=p.get('reason') or '')
+    if kind == 'workflow.mode': return say('cách chạy node {n}: {mode} — {reasons}', n=n, mode=p.get('mode'), reasons=p.get('mode_reasons') or p.get('reasons') or '')
     if kind == 'executor.observed':
         cp = p.get('checkpoint') or {}
-        return f"quan sát {p.get('what')}" + (f" node {n}: {cp.get('status')} ({cp.get('reason') or ''})" if p.get('what') == 'progress' else '') + (f" chờ {p.get('wait', {}).get('reason')}" if p.get('what') == 'wait' else '')
-    if kind == 'executor.managed': return f"worker được quản lý: {p.get('phase')} (attempt {p.get('attempt')})"
+        return say('quan sát {what}', what=p.get('what')) + (f" node {n}: {cp.get('status')} ({cp.get('reason') or ''})" if p.get('what') == 'progress' else '') + (say(' chờ {reason}', reason=p.get('wait', {}).get('reason')) if p.get('what') == 'wait' else '')
+    if kind == 'executor.managed': return say('worker được quản lý: {phase} (attempt {attempt})', phase=p.get('phase'), attempt=p.get('attempt'))
     if kind in ('attempt.reserved', 'attempt.launched', 'attempt.settled'): return f"attempt {p.get('id')} {kind.split('.')[1]}"
-    if kind in ('request.created', 'request.revised'): return f"câu hỏi {p.get('id')} bản {str(p.get('revision') or '')[:12]}…: {(p.get('question') or {}).get('question') if isinstance(p.get('question'), dict) else p.get('question') or ''}"
-    if kind == 'request.consumed': return f"câu hỏi {p.get('id')} đã được trả lời và dùng"
-    if kind == 'notice.exception': return f"thông báo {p.get('category')}: {p.get('reason') or ''}"
-    if kind == 'verdict.recorded': return f"verdict mốc {p.get('milestone')}: {p.get('result')} bởi {p.get('by')}"
-    if kind == 'verdict.run_started': return f"bắt đầu chạy verdict mốc {p.get('milestone')}"
-    if kind == 'verdict.receipt_issued': return f"receipt verdict mốc {p.get('milestone')}"
-    if kind == 'milestone.passed': return f"mốc {p.get('milestone')} đạt"
-    if kind == 'milestone.stopped': return f"dừng ở mốc {p.get('milestone')}: {p.get('reason') or ''}"
-    if kind == 'milestone.failed': return f"mốc {p.get('milestone')} không đạt"
-    if kind == 'workflow.recovery_decided': return f"quyết định khôi phục node {n}: {p.get('disposition')} ({p.get('reason') or ''})"
-    if kind == 'knowledge.delivered': return f"tri thức giao cho node {n}"
+    if kind in ('request.created', 'request.revised'): return say('câu hỏi {id} bản {revision}…: {question}', id=p.get('id'), revision=str(p.get('revision') or '')[:12], question=(p.get('question') or {}).get('question') if isinstance(p.get('question'), dict) else p.get('question') or '')
+    if kind == 'request.consumed': return say('câu hỏi {id} đã được trả lời và dùng', id=p.get('id'))
+    if kind == 'notice.exception': return say('thông báo {category}: {reason}', category=p.get('category'), reason=p.get('reason') or '')
+    if kind == 'verdict.recorded': return say('verdict mốc {milestone}: {result} bởi {by}', milestone=p.get('milestone'), result=p.get('result'), by=p.get('by'))
+    if kind == 'verdict.run_started': return say('bắt đầu chạy verdict mốc {milestone}', milestone=p.get('milestone'))
+    if kind == 'verdict.receipt_issued': return say('receipt verdict mốc {milestone}', milestone=p.get('milestone'))
+    if kind == 'milestone.passed': return say('mốc {milestone} đạt', milestone=p.get('milestone'))
+    if kind == 'milestone.stopped': return say('dừng ở mốc {milestone}: {reason}', milestone=p.get('milestone'), reason=p.get('reason') or '')
+    if kind == 'milestone.failed': return say('mốc {milestone} không đạt', milestone=p.get('milestone'))
+    if kind == 'workflow.recovery_decided': return say('quyết định khôi phục node {n}: {disposition} ({reason})', n=n, disposition=p.get('disposition'), reason=p.get('reason') or '')
+    if kind == 'knowledge.delivered': return say('tri thức giao cho node {n}', n=n)
     if kind == 'workflow.checkpoint': return f"checkpoint v1: {p.get('phase')} — {p.get('message') or ''}"
-    if kind.startswith('support.'): return f"hỗ trợ: {kind.split('.', 1)[1]} {p.get('id') or ''}"
+    if kind.startswith('support.'): return say('hỗ trợ: {what} {id}', what=kind.split('.', 1)[1], id=p.get('id') or '')
     if kind == 'decision.recorded':
         subject = p.get('subject') if isinstance(p.get('subject'), dict) else {}
-        return f"quyết định của {subject.get('component') or p.get('subject') or '?'}: {p.get('basis') or ''}"
-    if kind == 'task.submitted': return 'task được ghi vào sổ'
-    if kind == 'attempt.unknown': return f"attempt {p.get('id')}: kết quả tiến trình chưa xác định"
-    if kind == 'execution.configured': return 'cấu hình thực thi của task con'
-    if kind == 'budget.group': return 'ngân sách chung của root'
-    if kind in ('estimate.baseline', 'estimate.eta', 'estimate.additional'): return f"ước lượng: {kind.split('.')[1]} — {p.get('reason') or ''}"
-    if kind == 'precondition.recorded': return 'điều kiện tiên quyết đã kiểm'
-    if kind == 'plan.step0_closed': return 'bước 0 khép'
-    if kind == 'plan.advised': return f"cố vấn bản {p.get('revision')}"
+        return say('quyết định của {who}: {basis}', who=subject.get('component') or p.get('subject') or '?', basis=p.get('basis') or '')
+    if kind == 'task.submitted': return say('task được ghi vào sổ')
+    if kind == 'attempt.unknown': return say('attempt {id}: kết quả tiến trình chưa xác định', id=p.get('id'))
+    if kind == 'execution.configured': return say('cấu hình thực thi của task con')
+    if kind == 'budget.group': return say('ngân sách chung của root')
+    if kind in ('estimate.baseline', 'estimate.eta', 'estimate.additional'): return say('ước lượng: {what} — {reason}', what=kind.split('.')[1], reason=p.get('reason') or '')
+    if kind == 'precondition.recorded': return say('điều kiện tiên quyết đã kiểm')
+    if kind == 'plan.step0_closed': return say('bước 0 khép')
+    if kind == 'plan.advised': return say('cố vấn bản {revision}', revision=p.get('revision'))
     return kind
 
 
@@ -1140,7 +1230,7 @@ def _provenance(events, attempts, nodes, current_generation, current_attempt):
             receipt = field in ('receipt', 'verification_receipt')
             if ((key, nid, r['generation']) if receipt else (key, nid)) in (named_gen if receipt else named): continue
             out.append({'key': key, 'seq': None, 'kind': 'engine.state', 'role': field, 'at': None, 'node': nid, 'generation': r['generation'], 'attempt': r['attempt'],
-                        'attempt_basis': 'engine.state', 'generation_basis': 'engine.state', 'label': f'{what} của phần việc {nid} (trạng thái engine; không sự kiện nào nêu nó)', 'output': receipt, 'stale': False})
+                        'attempt_basis': 'engine.state', 'generation_basis': 'engine.state', 'label': tracking_text.t('{what} của phần việc {node} (trạng thái engine; không sự kiện nào nêu nó)').format(what=tracking_text.t(what), node=nid), 'output': receipt, 'stale': False})
     return out, keys
 
 
@@ -1224,7 +1314,7 @@ def _timeline(conn, root_id, children, current_generation, limit, current_attemp
                      'summary': clean(_summary(r['kind'], p), 240),
                      'observed_at': p.get('observed_at'), 'received_at': p.get('received_at'),
                      'stale_generation': stale, 'stale_attempt': stale_attempt,
-                     'note': ('thế hệ cũ: không đổi trạng thái hiện tại' if stale else 'attempt cũ: không đổi trạng thái hiện tại' if stale_attempt else None),
+                     'note': (tracking_text.t('thế hệ cũ: không đổi trạng thái hiện tại') if stale else tracking_text.t('attempt cũ: không đổi trạng thái hiện tại') if stale_attempt else None),
                      'evidence': sorted(named)[:6], 'evidence_count': len(named)})      # display only: evidence_index (full history) is the index
     rows.reverse()
     return rows, total
@@ -1259,13 +1349,13 @@ def _timeline_spans(events, attempts, nodes, current_attempt, waits, now, node_v
         if kind == 'attempt.launched' and p.get('id'): launched[p['id']] = T(at)
         if aid and aid in by_attempt and when: last_mark[aid] = later(last_mark.get(aid), when)
         if kind in MARK_KINDS and when:
-            label = MARK_KINDS[kind] + (f": {clean(p.get('result'), 40)}" if kind == 'node.verification' else '') + (f": {clean(p.get('reason'), 60)}" if kind == 'node.held' else '')
+            label = tracking_text.t(MARK_KINDS[kind], 'mark') + (f": {clean(p.get('result'), 40)}" if kind == 'node.verification' else '') + (f": {clean(p.get('reason'), 60)}" if kind == 'node.held' else '')
             mark = {'seq': seq, 'at': iso(when), 'kind': kind, 'label': label, 'generation': p.get('generation')}
             if p.get('node') is not None: node_marks.setdefault((p['node'], p.get('generation')), []).append(mark)
             elif aid and aid in by_attempt: marks_by_attempt.setdefault(aid, []).append(mark)
             else: plan_marks.append(mark)
         if kind == 'executor.observed' and p.get('what') == 'progress' and (p.get('checkpoint') or {}).get('status') == 'blocked' and aid and when:
-            marks_by_attempt.setdefault(aid, []).append({'seq': seq, 'at': iso(when), 'kind': 'executor.observed', 'label': 'quan sát: blocked', 'generation': p.get('generation')})
+            marks_by_attempt.setdefault(aid, []).append({'seq': seq, 'at': iso(when), 'kind': 'executor.observed', 'label': tracking_text.t('quan sát: blocked'), 'generation': p.get('generation')})
         if kind == 'node.produced': produced_at[(p.get('node'), p.get('generation'))] = T(at)
         if kind == 'node.verification' and (p.get('node'), p.get('generation')) in produced_at and T(at):
             verifs.setdefault((p.get('node'), p.get('generation')), []).append({'from': iso(produced_at[(p.get('node'), p.get('generation'))]), 'to': iso(T(at)), 'result': clean(p.get('result'), 40)})
@@ -1316,7 +1406,7 @@ def _timeline_spans(events, attempts, nodes, current_attempt, waits, now, node_v
     axis_start, axis_end = (min(times), max(times)) if times else (None, None)
     if axis_start and extends and now_dt and now_dt > axis_end: axis_end = now_dt
     axis = {'start': iso(axis_start), 'end': iso(axis_end), 'now': iso(now_dt), 'extends_to_now': extends,
-            'basis': 'attempts.created_at/updated_at, attempt.launched, executor.observed (observed_at), node.*; mọi mốc so theo giá trị thời gian (UTC), đoạn to_now = chưa xác nhận',
+            'basis': tracking_text.t('attempts.created_at/updated_at, attempt.launched, executor.observed (observed_at), node.*; mọi mốc so theo giá trị thời gian (UTC), đoạn to_now = chưa xác nhận'),
             'seconds': _seconds(axis_start, axis_end) if axis_start else UNKNOWN}
     return {'axis': axis, 'plan_marks': sorted(plan_marks, key=lambda m: T(m['at'])), 'rows': rows}
 
@@ -1347,10 +1437,10 @@ def _inherited(node, gen, attempt, started_seq, resumed, attempt_node, view=None
     if src_gen is None and gen > 0: src_gen = gen - 1
     if art:
         source = f'nodes[{node}].resume_artifact' if art == vkey else f'node.resumed #{seq} resume_artifact'
-        return [{'kind': 'resume_artifact', 'key': art, 'label': 'đầu ra dở được tiếp tục', 'from_attempt': src, 'from_generation': src_gen, 'source': source, 'resumed_seq': seq}]
+        return [{'kind': 'resume_artifact', 'key': art, 'label': tracking_text.t('đầu ra dở được tiếp tục'), 'from_attempt': src, 'from_generation': src_gen, 'source': source, 'resumed_seq': seq}]
     if src:
         source = f'nodes[{node}].continues' if src == vsrc else f'node.resumed #{seq} continues_attempt'
-        return [{'kind': 'continues', 'key': None, 'label': 'tiếp từ lượt trước', 'from_attempt': src, 'from_generation': src_gen, 'source': source, 'resumed_seq': seq}]
+        return [{'kind': 'continues', 'key': None, 'label': tracking_text.t('tiếp từ lượt trước'), 'from_attempt': src, 'from_generation': src_gen, 'source': source, 'resumed_seq': seq}]
     return []
 
 
@@ -1419,16 +1509,16 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
         level = _level(state, engine_view, views)       # UX 13/11 (B1): the overview said "đã kiểm" while the milestones it shows need a recheck
     for v in views:         # #58: why the last check did not pass, from its receipt (the line `plan report` prints under "Vì sao")
         if (v.get('last_verdict') or {}).get('result') not in (None, 'pass'):
-            try: v['last_reason'] = clean(report._receipt_reason({'state_root': reader.state_root}, v), 300)
+            try: v['last_reason'] = clean(tracking_text.receipt(report._receipt_reason({'state_root': reader.state_root}, v)), 300)
             except (LedgerError, OSError, ValueError, KeyError, TypeError): v['last_reason'] = None
     guidance = acceptance.get('next_action')
     if engine_view is not None and guidance is None:
         from . import engine
-        try: guidance = engine.next_action(rd, state['selector'], conn=conn, view=engine_view, observe_project=False)
+        try: guidance = _guidance_words(engine.next_action(rd, state['selector'], conn=conn, view=engine_view, observe_project=False))
         except (LedgerError, OSError, ValueError, KeyError, TypeError): pass
     kind, reason, sources = _status(state, engine_view, attempts, progress, open_waits, requests, views, runs, level, first_started, acceptance, guidance)
     if guidance and guidance.get('delivery_limit') and state['status'] == 'approved' and kind != 'done':
-        reason += '; bàn giao: ' + guidance['delivery_limit']
+        reason += tracking_text.t('; bàn giao: ') + guidance['delivery_limit']
     last = events[-1] if events else None
     nodes = {}
     if engine_view is not None:
@@ -1477,10 +1567,10 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
             'node_titles': node_names(((engine_view or {}).get('definition') or {}).get('nodes', [])),
             'node_goals': {n['id']: clean(n.get('goal'), NODE_GOAL) for n in ((engine_view or {}).get('definition') or {}).get('nodes', [])},
             'root_status': state['status'],
-            'status': {'kind': kind, 'label': OUTCOME_WORDS[outcome] if outcome else (STOPPED_WORD if stopped_now else WORDS[kind]), 'outcome': outcome, 'reason': clean(reason, 600), 'source': sources},
-            'level': {'kind': level, 'label': LEVEL_WORDS[level]},
+            'status': {'kind': kind, 'label': tracking_text.t(OUTCOME_WORDS[outcome] if outcome else (STOPPED_WORD if stopped_now else WORDS[kind])), 'outcome': outcome, 'reason': clean(reason, 600), 'source': sources},
+            'level': {'kind': level, 'label': tracking_text.t(LEVEL_WORDS[level])},
             'elapsed': _elapsed(state, events, now),
-            'current_step': clean((STOPPED_WORD + ': ' + reason if stopped_now and state['status'] != 'stopped_with_report' else _current_step(kind, state, engine_view, active_rows, requests, progress)) or reason, 200),
+            'current_step': clean((tracking_text.t(STOPPED_WORD) + ': ' + reason if stopped_now and state['status'] != 'stopped_with_report' else _current_step(kind, state, engine_view, active_rows, requests, progress)) or reason, 200),
             'acceptance': acceptance,
             'next_action': guidance,
             'last_update': {'seq': last[0], 'kind': last[1], 'at': last[3], 'summary': clean(_summary(last[1], last[2]), 200)} if last else None,
@@ -1490,14 +1580,14 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
             'active': active_rows,
             'nodes_summary': counts,
             'tracking': {'adapter': 'engine' if engine_root else 'milestones',
-                         'coverage': ('root sequential-engine: node / thế hệ / attempt / quan sát tiến độ' if engine_root
-                                      else 'root không có engine: chỉ mốc và verdict, không có attempt hay quan sát tiến độ'),
-                         'errors': [e for e in (contract_error and 'hợp đồng: ' + contract_error, engine_error and 'engine: ' + engine_error) if e]},
+                         'coverage': (tracking_text.t('root sequential-engine: node / thế hệ / attempt / quan sát tiến độ') if engine_root
+                                      else tracking_text.t('root không có engine: chỉ mốc và verdict, không có attempt hay quan sát tiến độ')),
+                         'errors': [e for e in (contract_error and tracking_text.t('hợp đồng: ') + contract_error, engine_error and 'engine: ' + engine_error) if e]},
             'milestones': [{'id': v['id'], 'title': clean(v['title'], 120), 'state': v['state'], 'stale': bool(v.get('stale')),
                             'result': (v.get('last_verdict') or {}).get('result'), 'reason': v.get('last_reason'),
-                            'evidence_status': v.get('evidence_status'), 'evidence_reason': v.get('evidence_reason'),
-                            **({'needs_recheck': True, 'state_text': 'cần kiểm lại', 'note': v.get('recheck_note')} if v.get('needs_recheck') else {}),
-                            **({'current_unknown': True, 'note': tracking_situation.CURRENT_UNKNOWN} if v.get('current_unknown') else {})}
+                            'evidence_status': v.get('evidence_status'), 'evidence_reason': _fixed(v.get('evidence_reason')),
+                            **({'needs_recheck': True, 'state_text': tracking_text.t('cần kiểm lại'), 'note': _fixed(v.get('recheck_note'))} if v.get('needs_recheck') else {}),
+                            **({'current_unknown': True, 'note': tracking_text.t(tracking_situation.CURRENT_UNKNOWN)} if v.get('current_unknown') else {})}
                            for v in views],
             'capabilities': list(state.get('capabilities') or ()),
             'origin': tracking_list.origin(state, contract, contract_error),      # OBS-2C: who asked for it, from ledger records only
@@ -1506,7 +1596,8 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
     if not full: return item
     if contract:
         from . import goal_history
-        item['goal_history_lines'] = goal_history.lines(goal_history.view(rd, state, state['latest'], contract))
+        history_view = goal_history.view(rd, state, state['latest'], contract)
+        item['goal_history_lines'] = _goal_lines(history_view) if tracking_text.en() else goal_history.lines(history_view)
         for need in needs:
             if need['kind'] == 'approve':
                 need['goal_history_lines'] = item['goal_history_lines']
@@ -1531,7 +1622,7 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
     item['timeline_complete'] = len(item['timeline']) >= item['timeline_total']   # False: older events are not in `timeline`; their evidence is still in evidence_index
     item['evidence_keys'] = sorted(present)                                        # the stored keys (blob or manifest) the page counts and the door opens
     item['evidence_index'] = occurrences
-    item['evidence_basis'] = EVIDENCE_BASIS
+    item['evidence_basis'] = tracking_text.t(EVIDENCE_BASIS)
     item['gantt'] = _timeline_spans(history, attempts, list(nodes), current_attempt, waits, now, node_views=nodes)
     for r in item['gantt']['rows']:
         for x in r['inherits']:
@@ -1539,8 +1630,8 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
                 x['blob'] = x['key'] in stored
                 x['stored'] = stored.get(x['key'])
                 x['source_occurrence'] = _source_of(occurrences, x['key'], r['node'], x.get('from_generation'), x.get('from_attempt'), r['generation'])
-                if x['source_occurrence'] is None: x['source_note'] = 'sổ không có sự kiện nào nêu blob này ở thế hệ nguồn'
-    item['measure'] = _measure(rd, row['request_key']) if engine_root else {'note': 'root không có engine: không có attempt để đo'}
+                if x['source_occurrence'] is None: x['source_note'] = tracking_text.t('sổ không có sự kiện nào nêu blob này ở thế hệ nguồn')
+    item['measure'] = _measure(rd, row['request_key']) if engine_root else {'note': tracking_text.t('root không có engine: không có attempt để đo')}
     item['eta'] = _eta(rd, row['request_key'], now)
     item['holds'] = _holds(rd, row['request_key'], conn) if engine_root else []
     from . import tracking_work
@@ -1553,6 +1644,39 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
         item['evidence_keys'] = sorted(present | {k for k, v in _stored(reader.state_root, named_outputs).items() if v})
     item['relations'] = tracking_list.relations(rd, conn, row, state, events, item, item['work'])     # OBS-2C: sourced relations, display only
     return item
+
+
+def _goal_lines(view):
+    """goal_history.lines in English (that module unchanged): its fixed words translated, the owner's and the contract's words as written."""
+    from .session_observe import SESSION_INPUT_LABELS
+    word = tracking_text.t
+    if view.get('unavailable'):
+        return [word('Chưa đối chiếu được với bản 1: ') + view['unavailable']]
+    original = view['original']
+    label = word('Mục tiêu gốc do chủ gõ') if original['kind'] == 'typed' else word('Mục tiêu bản 1 (nguồn chưa rõ)')
+    result = [label + ': ' + (original.get('text') or word('chưa ghi'))]
+    if view['unsourced_revisions']:
+        result.append(word('Bản sửa chưa rõ nguồn lời chủ: ') + ', '.join(map(str, view['unsourced_revisions'])))
+    labels = {'pinned_goal': word('Mục tiêu gốc chủ đã ghim (không phải lời xin đổi)'),
+              'approved_choice': word('Phương án chủ chọn lúc duyệt (không phải lời xin đổi)'),
+              'typed': word(SESSION_INPUT_LABELS['owner_prompt']),
+              'picked_recommendation': word(SESSION_INPUT_LABELS['owner_choice']) + word(' (khuyến nghị của AI)'),
+              'picked_other': word(SESSION_INPUT_LABELS['owner_choice']) + word(' (phương án khác của AI)')}
+    for s in view['sources']:
+        result.append(word('Bản {revision} · {label} (#{seq}): ').format(revision=s['revision'], label=labels[s['kind']], seq=s['seq'])
+                      + (f"{s['question']} → " if 'question' in s else '') + s['text'])
+    for key, label in [('items', word('Mục', 'goal-history')), ('owned', word('Tệp trong phạm vi'))]:
+        diff = view['delta'][key]
+        for field, change in [('added', word('thêm', 'goal-history')), ('removed', word('bớt', 'goal-history')), ('renamed', word('đổi tên', 'goal-history'))]:
+            if diff.get(field):
+                names = diff[field]
+                if key == 'items':
+                    titles = view['revision_one' if field == 'removed' else 'scope']['items']
+                    names = [f'{n} ({titles[n]})' for n in names]
+                result.append(word('{label} {change} so với bản 1: ').format(label=label, change=change) + ', '.join(names))
+    if view['presentation_stale']:
+        result.append(word('Cần đối chiếu trước khi duyệt: phạm vi đã đổi, phần mô tả cho chủ vẫn là bản cũ.'))
+    return result
 
 
 RECEIPT_GONE = 'receipt của lần kiểm đạt không còn trong kho bằng chứng: không tính là đã kiểm; cần kiểm lại'
@@ -1569,12 +1693,12 @@ def _receipt_gaps(state_root, state, views, engine_view):
     for v in views:
         receipt = (v.get('last_verdict') or {}).get('receipt')
         if v.get('state') == 'passed' and gone(receipt):
-            gaps.append({'milestone': v['id'], 'receipt': receipt if isinstance(receipt, str) else None, 'note': RECEIPT_GONE})
+            gaps.append({'milestone': v['id'], 'receipt': receipt if isinstance(receipt, str) else None, 'note': tracking_text.t(RECEIPT_GONE)})
             if not ended: v.update(state='pending', stale=True, needs_recheck=True, receipt_missing=True, recheck_note=RECEIPT_GONE)
     for nid, r in ((engine_view or {}).get('nodes') or {}).items():
         if r.get('state') in ('verified', 'accepted') and gone(r.get('verification_receipt')):
             key = r.get('verification_receipt')
-            gaps.append({'node': nid, 'receipt': key if isinstance(key, str) else None, 'note': 'receipt kiểm của phần việc không còn trong kho'})
+            gaps.append({'node': nid, 'receipt': key if isinstance(key, str) else None, 'note': tracking_text.t('receipt kiểm của phần việc không còn trong kho')})
     return gaps
 
 
@@ -1602,23 +1726,23 @@ def _eta(rd, selector, now):
         from . import estimates
         out = estimates.read(rd, selector, now=_iso(now))
     except (LedgerError, OSError, ValueError, KeyError, TypeError) as error:
-        return {'remaining_seconds': None, 'label': 'chưa xác định', 'reason': 'không đọc được ước lượng: ' + clean(str(error), 160)}
+        return {'remaining_seconds': None, 'label': tracking_text.t('chưa xác định'), 'reason': tracking_text.t('không đọc được ước lượng: ') + clean(str(error), 160)}
     remaining = out.get('remaining_seconds')
     eta = {'remaining_seconds': remaining, 'execution_seconds': out.get('execution_seconds'), 'waiting_seconds': out.get('waiting_seconds'),
            'deadline': out.get('deadline'), 'wall_clock_remaining_seconds': out.get('wall_clock_remaining_seconds'),
            'deadline_passed': out.get('deadline_passed'), 'calibrated': False, 'reason': clean(out.get('remaining_reason'), 200),
            'last_change': clean((out.get('history') or [{}])[-1].get('reason'), 200) if out.get('history') else None}
     if remaining is None:
-        eta['label'] = 'chưa xác định' + ('' if out.get('baseline') else ' (không có ước lượng ban đầu)')
+        eta['label'] = tracking_text.t('chưa xác định') + ('' if out.get('baseline') else tracking_text.t(' (không có ước lượng ban đầu)'))
     else:
-        eta['label'] = f'công còn lại {_hms(remaining[0])}–{_hms(remaining[1])} (công, không phải thời gian lịch; chưa hiệu chỉnh)'
+        eta['label'] = tracking_text.t('công còn lại {low}–{high} (công, không phải thời gian lịch; chưa hiệu chỉnh)').format(low=_hms(remaining[0]), high=_hms(remaining[1]))
     return eta
 
 
 def _holds(rd, selector, conn):
     try:
         from . import managed_executor
-        return [{'node': h['node'], 'attempt': h['attempt'], 'findings': [clean(f, None) for f in h['findings'] or []], 'text': clean(h.get('text'), 300), 'requested': h.get('requested'), 'confirmed': h.get('confirmed')}
+        return [{'node': h['node'], 'attempt': h['attempt'], 'findings': [clean(f, None) for f in h['findings'] or []], 'text': clean(_fixed(h.get('text')), 300), 'requested': h.get('requested'), 'confirmed': h.get('confirmed')}
                 for h in managed_executor.hold_views(rd, selector, conn)]
     except (LedgerError, OSError, ValueError, KeyError) as error:
         return [{'error': clean(str(error), 200)}]
@@ -1648,11 +1772,11 @@ def _untracked(conn, rows, state_root, projects_seen, children=frozenset(), *, p
                    'needs_owner': bool(owner_request) or checkpoint.get('acceptance') == 'pending',
                    'key': clean(row['request_key'], 100), 'title': clean(payload.get('title') or payload.get('goal'), 120),
                    'created_at': row['created_at'], 'updated_at': latest_event[0] if latest_event else row['created_at'],
-                   'phase': clean(checkpoint.get('phase'), 40) or 'chưa xác định', 'execution': execution_state(conn, row['id'], checkpoint),
+                   'phase': clean(checkpoint.get('phase'), 40) or tracking_text.t('chưa xác định'), 'execution': execution_state(conn, row['id'], checkpoint),
                    'verification': checkpoint.get('verification'), 'acceptance': checkpoint.get('acceptance'),
-                   'note': 'Mở Hoạt động để xem các lần giao việc, sửa và review đã ghi trong sổ.'})
+                   'note': tracking_text.t('Mở Hoạt động để xem các lần giao việc, sửa và review đã ghi trong sổ.')})
     if not comparison:
-        return {'statement': STATEMENT, 'other_tasks': v1, 'registry_projects_without_plan': [], 'registry': None, 'hook_sessions': []}
+        return {'statement': tracking_text.t(STATEMENT), 'other_tasks': v1, 'registry_projects_without_plan': [], 'registry': None, 'hook_sessions': []}
     registry = []
     try:
         from . import where
@@ -1662,10 +1786,10 @@ def _untracked(conn, rows, state_root, projects_seen, children=frozenset(), *, p
             if project_id and identity != project_id: continue             # R2: another project's path / state root never enters a scoped model
             if identity in seen_ids or project.casefold() in projects_seen: continue
             registry.append({'project': project, 'state_root': root, 'same_state_root': Path(root).resolve() == Path(state_root).resolve() if root else False,
-                             'note': 'project đã init (registry hook) nhưng không có plan trong sổ này: ' + NOT_TRACKED})
+                             'note': tracking_text.t('project đã init (registry hook) nhưng không có plan trong sổ này: ') + tracking_text.t(NOT_TRACKED)})
         registry_note = str(path)
     except (OSError, ValueError, TypeError):
-        registry_note = 'registry hook không đọc được'
+        registry_note = tracking_text.t('registry hook không đọc được')
     sessions = []
     for project in sorted(projects_seen):
         path = Path(project) / '.onecrew' / 'hook-state.json'
@@ -1675,8 +1799,8 @@ def _untracked(conn, rows, state_root, projects_seen, children=frozenset(), *, p
             continue
         for session, mine in list(state.items())[-5:]:
             sessions.append({'project': project, 'session': clean(session, 40), 'stop_blocks': (mine or {}).get('stop_blocks'),
-                             'note': 'phiên hook Claude Code mà OneCrew thấy qua hook; không phải task, ' + NOT_TRACKED + ' về tiến độ'})
-    return {'statement': STATEMENT, 'other_tasks': v1, 'registry_projects_without_plan': registry, 'registry': registry_note, 'hook_sessions': sessions}
+                             'note': tracking_text.t('phiên hook Claude Code mà OneCrew thấy qua hook; không phải task, ') + tracking_text.t(NOT_TRACKED) + tracking_text.t(' về tiến độ')})
+    return {'statement': tracking_text.t(STATEMENT), 'other_tasks': v1, 'registry_projects_without_plan': registry, 'registry': registry_note, 'hook_sessions': sessions}
 
 
 # ---- public -------------------------------------------------------------------------------------------------------------------------
@@ -1691,23 +1815,23 @@ def overview(state_root, *, project_id=None, now=None, reuse_seconds=0, comparis
 def _overview_shell(state_root, now, source):
     """The overview model before any root is read (also the shape of an OBS-2C list page, tracking_list.page)."""
     return {'kind': 'onecrew-tracking-overview', 'version': VERSION, 'generated_at': _iso(now), 'state_root': str(Path(state_root).resolve()),
-            'read_only': True, 'controls': CONTROLS, 'source': source, 'projects': [], 'tasks_total': 0,
-            'coverage': {'engine': 'root sequential-engine: node / thế hệ / attempt / quan sát tiến độ / chờ',
-                         'milestones': 'root không engine: mốc và verdict', 'other': 'task ngoài plan: trạng thái thực thi và hoạt động đã ghi',
-                         'external': STATEMENT},
-            'untracked': {'statement': STATEMENT, 'other_tasks': [], 'registry_projects_without_plan': [], 'hook_sessions': []}}
+            'read_only': True, 'controls': tracking_text.t(CONTROLS), 'source': source, 'projects': [], 'tasks_total': 0,
+            'coverage': {'engine': tracking_text.t('root sequential-engine: node / thế hệ / attempt / quan sát tiến độ / chờ'),
+                         'milestones': tracking_text.t('root không engine: mốc và verdict'), 'other': tracking_text.t('task ngoài plan: trạng thái thực thi và hoạt động đã ghi'),
+                         'external': tracking_text.t(STATEMENT)},
+            'untracked': {'statement': tracking_text.t(STATEMENT), 'other_tasks': [], 'registry_projects_without_plan': [], 'hook_sessions': []}}
 
 
 def _unreadable(row, error):
     """The list entry of a root whose item could not be read: counted and shown as unknown, never dropped."""
     return {'id': row['id'], 'plan': clean(row['request_key'], 100), 'selector': row['request_key'], 'project': row['project_path'], 'project_id': row['project_id'],
-            'goal': None, 'root_status': UNKNOWN, 'status': {'kind': 'unknown', 'label': WORDS['unknown'], 'reason': 'không đọc được: ' + clean(str(error), 200), 'source': []},
-            'level': {'kind': 'none', 'label': LEVEL_WORDS['none']}, 'elapsed': {'seconds': UNKNOWN}, 'needs_user': [], 'active': [], 'last_update': None,
-            'last_evidence': None, 'nodes_summary': {}, 'tracking': {'adapter': UNKNOWN, 'coverage': 'lỗi đọc', 'errors': [clean(str(error), 200)]},
-            'situation': {'stage': 'unknown', 'label': 'Chưa xác định', 'reason': 'Không đọc được việc này trong sổ', 'next': None, 'next_by': None,
-                          'next_by_text': None, 'activity': {'running': False, 'text': 'Không đọc được hoạt động', 'since': None}, 'milestones': None,
+            'goal': None, 'root_status': UNKNOWN, 'status': {'kind': 'unknown', 'label': tracking_text.t(WORDS['unknown']), 'reason': tracking_text.t('không đọc được: ') + clean(str(error), 200), 'source': []},
+            'level': {'kind': 'none', 'label': tracking_text.t(LEVEL_WORDS['none'])}, 'elapsed': {'seconds': UNKNOWN}, 'needs_user': [], 'active': [], 'last_update': None,
+            'last_evidence': None, 'nodes_summary': {}, 'tracking': {'adapter': UNKNOWN, 'coverage': tracking_text.t('lỗi đọc'), 'errors': [clean(str(error), 200)]},
+            'situation': {'stage': 'unknown', 'label': tracking_text.t('Chưa xác định'), 'reason': tracking_text.t('Không đọc được việc này trong sổ'), 'next': None, 'next_by': None,
+                          'next_by_text': None, 'activity': {'running': False, 'text': tracking_text.t('Không đọc được hoạt động'), 'since': None}, 'milestones': None,
                           'no_owner_decision': True, 'source': []},
-            'origin': {'source': 'unknown', 'label': 'Chưa rõ nguồn', 'why': 'không đọc được việc này trong sổ', 'basis': [], 'request': None},
+            'origin': {'source': 'unknown', 'label': tracking_text.t('Chưa rõ nguồn'), 'why': tracking_text.t('không đọc được việc này trong sổ'), 'basis': [], 'request': None},
             'read_only': True}
 
 
@@ -1725,7 +1849,7 @@ def _overview_read(state_root, reader, source, project_id, now, observe, rhythm=
     try:
         with reader.transaction() as conn:
             if conn is None:
-                source.update(status='missing', detail='sổ không mở được'); return result
+                source.update(status='missing', detail=tracking_text.t('sổ không mở được')); return result
             rows = _rows(conn, project_id)
             source['last_seq'] = conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]
             source['schema_version'] = _schema_version(conn)
@@ -1770,8 +1894,8 @@ def _find(conn, reader, selector, project_id):
     args = list(keys)
     if project_id: sql += ' AND project_id=?'; args.append(project_id)
     rows = [dict(r) for r in conn.execute(sql, args)]
-    if not rows: raise LedgerError(f'Không có plan {selector} trong sổ này' + (' cho project này' if project_id else '') + '.')
-    if len(rows) > 1: raise LedgerError(f'Plan {selector} có ở {len(rows)} project: chọn --project-id ' + ', '.join(r['project_id'][:12] for r in rows))
+    if not rows: raise LedgerError(tracking_text.t('Không có plan {selector} trong sổ này').format(selector=selector) + (tracking_text.t(' cho project này') if project_id else '') + '.')
+    if len(rows) > 1: raise LedgerError(tracking_text.t('Plan {selector} có ở {n} project: chọn --project-id ').format(selector=selector, n=len(rows)) + ', '.join(r['project_id'][:12] for r in rows))
     return rows[0]
 
 
@@ -1790,10 +1914,10 @@ def _detail(state_root, selector, *, project_id=None, now=None, timeline_limit=2
 
     def read(observe):          # UI3: a short read transaction per round; it stops at the first observation it lacks, made after it closes
         with reader.transaction() as conn:
-            if conn is None: raise LedgerError('Sổ không mở được.')
+            if conn is None: raise LedgerError(tracking_text.t('Sổ không mở được.'))
             row = _find(conn, reader, selector, project_id)
             item = _item(reader, conn, row, now, full=True, timeline_limit=timeline_limit, observe=observe)
-            item.update(kind='onecrew-tracking-detail', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=CONTROLS,
+            item.update(kind='onecrew-tracking-detail', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
             return item
     return _observed(read, now, reuse_seconds, stop=True, comparison=comparison)
@@ -1809,10 +1933,10 @@ def head(state_root, selector, *, project_id=None, now=None, reuse_seconds=0, co
 
     def read(observe):
         with reader.transaction() as conn:
-            if conn is None: raise LedgerError('Sổ không mở được.')
+            if conn is None: raise LedgerError(tracking_text.t('Sổ không mở được.'))
             row = _find(conn, reader, selector, project_id)
             item = _item(reader, conn, row, now, observe=observe)
-            item.update(kind='onecrew-tracking-head', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=CONTROLS,
+            item.update(kind='onecrew-tracking-head', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
             return item
     return outward(_observed(read, now, reuse_seconds, comparison=comparison))
@@ -1857,20 +1981,20 @@ def _output_of(conn, state_root, root_id, key):
 
 def evidence(state_root, selector, key, *, project_id=None):
     """The text of one blob the root's events name (receipt, candidate, evidence), redacted line by line and capped; any other key is refused."""
-    if not isinstance(key, str) or not HEX64.fullmatch(key): raise LedgerError('Mã bằng chứng không hợp lệ.')
+    if not isinstance(key, str) or not HEX64.fullmatch(key): raise LedgerError(tracking_text.t('Mã bằng chứng không hợp lệ.'))
     reader, source = _source(state_root)
     if source['status'] != 'ok': raise LedgerError(source['detail'])
     with reader.transaction() as conn:
-        if conn is None: raise LedgerError('Sổ không mở được.')
+        if conn is None: raise LedgerError(tracking_text.t('Sổ không mở được.'))
         row = _find(conn, reader, selector, project_id)
         named = _names(conn, row['id'], key) or _output_of(conn, reader.state_root, row['id'], key)
-    if not named: raise PermissionError('Bằng chứng này không thuộc root đã chọn; không mở.')
+    if not named: raise PermissionError(tracking_text.t('Bằng chứng này không thuộc root đã chọn; không mở.'))
     from ..snapshots import Snapshots
     from .diagnostics import redact
     kind = _stored(state_root, {key}).get(key)
     if kind is None:
-        raise LedgerError('Không có trong kho bằng chứng: sổ nêu khóa này nhưng nó không phải nội dung đã lưu (blob hay ảnh chụp) — mã định danh như '
-                          'project_id, revision, sha của plan, hoặc nội dung đã bị xóa khỏi kho; không có gì để mở.')
+        raise LedgerError(tracking_text.t('Không có trong kho bằng chứng: sổ nêu khóa này nhưng nó không phải nội dung đã lưu (blob hay ảnh chụp) — mã định danh như '
+                                          'project_id, revision, sha của plan, hoặc nội dung đã bị xóa khỏi kho; không có gì để mở.'))
     if kind == 'manifest':                                                        # a snapshot: its files and their blob keys
         store = Snapshots(state_root)
         raw = (store.root / 'manifests' / (key + '.json')).read_bytes()
@@ -1899,7 +2023,7 @@ def evidence(state_root, selector, key, *, project_id=None):
 # ---- plain text (the `track list` / `track show` lines) -----------------------------------------------------------------------------
 
 def _hms(seconds):
-    if not isinstance(seconds, (int, float)): return 'chưa xác định'
+    if not isinstance(seconds, (int, float)): return tracking_text.t('chưa xác định')
     s = int(round(seconds))
     return f'{s // 3600}h{(s % 3600) // 60:02d}m' if s >= 3600 else (f'{s // 60}m{s % 60:02d}s' if s >= 60 else f'{s}s')
 

@@ -1,5 +1,5 @@
 """Owner-facing summary derived from the events in one read-only activity response."""
-from . import tracking
+from . import tracking, tracking_text
 
 
 def owner_action(conn, task_id, checkpoint):
@@ -11,12 +11,12 @@ def owner_action(conn, task_id, checkpoint):
     actions = []
     if row:
         if row['total'] == 1 and isinstance(row['question'], str) and row['question'].strip():
-            actions.append('Cần bạn trả lời: ' + tracking.clean(row['question'], 240))
+            actions.append(tracking_text.t('Cần bạn trả lời: ') + tracking.clean(row['question'], 240))
         else:
-            actions.append(f"Cần bạn trả lời {row['total']} yêu cầu")
+            actions.append(tracking_text.t('Cần bạn trả lời {total} yêu cầu').format(total=row['total']))
     if checkpoint.get('acceptance') == 'pending':
-        actions.append('Đang chờ bạn nghiệm thu')
-    return ' · '.join(actions) or 'Chưa có việc cần bạn xử lý'
+        actions.append(tracking_text.t('Đang chờ bạn nghiệm thu'))
+    return ' · '.join(actions) or tracking_text.t('Chưa có việc cần bạn xử lý')
 
 
 def _link_dispatch(items, worker):
@@ -76,34 +76,35 @@ _EXECUTION = {
 
 
 def _result(status, checkpoint, latest, reviews):
+    word = tracking_text.t
     if checkpoint.get('acceptance') == 'accepted':
-        return 'Đã nghiệm thu', 'positive'
+        return word('Đã nghiệm thu'), 'positive'
     if status in ('failed', 'blocked', 'cancelled', 'cancelling'):
-        return _EXECUTION[status], 'attention'
+        return word(_EXECUTION[status]), 'attention'
     if checkpoint.get('verification') == 'failed':
-        return 'Kiểm chứng chính thức chưa đạt', 'attention'
+        return word('Kiểm chứng chính thức chưa đạt'), 'attention'
     # An unresolved or failed review must not be hidden behind another reviewer's PASS.
     for review in reviews:
         if review.get('verdict_code') == 'FAIL':
-            return review['actor'].capitalize() + ' đánh giá bản sửa chưa đạt', 'attention'
+            return review['actor'].capitalize() + word(' đánh giá bản sửa chưa đạt'), 'attention'
     for review in reviews:
         name = review['actor'].capitalize()
         if review['status'] == 'running':
-            return name + ' đang review bản sửa', 'neutral'
+            return name + word(' đang review bản sửa'), 'neutral'
         if review['status'] in ('queued', 'waiting_input'):
-            return 'Đang chờ ' + name + ' review bản sửa', 'neutral'
+            return word('Đang chờ {name} review bản sửa').format(name=name), 'neutral'
         if review.get('verdict_code') == 'INCONCLUSIVE':
-            return name + ' chưa thể kết luận về bản sửa', 'neutral'
+            return name + word(' chưa thể kết luận về bản sửa'), 'neutral'
         if review.get('verdict_code') != 'PASS':
-            return 'Bản sửa chưa có kết luận review đạt', 'neutral'
+            return word('Bản sửa chưa có kết luận review đạt'), 'neutral'
     if reviews and {r['edit_id'] for r in reviews} == {edit['id'] for edit in latest.values()}:
         names = ', '.join(dict.fromkeys(r['actor'].capitalize() for r in reviews))
-        return names + ' đã review đạt', 'positive'
+        return names + word(' đã review đạt'), 'positive'
     if latest:
         if any(not edit.get('candidate') for edit in latest.values()):
-            return 'Đã ghi lần sửa mới, chưa xác định được phiên bản', 'neutral'
-        return 'Bản sửa mới chưa có kết quả review', 'neutral'
-    return _EXECUTION.get(status, 'Chưa có kết quả bàn giao'), 'neutral'
+            return word('Đã ghi lần sửa mới, chưa xác định được phiên bản'), 'neutral'
+        return word('Bản sửa mới chưa có kết quả review'), 'neutral'
+    return word(_EXECUTION.get(status, 'Chưa có kết quả bàn giao')), 'neutral'
 
 
 def summarize(items, title, status, checkpoint, action, scope_path=None):
@@ -113,6 +114,6 @@ def summarize(items, title, status, checkpoint, action, scope_path=None):
     headline, tone = _result(status, checkpoint, latest, reviews)
     # Imported jobs often use a whole contract as their title. Prefer the one declared file to a cut-off prompt.
     if scope_path and len(title or '') > 90:
-        title = 'Chỉnh sửa ' + scope_path
-    return {'title': tracking.row_title(title, title, limit=86) or 'Công việc',
+        title = tracking_text.t('Chỉnh sửa ') + scope_path
+    return {'title': tracking.row_title(title, title, limit=86) or tracking_text.t('Công việc', 'handoff'),
             'headline': headline, 'action': action, 'tone': tone}

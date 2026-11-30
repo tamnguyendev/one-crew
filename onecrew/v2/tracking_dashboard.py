@@ -14,7 +14,7 @@ from pathlib import Path, PureWindowsPath
 from urllib.parse import urlencode
 
 from ..ledger import LedgerError
-from . import tracking, tracking_host_web, tracking_list
+from . import tracking, tracking_host_web, tracking_list, tracking_text
 
 # ---- shell shared by the four pages ----------------------------------------------------------------------------------------------------
 
@@ -87,8 +87,9 @@ def nav_html(current, scope=None, overview_scope=None, work_href=None):
     """The four destinations; `scope` (plan, project_id) keeps the task the reader is on, `overview_scope` the project of the landing page,
     `work_href` the list the landing page counts (its project filter)."""
     task = '?' + urlencode(scope) if scope else ''
-    hrefs = {'overview': '/overview' + ('?' + urlencode({'project_id': overview_scope}) if overview_scope else ''),
-             'work': work_href or '/' + task, 'sessions': '/sessions' + task, 'direction': '/direction' + task}
+    hrefs = {'overview': tracking_text.href('/overview' + ('?' + urlencode({'project_id': overview_scope}) if overview_scope else '')),
+             'work': work_href or tracking_text.href('/' + task), 'sessions': tracking_text.href('/sessions' + task),
+             'direction': tracking_text.href('/direction' + task)}          # a work_href given by the caller already carries the language
     return ''.join(f'<a href="{escape(hrefs[key])}" data-nav="{key}"' + (' aria-current="page"' if key == current else '')
                    + f' title="{label}">{icon(name)}<span class="lg">{label}</span><span class="sh">{short}</span></a>'
                    for key, _path, name, label, short in NAV)
@@ -236,7 +237,12 @@ SHELL_SCRIPT = '(function(){' + SHELL_JS + '})();'      # the server pages; the 
 
 def header_html(current, scope=None, overview_scope=None, extra='', work_href=None, limits_extra=''):
     """The shell's header: brand, the four destinations, `extra` (a status line), the i / ? / theme buttons and their two pop-ups."""
-    return (f'<header class="shell"><a class="brand" href="/">OneCrew</a><nav class="views" id="nav" aria-label="Phần của trang">'
+    made = _header_vi(current, scope, overview_scope, extra, work_href, limits_extra)
+    return tracking_text.page(made) if tracking_text.en() else made
+
+
+def _header_vi(current, scope, overview_scope, extra, work_href, limits_extra):
+    return (f'<header class="shell"><a class="brand" href="{tracking_text.href("/")}">OneCrew</a><nav class="views" id="nav" aria-label="Phần của trang">'
             f'{nav_html(current, scope, overview_scope, work_href)}</nav><span class="hsp"></span>{extra}'
             '<button type="button" class="hbtn" id="limits-btn" aria-expanded="false" aria-controls="limits" aria-label="Dữ liệu này không cho thấy gì"'
             ' title="Dữ liệu này không cho thấy gì (giới hạn)">i</button>'
@@ -247,18 +253,24 @@ def header_html(current, scope=None, overview_scope=None, extra='', work_href=No
 
 
 def document(title, current, body, style='', *, scope=None, overview_scope=None, script='', work_href=None):
-    """A whole server-rendered page in the shell (UTF-8 bytes)."""
-    return (f'<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{escape(title)} · OneCrew</title><style>{SHELL_STYLE}{style}</style></head><body data-page="{current}">{SPRITE}'
-            f'{header_html(current, scope, overview_scope, work_href=work_href)}<main>{body}</main><script data-shell="1">{SHELL_SCRIPT}{script}</script></body></html>').encode('utf-8')
+    """A whole server-rendered page in the shell (UTF-8 bytes). `body` is built by the caller in the language of this view (it holds what
+    people wrote, so it is never passed through the page fragments); the shell's style and script are."""
+    styles, scripts = SHELL_STYLE + style, SHELL_SCRIPT + script
+    if tracking_text.en():
+        styles, scripts = tracking_text.page(styles), tracking_text.page(scripts)
+    return (f'<!doctype html><html lang="{tracking_text.lang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>{escape(tracking_text.t(title))} · OneCrew</title><style>{styles}</style></head><body data-page="{current}">{tracking_text.choice_html()}{SPRITE}'
+            f'{header_html(current, scope, overview_scope, work_href=work_href)}<main>{body}</main><script data-shell="1">{tracking_text.CHOICE_SCRIPT}{scripts}</script></body></html>').encode('utf-8')
 
 
 def source_chip(read_at, what='Sổ'):
     """Name the source and time of this read; copies and original ledgers use the same view."""
     at = tracking._at(read_at) if isinstance(read_at, str) else read_at
-    clock = at.astimezone().strftime('%H:%M %d/%m') if at else 'chưa rõ giờ'
-    return (f'<span class="src" title="{escape(what)} · Chỉ đọc, đã lọc bí mật; đọc lúc {clock}">{icon("lock", "sm")}'
-            f'{escape(what)} · Chỉ đọc · {clock}</span>')
+    clock = at.astimezone().strftime('%H:%M %d/%m') if at else tracking_text.t('chưa rõ giờ')
+    what = tracking_text.t(what)
+    title = tracking_text.t('{what} · Chỉ đọc, đã lọc bí mật; đọc lúc {clock}').format(what=escape(what), clock=clock)
+    shown = tracking_text.t('{what} · Chỉ đọc · {clock}').format(what=escape(what), clock=clock)
+    return f'<span class="src" title="{title}">{icon("lock", "sm")}{shown}</span>'
 
 
 # ---- landing page --------------------------------------------------------------------------------------------------------------------
@@ -333,7 +345,7 @@ def repo_dir(project):
 
 
 def href(**filters):
-    return '/' + ('?' + urlencode(filters) if filters else '')
+    return tracking_text.href('/' + ('?' + urlencode(filters) if filters else ''))
 
 
 def link(label, **filters):
@@ -369,16 +381,17 @@ def worker_tasks_html(tasks, ledger_id):
     if not rows:
         return ''
     if len(shown) > WORKER_ROWS:
-        rows.append('<li>' + link(f'{len(shown) - WORKER_ROWS} việc khác', **scope) + '</li>')
-    return ('<section class="dsec" id="dash-workers"><h3 class="sec">Hoạt động của worker</h3>'
+        rows.append('<li>' + link(tracking_text.t('{n} việc khác').format(n=len(shown) - WORKER_ROWS), **scope) + '</li>')
+    return (f'<section class="dsec" id="dash-workers"><h3 class="sec">{tracking_text.t("Hoạt động của worker")}</h3>'
             '<ul class="owners">' + ''.join(rows) + '</ul></section>')
 
 
 def summary_bar(tasks, **scope):
     counts = Counter(group_of(t) for t in tasks)
-    words = ', '.join(f'{w} {counts[k]}' for k, w in GROUPS)
+    groups = [(k, tracking_text.t(w)) for k, w in GROUPS]
+    words = ', '.join(f'{w} {counts[k]}' for k, w in groups)
     cells = ''.join(f'<a class="sb sb-{k}" href="{escape(href(stage="g_" + k if k != "need" else "need", **scope))}" style="flex-grow:{counts[k]}"'
-                    f' title="{w}: {counts[k]}" aria-label="{w}: {counts[k]}"></a>' for k, w in GROUPS if counts[k])
+                    f' title="{w}: {counts[k]}" aria-label="{w}: {counts[k]}"></a>' for k, w in groups if counts[k])
     return f'<div class="sbar" role="img" aria-label="{escape(words)}">{cells}</div>'
 
 
@@ -391,7 +404,7 @@ def projects_html(projects):
         groups.setdefault(git, []).append(project)
     cards = []
     for git, trees in groups.items():
-        name = (git.parent.name if git.name == '.git' else git.name) if git else 'Chưa xác định repo'
+        name = (git.parent.name if git.name == '.git' else git.name) if git else tracking_text.t('Chưa xác định repo')
         tasks_in_repo = [t for tree in trees for t in tree['tasks']]
         repo_filter = 'repo:' + ','.join(sorted({t['project_id'] for t in tasks_in_repo}))
         need = sum(bool(t.get('needs_user')) for t in tasks_in_repo)
@@ -399,19 +412,20 @@ def projects_html(projects):
         for tree in trees:
             path, tasks = tree['path'], tree['tasks']
             waiting = sum(bool(t.get('needs_user')) for t in tasks)
-            rows.append(f'<li data-wt="{escape(Path(path).name)}">{icon("code", "sm")}' + link(escape(Path(path).name) + f' · {len(tasks)} việc', project=path)
-                        + (' · ' + link(f'{waiting} cần bạn', project=path, stage='need') if waiting else '') + '</li>')
-        stats = ''.join(f'<li><a href="{escape(href(project=repo_filter, stage=stage))}"><b>{icon(name_, "sm", tone if n else "idle")}{n}</b><span>{word}</span></a></li>'
+            rows.append(f'<li data-wt="{escape(Path(path).name)}">{icon("code", "sm")}'
+                        + link(escape(Path(path).name) + ' · ' + tracking_text.t('{n} việc').format(n=len(tasks)), project=path)
+                        + (' · ' + link(tracking_text.t('{n} cần bạn').format(n=waiting), project=path, stage='need') if waiting else '') + '</li>')
+        stats = ''.join(f'<li><a href="{escape(href(project=repo_filter, stage=stage))}"><b>{icon(name_, "sm", tone if n else "idle")}{n}</b><span>{tracking_text.t(word)}</span></a></li>'
                         for stage, word, name_, tone, n in (
                             ('g_doing', 'Đang làm', 'play', 'run', sum(group_of(t) == 'doing' for t in tasks_in_repo)),
                             ('fix', 'Cần sửa', 'warn', 'fail', sum(tracking_list._stage_ok(t, 'fix') for t in tasks_in_repo)),
                             ('ended', 'Đã kết thúc', 'ok', 'ok', sum(t.get('root_status') in ('accepted', 'closed') for t in tasks_in_repo))))
         title = f'<a href="{escape(href(project=repo_filter))}" title="{escape(name)}">{icon("box", "sm")}<span>{escape(tracking._guard(name))}</span></a>'
         cards.append(f'<article class="panel ptile" data-repo="{escape(name)}"><div class="phead"><h3>{title}</h3>'
-                     f'<a class="pneed{" has-need" if need else ""}" href="{escape(href(project=repo_filter, stage="need"))}" aria-label="Cần bạn: {need}">'
-                     f'{icon("need" if need else "ok", "", "need" if need else "ok")}<b>{need}</b><span>cần bạn</span></a></div>'
+                     f'<a class="pneed{" has-need" if need else ""}" href="{escape(href(project=repo_filter, stage="need"))}" aria-label="{tracking_text.t("Cần bạn")}: {need}">'
+                     f'{icon("need" if need else "ok", "", "need" if need else "ok")}<b>{need}</b><span>{tracking_text.t("cần bạn")}</span></a></div>'
                      + summary_bar(tasks_in_repo, project=repo_filter)
-                     + f'<details class="wts"><summary>{icon("code", "sm")}{len(trees)} thư mục làm việc</summary><ul class="plain minis">{"".join(rows)}</ul></details>'
+                     + f'<details class="wts"><summary>{icon("code", "sm")}{tracking_text.t("{n} thư mục làm việc").format(n=len(trees))}</summary><ul class="plain minis">{"".join(rows)}</ul></details>'
                      + f'<ul class="pstats">{stats}</ul></article>')
     return ''.join(cards)
 
@@ -428,14 +442,16 @@ def rhythm_html(days, rounds=0, milestones=(0, 0)):
     bw = min(14, slot * .7)
     top = peak or 1
     y = lambda v: H - B - v / top * (H - T - B)
-    g = [f'<svg class="rchart" viewBox="0 0 {W} {H}" role="img" aria-label="Số lần kiểm mỗi ngày, 14 ngày gần nhất; cao nhất {peak} lần một ngày">',
+    chart_name = tracking_text.t('Số lần kiểm mỗi ngày, 14 ngày gần nhất; cao nhất {peak} lần một ngày').format(peak=peak)
+    series = {k: tracking_text.t(word) for k, word in SERIES.items()}
+    g = [f'<svg class="rchart" viewBox="0 0 {W} {H}" role="img" aria-label="{chart_name}">',
          f'<line class="grid" x1="{L0}" x2="{W - R}" y1="{y(0):.1f}" y2="{y(0):.1f}"/><line class="grid" x1="{L0}" x2="{W - R}" y1="{y(top):.1f}" y2="{y(top):.1f}"/>',
          f'<text x="{L0 - 4}" y="{y(0) + 3:.1f}" text-anchor="end">0</text><text x="{L0 - 4}" y="{y(top) + 3:.1f}" text-anchor="end">{peak}</text>']
     columns = []
     for i, (day, counts) in enumerate(days.items()):
         x = L0 + i * slot + (slot - bw) / 2
         base = y(0)
-        label = day + ' · ' + ', '.join(f'{counts[k]} {word.lower()}' for k, word in SERIES.items())
+        label = day + ' · ' + ', '.join(f'{counts[k]} {word.lower()}' for k, word in series.items())
         bars = ''
         for k in SERIES:
             v = counts[k]
@@ -449,33 +465,33 @@ def rhythm_html(days, rounds=0, milestones=(0, 0)):
         segments = ''.join(f'<i class="{k}" style="height:{100 * v / (peak or 1):.3f}%"></i>' for k, v in counts.items() if v)
         columns.append(f'<span class="column" role="img" aria-label="{label}" title="{label}">{segments}</span>')
     g.append('</svg>')
-    legend = ''.join(f'<li><span class="sq sw-{k}"></span>{label} <b>{totals[k]}</b></li>' for k, label in SERIES.items())
+    legend = ''.join(f'<li><span class="sq sw-{k}"></span>{label} <b>{totals[k]}</b></li>' for k, label in series.items())
     total = sum(totals.values())
     passed = totals['pass']
-    stats = (f'<div class="stat" data-stat="checks"><b>{total}</b><span>lần kiểm</span></div>'
-             f'<div class="stat" data-stat="pass"><b>{round(passed * 100 / total) if total else 0}%</b><span>lần kiểm đạt ({passed}/{total})</span></div>'
-             f'<div class="stat" data-stat="rounds"><b>{rounds}</b><span>vòng sửa</span></div>'
-             f'<div class="stat" data-stat="milestones"><b>{milestones[0]}/{milestones[1]}</b><span>mốc đạt</span></div>')
-    return (f'<div class="rhythm"><div class="panel"><small class="mut">Cao nhất {peak} lần/ngày</small>{"".join(g)}'
+    stats = (f'<div class="stat" data-stat="checks"><b>{total}</b><span>{tracking_text.t("lần kiểm")}</span></div>'
+             f'<div class="stat" data-stat="pass"><b>{round(passed * 100 / total) if total else 0}%</b><span>{tracking_text.t("lần kiểm đạt")} ({passed}/{total})</span></div>'
+             f'<div class="stat" data-stat="rounds"><b>{rounds}</b><span>{tracking_text.t("vòng sửa")}</span></div>'
+             f'<div class="stat" data-stat="milestones"><b>{milestones[0]}/{milestones[1]}</b><span>{tracking_text.t("mốc đạt")}</span></div>')
+    return (f'<div class="rhythm"><div class="panel"><small class="mut">{tracking_text.t("Cao nhất {peak} lần/ngày").format(peak=peak)}</small>{"".join(g)}'
             f'<ul class="legend-row">{legend}</ul></div><div class="stats">{stats}</div></div>')
 
 
 def background_html(host, leases):
     states = Counter(i['state_label'] for p in host['projects'] for i in (p.get('view') or {}).get('items', []))
-    signal = ', '.join(f'{n} {escape(k)}' for k, n in states.items()) or 'Chưa thấy việc nền qua hook'
+    signal = ', '.join(f'{n} {escape(tracking_text.t(k))}' for k, n in states.items()) or tracking_text.t('Chưa thấy việc nền qua hook')
     missing = host.get('projects_not_read', 0) + sum(bool(p.get('error')) for p in host['projects'])
     if missing:
-        signal += f' · {missing} dự án chưa đọc được'
+        signal += ' · ' + tracking_text.t('{n} dự án chưa đọc được').format(n=missing)
     if leases.get('error'):
-        resources = 'Chưa đọc được trạng thái khóa'
+        resources = tracking_text.t('Chưa đọc được trạng thái khóa')
     elif leases['declared']:
-        resources = ', '.join(escape(r['resource']) + ' · ' + escape(r['state_label']) +
-                              (f' ({len(r["waiters"])} chờ)' if r['waiters'] else '') for r in leases['resources'])
+        resources = ', '.join(escape(r['resource']) + ' · ' + escape(tracking_text.t(r['state_label'])) +
+                              (' (' + tracking_text.t('{n} chờ').format(n=len(r["waiters"])) + ')' if r['waiters'] else '') for r in leases['resources'])
     else:
-        resources = 'Máy chưa khai báo tài nguyên'
-    return (f'<article class="panel" id="dash-host"><h3>{icon("robot", "sm")}Việc nền hook báo</h3><p class="counts">{icon("play" if states else "question", "sm", "run" if states else "unknown")}'
-            f'<span>{signal}</span></p><small class="mut">Host tự báo qua hook</small></article>'
-            f'<article class="panel" id="dash-res"><h3>{icon("lock", "sm")}Tài nguyên dùng chung</h3><p class="counts">{icon("lock", "sm", "run" if leases.get("declared") else "unknown")}'
+        resources = tracking_text.t('Máy chưa khai báo tài nguyên')
+    return (f'<article class="panel" id="dash-host"><h3>{icon("robot", "sm")}{tracking_text.t("Việc nền hook báo")}</h3><p class="counts">{icon("play" if states else "question", "sm", "run" if states else "unknown")}'
+            f'<span>{signal}</span></p><small class="mut">{tracking_text.t("Host tự báo qua hook")}</small></article>'
+            f'<article class="panel" id="dash-res"><h3>{icon("lock", "sm")}{tracking_text.t("Tài nguyên dùng chung")}</h3><p class="counts">{icon("lock", "sm", "run" if leases.get("declared") else "unknown")}'
             f'<span>{resources}</span></p></article>')
 
 
@@ -518,31 +534,41 @@ def session_cards(state_root, tasks, session_tasks, chat, scope_task):
     task = latest[0] if latest else scope_task
     plan = (task or {}).get('plan') or ''
     query = '?' + urlencode({'plan': task['selector'], 'project_id': task['project_id']}) if task and task.get('selector') and task.get('id') else ''
-    scope = chip(f'{len(session_tasks)} việc có phiên' if session_tasks else 'chưa quan sát', None, 'eye')
+    scope = chip(tracking_text.t('{n} việc có phiên').format(n=len(session_tasks)) if session_tasks else tracking_text.t('chưa quan sát'), None, 'eye')
+    sessions_link = escape(tracking_text.href('/sessions' + query))
+    direction_link = escape(tracking_text.href('/direction' + query))
     if latest:
         view = latest[1]
         s = view['stats']
-        doing = (f'<p class="doing">{icon("clock", "sm")}<span>Bước cuối: {escape(view["rows"][-1]["what"])} · {escape(view["rows"][-1]["clock"])}</span></p>')
-        steps = ''.join(f'<li><a href="/sessions{escape(query)}"><b>{icon(n, "sm", "wait" if k == "errors" and s[k] else "idle")}{s[k]}</b><span>{w}</span></a></li>'
-                        for k, n, w in (('steps', 'steps', 'bước'), ('commands', 'code', 'lệnh'), ('edits', 'pencil', 'sửa'), ('agents', 'robot', 'nhánh agent'), ('errors', 'warn', 'lệnh lỗi')))
-        first = f'{doing}<ul class="pstats">{steps}</ul><p class="small mut">Việc {escape(plan)} · {escape(view["range"])}</p>'
-        cost = ('<p class="empty-st small">' + icon('bill', 'sm', 'idle') + '<span>Token, model và chi phí đọc từ nhật ký phiên khi bạn mở trang Phiên Claude của việc '
-                + escape(plan) + '.</span></p>')
+        doing = (f'<p class="doing">{icon("clock", "sm")}<span>{tracking_text.t("Bước cuối")}: {escape(view["rows"][-1]["what"])} · {escape(view["rows"][-1]["clock"])}</span></p>')
+        steps = ''.join(f'<li><a href="{sessions_link}"><b>{icon(n, "sm", "wait" if k == "errors" and s[k] else "idle")}{s[k]}</b><span>{w}</span></a></li>'
+                        for k, n, w in (('steps', 'steps', tracking_text.t('bước', 'count')), ('commands', 'code', tracking_text.t('lệnh', 'count')),
+                                        ('edits', 'pencil', tracking_text.t('sửa', 'count')), ('agents', 'robot', tracking_text.t('nhánh agent')),
+                                        ('errors', 'warn', tracking_text.t('lệnh lỗi', 'count'))))
+        first = (f'{doing}<ul class="pstats">{steps}</ul>'
+                 f'<p class="small mut">{tracking_text.t("Việc {plan}").format(plan=escape(plan))} · {escape(view["range"])}</p>')
+        cost = ('<p class="empty-st small">' + icon('bill', 'sm', 'idle') + '<span>'
+                + tracking_text.t('Token, model và chi phí đọc từ nhật ký phiên khi bạn mở trang Phiên Claude của việc {plan}.').format(plan=escape(plan))
+                + '</span></p>')
     else:
-        first = (f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>Chưa quan sát phiên Claude nào gắn với việc trong sổ này: hook quan sát chưa ghi gì.'
-                 ' Không có số bước, lệnh, sửa.</span></p>')
-        cost = f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>Chưa có dữ liệu phiên: chưa quan sát nhật ký nào để đọc token, model hay chi phí.</span></p>'
+        first = (f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>'
+                 + tracking_text.t('Chưa quan sát phiên Claude nào gắn với việc trong sổ này: hook quan sát chưa ghi gì. Không có số bước, lệnh, sửa.')
+                 + '</span></p>')
+        cost = (f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>'
+                + tracking_text.t('Chưa có dữ liệu phiên: chưa quan sát nhật ký nào để đọc token, model hay chi phí.') + '</span></p>')
     stats = (chat['tasks'].get(task.get('id')) if task else None) or None
     if stats:
-        direction = (f'<ul class="pstats"><li><a href="/direction{escape(query)}"><b>{icon("turn", "sm")}{stats["turns"]}</b><span>lần đổi hướng</span></a></li>'
-                     f'<li><a href="/direction{escape(query)}"><b>{icon("flag", "sm", "fail" if stats["drift"] else "idle")}{stats["drift"]}</b><span>vượt hợp đồng</span></a></li>'
-                     f'<li><a href="/direction{escape(query)}"><b>{icon("book", "sm")}{stats["ledger"]}</b><span>dấu vết sổ</span></a></li></ul>')
+        direction = (f'<ul class="pstats"><li><a href="{direction_link}"><b>{icon("turn", "sm")}{stats["turns"]}</b><span>{tracking_text.t("lần đổi hướng")}</span></a></li>'
+                     f'<li><a href="{direction_link}"><b>{icon("flag", "sm", "fail" if stats["drift"] else "idle")}{stats["drift"]}</b><span>{tracking_text.t("vượt hợp đồng")}</span></a></li>'
+                     f'<li><a href="{direction_link}"><b>{icon("book", "sm")}{stats["ledger"]}</b><span>{tracking_text.t("dấu vết sổ")}</span></a></li></ul>')
     else:
-        direction = f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>Chưa quan sát lời chủ hay câu hỏi của AI cho việc này; sổ chỉ có các bước duyệt và kiểm.</span></p>'
-    card = lambda key, name, title, path, body: (f'<article class="panel live" data-live="{key}"><div class="phead"><h3><a href="{path}{escape(query)}">{icon(name, "sm")}'
-                                                  f'<span>{escape(title)}</span></a></h3>{scope}</div>{body}</article>')
-    return (card('session', 'robot', 'Claude đang làm gì', '/sessions', first) + card('cost', 'coin', 'Token, model, chi phí', '/sessions', cost)
-            + card('huong', 'turn', 'Hướng đi ' + plan if plan else 'Hướng đi', '/direction', direction))
+        direction = (f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>'
+                     + tracking_text.t('Chưa quan sát lời chủ hay câu hỏi của AI cho việc này; sổ chỉ có các bước duyệt và kiểm.') + '</span></p>')
+    card = lambda key, name, title, link_, body: (f'<article class="panel live" data-live="{key}"><div class="phead"><h3><a href="{link_}">{icon(name, "sm")}'
+                                                   f'<span>{escape(title)}</span></a></h3>{scope}</div>{body}</article>')
+    return (card('session', 'robot', tracking_text.t('Claude đang làm gì'), sessions_link, first)
+            + card('cost', 'coin', tracking_text.t('Token, model, chi phí'), sessions_link, cost)
+            + card('huong', 'turn', tracking_text.t('Hướng đi') + (' ' + plan if plan else ''), direction_link, direction))
 
 
 STYLE = r'''
@@ -589,9 +615,14 @@ def page(state_root, project_id=None, *, comparison=True, ledger_id=None):
     if project_id:
         projects = value['projects']
         list_scope['project'] = projects[0]['path'] if len(projects) == 1 else 'repo:' + project_id
-    head = f'<div class="vhead"><h2>Tổng quan</h2>{source_chip(value["generated_at"], "Sổ" if comparison else "Bản sao sổ")}<a class="small mut" href="">Đọc lại</a></div>'
+    reload = ''                          # the same address; the English one is spelled out so that it keeps lang=en and the scope
+    if tracking_text.en():
+        same = {k: v for k, v in (('project_id', project_id), ('so', ledger_id)) if v}
+        reload = escape(tracking_text.href('/overview' + ('?' + urlencode(same) if same else '')))
+    head = (f'<div class="vhead"><h2>{tracking_text.t("Tổng quan")}</h2>{source_chip(value["generated_at"], "Sổ" if comparison else "Bản sao sổ")}'
+            f'<a class="small mut" href="{reload}">{tracking_text.t("Đọc lại")}</a></div>')
     if value['source']['status'] != 'ok':
-        body = head + '<p role="status">' + escape(value['source']['detail']) + '</p>'
+        body = head + '<p role="status">' + escape(tracking_text.t(value['source']['detail'])) + '</p>'
     else:
         tasks = [t for group in value['projects'] for t in group['tasks']]
         session_tasks = value.get('session_tasks', {})
@@ -601,36 +632,42 @@ def page(state_root, project_id=None, *, comparison=True, ledger_id=None):
         task_query = '?' + urlencode({'plan': some['selector'], 'project_id': some['project_id']}) if some and some.get('selector') else ''
         chips = ''
         for key, label, name, tone, count in (('ask', 'Câu hỏi chưa trả lời', 'question', 'need', chat['asks']), ('drift', 'Vượt hợp đồng', 'flag', 'fail', chat['drift'])):
-            chips += (f'<a href="/direction{escape(task_query)}" data-chat="{key}" data-count="{count}" class="{"hot" if count else "zero"}"'
-                      f' title="{label}, nguồn: phiên Claude đã quan sát">{icon(name, "", tone if count else "idle")}<b>{count}</b><span>{label}</span>{chip("chat")}</a>')
+            label = tracking_text.t(label)
+            title = tracking_text.t('{label}, nguồn: phiên Claude đã quan sát').format(label=label)
+            chips += (f'<a href="{escape(tracking_text.href("/direction" + task_query))}" data-chat="{key}" data-count="{count}" class="{"hot" if count else "zero"}"'
+                      f' title="{title}">{icon(name, "", tone if count else "idle")}<b>{count}</b><span>{label}</span>{chip("chat")}</a>')
         other_tasks = (value.get('untracked') or {}).get('other_tasks') or []
         worker_requests = [t for t in other_tasks if t.get('needs_owner')]
         for stage, label, name, tone in ATTENTION:
             count = sum(tracking_list._stage_ok(t, stage, now) for t in tasks)
             if stage == 'need':
                 count += len(worker_requests)
+            label = tracking_text.t(label)
+            title = tracking_text.t('{label} (trong sổ): {count}').format(label=label, count=count)
             chips += (f'<a href="{escape(href(stage=stage, **list_scope))}" data-attn="{stage}" data-count="{count}" class="{"hot" if count and stage == "need" else "" if count else "zero"}"'
-                      f' title="{label} (trong sổ): {count}">{icon(name, "", tone if count else "idle")}<b>{count}</b><span>{label}</span>{chip("sổ")}</a>')
-        body = head + f'<section class="dsec" id="dash-attn"><h3 class="sec">Cần chú ý</h3><nav class="attn" aria-label="Cần chú ý">{chips}</nav>'
+                      f' title="{title}">{icon(name, "", tone if count else "idle")}<b>{count}</b><span>{label}</span>{chip(tracking_text.t("sổ"))}</a>')
+        attention = tracking_text.t('Cần chú ý')
+        body = head + f'<section class="dsec" id="dash-attn"><h3 class="sec">{attention}</h3><nav class="attn" aria-label="{attention}">{chips}</nav>'
         owners = [t for t in tasks if t.get('needs_user')]
         if owners:
             body += '<ul class="owners">' + ''.join(f'<li><a href="{escape(href(plan=t["selector"], project_id=t["project_id"]))}">{icon("need", "sm", "need")}'
                                                     f'<span>{escape(t.get("row_title") or t["plan"])}</span></a></li>' for t in owners) + '</ul>'
         unseen = sum((t.get('validity') or {}).get('kind') == 'not_compared' for t in tasks)
         if unseen:
-            body += f'<p class="empty-st small">{icon("eye", "sm", "idle")}<span>{unseen} việc chưa so với bản hiện tại. Số cần kiểm lại chỉ gồm việc đã so.</span></p>'
+            body += (f'<p class="empty-st small">{icon("eye", "sm", "idle")}<span>'
+                     + tracking_text.t('{n} việc chưa so với bản hiện tại. Số cần kiểm lại chỉ gồm việc đã so.').format(n=unseen) + '</span></p>')
         body += '</section>' + worker_tasks_html(other_tasks, ledger_id)
-        body += ('<section class="dsec" id="dash-live"><h3 class="sec">Phiên và hướng đi</h3><div class="dgrid wide">'
+        body += (f'<section class="dsec" id="dash-live"><h3 class="sec">{tracking_text.t("Phiên và hướng đi")}</h3><div class="dgrid wide">'
                  + session_cards(state_root, tasks, session_tasks, chat, latest) + '</div></section>')
         if value['projects'] or not other_tasks:
-            body += ('<section class="dsec" id="dash-projects"><h3 class="sec">Theo repo (worktree bên trong)</h3><div class="dgrid">'
-                     + (projects_html(value['projects']) or '<p class="mut">Chưa có việc trong sổ.</p>') + '</div></section>')
+            body += (f'<section class="dsec" id="dash-projects"><h3 class="sec">{tracking_text.t("Theo repo (worktree bên trong)")}</h3><div class="dgrid">'
+                     + (projects_html(value['projects']) or f'<p class="mut">{tracking_text.t("Chưa có việc trong sổ.")}</p>') + '</div></section>')
         passed = sum(((t.get('situation') or {}).get('milestones') or {}).get('passed') or 0 for t in tasks)
         total = sum(((t.get('situation') or {}).get('milestones') or {}).get('total') or len(t.get('milestones') or []) for t in tasks)
-        body += ('<section class="dsec" id="dash-rhythm"><h3 class="sec">Nhịp kiểm 14 ngày</h3>'
+        body += (f'<section class="dsec" id="dash-rhythm"><h3 class="sec">{tracking_text.t("Nhịp kiểm 14 ngày")}</h3>'
                  + rhythm_html(value['check_days'], value.get('repair_rounds', 0), (passed, total)) + '</section>')
         if comparison:
-            body += ('<section class="dsec" id="dash-bg"><h3 class="sec">Việc nền và tài nguyên (trong sổ)</h3><div class="dgrid">'
+            body += (f'<section class="dsec" id="dash-bg"><h3 class="sec">{tracking_text.t("Việc nền và tài nguyên (trong sổ)")}</h3><div class="dgrid">'
                      + background_html(value['host_work'], value['shared_resources']) + '</div></section>')
         body = f'<div class="dash">{body}</div>'
     return document('Tổng quan', 'overview', body, STYLE, overview_scope=project_id, work_href=href(**list_scope))
