@@ -162,6 +162,7 @@ class TestBamHien(unittest.TestCase):
         self.assertNotIn('running', approval)
         solution = self.solution()
         self.assertEqual((solution['approved_revision'], solution['approval']['revision'], solution['effective_revision']), (1, 1, 1))
+        self.assertNotIn('running_revision', solution)     # an owner-approved plan answers with the same keys as before
 
     def test_batch_confirm_still_accepts_internal_plan(self):
         self.recorded('N1')

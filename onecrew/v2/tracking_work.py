@@ -98,8 +98,9 @@ def _solution(reader, conn, state, engine, limitations):
     contract, sha = plans.load(reader, state, display_revision)
     try: runnable = plans.resolve(reader, state)
     except (LedgerError, OSError, ValueError, KeyError): runnable = None
-    view = {'latest_revision': state['latest'], 'approved_revision': owner.get('revision'), 'running_revision': approved.get('revision'),
-            'effective_revision': effective, 'display_revision': display_revision,
+    view = {'latest_revision': state['latest'], 'approved_revision': owner.get('revision'),
+            **({'running_revision': approved['revision']} if approved.get('recorded') else {}),     # only for a machine record
+            'effective_revision': effective,'display_revision': display_revision,
             'runnable_revision': runnable.get('revision') if runnable else None,
             'frozen': runnable.get('frozen') if runnable else None, 'approval': _display(owner) or None,
             'contract': {'revision': display_revision, 'sha': sha, 'title': _display(contract.get('title')),
@@ -607,8 +608,8 @@ def project(reader, conn, row, state, events, engine, evidence_keys, recheck=fro
     try: solution, contract = _solution(reader, conn, state, engine, limitations)
     except (LedgerError, OSError, ValueError, KeyError, TypeError):
         solution, contract = {'latest_revision': state['latest'], 'approved_revision': (state.get('owner_approved') or {}).get('revision'),
-            'running_revision': (state.get('approved') or {}).get('revision'),
-            'effective_revision': None, 'contract': None, 'source_solution': None, 'card': None}, None
+            **({'running_revision': state['approved']['revision']} if (state.get('approved') or {}).get('recorded') else {}),
+            'effective_revision': None,'contract': None, 'source_solution': None, 'card': None}, None
         limitations.append(tracking_text.t('Không đọc được hợp đồng có hash hợp lệ; không suy quyền hay nội dung solution.'))
     checks = _checks(reader, state, events, row['id'], blobs, engine, limitations)
     outputs = _outputs(state, events, row['id'], engine, set(evidence_keys), checks, blobs, recheck=recheck)
