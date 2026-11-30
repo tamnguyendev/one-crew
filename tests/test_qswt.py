@@ -204,6 +204,20 @@ class TestQswt(unittest.TestCase):
         self.assertEqual(self.reason(), 'registered active plan')
         self.assert_recorded(self.a, 'PA')
 
+    def test_a_registered_project_written_differently_keeps_its_reason(self):
+        active = session_observe._active
+
+        def differently(project, state_root):         # the same folder, spelt another way (case and separators on Windows)
+            found = active(project, state_root)
+            if not found: return found
+            spelt = found['project'].upper().replace('\\', '/') if os.name == 'nt' else found['project'] + '/sub/..'
+            return dict(found, project=spelt)
+
+        with patch.object(session_observe, '_active', differently):
+            self.call('PreToolUse', tool_name='Read', tool_use_id='own-read', tool_input={'file_path': str(self.a.root / 'a.txt')})
+        self.assertEqual(self.binding(), ('bound', 'PA'))
+        self.assertEqual(self.reason(), 'registered active plan')
+
     def test_without_install_key_nothing_is_written(self):
         w = self.worktree()
         self.turn(w.root, ['hook', 'observe'])

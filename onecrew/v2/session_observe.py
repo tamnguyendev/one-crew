@@ -231,7 +231,8 @@ def _binding(event, session):
             if (prior.get('reason') == 'exported active plan'        # QSWT: only a target the export lookup bound, of a project still unregistered
                     and os.path.normcase(str(Path(previous['project']).resolve())) not in where._read_registry(where.registry_file())):
                 current = _exported(previous['project'])
-                if current and current['state_root'] != previous['state_root']: current = None
+                if current and os.path.normcase(str(Path(current['state_root']).resolve())) != os.path.normcase(str(Path(previous['state_root']).resolve())):
+                    current = None
             if current: candidates.append(current)
         reached = {(t['state_root'], t['project'], t['task']) for t in candidates}
         identities = set(reached)
@@ -241,7 +242,7 @@ def _binding(event, session):
         record = {'session': session, 'target': target, 'ambiguous': ambiguous,
                   'status': 'bound' if target else 'unbound',
                   'reason': 'registered active plan' if target else ('multiple plans' if ambiguous else 'no active target')}
-        if target and target['project'] not in where._read_registry(where.registry_file()):     # QSWT D4
+        if target and os.path.normcase(str(Path(target['project']).resolve())) not in where._read_registry(where.registry_file()):     # QSWT D4
             record['reason'] = 'exported active plan'
         if ambiguous:       # QSAT D4: a record written by this release says why, so it stays apart from an older release's record
             record['cause'] = 'plan_changed' if len({identity[1] for identity in identities}) == 1 else 'places'
