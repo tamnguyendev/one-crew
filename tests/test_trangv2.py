@@ -300,6 +300,22 @@ class TestTrangV2(CandidateReviewerFixture):
         self.assertEqual(old['artifact'], new['artifact'])                    # same bytes: only the generation differs
         self.assertNotEqual(old['generation'], new['generation'])
 
+    def test_check_without_a_checked_candidate_is_marked(self):
+        self.revise(self.nodes())
+        self.run_step()
+        self.verify_c()
+        (self.ledger.state_root / 'snapshots' / 'blobs' / self.payloads('node.verification')[0]['receipt']).unlink()
+        detail = tracking.detail(self.ledger.state_root, 'plan-ns:P1')
+        run = [r for r in detail['work']['checks']['runs'] if r['node'] == 'C'][-1]
+        self.assertIn('ban_truoc', run)
+        self.assertIsNone(run['sha_kiem'])
+        self.assertTrue(run['ban_truoc'])
+        self.assertEqual(run['ban_truoc_chu'], 'chưa chứng nhận / bản trước')
+        html = self.render(detail)
+        self.assertIn('data-ban-truoc="1"', html)
+        self.assertIn('chưa chứng nhận / bản trước', html)
+        self.assertNotIn('work-row wpass', html)
+
     # ---- I4, I5: budget -----------------------------------------------------------------------------------------------------------------
     def test_budget_box_matches_group(self):
         self.rebuild(with_reviewer=True)

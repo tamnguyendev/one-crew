@@ -287,14 +287,20 @@ def _checks(reader, state, events, root, blobs, engine, limitations):
                                reviewer_data)}
         if kind == 'node.verification':                                    # TRANGV2: which bytes this check looked at
             tree = observed.get('candidate_tree')
-            # sha_kiem = the candidate manifest this receipt checked (receipt 'artifact'). It is compared with the manifest the node holds
-            # now (record['artifact'], where the current output's after-SHA values come from) and its generation with the current one.
-            # cay_kiem (receipt candidate_tree, a Git tree) is shown only for a proven run. A run without a checked artifact is never current.
-            other_candidate = artifact is None or artifact != record.get('artifact')
-            other_generation = gen != record.get('generation')
-            earlier = bool(other_candidate or other_generation or stale)      # stale also covers an internal revision no longer valid
-            run.update(sha_kiem=artifact, cay_kiem=tree if all_proven and isinstance(tree, str) else None, ban_truoc=earlier,
-                       ban_truoc_chu=tracking_text.t('bản trước') if earlier else None)
+            # Sources: checked_* are keys of this run's own receipt (the blob named by the node.verification event); now_* are keys of
+            # the engine's current record of the same node (its candidate manifest, where the output's after-SHA values come from).
+            checked_candidate = (body or {}).get('artifact')
+            checked_generation = (body or {}).get('generation')
+            node_now = ((engine or {}).get('nodes') or {}).get(p.get('node')) or {}
+            now_candidate = node_now.get('artifact')
+            now_generation = node_now.get('generation')
+            # Without a checked candidate or generation the run is never current. `stale` adds an internal revision no longer valid.
+            earlier = bool(checked_candidate is None or checked_generation is None or checked_candidate != now_candidate
+                           or checked_generation != now_generation or stale)
+            mark = 'chưa chứng nhận / bản trước' if checked_candidate is None else 'bản trước'
+            # cay_kiem (receipt candidate_tree, a Git tree, not comparable with a manifest key) is shown only for a proven run.
+            run.update(sha_kiem=checked_candidate, cay_kiem=tree if all_proven and isinstance(tree, str) else None, ban_truoc=earlier,
+                       ban_truoc_chu=tracking_text.t(mark) if earlier else None)
         run['actors'] = []
         for check in check_rows:
             proof = blobs.get(check.get('evidence'), optional_json=True) if isinstance(check.get('evidence'), str) and check['authentic'] else None

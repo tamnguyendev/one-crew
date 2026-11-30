@@ -1023,6 +1023,7 @@ PY = {
     'gắn với node/attempt của OneCrew: hook không nói được (để trống)##host': 'link to a OneCrew node/attempt: the hook cannot say (left empty)',
     # TRANGV2: engine v2 detail (files of an output, checked version, root budget, models)
     'bản trước': 'earlier version',
+    'chưa chứng nhận / bản trước': 'not certified / earlier version',
     'không còn bản gốc': 'the original version is no longer available',
     'không có bản gốc': 'no original version was recorded',
     'tệp nhị phân: chỉ hiện mã và cỡ': 'binary file: only the hashes and sizes are shown',

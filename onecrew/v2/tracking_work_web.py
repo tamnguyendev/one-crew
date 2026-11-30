@@ -481,7 +481,7 @@ function workFiles(x){if(!x.files)return '';
     +(f.note?'<p class="work-warning">'+workEsc(f.note)+'</p>':'')
     +((f.diff||[]).length?'<pre>'+workEsc(f.diff.join('\n'))+'</pre>':'')+'</div>'}).join(''))
     +(x.files_note?'<p class="work-warning">'+workEsc(x.files_note)+'</p>':'')}
-function workChecked(x){if(!x.sha_kiem)return '';
+function workChecked(x){if(!x.sha_kiem)return x.ban_truoc?'<p class="work-warning" data-ban-truoc="1">'+workEsc(x.ban_truoc_chu)+'</p>':'';   // node check with no checked candidate: say so
   return '<p class="work-meta">'+TV.tvChecked+'<code title="'+workEsc(x.sha_kiem)+'">'+workEsc(sha12(x.sha_kiem))+'</code>'+(x.cay_kiem?TV.tvTree+'<code title="'+workEsc(x.cay_kiem)+'">'+workEsc(sha12(x.cay_kiem))+'</code>':'')+'</p>'
     +(x.ban_truoc?'<p class="work-warning" data-ban-truoc="1">'+workEsc(x.ban_truoc_chu)+'</p>':'')}
 function workBudget(d,w){var b=w.budget;if(!b)return '';
