@@ -7,7 +7,7 @@ Hợp đồng có thể có khóa cấp cao `models`, dạng `{provider: [model,
 ```json
 "models": {
   "codex": ["gpt-6-astra"],
-  "claude": ["claude-opus-5-5", "claude-sonnet-5-5"]
+  "claude": ["claude-sonnet-5-5", "claude-haiku-5-5"]
 }
 ```
 

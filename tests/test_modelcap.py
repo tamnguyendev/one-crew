@@ -63,8 +63,8 @@ class Repo(unittest.TestCase):
         self.fail('not refused')
 
     def count(self, table, where='1'):
-        with self.ledger.transaction() as conn:
-            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone(): return 0
+        with self.ledger.transaction() as conn:      # None on a ledger nothing has been written to
+            if conn is None or not conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone(): return 0
             return conn.execute(f'SELECT COUNT(*) FROM {table} WHERE {where}').fetchone()[0]
 
     def approved_root(self, models=LIST):
@@ -230,7 +230,7 @@ class ModelListCallTests(Repo):
 
     def test_advise_outside_the_list_is_refused_before_the_call(self):
         advisor.init_rules(self.ledger)
-        self.ok(plans.propose, self.ledger, 'P1', plan_json(models=LIST), AUTHOR)
+        self.ok(plans.propose, self.ledger, 'P1', sourced(plan_json(), models=LIST), AUTHOR)      # the rules file asks for the owner part
         events = self.count('events')
         with patch.object(advisor, 'call', side_effect=AssertionError('the advisor was called')) as called:
             self.refused('gpt-9-nope', advisor.advise, self.ledger, 'P1', 'gpt-9-nope', 'codex')
