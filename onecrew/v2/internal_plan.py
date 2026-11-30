@@ -403,15 +403,15 @@ def revise(ledger, selector, nodes, *, reason, evidence, expected_revision=None,
     # classifier cannot place is a change of acceptance (U1), decided through the same authority gate as before.
     from . import acceptance_diff
     diff = acceptance_diff.classify_nodes(old_nodes, nodes, outputs) if old_nodes else _finish_initial(nodes, outputs)
+    if contracts.allowed_models(contract) is not None:     # MODELCAP: with a models list every node pins a listed model, before any decide()
+        for node in _validate(nodes, outputs):             # pure: the same check runs again below
+            if 'executor' not in node:
+                raise LedgerError('node ' + node['id'] + ': the contract has a models list, so every node pins an executor with a listed model.')
+            contracts.require_model(contract, node['executor']['provider'], node['executor']['model'], 'node ' + node['id'])
     if diff['acceptance_changed'] or acceptance != set(outputs):
         decide(ledger, state, contract, sha, {'kind': 'change_acceptance', 'nodes': [n.get('id') for n in nodes],
                                               'changes': diff['changes'][:20], 'summary': diff['summary']}, ctx, 'onecrew.internal_plan')
     normalized = _validate(nodes, outputs)
-    if contracts.allowed_models(contract) is not None:     # MODELCAP: with a models list every node pins a listed model
-        for node in normalized:
-            if 'executor' not in node:
-                raise LedgerError('node ' + node['id'] + ': the contract has a models list, so every node pins an executor with a listed model.')
-            contracts.require_model(contract, node['executor']['provider'], node['executor']['model'], 'node ' + node['id'])
     source_tools.check_plan(contract, normalized)      # 2.4-A: a node's read scope stays inside the root read grant
     if old_nodes:
         # W19 (T38c): a node whose generation this revision moves cannot keep a repair marker bound to its old generation.

@@ -149,6 +149,13 @@ class ModelListReviseTests(Repo):
         self.approved_root()
         self.assert_nothing_written('gpt-9-nope', pair(provider='kiro', model='gpt-9-nope'))
 
+    def test_model_is_refused_before_any_acceptance_decision(self):
+        self.approved_root()
+        changed = {'acceptance_changed': True, 'changes': [], 'summary': 'fixture change'}
+        with patch.object(internal_plan, '_finish_initial', return_value=changed), patch.object(internal_plan, 'decide') as decided:
+            self.refused('gpt-9-nope', self.revise, pair(provider='kiro', model='gpt-9-nope'))
+        decided.assert_not_called()
+
     def test_revise_refuses_an_unpinned_node(self):
         self.approved_root()
         self.assert_nothing_written('node C', [pinned('C', model=None), pinned('I', ['C'], integration=True)])
