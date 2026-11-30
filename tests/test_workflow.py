@@ -11,7 +11,7 @@ from onecrew.specs import Project
 from onecrew.workflow import Workflow, validate_plan, validate_profile, task_lock
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMP = ROOT / '.onecrew/workflow-tests'
+TEMP = Path(tempfile.gettempdir()) / 'onecrew-workflow-tests'
 SAMPLE = (ROOT/'specs/SPEC-001-duyet-spec.md').read_text(encoding='utf-8')
 
 
