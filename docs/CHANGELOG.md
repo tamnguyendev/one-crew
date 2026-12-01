@@ -1,6 +1,28 @@
 # CHANGELOG
 
-## v2.5.0.dev36 (bản nháp, chưa phát hành): lệnh nâng cấp cho máy khác (NANGMAY), lỗi đọc git không còn thành "không có test" (BAOVETEST), trang Công việc của worker (TRANGCV), nhận ba bản CLI đang cài (CLIPIN), hai sửa test (A1A2)
+## v2.5.0.dev37: trang theo dõi hai thứ tiếng (TRANGEN), chủ chỉ bấm khi có quyết định thật (BAMTHAT), sổ thử của test về thư mục tạm (SOTAM), danh sách model chủ cấp (MODELCAP), trang chi tiết việc đầy đủ (TRANGV2), ghi phiên ở worktree (QSWT), phiên và agent con ở tab Công việc (PHIENWT), tách lời chủ duyệt khỏi bản máy ghi (BAMHIEN), trang mặc định tiếng Anh có nút đổi tiếng (NGONNGU)
+
+- **TRANGEN, trang theo dõi hai thứ tiếng:**
+  - Mọi trang theo dõi xem được bằng tiếng Anh hoặc tiếng Việt (`lang=en`, `lang=vi`); chữ người viết giữ nguyên. Xem `docs/tracking-language.vi.md`.
+- **BAMTHAT, chủ chỉ bấm khi có quyết định thật:**
+  - Hợp đồng khai thêm được `owner_gate`: bản sửa nhỏ được ghi sổ không chờ duyệt, việc nội bộ đã đạt được xác nhận gộp bằng `plan batch` và `owner batch-confirm`; không khai thì như trước. Xem `docs/chu-bam-khi-quyet.vi.md`.
+- **SOTAM, sổ thử của test:**
+  - Phần dựng chung của bộ test giữ sổ thử trong thư mục tạm. Chỉ đổi test.
+- **MODELCAP, danh sách model chủ cấp:**
+  - Hợp đồng khai thêm được `models`; người soát, cố vấn hay việc con dùng model ngoài danh sách bị từ chối trước khi gọi. Xem `docs/model-chu-cap.vi.md`.
+- **TRANGV2, trang chi tiết việc:**
+  - Trang hiện tệp mỗi bước ra (SHA trước và sau, diff có giới hạn), phiên bản mỗi lượt kiểm đã xem, ngân sách chung, model được cấp và model quan sát thấy.
+- **QSWT, ghi phiên ở worktree:**
+  - Quan sát phiên ghi cả phiên làm trong worktree chưa đăng ký nhưng có bản xuất plan đang chạy.
+- **PHIENWT, phiên và agent con:**
+  - Đọc một tệp không còn gắn phiên vào một việc; tab Công việc liệt kê agent con của các phiên chính.
+- **BAMHIEN, lời chủ duyệt và bản máy ghi:**
+  - Chỗ hiện lời duyệt chỉ là lời của chủ, bản máy ghi sổ được nêu riêng; nghiệm thu bị từ chối khi còn bản ghi chủ chưa thấy.
+- **NGONNGU, ngôn ngữ mặc định:**
+  - Trang mặc định tiếng Anh, có nút "English · Tiếng Việt" nhớ trong trình duyệt, không còn hỏi khi mở; `onecrew init --lang en|vi` lưu lựa chọn.
+- **Đóng gói:** thêm `onecrew.v2.amend_gate` và `onecrew.v2.tracking_text`.
+
+## v2.5.0.dev36: lệnh nâng cấp cho máy khác (NANGMAY), lỗi đọc git không còn thành "không có test" (BAOVETEST), trang Công việc của worker (TRANGCV), nhận ba bản CLI đang cài (CLIPIN), hai sửa test (A1A2)
 
 - **NANGMAY, cài và nâng cấp trên máy khác:**
   - `scripts/upgrade-onecrew.ps1` cài mới hoặc nâng cấp: mặc định chỉ thử, `-Apply` mới làm thật, `-Rollback -Apply` trả lần nâng cấp gần nhất. Hướng dẫn bắt đầu (`docs/GETTING-STARTED.en.md`) dùng script này.
@@ -13,9 +35,8 @@
 - **A1A2, hai sửa test:**
   - Phép kiểm số bản của `tests/test_g1_core.py` nhận bản dev của mọi dòng; thêm test cho một lần `plan lint` báo cùng lúc hai cảnh báo của LINTTEST và VER60B. Không đổi mã sản phẩm.
 - **Đóng gói:** thêm năm module `onecrew.v2.tracking_activity*`.
-- Mục này là bản nháp của bước gộp; chữ phát hành xem lại khi phát hành.
 
-## v2.5.0.dev35 (bản nháp, chưa phát hành): mẫu prompt có phiên bản (QLMAU), nhắc tách phiên (TACHPHIEN), sổ quyết định của chủ theo repo (SQD), cấm sửa test có sẵn (LINTTEST), đo ca đỏ nền ngay trong lượt kiểm (VER60B), một trang theo dõi nhiều sổ (TRANGGOP), mẫu vai đi cùng gói cài (GOIVAI), bản xuất kế hoạch khớp sổ (BANXUAT)
+## v2.5.0.dev35: mẫu prompt có phiên bản (QLMAU), nhắc tách phiên (TACHPHIEN), sổ quyết định của chủ theo repo (SQD), cấm sửa test có sẵn (LINTTEST), đo ca đỏ nền ngay trong lượt kiểm (VER60B), một trang theo dõi nhiều sổ (TRANGGOP), mẫu vai đi cùng gói cài (GOIVAI), bản xuất kế hoạch khớp sổ (BANXUAT)
 
 - **QLMAU, mẫu prompt có phiên bản:**
   - Mỗi mẫu (giao việc, lời chủ, sáu mẫu vai) mở đầu bằng dòng `onecrew-mau: ten=<tên> phien-ban=<số>`; dòng `reminded` và dòng bàn giao ghi phiên bản mẫu đang dùng. Nhãn mẫu nằm ở cuối lời nhắc giao việc.
@@ -35,7 +56,6 @@
 - **BANXUAT, bản xuất kế hoạch khớp sổ:**
   - Nghiệm thu và `owner close` ghi lại bản xuất cho hook; `doctor` báo bản xuất còn giữ repo trong khi sổ đã kết thúc; bản xuất hết hạn được thả khi sổ của repo nói đúng việc đó đã nghiệm thu hoặc đã đóng. Xem `docs/ban-xuat.vi.md`.
 - **Đóng gói:** thêm `onecrew.v2.tach_phien`, `onecrew.v2.sqd`, `onecrew.v2.tracking_gop` và sáu tệp `onecrew/templates/role-*.md`.
-- Mục này là bản nháp của bước gộp; chữ phát hành viết lại khi đủ việc của dev35.
 
 ## v2.5.0.dev34 (26/11/2026): plan thường trực và nhắc lời giao việc (GSDP-A), mô hình 3 vai (VAI3), quan sát phiên giữ tóm tắt giao việc (QSAT), trang theo dõi ở địa chỉ cố định (URL9692), nhãn vai cho việc con (NHANVAI), danh sách task đọc được (TENTASK), lệnh chủ đóng việc cũ (DONGVIEC)
 

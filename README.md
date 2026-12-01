@@ -6,7 +6,7 @@ OneCrew is a local workflow tool for people who delegate work to AI assistants. 
 
 [Get started](docs/GETTING-STARTED.en.md) · [Releases](https://github.com/tamnguyendev/one-crew/releases) · [Report an issue](https://github.com/tamnguyendev/one-crew/issues) · [Limitations](#current-limitations)
 
-> **Beta:** this README describes **`2.5.0.dev34`**, tested on Windows. The [getting-started guide](docs/GETTING-STARTED.en.md) still installs the published `2.5.0.dev31` release. The separate `2.5.0.dev28+mrr.4` release adds experimental multi-repository reading; it does **not** include the later changes (the dev28 tracking list, the dev30 user-level hook, the dev31 background tracking and shared-resource leases, the dev33 session observation and new tracking page, or the [dev34 changes below](#whats-new-in-250dev34)). Choose a release explicitly rather than installing from `main`.
+> **Beta:** this README describes **`2.5.0.dev37`**, tested on Windows. The [getting-started guide](docs/GETTING-STARTED.en.md) installs the published `2.5.0.dev37` release. The separate `2.5.0.dev28+mrr.4` release adds experimental multi-repository reading; it does **not** include the later changes (the dev28 tracking list, the dev30 user-level hook, the dev31 background tracking and shared-resource leases, the dev33 session observation and new tracking page, or the [dev34 changes below](#whats-new-in-250dev34)). Choose a release explicitly rather than installing from `main`.
 
 ## Why OneCrew?
 
@@ -24,7 +24,7 @@ Use it when a task needs explicit scope, checkable outputs, or a handoff you can
 
 ## What you can do
 
-These capabilities are included in dev34. Their availability does not mean every host, provider, or workflow has been tested end to end.
+These capabilities are included in dev37. Their availability does not mean every host, provider, or workflow has been tested end to end.
 
 | Capability | What it gives you |
 |---|---|
@@ -63,7 +63,7 @@ This workflow also fits documentation and source-analysis tasks: define the expe
 
 The [English getting-started guide](docs/GETTING-STARTED.en.md) walks through downloading a verified wheel, installing it into a separate venv, connecting a disposable project, completing a first task, and opening the dashboard.
 
-**Follow that guide from step 1** for a first trial. It is written for the `2.5.0.dev31` release and installs that wheel, so it does **not** give you the changes made after dev31, including those listed under [What's new in 2.5.0.dev34](#whats-new-in-250dev34). At the end, you will have a greeting file checked by a command, a recorded result, and a task visible in the dashboard. The demo does not claim to validate a real-model reviewer or every hook path.
+**Follow that guide from step 1** for a first trial. It is written for the `2.5.0.dev37` release and installs that wheel, including the changes listed under [What's new in 2.5.0.dev37](#whats-new-in-250dev37). At the end, you will have a greeting file checked by a command, a recorded result, and a task visible in the dashboard. The demo does not claim to validate a real-model reviewer or every hook path.
 
 **Already using OneCrew?** Do not replace a shared runtime while tasks are active. Read [upgrading an existing project](docs/GETTING-STARTED.en.md#upgrading-an-existing-project) first. Successful installation does not prove existing plans and consumers can safely switch runtimes.
 
@@ -97,8 +97,8 @@ The ledger and dashboard are local. Model-backed work still uses the provider an
 
 | Area | Status |
 |---|---|
-| Contracts, wiki/context, verification, findings, diagnostics, and tracking UI | Included in the **dev34 beta** described here. |
-| Standing plans and delegation reminders, three roles, session hand-over summaries, a fixed address for the tracking page, sub-task role labels and short names | **Included in 2.5.0.dev34.** See [What's new](#whats-new-in-250dev34), the [changelog](docs/CHANGELOG.md) and [current limitations](#current-limitations). |
+| Contracts, wiki/context, verification, findings, diagnostics, and tracking UI | Included in the **dev37 beta** described here. |
+| Standing plans and delegation reminders, three roles, session hand-over summaries, a fixed address for the tracking page, sub-task role labels and short names | **Included since 2.5.0.dev34.** See [What's new in 2.5.0.dev34](#whats-new-in-250dev34), the [changelog](docs/CHANGELOG.md) and [current limitations](#current-limitations). |
 | Reading multiple repositories in one task (MR-R) | **Separate experimental release:** [dev28-mrr.4](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev28-mrr.4). Read-only source use, not arbitrary multi-repo editing; its release notes report no real-model trial. |
 | Claude Code plugin (CP-1) | Separate from the Python wheel. Do not assume installing this release installs a marketplace plugin. |
 | Background-work tracking, one review per request, shared-resource leases, skill delivery | **Included in dev31.** Optional hook events (`hook install --print --background`) let the dashboard show subagents and background commands the host reports; a check request is reviewed and charged once; heavy resources you declare are held across sessions, plans, and ledgers on the machine; an approved, pinned skill can be delivered to a native worker. `onecrew track background` lists the observed subagents and background commands (read-only). Known limits: the [dev31 release notes](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev31), issues [#55](https://github.com/tamnguyendev/one-crew/issues/55), [#32](https://github.com/tamnguyendev/one-crew/issues/32). Roadmap work parked on 2026-11-23 (closed as not planned): [#36](https://github.com/tamnguyendev/one-crew/issues/36), [#41](https://github.com/tamnguyendev/one-crew/issues/41). |
@@ -106,6 +106,18 @@ The ledger and dashboard are local. Model-backed work still uses the provider an
 | Other assistant hosts and providers | Support depends on the adapter and workflow. Claude Code hook behavior is not a guarantee of equivalent protection in another host. |
 
 For version-specific evidence and limitations, use the [release notes](https://github.com/tamnguyendev/one-crew/releases), not a feature name or passing test count alone.
+
+## What's new in 2.5.0.dev37
+
+- **TRANGEN:** the tracking pages can be read in English or in Vietnamese (`lang=en` or `lang=vi`); what people wrote is shown as written.
+- **BAMTHAT:** a contract may declare `owner_gate`, so minor amendments are recorded without waiting for you and internal work is confirmed together on one page; without it every amendment and acceptance waits as before.
+- **SOTAM:** running OneCrew's own tests now keeps the ledgers they create in the temporary folder.
+- **MODELCAP:** a contract may list the allowed `models`; a reviewer, advisor or sub-task using a model outside the list is refused before it is called.
+- **TRANGV2:** the task detail page shows the files each step produced with their before and after fingerprints and a bounded diff, which version each check looked at, the shared budget, and the model that was granted and the one observed.
+- **QSWT:** with session observation on, a session working in an unregistered worktree that holds an active plan is now recorded.
+- **PHIENWT:** reading a file no longer attaches a session to a task, and the work tab lists the sub-agents of the lead sessions.
+- **BAMHIEN:** the approval shown is the one you gave, a machine-recorded revision is named separately, and acceptance is refused while a recorded change has not been shown to you.
+- **NGONNGU:** the tracking pages are in English unless you choose otherwise, with an "English · Tiếng Việt" switch the browser remembers; `onecrew init --lang en|vi` saves the choice.
 
 ## What's new in 2.5.0.dev36
 
@@ -170,7 +182,7 @@ A sub-task of an internal plan may carry a role label (`"role": "backend"`) and 
 
 ### Session observation (optional)
 
-`onecrew hook user install --observe` (an owner command) records, for sessions that run inside a registered project, the owner's typed words (filtered), the questions the AI asks, background command names, paths of files written outside the project, and start and end times; it does not record file contents or command output. Every such row is labelled unverified. Observation exists since dev33; new in dev34, a hand-over keeps one masked summary line (at most 160 characters, never the prompt or message), and a session bound to its own project stays bound when it reads or runs commands in another one. `onecrew hook sessions` lists the local session bindings, including unbound sessions. It is not a security boundary.
+`onecrew hook user install --observe` (an owner command) records, for sessions that run inside a registered project or in the worktree of a running plan (new in dev37), the owner's typed words (filtered), the questions the AI asks, background command names, paths of files written outside the project, and start and end times; it does not record file contents or command output. Every such row is labelled unverified. Observation exists since dev33; new in dev34, a hand-over keeps one masked summary line (at most 160 characters, never the prompt or message), and a session bound to its own project stays bound when it reads or runs commands in another one. `onecrew hook sessions` lists the local session bindings, including unbound sessions. It is not a security boundary.
 
 ### Closing old plans
 
