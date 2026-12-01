@@ -395,7 +395,9 @@ class TestTraoDoi(unittest.TestCase):
                                      'mật khẩu: |\n  LEAK11\n\n  LEAK14'])
 
     def test_words_between_the_vietnamese_name_and_the_colon(self):
-        self.withheld('sess-words', ['Mật khẩu mới: LEAK7', 'mật khẩu admin = LEAK8', 'mật mã: LEAK9', 'mat ma: LEAK12'])
+        self.withheld('sess-words', ['Mật khẩu mới: LEAK7', 'mật khẩu admin = LEAK8', 'mật mã: LEAK9', 'mat ma: LEAK12', 'mật khẩu của tôi là: LEAK39',
+                                     # on a line below, behind a list or quote mark: the whole line goes, under either language
+                                     'mật khẩu:\n- LEAK36', 'mật khẩu:\n> LEAK37', 'mật khẩu:\n1. LEAK38', 'password:\n- LEAK41'])
 
     def test_a_decomposed_vietnamese_name(self):
         said = unicodedata.normalize('NFD', 'mật khẩu: LEAK10')

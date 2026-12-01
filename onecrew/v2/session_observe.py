@@ -62,10 +62,10 @@ _ENCLOSED = (r"""(?:```[\s\S]*?(?:```|\Z)|~~~[\s\S]*?(?:~~~|\Z))[^\n]*"""
 # The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
 # in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
 SECRET_MASKS = [
-    # "mật khẩu: x", "mat khau=x", "mật mã: x", up to two words before the ':' ("mật khẩu mới: x"); the value may stand lines below. The
-    # words without ':' or '=' are ordinary talk and stay
-    (re.compile(r"""(?i)((?<![^\W_])(?:mật|mat)[ \t_-]*(?:khẩu|khau|mã|ma)(?![^\W_])(?:[ \t]+[^\s:=]+){0,2}["'`*\\]*[ \t]*[:=][\s*]*)"""
-                r"""(?:""" + _ENCLOSED + r"""|\S+)"""), r'\1[withheld]'),
+    # "mật khẩu: x", "mat khau=x", "mật mã: x", up to four words before the ':' ("mật khẩu của tôi là: x"). A value on a line below (blank
+    # lines skipped) goes with the WHOLE of that line ("- x", "> x", "1. x"). The words without ':' or '=' are ordinary talk and stay
+    (re.compile(r"""(?i)((?<![^\W_])(?:mật|mat)[ \t_-]*(?:khẩu|khau|mã|ma)(?![^\W_])(?:[ \t]+[^\s:=]+){0,4}["'`*\\]*[ \t]*[:=][ \t*]*"""
+                r"""(?P<below>\r?\n[\s*]*)?)(?:""" + _ENCLOSED + r"""|(?(below)[^\n]+|\S+))"""), r'\1[withheld]'),
     (re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S), '[đã che khóa riêng]'),
     (re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*'), '[đã che khóa]'),
     (re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'), '[đã che email]'),
