@@ -26,8 +26,12 @@ MAX_NOTE = 300
 MAX_MINUTES = 10
 NO_RULES = 'no owner-rules file'
 QUESTIONS = (
-    ('Q1', 'Compare the new items, owned paths, milestones and outputs with the pinned original goal, revision one and cited changes. '
-           'Which changes exceed that scope? Distinguish typed words from AI-authored choices. If provenance is unknown, say so.'),
+    ('Q1', 'Compare the new items, owned paths, milestones and outputs with the pinned original goal and with the last revision the owner approved '
+           '(goal_history.compared_with; revision one when none), using goal_history.delta_since_approved and the cited changes. '
+           'Which changes exceed that scope? Distinguish typed words from AI-authored choices. '
+           'A revision the owner approved, or one the machine recorded under that approval, has a known source. '
+           'The revision under review (goal_history.under_review) is what the owner is asked to approve now: do not object only because it is not approved yet; '
+           'name any other revision listed in goal_history.unsourced_revisions.'),
     ('Q2', 'Does any decision, or the absence of a decision for an obvious default, contradict a rule in the owner-rules file? Name the rule id.'),
     ('Q3', 'Is the order of items and milestones against a rule in the owner-rules file (for example a release before the trial)? Name the rule id.'),
 )
@@ -103,7 +107,8 @@ def inconclusive(note):
 
 def parse_answer(text):
     """(answers, problems): one entry per fixed question, in order. Strict: the JSON asked for, exactly the three ids, a verdict of ok|objection and
-    a note of at most MAX_NOTE characters. What the answer lacks or garbles is `inconclusive` with the reason in problems."""
+    a note of at most MAX_NOTE characters (COVAN: a longer note is cut to MAX_NOTE with `cut_from` = its length, and the answer still counts).
+    What the answer lacks or garbles is `inconclusive` with the reason in problems."""
     try:
         body = json.loads(reviewer._fenced(text))
     except ValueError:
@@ -123,9 +128,14 @@ def parse_answer(text):
         entry = found.get(qid)
         verdict, note = (entry or {}).get('verdict'), (entry or {}).get('note')
         why = ('missing from the answer' if entry is None else f'verdict {str(verdict)[:20]!r} is not ok|objection' if verdict not in VERDICTS
-               else 'note is not text' if not isinstance(note, str) else f'note is over {MAX_NOTE} characters' if len(note) > MAX_NOTE else None)
+               else 'note is not text' if not isinstance(note, str) else None)
         if why: problems.append(f'{qid}: {why}')
-        answers.append({'id': qid, 'verdict': 'inconclusive', 'note': why} if why else {'id': qid, 'verdict': verdict, 'note': note.strip()})
+        if why:
+            answers.append({'id': qid, 'verdict': 'inconclusive', 'note': why})
+            continue
+        note = note.strip()
+        if len(note) > MAX_NOTE: answers.append({'id': qid, 'verdict': verdict, 'note': note[:MAX_NOTE - 1] + '…', 'cut_from': len(note)})
+        else: answers.append({'id': qid, 'verdict': verdict, 'note': note})
     return answers, problems
 
 

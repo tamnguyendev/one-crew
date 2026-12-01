@@ -239,8 +239,7 @@ class AdvisorTests(AdvisorFixture):
         self.start()
         for reply in ('not json', json.dumps({'answers': []}), json.dumps({'nothing': 1}), '[]',
                       answers('ok', 'ok'),                                          # only two answers
-                      json.dumps({'answers': [{'id': 'Q1', 'verdict': 'ok', 'note': 'x'}, {'id': 'Q2', 'verdict': 'pass', 'note': 'x'}, {'id': 'Q3', 'verdict': 'ok', 'note': 'x'}]}),
-                      answers('ok', 'ok', 'ok', note='n' * 301)):
+                      json.dumps({'answers': [{'id': 'Q1', 'verdict': 'ok', 'note': 'x'}, {'id': 'Q2', 'verdict': 'pass', 'note': 'x'}, {'id': 'Q3', 'verdict': 'ok', 'note': 'x'}]})):
             with self.subTest(reply=reply[:40]):
                 self.reply = reply
                 advisor.advise(self.ledger, 'P1')

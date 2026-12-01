@@ -74,20 +74,40 @@ def view(ledger, state, revision, contract):
     # OneCrew can vouch for, so each one keeps the warning.
     changes = [dict(s, revision=n, source='owner-terminal' if s['kind'] in ('pinned_goal', 'approved_choice') else SESSION_SOURCE) for n, r in sorted(state['revisions'].items())
                if n <= revision for s in r.get('goal_sources', [])]
-    owner_sourced = set()
+    # COVAN: the only source OneCrew can vouch for is the owner's own approval: a revision the owner approved (plan.approved of that sha), or one the
+    # machine recorded under such an approval (plan.amend_recorded that derive accepted).
+    approved = sorted(n for n in state.get('owner_approvals', {}) if n <= revision)
+    recorded = [{'revision': r['revision'], 'based_on_owner_revision': r['owner_revision'], 'kinds': list(r.get('kinds') or [])}
+                for r in state.get('recorded', ()) if r['revision'] <= revision]
+    owner_sourced = set(approved) | {r['revision'] for r in recorded}
+    delta = _delta(baseline, current)
+    compared = max([n for n in approved if n < revision], default=1)
+    try:
+        before = first if compared == 1 else plan.load(ledger, state, compared)[0]
+    except (LedgerError, OSError, ValueError):
+        before, compared = first, 1
+    since = _scope(before)
+    return {'original': state.get('goal_pin') or {'kind': 'unknown', 'text': (first.get('origin') or {}).get('quote')},
+            'revision_one': dict(baseline, sha=state['revisions'][1]['sha'], output=first['output'],
+                                 goal=first['understanding']['restated_goal']),
+            'sources': changes, 'scope': current, 'delta': delta,
+            'owner_approved_revisions': approved, 'recorded_revisions': recorded, 'under_review': revision,
+            'compared_with': dict(since, revision=compared, sha=state['revisions'][compared]['sha'], output=before['output'],
+                                  goal=before['understanding']['restated_goal']),
+            'delta_since_approved': _delta(since, current),
+            'unsourced_revisions': [n for n in sorted(state['revisions']) if 1 < n <= revision and n not in owner_sourced],
+            'presentation_stale': state['revisions'][revision].get(
+                'presentation_stale', baseline != current and first.get('presentation') == contract.get('presentation'))}
+
+
+def _delta(baseline, current):
     delta = {}
     for key in ('items', 'owned'):
         before, after = set(baseline[key]), set(current[key])
         delta[key] = {'added': sorted(after - before), 'removed': sorted(before - after)}
     delta['items']['renamed'] = sorted(k for k in baseline['items'].keys() & current['items'].keys()
                                        if baseline['items'][k] != current['items'][k])
-    return {'original': state.get('goal_pin') or {'kind': 'unknown', 'text': (first.get('origin') or {}).get('quote')},
-            'revision_one': dict(baseline, sha=state['revisions'][1]['sha'], output=first['output'],
-                                 goal=first['understanding']['restated_goal']),
-            'sources': changes, 'scope': current, 'delta': delta,
-            'unsourced_revisions': [n for n in sorted(state['revisions']) if 1 < n <= revision and n not in owner_sourced],
-            'presentation_stale': state['revisions'][revision].get(
-                'presentation_stale', baseline != current and first.get('presentation') == contract.get('presentation'))}
+    return delta
 
 
 def lines(view):
@@ -98,6 +118,8 @@ def lines(view):
     result = [label + ': ' + (original.get('text') or 'chưa ghi')]
     if view['unsourced_revisions']:
         result.append('Bản sửa chưa rõ nguồn lời chủ: ' + ', '.join(map(str, view['unsourced_revisions'])))
+    for r in view.get('recorded_revisions') or ():
+        result.append(f"Bản {r['revision']}: máy ghi sổ theo lần duyệt bản {r['based_on_owner_revision']} của bạn (loại: {', '.join(r['kinds'])})")
     labels = {'pinned_goal': 'Mục tiêu gốc chủ đã ghim (không phải lời xin đổi)', 'approved_choice': 'Phương án chủ chọn lúc duyệt (không phải lời xin đổi)', 'typed': SESSION_INPUT_LABELS['owner_prompt'],
               'picked_recommendation': SESSION_INPUT_LABELS['owner_choice'] + ' (khuyến nghị của AI)',
               'picked_other': SESSION_INPUT_LABELS['owner_choice'] + ' (phương án khác của AI)'}

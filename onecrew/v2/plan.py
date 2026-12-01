@@ -68,7 +68,7 @@ def derive(ledger, conn, name):
     state = {'name': namespaces.parse(row['request_key'])[0], 'selector': row['request_key'], 'anchor': row['request_key'],
              'task_id': row['id'], 'revisions': {}, 'latest': 0, 'approved': None, 'accepted': None, 'verdicts': [],
              'stopped': {}, 'issued': set(), 'issued_seq': {}, 'issued_at': {}, 'run_starts': {}, 'run_receipts': {}, 'receipt_runs': {}, 'policy_epoch': None, 'exceeded': 0, 'advice': {},
-             'owner_approved': None, 'owner_approval_seq': None, 'recorded': [], 'batch_seen': set()}
+             'owner_approved': None, 'owner_approval_seq': None, 'recorded': [], 'batch_seen': set(), 'owner_approvals': {}}
     from . import policy_epoch
     state['policy_epoch'] = policy_epoch.seq(conn, row['id'])          # dev22 (A-lite): the plan's epoch for the running checkout policy
     marks = ','.join('?' * len(READ_KINDS))
@@ -86,6 +86,9 @@ def derive(ledger, conn, name):
             # the ledger's own time of the approval row is provenance even when an old build's payload carries no 'at'
             state['approved'] = dict(p, recorded_at=event['created_at']) if event['created_at'] and not p.get('at') else p
             state['owner_approved'], state['owner_approval_seq'] = state['approved'], event['seq']
+            # COVAN: a revision the owner approved (this event's sha is that revision's sha) has a known source; plan.approved is written by plan.approve only
+            if p.get('sha') and state['revisions'].get(p.get('revision'), {}).get('sha') == p['sha']:
+                state['owner_approvals'][p['revision']] = p['sha']
         elif kind == RECORD_KIND:      # runs on the earlier approval; owner_approved stays
             owner = state['owner_approved']
             if (owner and owner['revision'] == p.get('owner_revision') and p.get('owner_approval_seq') == state['owner_approval_seq']
