@@ -80,7 +80,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from ..ledger import LedgerError, utcnow
-from . import tracking, tracking_activity, tracking_dashboard, tracking_direction, tracking_gop, tracking_host_web, tracking_list, tracking_sessions
+from . import (tracking, tracking_activity, tracking_dashboard, tracking_direction, tracking_gop, tracking_host_web, tracking_list, tracking_sessions,
+               tracking_text)
 
 DEFAULT_PORT = 0                                 # URL9692 rev 3 (D1): a ledger without tracking.json keeps a free port, as 191a58f
 PORT_FILE = 'tracking.json'                      # <state root>/tracking.json: {"port": N}, this ledger's own fixed port (URL9692 D1)
@@ -206,9 +207,14 @@ def version():
         return 'unknown'
 
 
-def _page(interval, comparison=True):
-    label = 'Sổ công việc' if comparison else 'Bản sao sổ'
-    return (PAGE.replace('@@INTERVAL@@', str(int(max(0.5, float(interval)) * 1000)))
+def _page(interval, comparison=True, asked=None):
+    """The work page for an address that names `asked` ('vi', 'en' or None): the English one for 'en'; the question stays hidden when the
+    address names a language."""
+    with tracking_text.use(asked):
+        label = tracking_text.t('Sổ công việc') if comparison else tracking_text.t('Bản sao sổ')
+        base = PAGE_EN if tracking_text.en() else PAGE
+        base = base.replace(tracking_text.CHOICE_HTML, tracking_text.choice_html(), 1)
+    return (base.replace('@@INTERVAL@@', str(int(max(0.5, float(interval)) * 1000)))
             .replace('@@LEDGER_LABEL@@', label))
 
 
@@ -235,12 +241,15 @@ class _ViewerServer(ThreadingHTTPServer):
 def _gop_page(page, view):
     """TRANGGOP: the work page with the ledger switch and the merged Phiên Claude section (hash #phien); #viec is the work list itself."""
     switch, section = tracking_gop.render(view)
+    styles, script = tracking_gop.STYLE, tracking_gop.SCRIPT
+    if tracking_text.en():
+        styles, script = tracking_text.page(styles), tracking_text.page(script)
     text = page.decode('utf-8')
-    text = text.replace('</style></head>', tracking_gop.STYLE + '</style></head>', 1)
+    text = text.replace('</style></head>', styles + '</style></head>', 1)
     text = text.replace('<main id="main"', switch + section + '<main id="main"', 1)
-    text = text.replace('href="/sessions" data-nav="sessions"', 'href="#phien" data-nav="sessions"', 1)
-    text = text.replace('href="/" data-nav="work"', 'href="#viec" data-nav="work"', 1)
-    text = text.replace('</body></html>', '<script>' + tracking_gop.SCRIPT + '</script></body></html>', 1)
+    text = text.replace(f'href="{tracking_text.href("/sessions")}" data-nav="sessions"', 'href="#phien" data-nav="sessions"', 1)
+    text = text.replace(f'href="{tracking_text.href("/")}" data-nav="work"', 'href="#viec" data-nav="work"', 1)
+    text = text.replace('</body></html>', '<script>' + script + '</script></body></html>', 1)
     return text.encode('utf-8')
 
 
@@ -257,7 +266,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
     if not comparison:
         identity.update(comparison='off', note=COPY_NOTE)
     stats = {'requests': 0, 'last_read_ms': None, 'last_request': time.monotonic(), 'started_at': utcnow(), 'errors': 0}
-    page = _page(interval, comparison=comparison).encode('utf-8')
+    pages = {asked: _page(interval, comparison=comparison, asked=asked).encode('utf-8') for asked in (None, *tracking_text.LANGS)}
     threading.Thread(target=tracking.prewarm, daemon=True).start()   # UIMOCK: the modules a first read needs, imported while the page loads (no ledger read, nothing cached); the server answers at once
 
     class Handler(BaseHTTPRequestHandler):
@@ -286,7 +295,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
 
         def _html(self, body):
             if not comparison:
-                banner = f'</header><p role="status">{COPY_NOTE}</p>'.encode('utf-8')
+                banner = f'</header><p role="status">{tracking_text.t(COPY_NOTE)}</p>'.encode('utf-8')
                 body = body.replace(b'</header>', banner, 1)
             return self._send(HTTPStatus.OK, body, 'text/html; charset=utf-8')
 
@@ -303,7 +312,13 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                 if not chunk: break
                 left -= len(chunk)
             if length > (1 << 23) or left > 0: self.close_connection = True
-            self._send(HTTPStatus.METHOD_NOT_ALLOWED, {'error': 'read-only: trang theo dõi chỉ nhận GET; không duyệt, trả lời, dừng hay tiếp tục task ở đây', 'read_only': True})
+            with tracking_text.use(self._asked()):
+                self._send(HTTPStatus.METHOD_NOT_ALLOWED, {'error': tracking_text.t('read-only: trang theo dõi chỉ nhận GET; không duyệt, trả lời, dừng hay tiếp tục task ở đây'),
+                                                           'read_only': True})
+
+        def _asked(self):
+            """The `lang` of this request's address: 'vi', 'en' or None (any other value counts as not given and is never echoed)."""
+            return tracking_text.chosen((urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('lang') or [None])[0])
 
         do_POST = do_PUT = do_DELETE = do_PATCH = _refuse
 
@@ -319,6 +334,10 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
             return view if view['active'] else None
 
         def do_GET(self):
+            with tracking_text.use(self._asked()):
+                return self._get()
+
+        def _get(self):
             stats['requests'] += 1; stats['last_request'] = time.monotonic()
             url = urllib.parse.urlsplit(self.path)
             if stats.get('refuse_api') and url.path.startswith('/api/'):   # tests only: in-process flag, never settable over HTTP
@@ -326,7 +345,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
             q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
             extra = q.get('so') if q.get('so') != tracking_gop.ledger_id(state_root) else None   # TRANGGOP: another shown ledger
             if project_id and not extra and q.get('project_id') and q['project_id'] != project_id:       # P2-04: a query may narrow the server's scope, never widen it
-                return self._send(HTTPStatus.FORBIDDEN, {'error': f'ngoài phạm vi: server này chỉ theo dõi project {project_id[:12]}…; project_id khác không được mở',
+                return self._send(HTTPStatus.FORBIDDEN, {'error': tracking_text.t('ngoài phạm vi: server này chỉ theo dõi project {project}…; project_id khác không được mở').format(project=project_id[:12]),
                                                          'read_only': True, 'project_id': project_id})
             scope = q.get('project_id') or (None if extra else project_id)
             try:
@@ -334,11 +353,11 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                 if extra:
                     view = self._view()
                     if view is None:
-                        return self._send(HTTPStatus.FORBIDDEN, {'error': 'Sổ khác chỉ mở trên trang gộp của máy này.', 'read_only': True})
+                        return self._send(HTTPStatus.FORBIDDEN, {'error': tracking_text.t('Sổ khác chỉ mở trên trang gộp của máy này.'), 'read_only': True})
                     root = tracking_gop.ledger_root(view, extra)       # only a shown ledger: a request never names a folder
                 if url.path in ('/sessions', '/direction'):
                     if not self._local():
-                        return self._send(HTTPStatus.FORBIDDEN, {'error': 'Chỉ mở lịch sử của việc trên máy này.'})
+                        return self._send(HTTPStatus.FORBIDDEN, {'error': tracking_text.t('Chỉ mở lịch sử của việc trên máy này.')})
                     if not q.get('plan'):              # UIMOCK: the shell's "Phiên Claude" / "Hướng đi" with no task: pick one
                         body = tracking_sessions.picker_page(root, scope, url.path)
                     elif url.path == '/direction':
@@ -347,15 +366,19 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                         body = tracking_sessions.page(root, q['plan'], scope, q.get('session'), comparison=comparison)
                     if extra:                           # the links of these pages stay on the same ledger
                         for path in (b'/sessions?', b'/direction?'):
-                            body = body.replace(b'href="' + path, b'href="' + path + b'so=' + extra.encode('ascii') + b'&amp;')
+                            so = b'so=' + extra.encode('ascii') + b'&amp;'
+                            body = body.replace(b'href="' + path, b'href="' + path + so)
+                            body = body.replace(b'href="' + path + so + b'lang=en"', b'href="' + path + b'lang=en"')   # the shell's own English links
                     return self._html(body)
                 if url.path == '/overview':
                     return self._html(tracking_dashboard.page(root, scope, comparison=comparison, ledger_id=extra))
                 if url.path in ('/', '/index.html'):
                     view = self._view()
+                    page = pages[tracking_text.asked()]
                     return self._html(page if view is None else _gop_page(page, view))
                 if url.path == '/api/health':
-                    return self._send(HTTPStatus.OK, {'ok': True, 'generated_at': utcnow(), 'poll_seconds': interval, 'read_only': True, 'server': SERVER_NAME, **identity,
+                    shown = dict(identity, note=tracking_text.t(identity['note'])) if 'note' in identity else identity
+                    return self._send(HTTPStatus.OK, {'ok': True, 'generated_at': utcnow(), 'poll_seconds': interval, 'read_only': True, 'server': SERVER_NAME, **shown,
                                                       **{k: stats[k] for k in ('requests', 'last_read_ms', 'started_at', 'errors')}})
                 if url.path == '/api/overview':
                     started = time.perf_counter()
@@ -376,11 +399,11 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                     return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/activity':
                     if not q.get('task_id'):
-                        return self._send(HTTPStatus.BAD_REQUEST, {'error': 'thiếu task_id'})
+                        return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu task_id')})
                     value = tracking_activity.activity(root, q['task_id'], project_id=scope)
                     return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/task':
-                    if not q.get('plan'): return self._send(HTTPStatus.BAD_REQUEST, {'error': 'thiếu plan'})
+                    if not q.get('plan'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan')})
                     limit = int(q.get('timeline') or 200)
                     if not 1 <= limit <= 5000: return self._send(HTTPStatus.BAD_REQUEST, {'error': 'timeline: 1-5000'})
                     started = time.perf_counter()
@@ -392,21 +415,23 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                     value['server'] = {'pid': os.getpid(), 'instance': identity['instance'], 'read_ms': round((time.perf_counter() - started) * 1000, 1), 'poll_seconds': interval}
                     return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/evidence':
-                    if not q.get('plan') or not q.get('key'): return self._send(HTTPStatus.BAD_REQUEST, {'error': 'thiếu plan hoặc key'})
+                    if not q.get('plan') or not q.get('key'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan hoặc key')})
                     value = tracking.evidence(root, q['plan'], q['key'], project_id=scope)
                     if q.get('format') == 'text':
-                        head = (f"# {'ảnh chụp' if value.get('kind') == 'manifest' else 'blob'} {value['key']} ({value['bytes']} bytes"
-                                + (f", {value.get('files')} tệp" if value.get('kind') == 'manifest' else '') + f"{', cắt' if value['truncated'] else ''}); lọc bí mật: {value['redaction']['rule']}\n\n")
+                        word = tracking_text.t
+                        head = (f"# {word('ảnh chụp') if value.get('kind') == 'manifest' else 'blob'} {value['key']} ({value['bytes']} bytes"
+                                + (word(', {files} tệp').format(files=value.get('files')) if value.get('kind') == 'manifest' else '')
+                                + f"{word(', cắt') if value['truncated'] else ''}); {word('lọc bí mật')}: {value['redaction']['rule']}\n\n")
                         return self._send(HTTPStatus.OK, (head + value['text']).encode('utf-8'), 'text/plain; charset=utf-8')
                     return self._send(HTTPStatus.OK, value)
-                return self._send(HTTPStatus.NOT_FOUND, {'error': 'không có đường dẫn này', 'paths': ['/', '/api/health', '/api/overview', '/api/task?plan=', '/api/activity?task_id=', '/api/evidence?plan=&key=']})
+                return self._send(HTTPStatus.NOT_FOUND, {'error': tracking_text.t('không có đường dẫn này'), 'paths': ['/', '/api/health', '/api/overview', '/api/task?plan=', '/api/activity?task_id=', '/api/evidence?plan=&key=']})
             except PermissionError as error:
                 return self._send(HTTPStatus.FORBIDDEN, {'error': str(error), 'read_only': True})
             except LedgerError as error:
                 return self._send(HTTPStatus.NOT_FOUND, {'error': str(error)})
             except (OSError, ValueError, KeyError, TypeError) as error:
                 stats['errors'] += 1
-                return self._send(HTTPStatus.SERVICE_UNAVAILABLE, {'error': 'nguồn lỗi: ' + tracking.clean(str(error), 300), 'generated_at': utcnow()})
+                return self._send(HTTPStatus.SERVICE_UNAVAILABLE, {'error': tracking_text.t('nguồn lỗi') + ': ' + tracking.clean(str(error), 300), 'generated_at': utcnow()})
 
     server = _ViewerServer((host, port), Handler)
     server.daemon_threads = True
@@ -2025,13 +2050,29 @@ window.__track={state:function(){return {selected:selected,detailSeq:detailSeq,s
 
 # Keep the adapter separately testable; it shares the existing read-only evidence door.
 from .tracking_work_web import SCRIPT as _WORK_SCRIPT, STYLE as _WORK_STYLE
-PAGE = (PAGE.replace('@@WORK_SCRIPT@@', _WORK_SCRIPT + tracking_host_web.SCRIPT).replace('@@WORK_STYLE@@', _WORK_STYLE + tracking_host_web.STYLE)
-        .replace('@@HOST_HTML@@', tracking_host_web.HTML))
 # UIMOCK: the shell every tracking page shares (four destinations with icons, i / ? / theme, the legend), the connection line under "i"
 _CONNECTION = ('<h4>Kết nối của trang này</h4><ul><li><span id="conn">đang kết nối…</span></li><li><span class="note small mut"><span class="long">Chỉ đọc: không có nút duyệt, '
                'trả lời, dừng hay tiếp tục task; mở bằng chứng không phải là duyệt. Kết nối "OK" chỉ nói trang đang nhận dữ liệu, không nói việc đã xong. </span>'
                '<span id="src"></span></span></li></ul>')
-PAGE = (PAGE.replace('@@SHELL_STYLE@@', tracking_dashboard.SHELL_STYLE).replace('@@SPRITE@@', tracking_dashboard.SPRITE)
-        .replace('@@HEADER@@', tracking_dashboard.header_html('work', extra='<span id="health" class="hstat" role="status"></span>', limits_extra=_CONNECTION))
-        .replace('@@SHELL_JS@@', tracking_dashboard.SHELL_JS).replace('@@LOCK@@', tracking_dashboard.icon('lock', 'sm'))
-        .replace('@@SEARCH@@', tracking_dashboard.icon('search', 'sm')))
+_TEMPLATE = PAGE
+
+
+def _assemble():
+    """The work page with its parts in place, in the Vietnamese words of the sources (the header in the words of this view)."""
+    page = (_TEMPLATE.replace('@@WORK_SCRIPT@@', _WORK_SCRIPT + tracking_host_web.SCRIPT).replace('@@WORK_STYLE@@', _WORK_STYLE + tracking_host_web.STYLE)
+            .replace('@@HOST_HTML@@', tracking_host_web.HTML))
+    return (page.replace('@@SHELL_STYLE@@', tracking_dashboard.SHELL_STYLE).replace('@@SPRITE@@', tracking_dashboard.SPRITE)
+            .replace('@@HEADER@@', tracking_dashboard.header_html('work', extra='<span id="health" class="hstat" role="status"></span>', limits_extra=_CONNECTION))
+            .replace('@@SHELL_JS@@', tracking_dashboard.SHELL_JS).replace('@@LOCK@@', tracking_dashboard.icon('lock', 'sm'))
+            .replace('@@SEARCH@@', tracking_dashboard.icon('search', 'sm')))
+
+
+def _with_question(page):
+    """The language question: its markup right after <body>, its script first inside the page script (both in lang-choice blocks)."""
+    page = page.replace('<body data-view="list">', '<body data-view="list">' + tracking_text.CHOICE_HTML, 1)
+    return page.replace('<script>\n(function(){\n', '<script>\n(function(){\n' + tracking_text.CHOICE_SCRIPT, 1)
+
+
+PAGE = _with_question(_assemble())
+with tracking_text.use('en'):                  # TRANGEN: the English page, built once from the same template
+    PAGE_EN = _with_question(tracking_text.page(_assemble()))

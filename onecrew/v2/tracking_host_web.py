@@ -8,10 +8,11 @@ not built unless managed.json is there), and copies only named fields of a lease
 value with esc(); the server passes the JSON through tracking.outward (the same guard as every other section).
 """
 import os
+import re
 import time
 from pathlib import Path
 
-from . import background
+from . import background, tracking_text
 from .tracking import clean
 
 MAX_PROJECTS = 25
@@ -50,24 +51,60 @@ def _project_paths(overview):
     return paths
 
 
+# background.py's fixed sentences that carry a path, a count or a name (TRANGEN): matched here by their template, background.py unchanged
+BG_TEMPLATES = ('đọc kết quả tại {ref} rồi chạy verdict; host báo hoàn tất không phải verdict',
+                'chờ host báo kết thúc hoặc đọc output tại {ref}',
+                'later events were seen under plan {plan} bản {revision}; the binding stays that of the first observation',
+                'chưa thấy sự kiện {event}: có thể hook chưa cài hoặc chưa xảy ra',
+                '{count} việc nền nằm ngoài mọi hợp đồng (không gắn kế hoạch nào)',
+                '{count} việc đã kết thúc nhưng chưa biết thành công hay thất bại',
+                '{count} dòng ghi nhận không đọc được (bỏ qua)',
+                '{count} dòng thuộc project khác trong tệp này: không hiển thị')
+
+
+def _fixed(text):
+    """One fixed sentence or label of background.view in the language of this view; anything else comes back as written."""
+    if not tracking_text.en() or not isinstance(text, str): return text
+    for template in BG_TEMPLATES:
+        names = re.findall(r'\{(\w+)\}', template)
+        found = re.fullmatch('(.*)'.join(re.escape(part) for part in re.split(r'\{\w+\}', template)), text, re.S)
+        if found: return tracking_text.t(template).format(**dict(zip(names, found.groups())))
+    return tracking_text.t(text, 'host')
+
+
+def _words(view):
+    """The words of a background view that the page shows, in the language of this view (a no-op in Vietnamese). Codes, ids, the
+    host's own text and the output reference stay; only background's mask word inside a summary is translated."""
+    if not tracking_text.en(): return view
+    for item in view.get('items') or []:
+        for key in ('state_label', 'outcome_label', 'next_step'):
+            item[key] = _fixed(item.get(key))
+        item['notes'] = [_fixed(note) for note in item.get('notes') or []]
+        if item.get('summary'):
+            item['summary'] = item['summary'].replace('[đã che]', tracking_text.t('[đã che]', 'host'))
+    view['unobserved'] = [_fixed(line) for line in view.get('unobserved') or []]
+    return view
+
+
 def _view(path):
     """background.view(path) of one project, kept for a few seconds so a page that polls every 2 s does not re-read the file each time."""
     now = time.monotonic()
-    hit = _cache.get(path)
+    key = (path, tracking_text.lang())              # the kept value holds words: one per language
+    hit = _cache.get(key)
     if hit and now - hit[0] < CACHE_SECONDS: return hit[1]
     try:
         value = background.view(Path(path)); value.pop('generated_at', None)
-        out = {'path': path, 'view': value, 'error': None}
+        out = {'path': path, 'view': _words(value), 'error': None}
     except Exception as error:                      # one unreadable project must not take the page's other sections down
         out = {'path': path, 'view': None, 'error': clean(f'{type(error).__name__}: {error}', 200)}
     if len(_cache) > 200: _cache.clear()
-    _cache[path] = (now, out)
+    _cache[key] = (now, out)
     return out
 
 
 def host_work(overview):
     paths = _project_paths(overview)
-    return {'kind': 'onecrew-page-host-work', 'read_only': True, 'note': HOST_NOTE, 'source': background.SOURCE, 'trust': background.TRUST,
+    return {'kind': 'onecrew-page-host-work', 'read_only': True, 'note': tracking_text.t(HOST_NOTE), 'source': background.SOURCE, 'trust': background.TRUST,
             'projects': [_view(p) for p in paths[:MAX_PROJECTS]], 'projects_not_read': max(0, len(paths) - MAX_PROJECTS)}
 
 
@@ -88,11 +125,12 @@ def shared_resources(page_state_root=None):
     """Every declared resource: free or held, holders (plan, session, state root, since, until, state) and waiters with position.
     Nothing is created: without a lease home with managed.json this answers "chưa khai báo" and stops."""
     base = _lease_home()
-    out = {'kind': 'onecrew-page-resources', 'read_only': True, 'note': LEASE_NOTE, 'home': str(base), 'declared': False, 'resources': [], 'error': None,
+    t = tracking_text.t
+    out = {'kind': 'onecrew-page-resources', 'read_only': True, 'note': t(LEASE_NOTE), 'home': str(base), 'declared': False, 'resources': [], 'error': None,
            'page_state_root': str(page_state_root) if page_state_root else None}      # the state root this page reads: a task card shows only leases of THIS root
     try:
         if not (base / 'managed.json').is_file():
-            out['empty_note'] = 'chưa khai báo tài nguyên dùng chung nào trên máy này (không có managed.json); trang không tạo gì'
+            out['empty_note'] = t('chưa khai báo tài nguyên dùng chung nào trên máy này (không có managed.json); trang không tạo gì')
             return out
         from ..resource_lease import Leases
         leases = Leases(base)                       # the folder exists (managed.json is in it): the constructor creates nothing
@@ -104,13 +142,13 @@ def shared_resources(page_state_root=None):
             row = known.get(name) or {'resource': name, 'free': True, 'holders': [], 'waiters': []}
             out['resources'].append({
                 'resource': clean(name, 120), 'declared': name in declared, 'free': bool(row['free']),
-                'state_label': 'trống' if row['free'] else 'đang được giữ',
-                'holders': [_who(h, state=h.get('state'), state_label=STATE_LABELS.get(h.get('state'), h.get('state')),
-                                 mode_label=MODE_LABELS.get(h.get('mode'), h.get('mode'))) for h in row['holders']],
+                'state_label': t('trống', 'host') if row['free'] else t('đang được giữ', 'host'),
+                'holders': [_who(h, state=h.get('state'), state_label=t(STATE_LABELS.get(h.get('state'), h.get('state'))),
+                                 mode_label=t(MODE_LABELS.get(h.get('mode'), h.get('mode')))) for h in row['holders']],
                 'waiters': [_who(w, position=w.get('position'),
-                                 state_label='tài nguyên đang được giữ' if w.get('reason') == 'resource_held' else 'chờ đến lượt',
-                                 mode_label=MODE_LABELS.get(w.get('mode'), w.get('mode'))) for w in row['waiters']]})
-        if not declared: out['empty_note'] = 'chưa khai báo tài nguyên dùng chung nào (managed.json rỗng)'
+                                 state_label=t('tài nguyên đang được giữ') if w.get('reason') == 'resource_held' else t('chờ đến lượt', 'host'),
+                                 mode_label=t(MODE_LABELS.get(w.get('mode'), w.get('mode')))) for w in row['waiters']]})
+        if not declared: out['empty_note'] = t('chưa khai báo tài nguyên dùng chung nào (managed.json rỗng)')
     except Exception as error:                      # an unreadable store is shown as such, never as "free"
         out['error'] = clean(f'{type(error).__name__}: {error}', 300)
     return out

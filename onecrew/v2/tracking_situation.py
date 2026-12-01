@@ -19,6 +19,8 @@ a gap between two checks is not a wait.
 """
 import datetime as dt
 
+from . import tracking_text
+
 STAGES = {'todo': 'Chưa bắt đầu', 'doing': 'Đang thực hiện', 'check': 'Chờ kiểm', 'fix': 'Cần sửa', 'accept': 'Chờ nghiệm thu',
           'done': 'Hoàn tất', 'stopped': 'Đã dừng', 'closed': 'Đã đóng', 'unknown': 'Chưa xác định'}
 NO_HANDLER = 'Chưa có thông tin người xử lý'
@@ -57,12 +59,12 @@ def _iso(value):
 
 def stale_words(reason):
     text = str(reason)
-    return next((words for key, words in STALE_WORDS if text.startswith(key)), text)
+    return tracking_text.t(next((words for key, words in STALE_WORDS if text.startswith(key)), text))
 
 
 def _names(ids):
     ids = [str(i) for i in ids if i]
-    return ', '.join(ids[:4]) + (f' và {len(ids) - 4} mốc khác' if len(ids) > 4 else '')
+    return ', '.join(ids[:4]) + (tracking_text.t(' và {n} mốc khác').format(n=len(ids) - 4) if len(ids) > 4 else '')
 
 
 def owner_try(views):
@@ -79,14 +81,14 @@ def owner_try(views):
 def owner_try_step(view):
     """The owner's step for `owner_try(...)`, one sentence (the same words on the list row, the task page and the "Cần bạn" item)."""
     title = ' '.join(str(view.get('title') or '').split())[:120]
-    return 'Bạn thử và ghi kết quả mốc ' + str(view['id']) + (': ' + title if title else '')
+    return tracking_text.t('Bạn thử và ghi kết quả mốc {id}').format(id=view['id']) + (': ' + title if title else '')
 
 
 def _who(pin):
     """The executor a plan assigns to a node (engine definition), worded as an assignment: it does not prove who ran."""
     if not isinstance(pin, dict): return None
     words = [str(pin[k]) for k in ('provider', 'model') if pin.get(k)]
-    return ('Được giao theo kế hoạch: ' + ' · '.join(words)) if words else None
+    return (tracking_text.t('Được giao theo kế hoạch: ') + ' · '.join(words)) if words else None
 
 
 def _milestone_state(view, checking):
@@ -104,12 +106,19 @@ def _repairs(view):
     if not isinstance(used, int) or not isinstance(cap, int): return None
     left = max(0, cap - used)
     return {'used': used, 'max': cap, 'left': left,
-            'text': f'đã dùng {used}/{cap} lượt sửa' + (f', còn {left}' if left else ', đây là lần thử cuối')}
+            'text': tracking_text.t('đã dùng {used}/{cap} lượt sửa').format(used=used, cap=cap)
+                    + (tracking_text.t(', còn {left}').format(left=left) if left else tracking_text.t(', đây là lần thử cuối'))}
 
 
 def stop_words(reason):
     text = str(reason or '')
-    return next((words for key, words in STOP_WORDS if text.startswith(key)), text[:120] or 'không rõ lý do dừng')
+    words = next((words for key, words in STOP_WORDS if text.startswith(key)), None)
+    return tracking_text.t(words) if words else text[:120] or tracking_text.t('không rõ lý do dừng')
+
+
+def _fixed(note):
+    """A fixed note of another module (plan, policy_epoch, tracking) in this view's language; anything not in the table stays as written."""
+    return tracking_text.t(note) if note else note
 
 
 def milestone_checks(views, history, revision, now, lost):
@@ -154,19 +163,19 @@ def milestone_checks(views, history, revision, now, lost):
         state = _milestone_state(v, checking)
         last = next((c for c in reversed(mine) if c.get('result')), None)
         timed = [c['seconds'] for c in mine if isinstance(c.get('seconds'), (int, float))]
-        rows.append({'id': v['id'], 'title': v.get('title'), 'state': state, 'label': MILESTONE_STATES[state],
-                     'reason': v.get('last_reason') if state in ('failed', 'inconclusive') else None, 'repairs': _repairs(v),
+        rows.append({'id': v['id'], 'title': v.get('title'), 'state': state, 'label': tracking_text.t(MILESTONE_STATES[state]),
+                     'reason': tracking_text.receipt(v.get('last_reason')) if state in ('failed', 'inconclusive') else None, 'repairs': _repairs(v),
                      'checks': [{k: c.get(k) for k in ('run_id', 'seq', 'started', 'ended', 'recorded', 'result', 'artifact', 'state', 'seconds', 'by', 'lost', 'reason')}
                                 for c in mine],
                      'failures': len([c for c in mine if c.get('result') and c['result'] != 'pass']),
                      'last_result': last.get('result') if last else None, 'last_at': (last.get('recorded') or last.get('ended')) if last else None,
                      'check_seconds': sum(timed) if timed else None, 'untimed_checks': len(mine) - len(timed),
-                     'note': v.get('recheck_note') or (CURRENT_UNKNOWN if v.get('current_unknown') else None) or v.get('reuse_note')
-                             or (('bằng chứng không còn khớp bản hiện tại' + (': ' + '; '.join(dict.fromkeys(stale_words(r) for r in v['stale_reasons'])) if v.get('stale_reasons') else '')
-                                  + ('' if v.get('stale_reasons') else ' (mã đã đổi sau lần kiểm)'))[:200] + ('. ' + v['order_note'] if v.get('order_note') else '') if v.get('stale') else v.get('evidence_reason'))})
+                     'note': _fixed(v.get('recheck_note')) or (tracking_text.t(CURRENT_UNKNOWN) if v.get('current_unknown') else None) or _fixed(v.get('reuse_note'))
+                             or ((tracking_text.t('bằng chứng không còn khớp bản hiện tại') + (': ' + '; '.join(dict.fromkeys(stale_words(r) for r in v['stale_reasons'])) if v.get('stale_reasons') else '')
+                                  + ('' if v.get('stale_reasons') else tracking_text.t(' (mã đã đổi sau lần kiểm)')))[:200] + ('. ' + _fixed(v['order_note']) if v.get('order_note') else '') if v.get('stale') else _fixed(v.get('evidence_reason')))})
     return {'revision': revision, 'rows': rows, 'timed': any(c.get('started') and c.get('ended') for r in rows for c in r['checks']),
-            'basis': 'verdict.run_started → verdict.receipt_issued (thời gian chạy bộ kiểm) và verdict.recorded (kết quả); '
-                     'không phải thời gian làm việc; khoảng trống giữa hai lần kiểm không phải thời gian chờ'}
+            'basis': tracking_text.t('verdict.run_started → verdict.receipt_issued (thời gian chạy bộ kiểm) và verdict.recorded (kết quả); '
+                                     'không phải thời gian làm việc; khoảng trống giữa hai lần kiểm không phải thời gian chờ')}
 
 
 def _engine(state, engine_view, active, needs, acceptance, level, progress=None):
@@ -180,35 +189,38 @@ def _engine(state, engine_view, active, needs, acceptance, level, progress=None)
     assigned = lambda nid: _who((defs.get(nid) or {}).get('executor'))
     if held or failed:
         target = (held or failed)[0]
-        why = ('Phần việc ' + ', '.join(held) + ' bị giữ' + (': ' + str(nodes[held[0]].get('reason'))[:120] if nodes[held[0]].get('reason') else '')) if held \
-            else 'Phần việc ' + ', '.join(failed) + ' kiểm không đạt'
+        why = (tracking_text.t('Phần việc {ids} bị giữ').format(ids=', '.join(held)) + (': ' + str(nodes[held[0]].get('reason'))[:120] if nodes[held[0]].get('reason') else '')) if held \
+            else tracking_text.t('Phần việc {ids} kiểm không đạt').format(ids=', '.join(failed))
         if acceptance.get('open_findings'):
-            why += '. ' + acceptance['reason']
-        return 'fix', why, 'Sửa ' + title(target) + ' rồi kiểm lại', assigned(target), 'assigned' if assigned(target) else None
+            why += '. ' + tracking_text.finding_blocker(acceptance['reason'])
+        return 'fix', why, tracking_text.t('Sửa {target} rồi kiểm lại').format(target=title(target)), assigned(target), 'assigned' if assigned(target) else None
     if acceptance.get('open_findings') and not active:
-        return 'fix', acceptance['reason'], 'Sửa finding và kiểm lại đúng phạm vi', None, None
+        return 'fix', tracking_text.finding_blocker(acceptance['reason']), tracking_text.t('Sửa finding và kiểm lại đúng phạm vi'), None, None
     stalled = [nid for nid, p in (progress or {}).items() if p.get('status') == 'blocked' and nodes.get(nid, {}).get('phase') == 'running']
     if stalled:                     # the running attempt's own executor reported it is blocked: still running, not "needs a fix"
         why = (progress[stalled[0]].get('reason') or '')[:160]
-        return 'doing', 'Phần việc ' + ', '.join(stalled) + ' đang chạy nhưng báo bị chặn' + (': ' + why if why else ''), \
-            'Gỡ chặn cho ' + title(stalled[0]), assigned(stalled[0]), 'assigned' if assigned(stalled[0]) else None
+        return 'doing', tracking_text.t('Phần việc {ids} đang chạy nhưng báo bị chặn').format(ids=', '.join(stalled)) + (': ' + why if why else ''), \
+            tracking_text.t('Gỡ chặn cho {target}').format(target=title(stalled[0])), assigned(stalled[0]), 'assigned' if assigned(stalled[0]) else None
     if active:
         target = next((a.get('node') for a in active if a.get('node')), None)
-        return 'doing', 'Đang có lượt chạy' + (' của phần việc ' + target if target else ''), \
-            ('Chờ lượt chạy của ' + title(target) + ' kết thúc') if target else 'Chờ lượt chạy kết thúc', assigned(target) if target else None, \
-            'assigned' if target and assigned(target) else None
+        return 'doing', tracking_text.t('Đang có lượt chạy') + (tracking_text.t(' của phần việc {node}').format(node=target) if target else ''), \
+            tracking_text.t('Chờ lượt chạy của {target} kết thúc').format(target=title(target)) if target else tracking_text.t('Chờ lượt chạy kết thúc'), \
+            assigned(target) if target else None, 'assigned' if target and assigned(target) else None
     if produced:
-        return 'check', 'Phần việc ' + ', '.join(produced) + ' đã có đầu ra, chưa kiểm', 'Kiểm đầu ra của ' + title(produced[0]), CHECKER, 'checker'
+        return 'check', tracking_text.t('Phần việc {ids} đã có đầu ra, chưa kiểm').format(ids=', '.join(produced)), \
+            tracking_text.t('Kiểm đầu ra của {target}').format(target=title(produced[0])), tracking_text.t(CHECKER), 'checker'
     if level == 'verified':
-        if acceptance.get('ready'): return 'accept', 'Mọi phần việc đã kiểm đạt', 'Bạn nghiệm thu hoặc nêu điều chưa đạt', OWNER, 'owner'
-        return 'check', acceptance.get('reason') or 'Chờ kiểm đủ điều kiện bàn giao', 'Hoàn tất kiểm bàn giao', CHECKER, 'checker'
+        if acceptance.get('ready'):
+            return 'accept', tracking_text.t('Mọi phần việc đã kiểm đạt'), tracking_text.t('Bạn nghiệm thu hoặc nêu điều chưa đạt'), tracking_text.t(OWNER), 'owner'
+        return 'check', acceptance.get('reason') or tracking_text.t('Chờ kiểm đủ điều kiện bàn giao'), tracking_text.t('Hoàn tất kiểm bàn giao'), tracking_text.t(CHECKER), 'checker'
     if not nodes:
-        return 'todo', 'Đã duyệt, chưa có kế hoạch nội bộ', 'Lập kế hoạch nội bộ (engine revise)', None, None
+        return 'todo', tracking_text.t('Đã duyệt, chưa có kế hoạch nội bộ'), tracking_text.t('Lập kế hoạch nội bộ (engine revise)'), None, None
     started = any(r.get('attempt') or r.get('state') not in (None, 'none') for r in nodes.values())
     if pending:
-        return ('doing' if started else 'todo'), ('Chờ bắt đầu phần việc ' + ', '.join(pending)) if started else 'Đã duyệt, chưa phần việc nào bắt đầu', \
-            'Bắt đầu ' + title(pending[0]), assigned(pending[0]), 'assigned' if assigned(pending[0]) else None
-    return 'unknown', 'Không có phần việc đang chạy, bị giữ hay chờ; sổ không đủ để kết luận', None, None, None
+        return ('doing' if started else 'todo'), tracking_text.t('Chờ bắt đầu phần việc {ids}').format(ids=', '.join(pending)) if started \
+            else tracking_text.t('Đã duyệt, chưa phần việc nào bắt đầu'), \
+            tracking_text.t('Bắt đầu {target}').format(target=title(pending[0])), assigned(pending[0]), 'assigned' if assigned(pending[0]) else None
+    return 'unknown', tracking_text.t('Không có phần việc đang chạy, bị giữ hay chờ; sổ không đủ để kết luận'), None, None, None
 
 
 def _then_owner(views, blockers):
@@ -217,7 +229,7 @@ def _then_owner(views, blockers):
     ids = [v['id'] for v in views]
     first = min((ids.index(b) for b in blockers if b in ids), default=None)
     mine = next((v for v in views[first + 1:] if v.get('verifier') == 'owner-manual' and v.get('state') != 'passed'), None) if first is not None else None
-    return ' trước khi bạn thử mốc ' + str(mine['id']) if mine else ''
+    return tracking_text.t(' trước khi bạn thử mốc {id}').format(id=mine['id']) if mine else ''
 
 
 def _plain(views, rows, acceptance, level, has_started):
@@ -228,37 +240,45 @@ def _plain(views, rows, acceptance, level, has_started):
     failed, checking, recheck, unclear, unknown, left = (having(s) for s in ('failed', 'checking', 'recheck', 'inconclusive', 'unknown', 'pending'))
     def why(mid): return by_id[mid].get('reason')
     if checking:
-        return 'check', 'Đang kiểm mốc ' + _names(checking), 'Chờ kết quả kiểm ' + _names(checking), CHECKER, 'checker', None
+        return 'check', tracking_text.t('Đang kiểm mốc {names}').format(names=_names(checking)), \
+            tracking_text.t('Chờ kết quả kiểm {names}').format(names=_names(checking)), tracking_text.t(CHECKER), 'checker', None
     if failed:
-        return 'fix', 'Mốc ' + _names(failed) + ' kiểm không đạt' + (': ' + why(failed[0]) if why(failed[0]) else ''), \
-            'Sửa và kiểm lại mốc ' + _names(failed) + _then_owner(views, failed), None, None, None
+        return 'fix', tracking_text.t('Mốc {names} kiểm không đạt').format(names=_names(failed)) + (': ' + why(failed[0]) if why(failed[0]) else ''), \
+            tracking_text.t('Sửa và kiểm lại mốc {names}').format(names=_names(failed)) + _then_owner(views, failed), None, None, None
     if unclear:
-        return 'check', 'Mốc ' + _names(unclear) + ' chưa kết luận được' + (': ' + why(unclear[0]) if why(unclear[0]) else '') + '; đây không phải kiểm không đạt', \
-            'Kiểm môi trường chạy (máy bận, mạng, thời hạn của bộ kiểm) rồi chạy lại bộ kiểm mốc ' + _names(unclear) + _then_owner(views, unclear), None, None, LABELS['inconclusive']
+        return 'check', tracking_text.t('Mốc {names} chưa kết luận được').format(names=_names(unclear)) + (': ' + why(unclear[0]) if why(unclear[0]) else '') \
+            + tracking_text.t('; đây không phải kiểm không đạt'), \
+            tracking_text.t('Kiểm môi trường chạy (máy bận, mạng, thời hạn của bộ kiểm) rồi chạy lại bộ kiểm mốc {names}').format(names=_names(unclear)) \
+            + _then_owner(views, unclear), None, None, tracking_text.t(LABELS['inconclusive'])
     if recheck:
         notes = [by_id[m].get('note') for m in recheck if by_id[m].get('note')]
-        return 'check', 'Mốc ' + _names(recheck) + ' từng đạt trên bản trước, cần kiểm lại trên bản đang xem: lần đạt trước không còn được tính' + ((' vì ' + notes[0]) if notes else ''), \
-            'Kiểm lại mốc ' + _names(recheck) + _then_owner(views, recheck), None, None, LABELS['recheck']
+        return 'check', tracking_text.t('Mốc {names} từng đạt trên bản trước, cần kiểm lại trên bản đang xem: lần đạt trước không còn được tính').format(names=_names(recheck)) \
+            + (tracking_text.t(' vì {note}').format(note=notes[0]) if notes else ''), \
+            tracking_text.t('Kiểm lại mốc {names}').format(names=_names(recheck)) + _then_owner(views, recheck), None, None, tracking_text.t(LABELS['recheck'])
     if unknown:
-        return 'unknown', 'Mốc ' + _names(unknown) + ': ' + CURRENT_UNKNOWN, \
-            'Mở lại khi đọc được thư mục dự án, hoặc kiểm lại mốc ' + _names(unknown) + _then_owner(views, unknown), None, None, LABELS['unknown']
+        return 'unknown', tracking_text.t('Mốc {names}: ').format(names=_names(unknown)) + tracking_text.t(CURRENT_UNKNOWN), \
+            tracking_text.t('Mở lại khi đọc được thư mục dự án, hoặc kiểm lại mốc {names}').format(names=_names(unknown)) + _then_owner(views, unknown), \
+            None, None, tracking_text.t(LABELS['unknown'])
     mine = owner_try(views)
     if mine is not None:          # UI58 MC: an owner-manual milestone is the owner's to try and record, never AI work ("chưa rõ ai làm")
         before = [v['id'] for v in views[:views.index(mine)]]
-        return 'accept', ('Các mốc ' + _names(before) + ' đã đạt; mốc ' if before else 'Mốc ') + str(mine['id']) \
-            + ' do bạn tự thử và ghi kết quả (bộ kiểm OneCrew không kiểm mốc này), rồi bạn nghiệm thu', owner_try_step(mine), OWNER, 'owner', LABELS['owner_try']
+        head = tracking_text.t('Các mốc {names} đã đạt; mốc ').format(names=_names(before)) if before else tracking_text.t('Mốc ')
+        return 'accept', head + str(mine['id']) + tracking_text.t(' do bạn tự thử và ghi kết quả (bộ kiểm OneCrew không kiểm mốc này), rồi bạn nghiệm thu'), \
+            owner_try_step(mine), tracking_text.t(OWNER), 'owner', tracking_text.t(LABELS['owner_try'])
     plain = _plain_rest(views, left, acceptance, level, has_started)
     return plain + (None,)
 
 
 def _plain_rest(views, left, acceptance, level, has_started):
     if level == 'verified' or not left:
-        if acceptance.get('ready'): return 'accept', 'Mọi mốc đã kiểm đạt', 'Bạn nghiệm thu hoặc nêu điều chưa đạt', OWNER, 'owner'
-        return 'check', acceptance.get('reason') or 'Mọi mốc có kết quả đạt, chưa đủ điều kiện nghiệm thu', 'Hoàn tất kiểm bàn giao', None, None
+        if acceptance.get('ready'):
+            return 'accept', tracking_text.t('Mọi mốc đã kiểm đạt'), tracking_text.t('Bạn nghiệm thu hoặc nêu điều chưa đạt'), tracking_text.t(OWNER), 'owner'
+        return 'check', acceptance.get('reason') or tracking_text.t('Mọi mốc có kết quả đạt, chưa đủ điều kiện nghiệm thu'), tracking_text.t('Hoàn tất kiểm bàn giao'), None, None
     then = _then_owner(views, left[:1])
+    step = tracking_text.t('Làm và kiểm mốc {id}').format(id=left[0])
     if not has_started:
-        return 'todo', 'Đã duyệt, chưa có lần kiểm nào', 'Làm và kiểm mốc ' + left[0] + then, None, None
-    return 'doing', 'Chưa kiểm mốc ' + _names(left), 'Làm và kiểm mốc ' + left[0] + then, None, None
+        return 'todo', tracking_text.t('Đã duyệt, chưa có lần kiểm nào'), step + then, None, None
+    return 'doing', tracking_text.t('Chưa kiểm mốc {names}').format(names=_names(left)), step + then, None, None
 
 
 def situation(*, state, views, checks, engine_view, attempts, active, requests, needs, acceptance, level, has_started, guidance, status_kind, status_reason,
@@ -271,81 +291,85 @@ def situation(*, state, views, checks, engine_view, attempts, active, requests, 
     live_checks = [r['id'] for r in rows if r['state'] == 'checking']
     by, by_text, next_text, src, label = None, None, None, ['tracking.situation'], None
     if state['status'] == 'accepted':
-        stage, reason = 'done', 'Bạn đã nghiệm thu'
+        stage, reason = 'done', tracking_text.t('Bạn đã nghiệm thu')
     elif state['status'] == 'closed':
-        stage, reason = 'closed', 'Plan đã đóng; đóng không phải nghiệm thu'
+        stage, reason = 'closed', tracking_text.t('Plan đã đóng; đóng không phải nghiệm thu')
     elif state['status'] == 'stopped_with_report' or ((guidance or {}).get('state') == 'stopped' and not active):
         stage = 'stopped'
         stop = state['stopped'].get(state['latest']) or {}
-        reason = ('Dừng có báo cáo ở mốc ' + str(stop.get('milestone') or '?') + (': ' + stop_words(stop['reason']) if stop.get('reason') else '')) \
-            if state['status'] == 'stopped_with_report' else str((guidance or {}).get('reason') or 'OneCrew đã dừng việc này')[:200]
-        next_text = 'Đọc báo cáo dừng và quyết định đi tiếp hay kết thúc'
+        reason = (tracking_text.t('Dừng có báo cáo ở mốc {id}').format(id=stop.get('milestone') or '?') + (': ' + stop_words(stop['reason']) if stop.get('reason') else '')) \
+            if state['status'] == 'stopped_with_report' else tracking_text.t(str((guidance or {}).get('reason') or 'OneCrew đã dừng việc này'))[:200]
+        next_text = tracking_text.t('Đọc báo cáo dừng và quyết định đi tiếp hay kết thúc')
     elif state['status'] == 'proposed' and not has_started:
-        stage, reason = 'todo', f"Kế hoạch bản {state['latest']} chưa được duyệt"
+        stage, reason = 'todo', tracking_text.t('Kế hoạch bản {revision} chưa được duyệt').format(revision=state['latest'])
     elif unknown_attempts:
-        stage, reason = 'unknown', 'Lượt chạy ' + ', '.join(str(a.get('id'))[:16] for a in unknown_attempts[:2]) + ' mất tín hiệu: kết quả chưa xác định'
-        next_text = 'Đối chiếu lượt chạy trước khi làm tiếp (engine reconcile)'
+        stage, reason = 'unknown', tracking_text.t('Lượt chạy {ids} mất tín hiệu: kết quả chưa xác định').format(
+            ids=', '.join(str(a.get('id'))[:16] for a in unknown_attempts[:2]))
+        next_text = tracking_text.t('Đối chiếu lượt chạy trước khi làm tiếp (engine reconcile)')
     elif lost_checks and not live_checks:
         mid, c = lost_checks[-1]
-        stage, reason = 'unknown', f"Lần kiểm mốc {mid} mất tín hiệu ({'tiến trình không còn' if c.get('lost') == 'process_gone' else 'quá hạn chạy'}): kết quả chưa xác định"
-        next_text = 'Kiểm lại mốc ' + mid
+        stage, reason = 'unknown', tracking_text.t('Lần kiểm mốc {id} mất tín hiệu ({why}): kết quả chưa xác định').format(
+            id=mid, why=tracking_text.t('tiến trình không còn') if c.get('lost') == 'process_gone' else tracking_text.t('quá hạn chạy'))
+        next_text = tracking_text.t('Kiểm lại mốc {names}').format(names=mid)
     elif engine_view is None and acceptance.get('open_findings') and not active and not any(r['state'] in ('failed', 'inconclusive', 'checking') for r in rows):
-        stage, reason, next_text = 'fix', acceptance['reason'], 'Sửa finding và kiểm lại đúng phạm vi'
+        stage, reason, next_text = 'fix', tracking_text.finding_blocker(acceptance['reason']), tracking_text.t('Sửa finding và kiểm lại đúng phạm vi')
     elif engine_view is not None:
         stage, reason, next_text, by_text, by = _engine(state, engine_view, active, needs, acceptance, level, progress)
         g = guidance or {}
         if g.get('owner_only') and not active:       # the engine's own next step says only the owner can take it (e.g. amend_grant: handoff blocked)
             if g.get('state') in ('stopped', 'handoff_blocked'): stage = 'stopped'
-            owner_reason = str(g.get('reason') or '')[:200]
+            owner_reason = tracking_text.t(str(g.get('reason') or ''))[:200]
             if owner_reason and owner_reason != reason:
                 reason = reason + '. ' + owner_reason if acceptance.get('open_findings') else owner_reason
-            next_text = OWNER_STEPS.get(g.get('kind'), 'Quyết định của bạn theo bước tiếp theo của OneCrew')
-            by, by_text = 'owner', OWNER
+            next_text = tracking_text.t(OWNER_STEPS.get(g.get('kind'), 'Quyết định của bạn theo bước tiếp theo của OneCrew'))
+            by, by_text = 'owner', tracking_text.t(OWNER)
             src.append('engine.next_action:' + str(g.get('kind')))
     elif views:
         stage, reason, next_text, by_text, by, label = _plain(views, rows, acceptance, level, has_started)
     else:
-        stage, reason = 'unknown', status_reason or 'Hợp đồng không đọc được; không suy được trạng thái'
+        stage, reason = 'unknown', status_reason or tracking_text.t('Hợp đồng không đọc được; không suy được trạng thái')
     owner_needs = [n for n in (needs or []) if n.get('kind') in ('approve', 'request', 'accept', 'stopped', 'owner_try')]
     if owner_needs:
         n = owner_needs[0]
-        by, by_text = 'owner', OWNER
+        by, by_text = 'owner', tracking_text.t(OWNER)
         if n['kind'] == 'request' and state['status'] == 'stopped_with_report' and not n.get('owner_ask'):
-            next_text = OWNER_STEPS['owner_decision']          # #58: the stop question the verifier writes is in English; the decision in the owner's words
+            next_text = tracking_text.t(OWNER_STEPS['owner_decision'])          # #58: the stop question the verifier writes is in English; the decision in the owner's words
         else:
-            next_text = n.get('owner_ask') or {'approve': 'Duyệt hoặc yêu cầu sửa kế hoạch', 'accept': 'Nghiệm thu hoặc nêu điều chưa đạt',
-                                              'stopped': 'Quyết định sau khi dừng', 'request': 'Trả lời câu hỏi',
-                                              'owner_try': 'Bạn thử và ghi kết quả mốc chờ bạn'}[n['kind']] \
+            next_text = n.get('owner_ask') or tracking_text.t({'approve': 'Duyệt hoặc yêu cầu sửa kế hoạch', 'accept': 'Nghiệm thu hoặc nêu điều chưa đạt',
+                                                               'stopped': 'Quyết định sau khi dừng', 'request': 'Trả lời câu hỏi',
+                                                               'owner_try': 'Bạn thử và ghi kết quả mốc chờ bạn'}[n['kind']]) \
                 + (': ' + str(n.get('question'))[:140] if n['kind'] == 'request' and n.get('question') else '')
         src.append('needs_user:' + n['kind'])
     if stage in ('done', 'closed'): next_text, by, by_text = None, None, None
-    if not by_text and next_text: by_text = NO_HANDLER
+    if not by_text and next_text: by_text = tracking_text.t(NO_HANDLER)
     running = [a for a in active if a.get('status') in ('reserved', 'running')]
     if running:
-        names = [('phần việc ' + a['node']) if a.get('node') else ('lượt ' + str(a.get('attempt'))[:12]) for a in running]
+        names = [tracking_text.t('phần việc {node}').format(node=a['node']) if a.get('node') else tracking_text.t('lượt {attempt}').format(attempt=str(a.get('attempt'))[:12])
+                 for a in running]
         # the latest sourced signal of a running attempt: its start or its executor's last progress observation; how old it is, not a verdict on it
         signals = [a.get('since') for a in running] + [((progress or {}).get(a.get('node')) or {}).get('observed_at') or ((progress or {}).get(a.get('node')) or {}).get('received_at')
                                                         for a in running if a.get('node')]
         stamps = [t for t in (_at(x) for x in signals if x) if t]
-        activity = {'running': True, 'text': 'Sổ ghi lượt chạy đang mở: ' + ', '.join(names), 'since': min((a.get('since') for a in running if a.get('since')), default=None),
+        activity = {'running': True, 'text': tracking_text.t('Sổ ghi lượt chạy đang mở: ') + ', '.join(names), 'since': min((a.get('since') for a in running if a.get('since')), default=None),
                     'last_signal': _iso(max(stamps)) if stamps else None}
     elif live_checks:
         starts = [c.get('started') for r in rows if r['id'] in live_checks for c in r['checks'] if c.get('state') == 'open']
-        activity = {'running': True, 'text': 'Đang chạy bộ kiểm mốc ' + _names(live_checks), 'since': min([s for s in starts if s], default=None)}
+        activity = {'running': True, 'text': tracking_text.t('Đang chạy bộ kiểm mốc {names}').format(names=_names(live_checks)), 'since': min([s for s in starts if s], default=None)}
     else:
-        activity = {'running': False, 'text': NOTHING_RUNS, 'since': None}
+        activity = {'running': False, 'text': tracking_text.t(NOTHING_RUNS), 'since': None}
     activity.setdefault('last_signal', None)
     # #58: a pass that needs a recheck, or that could not be compared with the project now, is not counted
     passed = len([v for v in views if v.get('state') == 'passed' and not v.get('stale') and not v.get('current_unknown')]) if views and engine_view is None else None
-    milestones = {'passed': passed, 'total': len(views), 'text': f'Đạt {passed}/{len(views)} mốc',
-                  'note': 'số mốc đạt, không phải phần trăm công việc'} if passed is not None else None
+    milestones = {'passed': passed, 'total': len(views), 'text': tracking_text.t('Đạt {passed}/{total} mốc').format(passed=passed, total=len(views)),
+                  'note': tracking_text.t('số mốc đạt, không phải phần trăm công việc')} if passed is not None else None
     # #58: the repair rounds of the milestone in trouble, and a warning when the next check is its last try. A warning is not a decision: the
     # owner decides only once the plan stops (milestone.stopped -> a request), which `needs` carries.
     focus = next((r for r in rows if r['state'] in ('failed', 'inconclusive')), None) if stage not in ('done', 'closed', 'stopped') else None
     repairs = dict(focus['repairs'], milestone=focus['id']) if focus and focus.get('repairs') else None
-    warning = (f"Mốc {focus['id']} đã dùng hết {repairs['max']} lượt sửa: nếu lần kiểm tới vẫn không đạt, việc sẽ dừng và chờ bạn quyết định. "
-               'Đây là cảnh báo, bạn chưa cần làm gì.') if repairs and repairs['left'] == 0 and not owner_needs else None
-    return {'stage': stage, 'label': label or STAGES[stage], 'reason': reason, 'next': next_text, 'next_by': by,
+    warning = tracking_text.t('Mốc {id} đã dùng hết {max} lượt sửa: nếu lần kiểm tới vẫn không đạt, việc sẽ dừng và chờ bạn quyết định. '
+                              'Đây là cảnh báo, bạn chưa cần làm gì.').format(id=focus['id'], max=repairs['max']) \
+        if repairs and repairs['left'] == 0 and not owner_needs else None
+    return {'stage': stage, 'label': label or tracking_text.t(STAGES[stage]),'reason': reason, 'next': next_text, 'next_by': by,
             'next_by_text': by_text if next_text else None, 'activity': activity, 'milestones': milestones,
             'repairs': repairs, 'warning': warning,
             'no_owner_decision': not owner_needs and by != 'owner', 'source': src}
@@ -368,18 +392,20 @@ def validity(state, views, rows, engine_view, current, as_of=None, reused=False)
     if engine_view is not None or not views: return None
     by_id = {r['id']: r for r in rows or []}
     def having(st): return [v['id'] for v in views if (by_id.get(v['id']) or {}).get('state', v.get('state')) == st]
-    when = (' (theo lần so của trang việc lúc ' + _clock(as_of) + '; mã đổi sau lúc đó chỉ thấy khi mở lại việc)') if reused and as_of else ''
+    when = tracking_text.t(' (theo lần so của trang việc lúc {clock}; mã đổi sau lúc đó chỉ thấy khi mở lại việc)').format(clock=_clock(as_of)) if reused and as_of else ''
     def out(kind, text, compared=None):
-        return {'kind': kind, 'label': VALIDITY[kind], 'text': text + (when if compared else ''), 'as_of': as_of if compared else None,
+        return {'kind': kind, 'label': tracking_text.t(VALIDITY[kind]), 'text': text + (when if compared else ''), 'as_of': as_of if compared else None,
                 'compared': bool(compared)}
-    if state.get('status') == 'accepted': return out('accepted', 'Bạn đã nghiệm thu bản đã giao; kết quả đọc theo lần nghiệm thu')
-    if having('stopped'): return out('failed', 'Mốc ' + _names(having('stopped')) + ' đã dừng vì không đạt sau khi dùng hết giới hạn sửa của kế hoạch')
-    if having('failed'): return out('failed', 'Mốc ' + _names(having('failed')) + ' kiểm không đạt trên lần kiểm mới nhất')
-    if having('inconclusive'): return out('inconclusive', 'Lần kiểm mới nhất của mốc ' + _names(having('inconclusive')) + ' không ra kết luận (ví dụ hết giờ)')
-    if having('recheck'): return out('recheck', RECHECK_TEXT.format(ids=_names(having('recheck'))), current in ('compared', 'unknown'))
-    if having('unknown') or current == 'unknown': return out('unknown', CURRENT_UNKNOWN, True)
+    if state.get('status') == 'accepted': return out('accepted', tracking_text.t('Bạn đã nghiệm thu bản đã giao; kết quả đọc theo lần nghiệm thu'))
+    if having('stopped'):
+        return out('failed', tracking_text.t('Mốc {names} đã dừng vì không đạt sau khi dùng hết giới hạn sửa của kế hoạch').format(names=_names(having('stopped'))))
+    if having('failed'): return out('failed', tracking_text.t('Mốc {names} kiểm không đạt trên lần kiểm mới nhất').format(names=_names(having('failed'))))
+    if having('inconclusive'):
+        return out('inconclusive', tracking_text.t('Lần kiểm mới nhất của mốc {names} không ra kết luận (ví dụ hết giờ)').format(names=_names(having('inconclusive'))))
+    if having('recheck'): return out('recheck', tracking_text.t(RECHECK_TEXT).format(ids=_names(having('recheck'))), current in ('compared', 'unknown'))
+    if having('unknown') or current == 'unknown': return out('unknown', tracking_text.t(CURRENT_UNKNOWN), True)
     passed = having('passed')
-    if not passed: return out('none', 'Chưa mốc nào có lần kiểm đạt')
-    if current == 'compared': return out('valid', 'Các mốc đã đạt (' + _names(passed) + ') còn khớp với bản hiện tại của dự án', True)
-    if current == 'copy': return out('not_compared', 'Đạt theo lần kiểm ghi trong bản sao sổ. Đã tắt so với bản hiện tại.')
-    return out('not_compared', 'Danh sách chưa so việc này với bản hiện tại của dự án (danh sách không băm từng dự án); mở việc để so')
+    if not passed: return out('none', tracking_text.t('Chưa mốc nào có lần kiểm đạt'))
+    if current == 'compared': return out('valid', tracking_text.t('Các mốc đã đạt ({names}) còn khớp với bản hiện tại của dự án').format(names=_names(passed)), True)
+    if current == 'copy': return out('not_compared', tracking_text.t('Đạt theo lần kiểm ghi trong bản sao sổ. Đã tắt so với bản hiện tại.'))
+    return out('not_compared', tracking_text.t('Danh sách chưa so việc này với bản hiện tại của dự án (danh sách không băm từng dự án); mở việc để so'))

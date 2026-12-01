@@ -11,7 +11,7 @@ import re
 from .. import contract_diff
 from ..ledger import LedgerError, content_hash
 from ..snapshots import Snapshots
-from . import namespaces, plan as plans, solution_link, step0, survey
+from . import namespaces, plan as plans, solution_link, step0, survey, tracking_text
 
 VERSION = 1
 STATUSES = ('pass', 'fail', 'skip', 'error', 'unknown')
@@ -69,7 +69,7 @@ class _Blobs:
                 self.cache[key] = value
             except (LedgerError, OSError, ValueError, TypeError):
                 self.cache[key] = None
-                self.limitations.append('Không đọc được receipt/definition/register: ' + str(key))
+                self.limitations.append(tracking_text.t('Không đọc được receipt/definition/register: ') + str(key))
         return self.cache[key]
 
     def exists(self, key):
@@ -104,14 +104,17 @@ def _solution(reader, conn, state, engine, limitations):
         except (LedgerError, OSError, ValueError, KeyError, TypeError):
             # Never echo a foreign SOL's payload or other-project metadata.
             view['source_solution'] = dict(ref, status='unavailable', payload=None)
-            limitations.append('SOL ghim không có, sai revision hoặc không thuộc project; chỉ hiện hợp đồng root.')
+            limitations.append(tracking_text.t('SOL ghim không có, sai revision hoặc không thuộc project; chỉ hiện hợp đồng root.'))
     try:
         check = step0.latest_proposal_check(conn, state['task_id'], display_revision)
         history = step0.proposal_history(reader, state['selector'], check.get('requirement_sha') if check else None, conn)
         view['card'] = _display(step0.card(contract, check, survey.states(conn, state['task_id']),
                                          step0._baseline(conn, state['task_id']), history=history))
+        estimate = view['card'].get('estimate') if isinstance(view['card'], dict) else None
+        if isinstance(estimate, dict) and estimate.get('status') == step0.NOT_ENOUGH_DATA:     # step0's fixed words (D5): shown, not compared
+            estimate['status'] = tracking_text.t(estimate['status'])
     except (LedgerError, OSError, ValueError, KeyError, TypeError):
-        limitations.append('Không có card bước 0 đọc được; mục tiêu và đầu ra lấy từ hợp đồng.')
+        limitations.append(tracking_text.t('Không có card bước 0 đọc được; mục tiêu và đầu ra lấy từ hợp đồng.'))
     return view, contract
 
 
@@ -140,7 +143,7 @@ def _changes(reader, state, events, blobs, root):
                 previous_definition = new
             else: differences = []
             row['diff'], row['diff_total'] = [_display(d) for d in differences[:DIFF_LIMIT]], len(differences)
-        except (LedgerError, OSError, ValueError, KeyError, TypeError): row['diff_error'] = 'Không đọc được nguồn diff.'
+        except (LedgerError, OSError, ValueError, KeyError, TypeError): row['diff_error'] = tracking_text.t('Không đọc được nguồn diff.')
         rows.append(row)
     return rows
 
@@ -229,13 +232,13 @@ def _checks(reader, state, events, root, blobs, engine, limitations):
                     cases.append({'id': case['id'], 'suite': case.get('suite') or cid,
                                   'status': _status(case.get('status') or case.get('result')) if proven else 'unknown',
                                   'check': cid})
-                else: limitations.append('Bỏ testcase metadata sai kiểu identity/suite; không suy tổng từ metadata lỗi.')
+                else: limitations.append(tracking_text.t('Bỏ testcase metadata sai kiểu identity/suite; không suy tổng từ metadata lỗi.'))
         for case in observed.get('testcases', []) if isinstance(observed.get('testcases'), list) else []:
             if (isinstance(case, dict) and isinstance(case.get('id'), str) and case['id']
                     and (case.get('suite') is None or isinstance(case['suite'], str))):
                 cases.append({'id': case['id'], 'suite': case.get('suite'),
                               'status': _status(case.get('status') or case.get('result')) if authentic else 'unknown', 'check': None})
-            else: limitations.append('Bỏ testcase metadata sai kiểu identity/suite; không suy tổng từ metadata lỗi.')
+            else: limitations.append(tracking_text.t('Bỏ testcase metadata sai kiểu identity/suite; không suy tổng từ metadata lỗi.'))
         all_proven = authentic and bool(check_rows) and all(c['authentic'] for c in check_rows)
         if p.get('result') == 'pass' and any(c['status'] != 'pass' for c in check_rows): all_proven = False
         if p.get('result') == 'fail' and not any(c['status'] == 'fail' for c in check_rows): all_proven = False
@@ -273,7 +276,7 @@ def _checks(reader, state, events, root, blobs, engine, limitations):
                         and reviewer.get('revision') == p.get('revision')):
                     run['actors'].append(_actor('reviewer', nid, run['attempt'],
                         dict(source, receipt=proof.get('reviewer_receipt'), check=check['id']), reviewer))
-        if not all_proven: limitations.append('Kiểm chưa đủ binding/evidence hợp lệ: ' + str(p.get('receipt')))
+        if not all_proven: limitations.append(tracking_text.t('Kiểm chưa đủ binding/evidence hợp lệ: ') + str(p.get('receipt')))
         runs.append(run); by_identity[identity] = run
     checks = [c for r in runs for c in r['checks']]
     cases = [c for r in runs for c in r['testcases']]
@@ -281,7 +284,7 @@ def _checks(reader, state, events, root, blobs, engine, limitations):
     return {'runs': runs, 'summary': {'runs': len(runs), 'checks': _counts(checks), 'check_executions': len(checks),
             'unique_checks': len({(r['node'], c['id']) for r in runs for c in r['checks']}),
             'testcases': dict(_counts(cases), executions=len(cases), unique=len(unique_cases)) if cases else None},
-            'coverage': 'Chỉ receipt có sự kiện phát hành và binding; số check không phải số testcase.'}
+            'coverage': tracking_text.t('Chỉ receipt có sự kiện phát hành và binding; số check không phải số testcase.')}
 
 
 def _outputs(state, events, root, engine, evidence_keys, checks, blobs, recheck=frozenset()):
@@ -318,13 +321,13 @@ def _outputs(state, events, root, engine, evidence_keys, checks, blobs, recheck=
         if not nid and node_id in recheck: stale = True                        # UX 13/11 (B2): the milestone view says this pass needs a recheck
         accepted = any(k == 'node.accepted' and b.get('node') == nid and b.get('generation') == gen
                        and b.get('internal_revision') == p.get('internal_revision') and s >= seq for s, k, b, _ in events) if nid else False
-        row = {'id': 'output:' + str(seq), 'node': node_id, 'title': _display(titles.get(nid) or node_id or 'Đầu ra'),
+        row = {'id': 'output:' + str(seq), 'node': node_id, 'title': _display(titles.get(nid) or node_id or tracking_text.t('Đầu ra')),
                'generation': gen, 'attempt': attempt, 'revision': p.get('revision'), 'internal_revision': p.get('internal_revision'),
                'artifact': artifact, 'receipt': p.get('receipt'), 'stored': artifact in evidence_keys,
                'openable': artifact in evidence_keys, 'inherited': inherited or bool(nid and not stale and
                     p.get('internal_revision') != (engine or {}).get('internal_revision')),
                'stale': stale, 'level': 'accepted' if accepted and proof else 'verified' if proof else 'failed' if failed else 'produced',
-               **({'stale_reason': 'cần kiểm lại'} if not nid and node_id in recheck else {}),
+               **({'stale_reason': tracking_text.t('cần kiểm lại')} if not nid and node_id in recheck else {}),
                'verification': [r['id'] for r in proof], 'source': source, 'sources': [source]}
         if inherited:
             row['from_generation'], row['from_attempt'] = p.get('generation'), p.get('continues_attempt')
@@ -342,7 +345,7 @@ def _finding_text(finding):
         structured = (finding.get('chars') or 0) > len(head) and head.lstrip().startswith(('{', '['))
     if head and not structured: return head
     criterion = (finding.get('check') or {}).get('spec') or finding.get('criterion') or finding.get('id')
-    return 'Không đạt: ' + str(criterion or 'chưa có mô tả tiêu chí')
+    return tracking_text.t('Không đạt: ') + str(criterion or tracking_text.t('chưa có mô tả tiêu chí'))
 
 
 def _findings(reader, conn, state, contract, engine, limitations):
@@ -356,7 +359,7 @@ def _findings(reader, conn, state, contract, engine, limitations):
                          category=f.get('category'), duplicate_of=f.get('duplicate_of'), recurrence_of=f.get('recurrence_of')))
                 for f in value.get('findings', [])]
     except (LedgerError, OSError, ValueError, KeyError, TypeError):
-        limitations.append('Không đọc được finding register; không suy số bug từ check fail.')
+        limitations.append(tracking_text.t('Không đọc được finding register; không suy số bug từ check fail.'))
         return []
 
 
@@ -410,15 +413,15 @@ def project(reader, conn, row, state, events, engine, evidence_keys, recheck=fro
     Events are the complete root history, independent of the visible timeline.
     Evidence links are limited to the pre-existing tracking evidence door.
     """
-    limitations = ['Nội dung hiển thị tối đa 1800 ký tự/trường, 40 mục/danh sách, 80 dòng diff; lịch sử sự kiện không cắt.',
-                   'Không có testcase có định danh trong receipt thì tổng testcase chưa xác định; finding không đồng nghĩa bug.',
-                   'Actor thiếu trong receipt là chưa xác định; pin được giao không chứng minh đã thực hiện.']
+    limitations = [tracking_text.t('Nội dung hiển thị tối đa 1800 ký tự/trường, 40 mục/danh sách, 80 dòng diff; lịch sử sự kiện không cắt.'),
+                   tracking_text.t('Không có testcase có định danh trong receipt thì tổng testcase chưa xác định; finding không đồng nghĩa bug.'),
+                   tracking_text.t('Actor thiếu trong receipt là chưa xác định; pin được giao không chứng minh đã thực hiện.')]
     blobs = _Blobs(reader, limitations)
     try: solution, contract = _solution(reader, conn, state, engine, limitations)
     except (LedgerError, OSError, ValueError, KeyError, TypeError):
         solution, contract = {'latest_revision': state['latest'], 'approved_revision': (state.get('approved') or {}).get('revision'),
             'effective_revision': None, 'contract': None, 'source_solution': None, 'card': None}, None
-        limitations.append('Không đọc được hợp đồng có hash hợp lệ; không suy quyền hay nội dung solution.')
+        limitations.append(tracking_text.t('Không đọc được hợp đồng có hash hợp lệ; không suy quyền hay nội dung solution.'))
     checks = _checks(reader, state, events, row['id'], blobs, engine, limitations)
     outputs = _outputs(state, events, row['id'], engine, set(evidence_keys), checks, blobs, recheck=recheck)
     definitions = ((engine or {}).get('definition') or {}).get('nodes', [])

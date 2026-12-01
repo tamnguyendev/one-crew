@@ -4,7 +4,7 @@ import re
 
 from ..ledger import LedgerError, content_hash
 from ..snapshots import Snapshots, bytes_hash, check_alone, scoped_path
-from . import tracking
+from . import tracking, tracking_text
 from .diagnostics import redact
 from .tracking_activity_diff import MAX_TEXT, _diff
 
@@ -269,6 +269,26 @@ def _round(conn, store, row, chain, lead, work, snapshot, prior):
         events.append(_event(job, 'lead', 'Claude', None, ack.get('acknowledged_at'),
                              'Đã nhận kết quả QA · ' + verdict, sha=commit, receipt=pins['lead-return.json'],
                              session=lead, verdict=verdict, detail=_text(ack.get('summary'))))
+
+
+def localize(chain):
+    """The titles of the chain's events in this view's language (unchanged in Vietnamese). `project` builds them in Vietnamese, so that the
+    chain hashes the same in both languages; paths and verdict codes stay."""
+    if not tracking_text.en():
+        return
+    word = tracking_text.t
+    for event in chain['events']:
+        kind = event['kind']
+        if kind == 'work':
+            event['title'] = word('Đã sửa ') + event['path']
+        elif kind == 'dispatch':
+            event['title'] = word('Giao phần việc ') + event['path']
+        elif kind == 'qa':
+            event['title'] = word('QA trả kết quả · ') + event['verdict']
+        elif kind == 'lead':
+            event['title'] = word('Đã nhận kết quả QA · ') + event['verdict']
+        else:                                   # merge, qa_dispatch: a fixed sentence
+            event['title'] = word(event['title'])
 
 
 def project(conn, state_root, root, project_id):
