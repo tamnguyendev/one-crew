@@ -445,11 +445,21 @@ class TestTraoDoi(unittest.TestCase):
                   # a scheme and its key after a name; more key shapes; more characters before the "@"
                   + '\nAuthorization: Bearer LEAK80\ntoken: Basic LEAK81\nmật khẩu: Basic LEAK87'
                   + '\nAKIALEAK82ABCDEFGHIJ xoxb-LEAK83-abc AIzaLEAK84' + 'a' * 29
-                  + "\no'LEAK85@x.com a/LEAK86@x.com\n" + word)
+                  + "\no'LEAK85@x.com a/LEAK86@x.com"
+                  # every kind of domain goes whole; a sentence with dots and no "@" stays
+                  + '\nalice@example.xn--p1ai bob@mail.co.uk c@sub-1.example.com d@[10.0.0.1]\nversion 1.2.3 tai file a.b\n' + word)
+        pieces = ('alice', 'p1ai', 'mail.co.uk', 'sub-1', '10.0.0.1')
         self.hook('sess-shapes', 'PreToolUse', tool_name='SendMessage', tool_use_id='tu-shapes', tool_input={'to': 'local_peer01', 'message': shapes})
+        files = ''.join(p.read_bytes().decode('utf-8', 'replace') for p in self.state.rglob('*') if p.is_file() and p.suffix in ('.jsonl', '.batch'))
+        self.assertEqual([x for x in pieces if x in files], [], 'in the outbox')
         self.hook('sess-shapes', 'Stop')
         record, = self.exchanges('sess-shapes')
         self.assertFalse('LEAK' in record['text'] or 'nguyễn' in record['text'], record['text'])
+        stored = json.dumps([p for _, _, p in self.events()], ensure_ascii=False)
+        shown = self.panel(self.page(self.index + '&session=' + key('sess-shapes')))
+        self.assertEqual([x for x in pieces if x in stored or x in shown], [], record['text'])
+        self.assertNotIn('bob', record['text'])
+        self.assertIn('version 1.2.3 tai file a.b', record['text'])
         self.assertIn(word, record['text'])
 
     def test_long_identifiers_that_share_a_start_stay_apart(self):

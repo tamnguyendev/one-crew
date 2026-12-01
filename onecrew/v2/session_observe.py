@@ -96,8 +96,9 @@ SECRET_MASKS = [
     (_PREFIXED_KEY, '[đã che khóa]'),
     # "mật khẩu: x", "mat khau=x", "mật mã: x"; the words without a separator are ordinary talk and stay
     (_credential(_VIETNAMESE_NAME, _BARE_VALUE), r'\1[withheld]'),
-    # letters with marks too ("nguyễn.x@..."), and the other characters an address may have before the "@"
-    (re.compile(r"""[\w.%+\-'/=!#$&*?^`{|}~]+[@＠][\w.-]+\.[^\W\d_]{2,}"""), '[đã che email]'),
+    # letters with marks too ("nguyễn.x@..."), and the other characters an address may have before the "@"; after it, any domain of two or more
+    # labels (letters, digits, hyphens: punycode "xn--p1ai" too) or an address literal "[10.0.0.1]"
+    (re.compile(r"""[\w.%+\-'/=!#$&*?^`{|}~]+[@＠](?:\[[^\]\s]+\]|[\w-]+(?:\.[\w-]+)+)"""), '[đã che email]'),
 ]
 
 
