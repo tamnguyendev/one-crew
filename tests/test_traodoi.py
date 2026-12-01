@@ -421,6 +421,64 @@ class TestTraoDoi(unittest.TestCase):
         self.assertNotEqual(said, unicodedata.normalize('NFC', said))
         self.withheld('sess-nfd', [said])
 
+    def test_a_doubled_or_open_quote_goes_to_the_closing_one_or_the_blank_line(self):
+        # the rest of the line after a closing quote may hold a quote that opens another value: it goes to its closing quote, or (none) to the
+        # next blank line or the end of the text
+        self.withheld('sess-open', ['password: "ab""\nLEAK1', 'mật khẩu: "ab""\ncd LEAK2"', 'password: "ab""LEAK3"', "api_key='ab''\nLEAK4'",
+                                    'token: `ab``\nLEAK5`', 'secret: "ab"" cd\nLEAK6', 'mat khau: "ab""\nLEAK7 va tiep', 'password: "x" y "z\nLEAK8'])
+        for text, rest in (('password: "ab""\nLEAK', ''), ('password: "a" ok "b" fine\nnext line "q"', '\nnext line "q"')):
+            self.assertEqual(session_observe._masked(text)[0], 'password: [withheld]' + rest)
+
+    # The probe of the coordinator and the forms of the reviews: each text holds a LEAK that _masked must not leave, the way it is written
+    # (D9 promised more than 80 forms, checked by machine).
+    LEAKING = [
+        'mật khẩu: "ab\\"LEAK1"', "mat khau='x\\'LEAK2'", 'mật khẩu: “abc LEAK3”', 'mật khẩu:\n\nLEAK5', 'password="ab\\"LEAK6"',
+        'password="ab""LEAK7"', "password='ab\\'LEAK8'", 'password=`ab\\`LEAK9`', 'password=LEAK11', '"password": "LEAK12"', 'token=LEAK13',
+        'secret: "LEAK14"', 'api_key="LEAK15"', 'PASSWORD = "ab\\"LEAK16"', 'Authorization: Bearer LEAK17abcdefghijklmnop', 'pwd=LEAK18',
+        'passwd: "LEAK19"', '{"password":"ab\\"LEAK20"}', 'password:\n```\nLEAK21\n```', 'mật khẩu:\n```\nLEAK22\n```', "api_key='x''LEAK23'",
+        'token: `ab cd LEAK24`', 'password: “ab\ncd LEAK25”', 'mật khẩu: “ab\ncd LEAK26”', 'password:\n~~~\nLEAK27\n~~~',
+        'password: |\n  LEAK28\n  LEAK29', 'password: >-\n  LEAK30', 'Mật khẩu mới: LEAK31', 'mật khẩu admin = LEAK32', 'mật mã: LEAK33',
+        unicodedata.normalize('NFD', 'mật khẩu: LEAK34'), 'secret: |\n  LEAK35\nnext: ok', 'mật khẩu:\n- LEAK36', 'mật khẩu:\n> LEAK37',
+        'mật khẩu:\n1. LEAK38', 'mật khẩu của tôi là: LEAK39', 'mật' + chr(0xA0) + 'khẩu: LEAK40', 'password:\n- LEAK41',
+        'password:\n- "ab\ncd LEAK42"', 'mật khẩu:\n- a\n- LEAK43', 'token:\n  x\n  LEAK44\n\nnext: ok', 'Passwords:\n- LEAK50\n- LEAK51',
+        'tokens: LEAK52', 'secrets: "LEAK53"', 'API key: "LEAK54"', 'Secret access key: "LEAK55"', 'Password for admin: "LEAK56"',
+        'Private key:\nLEAK57', 'mật khẩu:' + chr(0xA0) + 'LEAK58', 'mật' + chr(0xA0) + 'khẩu: LEAK59', 'password:' + chr(0xA0) + '"ab LEAK60"',
+        "'password' => 'LEAK61'", 'password := "LEAK62"', 'mat_khau_admin: "LEAK63"', 'matkhau1=LEAK64', 'Mật khẩu:\n\n- LEAK65\n\n- LEAK66',
+        'Mật khẩu đăng nhập hệ thống HIS của khoa nội: "LEAK67"', 'mật khẩu: -----BEGIN PRIVATE KEY-----\nLEAK68\n-----END PRIVATE KEY-----',
+        'password=-----BEGIN RSA PRIVATE KEY-----\nLEAK69\n-----END RSA PRIVATE KEY-----', 'token: ghp_LEAK70abc',
+        'lien he nguyễn.LEAK71@benhvien.vn nhe', 'khoa gho_LEAK72abcdef0123', 'dung sk-proj-LEAK73abcdefghij0123456789 nhe',
+        'mật khẩu: -----BEGIN CERTIFICATE-----\nLEAK74\n-----END CERTIFICATE-----', 'Authorization: Bearer LEAK80abc', 'token: Basic LEAK81xyz',
+        'khoa AKIALEAK82ABCDEFGHIJ', 'xoxb-LEAK83-abc', 'AIzaLEAK84abcdefghijklmnopqrstuvwxyz0123', "o'LEAK85@x.com", 'a/LEAK86@x.com',
+        'alice@example.xn--LEAK87p1ai', 'bob@mail.co.LEAK88uk', 'c@sub-1.LEAK89.example.com', 'd@[10.0.0.LEAK90]',
+        # a doubled or open quote after the value: it goes to its closing quote, or to the next blank line or the end of the text
+        'password: "ab""\nLEAK91', 'mật khẩu: "ab""\ncd LEAK92"', 'password: "ab""LEAK93"', "api_key='ab''\nLEAK94'", 'token: `ab``\nLEAK95`',
+        'secret: "ab"" cd\nLEAK96\n\nhet', 'password: "x" y "z\nLEAK97\n\nhet', 'mat khau: "a" b "c" d "e\nLEAK98',
+        # more prefixes of keys, and more addresses
+        'ghu_LEAK100abc', 'ghr_LEAK101abc', 'github_pat_LEAK102abc', 'sk-ant-LEAK103abc', 'xoxp-LEAK104-abc', 'e.LEAK105@a.b.c.vn',
+        'Dùng sk-' + 'LEAK106' * 4 + ' nhé', 'api key = "ab""\nLEAK107', 'access-key: LEAK108']
+    # the texts that are not secrets stay as they are
+    STAYING = ['Doc ky huong dan nay roi lam theo. KHONG-CHE-1', 'Mot cau binh thuong co chu sk-learn va task-list. KHONG-CHE-2',
+               'version 1.2.3 tai file a.b. KHONG-CHE-3', 'nhớ đổi mật khẩu định kỳ', 'duong dan D:/a/b.py:12']
+
+    def test_every_form_of_a_secret_is_masked(self):
+        self.assertGreater(len(set(self.LEAKING)), 80)
+        for text in self.LEAKING:
+            with self.subTest(text=text):
+                masked = session_observe._masked(text)[0]
+                self.assertNotIn('LEAK', masked)
+                self.assertNotEqual(masked, text)
+        for text in self.STAYING:
+            with self.subTest(text=text):
+                self.assertEqual(session_observe._masked(text)[0], text)
+
+    def test_known_limits_stay_as_recorded(self):
+        # Risks written in the contract, asserted as they are so that a change shows: an unquoted value with spaces loses its first word only,
+        # and a name that is on no list is not seen
+        self.assertEqual(session_observe._masked('mật khẩu: abc LEAK4')[0], 'mật khẩu: [withheld] LEAK4')
+        self.assertEqual(session_observe._masked('password: hunter2 LEAK10')[0], 'password: [withheld] LEAK10')
+        for name in ('pin', 'passphrase'):
+            self.assertEqual(session_observe._masked(name + ': LEAK')[0], name + ': LEAK')
+
     def test_a_key_block_is_masked_before_any_name(self):
         block = '-----BEGIN PRIVATE KEY-----\nU0VDUkVU\n-----END PRIVATE KEY-----'
         said = [f'mật khẩu: {block}', f'password={block}', f'token:\n{block}', block, 'mật khẩu: ' + block.replace('PRIVATE KEY', 'CERTIFICATE')]
