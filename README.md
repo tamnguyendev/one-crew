@@ -15,12 +15,13 @@ The local tracking page, captured from an invented sample ledger.
 ![Animation: choosing "Fix the login error" in the work list opens the job, then the diff of login.py is unfolded](docs/images/open-job-deep-view.gif)
 
 - **See what waits for you:** the work list counts the tasks that need you and shows which agent jobs are running or finished.
-- **Look behind "done":** for a job split between parallel workers, its page shows who was given which file, the recorded diff, the merge and the QA verdict.
+- **Look behind "done":** the page can show a job split among several workers: who was given which file, the recorded diff, the merge and the QA verdict.
+- **Not automatic yet:** OneCrew assigning and merging that work by itself is still being built; today the page shows what was recorded.
 - **Read-only:** looking at the page approves nothing and does not start or stop a worker.
 
 ![Work list of the tracking page: two tasks need you, four agent jobs and three sub-agents of a lead session](docs/images/jobs-tab.png)
 
-![Job page of "Fix the login error": QA passed, two workers were assigned a file each, and the diff of login.py is open](docs/images/job-deep-view.png)
+![Job page of "Fix the login error": QA passed, two Claude workers were assigned a file each, and the diff of login.py is open](docs/images/job-deep-view.png)
 
 ## Why OneCrew?
 

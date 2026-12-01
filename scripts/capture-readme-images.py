@@ -197,14 +197,16 @@ class Sample:
         self.event('job-checkout', 'entry.note', {'kind': 'decision', 'summary': 'Keep the current payment form fields.',
                                                    'provenance': {'source': 'claude'}}, 20)
         self.event('job-checkout', 'workflow.checkpoint', {'phase': 'running', 'verification': 'pending', 'acceptance': 'not_requested',
-                                                            'worker': {'provider': 'codex'}, 'receipts': []}, 18)
+                                                            'worker': {'provider': 'claude'}, 'receipts': []}, 18)
 
     def login_job(self):
         """A finished job: two workers, their diffs, the merge and two QA rounds."""
         task, commit = 'job-login', hashlib.sha1(b'shop-app sample merge').hexdigest()
         self.add_task(task, 'Fix the login error', 95)
-        units = [{'provider': 'kiro', 'file': 'login.py', 'assignment': 'Handle an unknown user without crashing.'},
-                 {'provider': 'codex', 'file': 'test_login.py', 'assignment': 'Add a test for the unknown user case.'}]
+        units = [{'provider': 'claude', 'file': 'login.py', 'assignment': 'Handle an unknown user without crashing.',
+                  'summary': 'Return nothing for an unknown user'},
+                 {'provider': 'claude', 'file': 'test_login.py', 'assignment': 'Add a test for the unknown user case.',
+                  'summary': 'Test the unknown user case'}]
         texts = {'login.py': (b'def login(user):\n    return user.name\n',
                               b'def login(user):\n    if user is None:\n        return None\n    return user.name\n'),
                  'test_login.py': (b'from login import login\n',
@@ -220,8 +222,8 @@ class Sample:
             new = texts[path][1]
             after = self.store.blob(new)
             snapshot = self.store.overlay(snapshot, {path: new}, [path])
-            attempt = 'attempt-' + provider
-            operation = {'unit': 'work:' + provider, 'stage': 'artifact-implementation', 'provider': provider, 'owned': [path],
+            attempt = f'attempt-{number}-{provider}'          # both workers are Claude, so the number keeps the two apart
+            operation = {'unit': f'work:{number}', 'stage': 'artifact-implementation', 'provider': provider, 'owned': [path],
                          'model': 'sample', 'base_sha256': before[path]}
             self.attempt(task, attempt, operation, 90 - number)
             receipt = {'root_task': task, 'attempt': attempt, 'operation': operation, 'provider': provider, 'candidate_path': path,
@@ -230,7 +232,7 @@ class Sample:
             key = self.blob(receipt)
             outputs.append({'revision': snapshot, 'base': base, 'stage': operation['unit'], 'attempt': attempt, 'file': path,
                             'provider': provider, 'file_sha256': after, 'receipt_blob': key,
-                            'summary': ('Return nothing for an unknown user' if provider == 'kiro' else 'Test the unknown user case')})
+                            'summary': unit['summary']})
             envelope = dict(receipt, receipt_blob=key)
             digest = hashlib.sha256(json.dumps(envelope, indent=2).encode()).hexdigest()
             packets.append({'provider': provider, 'attempt': attempt, 'sha256': digest, 'body': envelope})
