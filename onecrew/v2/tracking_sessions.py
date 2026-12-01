@@ -21,8 +21,8 @@ from .session_observe import EXCHANGE_KIND, SESSION_INPUT_LABELS, input_label
 from .tracking_dashboard import chip, icon
 
 KINDS = ('hook.observed', 'hook.logged', 'hook.blocked', 'hook.stop_blocked')
-# TRAODOI: the directions of an exchange record that are shown; a 'noi' record only joins keys
-EXCHANGE_WORDS = {'giao': 'Giao việc', 'tra': 'Trả về', 'gui': 'Gửi', 'nhan': 'Nhận'}
+# TRAODOI: the directions of an exchange record that are shown -> (the page's data-chieu mark, its word); an 'internal' record only joins keys
+EXCHANGE_WORDS = {'delegate': ('giao', 'Giao việc'), 'return': ('tra', 'Trả về'), 'send': ('gui', 'Gửi'), 'receive': ('nhan', 'Nhận')}
 EXCHANGES_SHOWN = 200
 LABELS = {**SESSION_INPUT_LABELS, 'ai_question': 'Câu hỏi của Claude',
           'subagent_start': 'Agent bắt đầu', 'subagent_stop': 'Agent kết thúc', 'background_shell': 'Mở lệnh nền',
@@ -312,12 +312,12 @@ def exchange_items(records):
         for other in r['keys'][1:]: parent[top(other)] = first
     handed = {}
     for r in records:
-        if r['direction'] == 'giao': handed.setdefault(top(r['keys'][0]), r['to']['name'])
+        if r['direction'] == 'delegate': handed.setdefault(top(r['keys'][0]), r['to']['name'])
     shown, replied = [], set()
     for r in records:
         if r['direction'] not in EXCHANGE_WORDS: continue
         group = top(r['keys'][0])
-        if r['direction'] == 'tra':
+        if r['direction'] == 'return':
             if group in replied: continue
             replied.add(group)
         shown.append((r, handed.get(group)))
@@ -335,7 +335,7 @@ def _party_words(party, name=None):
 
 def _exchange_item(r, handed):
     direction, sender, receiver, text = r['direction'], r['from'], r['to'], r['text']
-    if direction != 'tra':
+    if direction != 'return':
         who = _party_words(sender)
     elif handed or sender['name']:
         who = _party_words(sender, handed)
@@ -344,8 +344,9 @@ def _exchange_item(r, handed):
     label = r['label'] if r['label'] not in (None, handed, sender['name'], receiver['name']) else None
     cut = (f'<p class="small mut">{tracking_text.t("đã cắt, còn {n} ký tự").format(n=r["cut_from"] - len(text))}</p>'
            if r['cut_from'] else '')
-    return (f'<li data-chieu="{direction}"><span class="st1"><time title="{_clock(r["observed_at"])}">{_hm(r["observed_at"])}</time> '
-            f'<b>{tracking_text.t(EXCHANGE_WORDS[direction], "chieu")}</b> · {who} → {_party_words(receiver)}'
+    mark, word = EXCHANGE_WORDS[direction]
+    return (f'<li data-chieu="{mark}"><span class="st1"><time title="{_clock(r["observed_at"])}">{_hm(r["observed_at"])}</time> '
+            f'<b>{tracking_text.t(word, "chieu")}</b> · {who} → {_party_words(receiver)}'
             + (' · ' + _show(label) if label else '') + f'</span><p>{escape(text)}</p>{cut}</li>')
 
 

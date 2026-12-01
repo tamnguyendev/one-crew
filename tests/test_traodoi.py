@@ -190,7 +190,7 @@ class TestTraoDoi(unittest.TestCase):
         for r in records:
             with self.subTest(direction=r.get('direction'), text=str(r.get('text'))[:40]):
                 self.assertEqual((r.get('schema'), r.get('source')), (1, 'claude'))
-                self.assertIn(r.get('direction'), ('giao', 'tra', 'gui', 'nhan', 'noi'))
+                self.assertIn(r.get('direction'), ('delegate', 'return', 'send', 'receive', 'internal'))
                 for side in ('from', 'to'):
                     self.assertIsInstance(r.get(side), dict)
                     self.assertEqual(sorted(r[side]), ['id', 'name', 'role'])
@@ -232,7 +232,7 @@ class TestTraoDoi(unittest.TestCase):
     def test_messages_from_the_app_are_exchanges_not_owner_words(self):
         records = self.exchanges('sess-main')
         directions = {r.get('direction') for r in records if 'NHAN-PEER-QTX' in str(r.get('text'))}
-        self.assertEqual(directions, {'nhan'})
+        self.assertEqual(directions, {'receive'})
         prompts = [p.get('text') or '' for _, _, p in self.events('hook.observed') if p.get('observation') == 'owner_prompt']
         for marker in ('NHAN-PEER-QTX', 'TRA-BGB-QTX', 'TRA-BGA-QTX', 'SHELLNOTE-QTX'):
             self.assertFalse(any(marker in t for t in prompts), f'{marker} is recorded as words typed in the session')
@@ -282,7 +282,7 @@ class TestTraoDoi(unittest.TestCase):
     def test_masked_whole_before_the_cut_and_other_messages(self):
         records = self.exchanges('sess-other')
         app, = [r for r in records if r['text'].startswith('APPSEND-QTX')]
-        self.assertEqual((app['direction'], app['to']['id'], len(app['text']), app['cut_from']), ('gui', 'local_peer02', 2000, 2003))
+        self.assertEqual((app['direction'], app['to']['id'], len(app['text']), app['cut_from']), ('send', 'local_peer02', 2000, 2003))
         self.assertFalse('ghp_' in app['text'] or 'STRADDLE' in app['text'], 'part of a key is left at the cut')
         up, = [r for r in records if r['text'].startswith('UPWARD-QTX')]
         self.assertEqual((up['from']['role'], up['from']['id'], up['to']['role']), ('subagent', 'a-nested', 'lead'))

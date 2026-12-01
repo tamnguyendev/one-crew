@@ -343,16 +343,16 @@ def _rows(event, session, target):
 # ---- TRAODOI: what the agents tell each other --------------------------------------------------------------------------------------------------
 # One record per exchange, in its own event kind, with words no single tool owns (a Codex or Kiro writer later fills the same fields):
 # schema, source, session, direction, from/to {role, id, name}, keys, observed_at, text, cut_from, label; what only Claude names is under `host`.
-# direction: giao (given to a sub-agent), tra (its reply), gui (sent to another or a new session), nhan (received from one), noi (no text: it only
-# joins two keys). Records that share a key belong to one exchange.
+# direction: delegate (given to a sub-agent), return (its reply), send (to another or a new session), receive (from one), internal (no text: it
+# only joins two keys). Records that share a key belong to one exchange.
 EXCHANGE = 'exchange'                  # the observation of an outbox line that flush() writes as EXCHANGE_KIND, never as hook.observed
 EXCHANGE_KIND = 'hook.exchange'
 EXCHANGE_CUT = 2000
 # Only this much of a text is masked: the shared filters take quadratic time on a long run without spaces, and the hook has 10 seconds.
 MASK_WINDOW = 2 * EXCHANGE_CUT
 # PreToolUse: tool -> (direction, the fields that hold the text, first one wins)
-_SENDS = {'Agent': ('giao', ('prompt',)), 'Task': ('giao', ('prompt',)), 'SendMessage': ('gui', ('message', 'content')),
-          'mcp__ccd_session__start_session': ('gui', ('prompt',)), 'mcp__ccd_session_mgmt__send_message': ('gui', ('message',))}
+_SENDS = {'Agent': ('delegate', ('prompt',)), 'Task': ('delegate', ('prompt',)), 'SendMessage': ('send', ('message', 'content')),
+          'mcp__ccd_session__start_session': ('send', ('prompt',)), 'mcp__ccd_session_mgmt__send_message': ('send', ('message',))}
 _CROSS_SESSION = re.compile(r'<cross-session-message((?:\s+[\w-]+="[^"]*")*)\s*>')
 
 
@@ -413,7 +413,7 @@ def _exchange_found(event):
         direction, fields = _SENDS[tool]
         text = next((inputs[f] for f in fields if isinstance(inputs.get(f), str) and inputs[f].strip()), None)
         if text is None: return None
-        if direction == 'giao':
+        if direction == 'delegate':
             label = inputs.get('description')
             receiver = _party('subagent', name=label or inputs.get('subagent_type'))
         elif tool == 'mcp__ccd_session__start_session':
@@ -434,11 +434,11 @@ def _exchange_found(event):
         if not reply.strip():
             if not (isinstance(child, str) and child): return None
             reply = ''
-        return 'tra' if reply else 'noi', _party('subagent', child), caller, _keys(call=call, agent=child), reply, inputs.get('description')
+        return 'return' if reply else 'internal', _party('subagent', child), caller, _keys(call=call, agent=child), reply, inputs.get('description')
     if name == 'SubagentStop':
         text = event.get('last_assistant_message')
         if not (isinstance(text, str) and text.strip()): return None
-        return 'tra', _party('subagent', agent, event.get('agent_type')), _party('lead'), _keys(agent=agent), text, None
+        return 'return', _party('subagent', agent, event.get('agent_type')), _party('lead'), _keys(agent=agent), text, None
     message = _app_message(event.get('prompt')) if name == 'UserPromptSubmit' else None
     if not message: return None
     wrapper, head = message
@@ -447,13 +447,13 @@ def _exchange_found(event):
         sender = dict(re.findall(r'([\w-]+)="([^"]*)"', opening.group(1))) if opening else {}
         body = head[opening.end():] if opening else head
         text = ''.join(body.rsplit('</cross-session-message>', 1)).strip()       # what follows the closing tag is kept too
-        return 'nhan', _party('session', sender.get('from'), sender.get('from-name')), _party('lead'), [], text, None
+        return 'receive', _party('session', sender.get('from'), sender.get('from-name')), _party('lead'), [], text, None
     start, end = head.find('<result>'), head.rfind('</result>')
     result = head[start + len('<result>'):end].strip() if 0 <= start < end else ''
     outer = head[:start] if result else head                    # a result may quote these tags: the identifiers are read before it
     task, summary = _tagged(outer, 'task-id'), _tagged(outer, 'summary')
     keys = _keys(call=_tagged(outer, 'tool-use-id'), agent=task)
-    return 'tra', _party('subagent', task), _party('lead'), keys, result or summary or head, summary
+    return 'return', _party('subagent', task), _party('lead'), keys, result or summary or head, summary
 
 
 def _exchanges(event, session, target):
