@@ -413,6 +413,21 @@ class TestTraoDoi(unittest.TestCase):
         self.assertNotEqual(said, unicodedata.normalize('NFC', said))
         self.withheld('sess-nfd', [said])
 
+    def test_a_key_block_is_masked_before_any_name(self):
+        block = '-----BEGIN PRIVATE KEY-----\nU0VDUkVU\n-----END PRIVATE KEY-----'
+        said = [f'mật khẩu: {block}', f'password={block}', f'token:\n{block}', block, 'mật khẩu: ' + block.replace('PRIVATE KEY', 'CERTIFICATE')]
+        for n, text in enumerate(said):
+            self.hook('sess-pem', 'PreToolUse', tool_name='SendMessage', tool_use_id=f'tu-pem-{n}',
+                      tool_input={'to': 'local_peer01', 'message': f'PEM{n}-QTX {text}'})
+        files = ''.join(p.read_bytes().decode('utf-8', 'replace') for p in self.state.rglob('*') if p.is_file() and p.suffix in ('.jsonl', '.batch'))
+        self.assertFalse('U0VDUkVU' in files, 'in the outbox')
+        self.hook('sess-pem', 'Stop')
+        records = self.exchanges('sess-pem')
+        self.assertEqual(len(records), len(said))
+        self.assertEqual([r['text'] for r in records if 'U0VDUkVU' in r['text'] or '-----END' in r['text']], [])
+        self.assertFalse('U0VDUkVU' in json.dumps([p for _, _, p in self.events()], ensure_ascii=False), 'in the ledger')
+        self.assertFalse('U0VDUkVU' in self.panel(self.page(self.index + '&session=' + key('sess-pem'))), 'on the page')
+
     def test_long_identifiers_that_share_a_start_stay_apart(self):
         calls, agents = (['toolu_' + 'k' * 214 + end * 30 for end in 'AB'], ['a' + 'm' * 219 + end * 30 for end in 'AB'])
         for n in (1, 2):

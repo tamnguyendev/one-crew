@@ -80,13 +80,17 @@ def _credential(name, bare):
                       + r'|(?(below)|' + bare + r'))(?(below)' + _BLOCK + r')')
 
 
+# Secrets known by their own shape: a PEM block of any kind, whole; a key with a known prefix. For the exchange records they are masked FIRST
+# (_masked), before every pattern keyed on a name: such a pattern takes the first word of a value, which would eat the "-----BEGIN" of a block.
+_PEM_BLOCK = re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S)
+_PREFIXED_KEY = re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*')
 # The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
 # in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
 SECRET_MASKS = [
     # "mật khẩu: x", "mat khau=x", "mật mã: x"; the words without a separator are ordinary talk and stay
     (_credential(_VIETNAMESE_NAME, r'\S+'), r'\1[withheld]'),
-    (re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S), '[đã che khóa riêng]'),
-    (re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*'), '[đã che khóa]'),
+    (_PEM_BLOCK, '[đã che khóa riêng]'),
+    (_PREFIXED_KEY, '[đã che khóa]'),
     (re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'), '[đã che email]'),
 ]
 
@@ -380,6 +384,7 @@ def _masked(value):
     beyond the window it is only APPROXIMATE (the masked window plus the rest as it was)."""
     if not isinstance(value, str): return '', 0
     window = unicodedata.normalize('NFC', value[:MASK_WINDOW])       # a decomposed "mật khẩu" is the same name
+    window = _PREFIXED_KEY.sub('[withheld]', _PEM_BLOCK.sub('[withheld]', window))       # secrets known by their shape go before any name
     text = _BARE_CREDENTIAL.sub(r'\1[withheld]', _clean(_QUOTED_CREDENTIAL.sub(r'\1[withheld]', window), None))
     for pattern, word in SECRET_MASKS: text = pattern.sub(word, text)
     text = text.encode('utf-8', 'replace').decode('utf-8')       # a lone surrogate must not stop the hook from writing its rows
@@ -397,14 +402,19 @@ def _party(role, ident=None, name=None):
     return {'role': role, 'id': _short(ident, 200), 'name': _short(name, 200)}
 
 
+# The two tags the app opens a prompt with when it delivers a message: a background task's notification and another session's message. A prompt
+# that OPENS with one of them is an exchange, never owner words. Every other prompt, one that opens with <system-reminder> included, stays the
+# owner's words (owner_prompt).
+_APP_TAGS = ('task-notification', 'cross-session-message')
+_OPENING_TAG = re.compile(r'<([\w-]+)(?=[\s/>]|$)')
+
+
 def _app_message(prompt):
-    """(wrapper, the prompt from the wrapper on) of a message the app delivers as a prompt: another session's message or a background task's
-    notification. None for every other prompt."""
+    """(tag, the prompt from the tag on) when the prompt opens with one of _APP_TAGS; None for every other prompt."""
     if not isinstance(prompt, str): return None
-    head = prompt.lstrip(giao_viec._LEADING)
-    found = giao_viec._APP_WRAPPED.match(head)
-    wrapper = found.group(0)[1:] if found else None
-    return (wrapper, head) if wrapper in ('cross-session-message', 'task-notification') else None
+    head = prompt.lstrip(giao_viec._LEADING)     # drops only the blank space and byte-order mark before the tag, never a block of text
+    found = _OPENING_TAG.match(head)
+    return (found.group(1), head) if found and found.group(1) in _APP_TAGS else None
 
 
 def _tagged(text, tag):
