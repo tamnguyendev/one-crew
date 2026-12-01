@@ -54,9 +54,10 @@ _CHAT_CREDENTIAL = re.compile(
 # The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
 # in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
 SECRET_MASKS = [
-    # "mật khẩu: x", "mat khau=x" (the value may stand on the next line); the words without ':' or '=' are ordinary talk and stay
-    (re.compile(r"""(?i)((?:mật|mat)[ \t_-]*(?:khẩu|khau)["'`*]*[ \t]*[:=][ \t*`]*(?:\r?\n[ \t]*)?)(?:"[^"\n]*"|'[^'\n]*'|\S+)"""),
-     r'\1[withheld]'),
+    # "mật khẩu: x", "mat khau=x" (the value may stand lines below); the words without ':' or '=' are ordinary talk and stay. A value that opens
+    # with a quote goes with the rest of the line its quote ends on, or to the end of the text: no way of escaping a quote can leave a part.
+    (re.compile(r"""(?i)((?:mật|mat)[ \t_-]*(?:khẩu|khau)["'`*\\]*[ \t]*[:=][\s*`]*)"""
+                r"""(?:\\*(["'])(?:\\[\s\S]|(?!\2)[^\\])*(?:\2|\\?\Z)[^\n]*|[“‘«][^\n]*|\S+)"""), r'\1[withheld]'),
     (re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S), '[đã che khóa riêng]'),
     (re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*'), '[đã che khóa]'),
     (re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'), '[đã che email]'),
@@ -377,7 +378,11 @@ def _tagged(text, tag):
 
 
 def _keys(**named):
-    return [f'claude:{kind}:{_short(value, 200)}' for kind, value in named.items() if isinstance(value, str) and value]
+    """The keys that join records, made from each identifier AS IT IS (it is not exchange content; masking or cutting it could make two calls
+    one): a short plain identifier is kept, any other becomes the SHA-256 of the whole of it."""
+    return [f'claude:{kind}:' + (value if re.fullmatch(r'[A-Za-z0-9_-]{1,200}', value)
+                                 else 'sha256:' + hashlib.sha256(value.encode('utf-8', 'surrogatepass')).hexdigest())
+            for kind, value in named.items() if isinstance(value, str) and value]
 
 
 def _exchange_found(event):
@@ -443,7 +448,9 @@ def _exchanges(event, session, target):
     name, call, agent = event['hook_event_name'], _short(event.get('tool_use_id'), 200), _short(event.get('agent_id'), 200)
     masked, length = _masked(text)
     body = masked[:EXCHANGE_CUT]
-    spool_id = _digest(json.dumps([session, agent, call, name, EXCHANGE, direction])) if call else uuid.uuid4().hex
+    # from the whole identifiers, as the keys: cut ones would make the second of two long calls look like a replay, and drop it
+    spool_id = (_digest(json.dumps([session, event.get('agent_id'), event.get('tool_use_id'), name, EXCHANGE, direction])) if call
+                else uuid.uuid4().hex)
     return [{'observation': EXCHANGE, 'schema': 1, 'source': 'claude', 'session': session, 'direction': direction, 'from': sender, 'to': receiver,
              'keys': keys or ['claude:one:' + spool_id], 'observed_at': dt.datetime.now(dt.timezone.utc).isoformat(),
              'text': body, 'cut_from': length if length > len(body) else None, 'label': _short(label, 160),

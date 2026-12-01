@@ -325,6 +325,43 @@ class TestTraoDoi(unittest.TestCase):
         self.assertFalse('Zz*9' in record['text'], record['text'])
         self.assertIn('nhớ đổi mật khẩu định kỳ', record['text'])
 
+    def test_quoted_password_masked_whatever_the_escaping(self):
+        said = ['mật khẩu: "ab\\"LEAK"', "mat khau='x\\'LEAK2'", 'mật khẩu: "ab""LEAK3" xong', 'mat khau: "ab`"LEAK4"',
+                'mật khẩu: "ab\ncd LEAK5"', '{\\"matkhau\\": \\"ab LEAK6\\"}', 'mật khẩu: “ab LEAK7”', 'mat khau:\n\n```\nLEAK8\n```',
+                'mật khẩu: "ab LEAK9']
+        for n, text in enumerate(said):
+            self.hook('sess-quote', 'PreToolUse', tool_name='SendMessage', tool_use_id=f'tu-quote-{n}',
+                      tool_input={'to': 'local_peer01', 'message': f'QUOTE{n}-QTX {text}'})
+        stored = lambda: ''.join(p.read_bytes().decode('utf-8', 'replace') for p in self.state.rglob('*')
+                                 if p.is_file() and p.suffix in ('.jsonl', '.batch', '.rejected'))
+        self.assertFalse('LEAK' in stored(), 'in the outbox')
+        self.hook('sess-quote', 'Stop')
+        records = self.exchanges('sess-quote')
+        self.assertEqual(len(records), len(said))
+        self.assertEqual([r['text'] for r in records if 'LEAK' in r['text']], [])
+        self.assertFalse('LEAK' in json.dumps([p for _, _, p in self.events()], ensure_ascii=False), 'in the ledger')
+        panel = self.panel(self.page(self.index + '&session=' + key('sess-quote')))
+        self.assertEqual(len(self.items(panel)), len(said))
+        self.assertFalse('LEAK' in panel, 'on the page')
+
+    def test_long_identifiers_that_share_a_start_stay_apart(self):
+        calls, agents = (['toolu_' + 'k' * 214 + end * 30 for end in 'AB'], ['a' + 'm' * 219 + end * 30 for end in 'AB'])
+        for n in (1, 2):
+            self.hook('sess-longid', 'PreToolUse', tool_name='Agent', tool_use_id=calls[n - 1],
+                      tool_input={'description': f'Viec dai {n}', 'prompt': f'LONGGIVE{n}-QTX'})
+            self.hook('sess-longid', 'PostToolUse', tool_name='Agent', tool_use_id=calls[n - 1], tool_input={},
+                      tool_response={'status': 'async_launched', 'agentId': agents[n - 1]})
+        for n in (2, 1):
+            self.hook('sess-longid', 'SubagentStop', agent_id=agents[n - 1], last_assistant_message=f'LONGREPLY{n}-QTX')
+        self.hook('sess-longid', 'Stop')
+        items = self.items(self.panel(self.page(self.index + '&session=' + key('sess-longid'))))
+        self.assertEqual([kind for kind, _ in items], ['giao', 'giao', 'tra', 'tra'])
+        for n, other in ((1, 2), (2, 1)):
+            body = self.item(items, f'LONGREPLY{n}-QTX')[1]
+            self.assertIn(f'Viec dai {n}', body)
+            self.assertNotIn(f'Viec dai {other}', body)
+        self.assertIn('claude:call:tu-sync', [k for r in self.exchanges('sess-main') for k in r['keys']], 'a short identifier is kept')
+
     def test_english_page_names_the_panel_in_english(self):
         html = self.page(self.main + '&lang=en')
         self.assertIn('aria-label="Exchanges"', html)
