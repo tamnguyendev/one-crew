@@ -399,7 +399,13 @@ class TestTraoDoi(unittest.TestCase):
                                      # on a line below, behind a list or quote mark: the whole line goes, under either language
                                      'mật khẩu:\n- LEAK36', 'mật khẩu:\n> LEAK37', 'mật khẩu:\n1. LEAK38', 'password:\n- LEAK41',
                                      # lines below: all of them up to the next blank line
-                                     'password:\n- "ab\ncd LEAK42"', 'mật khẩu:\n- a\n- LEAK43', 'token:\n  x\n  LEAK44\n\nnext: ok'])
+                                     'password:\n- "ab\ncd LEAK42"', 'mật khẩu:\n- a\n- LEAK43', 'token:\n  x\n  LEAK44\n\nnext: ok',
+                                     # plural and spaced names, no-break spaces, ':=' and '=>', suffixes, a list broken by blank lines, a long name
+                                     'Passwords:\n- LEAK50\n- LEAK51', 'tokens: LEAK52', 'secrets: "LEAK53"', 'API key: "LEAK54"',
+                                     'Secret access key: "LEAK55"', 'Password for admin: "LEAK56"', 'Private key:\nLEAK57',
+                                     'mật khẩu:\u00a0LEAK58', 'mật\u00a0khẩu: LEAK59', 'password:\u00a0"ab LEAK60"', "'password' => 'LEAK61'",
+                                     'password := "LEAK62"', 'mat_khau_admin: "LEAK63"', 'matkhau1=LEAK64', 'Mật khẩu:\n\n- LEAK65\n\n- LEAK66',
+                                     'Mật khẩu đăng nhập hệ thống HIS của khoa nội: "LEAK67"'])
         self.assertTrue(any('\n\nnext: ok\n\nhet' in r['text'] for r in self.exchanges('sess-words')), 'what follows the blank line is gone')
 
     def test_a_decomposed_vietnamese_name(self):

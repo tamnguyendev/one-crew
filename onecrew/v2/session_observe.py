@@ -55,33 +55,47 @@ _CHAT_CREDENTIAL = re.compile(
 # The enclosed forms of a value after a password or credential name, one rule for the Vietnamese and the English pattern: a ``` or ~~~ block,
 # whole; a YAML block ("|", ">-"), with the indented lines under it; a quoted value, straight or curly, with the rest of the line its quote ends
 # on, or to the end of the text (no way of escaping a quote can leave a part).
+#   Horizontal space is [^\S\n] everywhere, so a no-break space (U+00A0) counts as space.
 _ENCLOSED = (r"""(?:```[\s\S]*?(?:```|\Z)|~~~[\s\S]*?(?:~~~|\Z))[^\n]*"""
-             r"""|[|>][-+0-9]*[ \t]*(?:#[^\n]*)?(?=\r?\n|\Z)(?:\r?\n(?:[ \t]+[^\n]*|(?=\r?\n)))*"""
+             r"""|[|>][-+0-9]*[^\S\n]*(?:#[^\n]*)?(?=\n|\Z)(?:\n(?:[^\S\n]+[^\n]*|(?=\n)))*"""
              r"""|\\*(?P<q>["'`])(?:\\[\s\S]|(?!(?P=q))[^\\])*(?:(?P=q)|\\?\Z)[^\n]*"""
              r"""|\\*(?:“[^”]*(?:”|\Z)|‘[^’]*(?:’|\Z)|«[^»]*(?:»|\Z))[^\n]*""")
-# A value that starts on a line below its name goes with everything up to the next blank line: a list, a quote over lines, several lines
-_PARAGRAPH = r"""[^\n]*(?:\n(?![ \t\r]*(?:\n|\Z))[^\n]*)*"""
+# A value that starts on a line below its name goes with everything up to the next blank line (a list, a quote over lines, several lines), and on
+# past blank lines for as long as what follows them still opens like a list or quote item
+_PARAGRAPH = r"""[^\n]*(?:\n(?![^\S\n]*(?:\n|\Z))[^\n]*)*"""
+_BLOCK = _PARAGRAPH + r"""(?:\n(?:[^\S\n]*\n)+(?=[^\S\n]*(?:[-*+>]|\d+[.)]))""" + _PARAGRAPH + r""")*"""
+_SEPARATOR = r"""["'`*\\]*[^\S\n]*(?::=|=>|[:=])"""
+# the names, each with a few words allowed before the separator: "API key for admin:", "mật khẩu của tôi là:"; a Vietnamese one may carry a
+# suffix ("mat_khau_admin", "matkhau1")
+_ENGLISH_NAME = (r"""(?:password|passwd|pwd|token|secret|(?:api|access|private)(?:[^\S\n]|[_-])*key|authorization)s?"""
+                 r"""(?:[^\S\n]+[^\s:=]+){0,4}""")
+_VIETNAMESE_NAME = (r"""(?<![^\W_])(?:mật|mat)(?:[^\S\n]|[_-])*(?:khẩu|khau|mã|ma)(?![^\W\d_])(?:[\d_.-][\w.-]*)?"""
+                    r"""(?:[^\S\n]+[^\s:=]+){0,8}""")
+
+
+def _credential(name, bare):
+    """The pattern of "name, separator, value"; group 1 is all but the value. A value on a line below goes with its whole block; on the name's
+    own line an enclosed value goes, and `bare` says what an unquoted one takes ('(?!)': nothing)."""
+    return re.compile(r'(?i)(' + name + _SEPARATOR + r'(?:[^\S\n]|\*)*(?P<below>\n[\s*]*)?)(?(below)(?=\S))(?:' + _ENCLOSED
+                      + r'|(?(below)|' + bare + r'))(?(below)' + _BLOCK + r')')
+
+
 # The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
 # in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
 SECRET_MASKS = [
-    # "mật khẩu: x", "mat khau=x", "mật mã: x", up to four words before the ':' ("mật khẩu của tôi là: x"). A value on a line below (blank
-    # lines skipped) goes with all the lines up to the next blank one. The words without ':' or '=' are ordinary talk and stay
-    (re.compile(r"""(?i)((?<![^\W_])(?:mật|mat)[ \t_-]*(?:khẩu|khau|mã|ma)(?![^\W_])(?:[ \t]+[^\s:=]+){0,4}["'`*\\]*[ \t]*[:=][ \t*]*"""
-                r"""(?P<below>\r?\n[\s*]*)?)(?(below)(?=\S))(?:""" + _ENCLOSED + r"""|(?(below)|\S+))(?(below)""" + _PARAGRAPH + r""")"""),
-     r'\1[withheld]'),
+    # "mật khẩu: x", "mat khau=x", "mật mã: x"; the words without a separator are ordinary talk and stay
+    (_credential(_VIETNAMESE_NAME, r'\S+'), r'\1[withheld]'),
     (re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S), '[đã che khóa riêng]'),
     (re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*'), '[đã che khóa]'),
     (re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'), '[đã che email]'),
 ]
 
 
-# An enclosed value, or a value on the lines below, under an English credential name, for the exchange records (_masked). It runs BEFORE the
-# shared filters: those end a value at the first closing quote, so a doubled quote ("ab""cd") would leave the rest. Below the label (blank lines
-# skipped) all the lines up to the next blank one go, whole: masking only a first word could hide "Bearer" from the shared filters and leave the
-# key after it. A bare value on the label's own line is the shared filters' work.
-_QUOTED_CREDENTIAL = re.compile(
-    r"""(?i)((?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|authorization)["'`*\\]*[ \t]*[:=][ \t*]*"""
-    r"""(?P<below>\r?\n[\s*]*)?)(?(below)(?=\S))(?:""" + _ENCLOSED + r"""|(?(below)|(?!)))(?(below)""" + _PARAGRAPH + r""")""")
+# Under an English credential name, for the exchange records (_masked), in two passes. BEFORE the shared filters: an enclosed value and a value on
+# the lines below, because those filters end a value at the first closing quote (a doubled quote "ab""cd" would leave the rest), and a first word
+# alone could hide "Bearer" from them. AFTER them: a bare value on the name's own line that they did not know ("tokens: x"), its first word.
+_QUOTED_CREDENTIAL = _credential(_ENGLISH_NAME, r'(?!)')
+_BARE_CREDENTIAL = _credential(_ENGLISH_NAME, r'\S+')
 
 
 def _digest(text):
@@ -366,7 +380,7 @@ def _masked(value):
     beyond the window it is only APPROXIMATE (the masked window plus the rest as it was)."""
     if not isinstance(value, str): return '', 0
     window = unicodedata.normalize('NFC', value[:MASK_WINDOW])       # a decomposed "mật khẩu" is the same name
-    text = _clean(_QUOTED_CREDENTIAL.sub(r'\1[withheld]', window), None)
+    text = _BARE_CREDENTIAL.sub(r'\1[withheld]', _clean(_QUOTED_CREDENTIAL.sub(r'\1[withheld]', window), None))
     for pattern, word in SECRET_MASKS: text = pattern.sub(word, text)
     text = text.encode('utf-8', 'replace').decode('utf-8')       # a lone surrogate must not stop the hook from writing its rows
     rest = len(value) - MASK_WINDOW
