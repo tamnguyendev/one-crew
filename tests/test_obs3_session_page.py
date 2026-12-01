@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from onecrew.v2 import session_transcript, tracking, tracking_dashboard
 from tests.test_ui33_task_first import Project, Served, drive, milestone
+from tests.ngonngu_vi import keep_vietnamese
 
 
 class SessionPage(unittest.TestCase):
@@ -65,6 +66,7 @@ class SessionPage(unittest.TestCase):
         cls.path.write_text(''.join(json.dumps(r) + '\n' for r in entries), encoding='utf-8')
         child = msg('assistant', [], id='msg', model='child-model', usage={'cache_read_input_tokens': 30})
         (childdir / 'agent-child.jsonl').write_text(json.dumps(child), encoding='utf-8')
+        keep_vietnamese(state)
         cls.server = Served(state)
         cls.server.__enter__()
         cls.addClassCleanup(cls.server.__exit__, None, None, None)

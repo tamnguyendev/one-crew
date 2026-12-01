@@ -19,6 +19,7 @@ from tests.test_v24_a_installed import build_fake_wheel
 from tests.test_v2_l1 import plan_json
 from tests.test_wf_engine import node
 from tests.wf_env import owner_terminal
+from tests.ngonngu_vi import keep_vietnamese
 
 BODY = r'''
 import json, subprocess, sys, time
@@ -111,6 +112,7 @@ class InstalledTracking(unittest.TestCase):
         # `track open` opens the default browser: in this test the server is started through tracking_web.open_page with browser=False instead
         probe = ('import json, sys; from onecrew.v2 import tracking_web; print(json.dumps(tracking_web.open_page(sys.argv[1], interval=1.0, project=sys.argv[2], '
                  'explicit_state_root=sys.argv[1], idle_exit=120, browser=False)))')
+        keep_vietnamese(result['state_root'])
         done = subprocess.run([str(self.python), '-I', '-c', probe, result['state_root'], result['project']], capture_output=True, text=True, encoding='utf-8', env=full, cwd=str(work), timeout=120)
         started = json.loads(done.stdout.strip().splitlines()[-1])
         self.assertTrue(started.get('url'), started)

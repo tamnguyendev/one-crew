@@ -24,6 +24,7 @@ from onecrew.v2 import plan as plans, tracking, tracking_web
 from tests import dev31_page_js as page
 from tests import test_tracking_activity_chain as chain
 from tests.v2_fixture import Fixture, OK, PY, milestone, plan_json
+from tests.ngonngu_vi import keep_vietnamese
 
 VI = re.compile('[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]')
 BLOCK = re.compile(r'<!--lang-choice-->.*?<!--/lang-choice-->|/\*lang-choice\*/.*?/\*/lang-choice\*/', re.S)
@@ -211,67 +212,6 @@ class TestTrangEn(Fixture):
         case.add_qa('qa')
         return case
 
-    # ---- I1: the question --------------------------------------------------------------------------------------------------------------
-
-    def test_chooser_on_every_page_opened_without_lang(self):
-        self.sample()
-        with self.served() as server:
-            where = self.where(server)
-            for path in ('/', '/overview', '/sessions', '/direction', '/sessions?' + where, '/direction?' + where):
-                with self.subTest(path=path):
-                    status, body = self.ask(server, path)
-                    self.assertEqual(status, 200)
-                    blocks = [m.group(0) for m in BLOCK.finditer(body)]
-                    asking = [b for b in blocks if all(x in b for x in ('data-lang-choice="vi"', 'data-lang-choice="en"', 'Tiếng Việt', 'English'))]
-                    self.assertTrue(asking, f'{path}: no question ({len(blocks)} lang-choice blocks)')
-                    self.assertNotIn('<div hidden id="lang-choice"', body)
-
-    def chooser(self, search, stored=None, pick=None):
-        """Run the question's script of the served Vietnamese page under Node with both storages; what it did."""
-        with self.served() as server:
-            status, body = self.ask(server, '/')
-        block = next((m.group(0) for m in BLOCK.finditer(body) if m.group(0).startswith('/*lang-choice*/')), None)
-        self.assertIsNotNone(block, 'no question script')
-        stub = """
-var wrote={session:{},local:{},cookie:false},store=function(kind){return {getItem:function(k){return Object.prototype.hasOwnProperty.call(wrote[kind],k)?wrote[kind][k]:(k==='onecrew-lang'?STORED[kind]:null)},
-  setItem:function(k,v){wrote[kind][k]=String(v)}}};
-var STORED={session:%s,local:null};
-var sessionStorage=store('session'),localStorage=store('local'),went=null,box={hidden:false},click=null;
-var location={search:%s,pathname:'/overview',hash:'#phien',replace:function(u){went=u}};
-var document={getElementById:function(){return box},addEventListener:function(n,f){click=f}};
-Object.defineProperty(document,'cookie',{set:function(){wrote.cookie=true},get:function(){return ''}});
-""" % (json.dumps(stored), json.dumps(search))
-        press = ''
-        if pick:
-            press = ("click&&click({target:{closest:function(){return {getAttribute:function(){return %s}}}}});" % json.dumps(pick))
-        source = stub + block + press + 'console.log(JSON.stringify({hidden:box.hidden,went:went,wrote:wrote}));'
-        self.assertIsNotNone(page.node())
-        result = subprocess.run([page.node(), '-'], input=source, text=True, encoding='utf-8', capture_output=True, timeout=30)
-        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
-        return json.loads(result.stdout.strip().splitlines()[-1])
-
-    def test_chooser_choice_is_kept_in_the_tab(self):
-        asked = self.chooser('')
-        self.assertEqual((asked['hidden'], asked['went']), (False, None))
-        self.assertEqual(asked['wrote'], {'session': {}, 'local': {}, 'cookie': False})
-        vi = self.chooser('', pick='vi')
-        self.assertEqual((vi['hidden'], vi['went']), (True, None))
-        self.assertEqual(vi['wrote'], {'session': {'onecrew-lang': 'vi'}, 'local': {}, 'cookie': False})
-        en = self.chooser('?plan=P1', pick='en')
-        self.assertEqual(en['went'], '/overview?plan=P1&lang=en#phien')
-        self.assertEqual(en['wrote'], {'session': {'onecrew-lang': 'en'}, 'local': {}, 'cookie': False})
-        kept_en = self.chooser('?plan=P1', stored='en')
-        self.assertEqual(kept_en['went'], '/overview?plan=P1&lang=en#phien')
-        kept_vi = self.chooser('', stored='vi')
-        self.assertEqual((kept_vi['hidden'], kept_vi['went']), (True, None))
-        named = self.chooser('?lang=en', stored='vi')
-        self.assertEqual((named['hidden'], named['went']), (True, None))
-        other = self.chooser('?lang=fr')
-        self.assertEqual(other['hidden'], False)
-
-    def test_chooser_choice_is_kept_in_the_browser(self):
-        self.skipTest('the owner chose nho-trong-the (TRANGEN revision 2): the choice is kept in the tab (sessionStorage), not in the browser')
-
     # ---- I2-I4: English pages and answers ----------------------------------------------------------------------------------------------
 
     def test_en_main_page_has_no_vietnamese_frame(self):
@@ -422,6 +362,7 @@ Object.defineProperty(document,'cookie',{set:function(){wrote.cookie=true},get:f
         """The owner's command templates: `owner ... --human` refuses only the Vietnamese words of an unfilled --reference, so the English
         template leaves its place unquoted (PowerShell cannot parse '<'); the Vietnamese templates keep the quoted place."""
         self.sample('en')
+        keep_vietnamese(self.ledger.state_root)
         bound = {'verified': True, 'runtime': 'onecrew', 'reason': None}           # templates are shown for a verified install only
         with mock.patch('onecrew.v2.tracking._runtime_binding', return_value=bound), self.served() as server:
             where = self.where(server, 'P2')
@@ -473,6 +414,7 @@ Object.defineProperty(document,'cookie',{set:function(){wrote.cookie=true},get:f
     def test_vi_pages_and_answers_match_the_base(self):
         self.empty_machine()
         self.sample('vi')
+        keep_vietnamese(self.ledger.state_root)
         parts = []
         with self.served() as server:
             where = self.where(server)

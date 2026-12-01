@@ -15,6 +15,7 @@ from onecrew.ledger import LedgerError
 from onecrew import resource_lease
 from onecrew.resource_lease import Leases, Unmanaged
 from onecrew.v2 import engine
+from tests.ngonngu_vi import keep_vietnamese
 
 SLEEP = [sys.executable, '-c', 'import time; time.sleep(120)']
 
@@ -1303,6 +1304,7 @@ class PageSection(Base):
         state = Path(self.tmp.name) / 'state'
         fake = tracking._overview_shell(state, tracking._now(None), {'status': 'ok'})
         with mock.patch.object(tracking, 'overview', return_value=fake):
+            keep_vietnamese(state)
             with dev31_page_js.Served(state) as served:
                 status, page = served.get('/')
                 status2, body = served.get('/api/overview')

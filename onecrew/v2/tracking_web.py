@@ -11,7 +11,7 @@ Closing the page or the server never stops a worker: workers are other processes
 `track open` runs detached; on a free port of the system (`--port 0`) it exits by itself after `idle_exit` seconds without a request.
 
 Fixed address (URL9692, 25/11/2026; rev 3, owner 21:56 option 1): `track open` and `track serve` listen on `default_port(state_root)` unless
-`--port` is given: the `port` of `<state root>/tracking.json` ({"port": N}) when that file exists, else DEFAULT_PORT (0: a free port of the
+`--port` is given: the `port` of `<state root>/tracking.json` ({"port": N}) when that file has one, else DEFAULT_PORT (0: a free port of the
 system, exactly as before URL9692; the real ledger gets 9692 by its own tracking.json). A server on a fixed port (not 0) started by
 `track open` does not exit when idle (it stays until `track stop` or the machine stops). A fixed port that is already taken is never replaced
 by another port: when what answers there is this ledger's own tracking server (same state root, wheel version and scope, asked on
@@ -113,7 +113,8 @@ def root_id(state_root):
 def default_port(state_root):
     """The port `track open` and `track serve` use without --port (URL9692): `port` of <state root>/tracking.json when the file exists, else
     DEFAULT_PORT (0, a free port: rev 3). The file is only read. A file that is not a JSON object with an integer port 1-65535 is an error
-    (never a silent fallback: the owner wrote that file to get a fixed address)."""
+    (never a silent fallback: the owner wrote that file to get a fixed address), except an object without "port" that is empty, holds only
+    "lang", or names merged ledgers, proposals or folders (tracking_gop.KEYS): DEFAULT_PORT."""
     path = Path(state_root) / PORT_FILE
     if not path.exists():
         return DEFAULT_PORT
@@ -121,8 +122,8 @@ def default_port(state_root):
         value = json.loads(path.read_text(encoding='utf-8-sig'))
     except (OSError, ValueError) as error:
         raise LedgerError(f'{PORT_FILE} của sổ không đọc được ({type(error).__name__}): cần {{"port": N}}, N từ 1 đến 65535.') from None
-    if isinstance(value, dict) and 'port' not in value and any(k in value for k in tracking_gop.KEYS):
-        return DEFAULT_PORT                      # TRANGGOP: a file that only names ledgers, proposals or transcript folders
+    if isinstance(value, dict) and 'port' not in value and (any(k in value for k in tracking_gop.KEYS) or set(value) <= {'lang'}):
+        return DEFAULT_PORT                      # TRANGGOP, NGONNGU: it names ledgers, proposals or folders, or nothing but the language
     port = value.get('port') if isinstance(value, dict) else None
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
         raise LedgerError(f'{PORT_FILE} của sổ phải có dạng {{"port": N}}, N từ 1 đến 65535 (đang là {str(port if isinstance(value, dict) else value)[:40]!r}).')
@@ -207,15 +208,16 @@ def version():
         return 'unknown'
 
 
-def _page(interval, comparison=True, asked=None):
-    """The work page for an address that names `asked` ('vi', 'en' or None): the English one for 'en'; the question stays hidden when the
-    address names a language."""
-    with tracking_text.use(asked):
+def _page(interval, comparison=True, language=None, carry=None):
+    """The work page in `language`; `carry` 'en' is the English page whose links keep lang=en."""
+    with tracking_text.use(language, carry):
         label = tracking_text.t('Sổ công việc') if comparison else tracking_text.t('Bản sao sổ')
-        base = PAGE_EN if tracking_text.en() else PAGE
-        base = base.replace(tracking_text.CHOICE_HTML, tracking_text.choice_html(), 1)
+        base = (PAGE_EN if carry else PAGE_EN_PLAIN) if tracking_text.en() else PAGE
+    # NGONNGU: "/" takes the shared header (_assemble -> tracking_dashboard.header_html, whose _header_vi holds SWITCH_MARK); PAGE_EN and
+    # PAGE_EN_PLAIN are built from that same header, so the English pages carry the switch too.
     return (base.replace('@@INTERVAL@@', str(int(max(0.5, float(interval)) * 1000)))
-            .replace('@@LEDGER_LABEL@@', label))
+            .replace('@@LEDGER_LABEL@@', label)
+            .replace(tracking_text.SWITCH_MARK, tracking_text.switch_html('/'), 1))       # the server puts the request's address here
 
 
 COPY_NOTE = 'Bản sao sổ · Chỉ đọc · Đã tắt so với bản hiện tại'
@@ -266,7 +268,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
     if not comparison:
         identity.update(comparison='off', note=COPY_NOTE)
     stats = {'requests': 0, 'last_read_ms': None, 'last_request': time.monotonic(), 'started_at': utcnow(), 'errors': 0}
-    pages = {asked: _page(interval, comparison=comparison, asked=asked).encode('utf-8') for asked in (None, *tracking_text.LANGS)}
+    pages = {key: _page(interval, comparison, *key).encode('utf-8') for key in (('vi', None), ('en', None), ('en', 'en'))}
     threading.Thread(target=tracking.prewarm, daemon=True).start()   # UIMOCK: the modules a first read needs, imported while the page loads (no ledger read, nothing cached); the server answers at once
 
     class Handler(BaseHTTPRequestHandler):
@@ -297,6 +299,9 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
             if not comparison:
                 banner = f'</header><p role="status">{tracking_text.t(COPY_NOTE)}</p>'.encode('utf-8')
                 body = body.replace(b'</header>', banner, 1)
+            switch = tracking_text.switch_html(self.path).encode('utf-8')
+            for place in (tracking_text.SWITCH_MARK, tracking_text.switch_html('/')):      # a server page; the work page
+                body = body.replace(place.encode('utf-8'), switch, 1)
             return self._send(HTTPStatus.OK, body, 'text/html; charset=utf-8')
 
         def _refuse(self):
@@ -312,13 +317,19 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                 if not chunk: break
                 left -= len(chunk)
             if length > (1 << 23) or left > 0: self.close_connection = True
-            with tracking_text.use(self._asked()):
+            with tracking_text.use(*self._language()):
                 self._send(HTTPStatus.METHOD_NOT_ALLOWED, {'error': tracking_text.t('read-only: trang theo dõi chỉ nhận GET; không duyệt, trả lời, dừng hay tiếp tục task ở đây'),
                                                            'read_only': True})
 
-        def _asked(self):
-            """The `lang` of this request's address: 'vi', 'en' or None (any other value counts as not given and is never echoed)."""
-            return tracking_text.chosen((urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('lang') or [None])[0])
+        def _language(self):
+            """(language, link language) of this request (NGONNGU): `lang` of the address, else the cookie onecrew-lang, else "lang" of the
+            ledger's tracking.json (read again), else English; each only when exactly 'vi' or 'en'. Links name the address's language; a
+            Vietnamese one only where the view would otherwise not be Vietnamese."""
+            asked = tracking_text.chosen((urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('lang') or [None])[0])
+            cookies = (part.strip().partition('=') for part in (self.headers.get('Cookie') or '').split(';'))
+            kept = next((value for name, _, value in cookies if name == 'onecrew-lang' and value in tracking_text.LANGS), None)
+            other = kept or tracking_text.chosen(tracking_gop.read_file(state_root).get('lang')) or 'en'
+            return asked or other, None if asked == 'vi' and other == 'vi' else asked
 
         do_POST = do_PUT = do_DELETE = do_PATCH = _refuse
 
@@ -334,7 +345,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
             return view if view['active'] else None
 
         def do_GET(self):
-            with tracking_text.use(self._asked()):
+            with tracking_text.use(*self._language()):
                 return self._get()
 
         def _get(self):
@@ -362,20 +373,27 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                         body = tracking_sessions.picker_page(root, scope, url.path)
                     elif url.path == '/direction':
                         body = tracking_direction.page(root, q['plan'], scope, q)
+                        if tracking_text.carried() != 'en':      # its search form names lang=en: not a choice of the reader
+                            body = body.replace(b'<input type="hidden" name="lang" value="en">', b'', 1)
                     else:
                         body = tracking_sessions.page(root, q['plan'], scope, q.get('session'), comparison=comparison)
                     if extra:                           # the links of these pages stay on the same ledger
                         for path in (b'/sessions?', b'/direction?'):
                             so = b'so=' + extra.encode('ascii') + b'&amp;'
                             body = body.replace(b'href="' + path, b'href="' + path + so)
-                            body = body.replace(b'href="' + path + so + b'lang=en"', b'href="' + path + b'lang=en"')   # the shell's own English links
+                            named = b'lang=' + (tracking_text.carried() or 'en').encode('ascii') + b'"'
+                            body = body.replace(b'href="' + path + so + named, b'href="' + path + named)   # the shell's own links with a language
                     return self._html(body)
                 if url.path == '/overview':
                     return self._html(tracking_dashboard.page(root, scope, comparison=comparison, ledger_id=extra))
                 if url.path in ('/', '/index.html'):
                     view = self._view()
-                    page = pages[tracking_text.asked()]
-                    return self._html(page if view is None else _gop_page(page, view))
+                    language, carry = tracking_text.lang(), 'en' if tracking_text.carried() == 'en' else None
+                    page = pages[language, carry]
+                    if view is not None:
+                        with tracking_text.use(language, carry):      # the merged page finds its links as the work page has them
+                            page = _gop_page(page, view)
+                    return self._html(page)
                 if url.path == '/api/health':
                     shown = dict(identity, note=tracking_text.t(identity['note'])) if 'note' in identity else identity
                     return self._send(HTTPStatus.OK, {'ok': True, 'generated_at': utcnow(), 'poll_seconds': interval, 'read_only': True, 'server': SERVER_NAME, **shown,
@@ -2091,12 +2109,13 @@ def _assemble():
             .replace('@@SEARCH@@', tracking_dashboard.icon('search', 'sm')))
 
 
-def _with_question(page):
-    """The language question: its markup right after <body>, its script first inside the page script (both in lang-choice blocks)."""
-    page = page.replace('<body data-view="list">', '<body data-view="list">' + tracking_text.CHOICE_HTML, 1)
-    return page.replace('<script>\n(function(){\n', '<script>\n(function(){\n' + tracking_text.CHOICE_SCRIPT, 1)
+def _with_lang(page):
+    """The cookie script of the language switch, first inside the page script (the header has the switch's place)."""
+    return page.replace('<script>\n(function(){\n', '<script>\n(function(){\n' + tracking_text.SCRIPT, 1)
 
 
-PAGE = _with_question(_assemble())
+PAGE = _with_lang(_assemble())
 with tracking_text.use('en'):                  # TRANGEN: the English page, built once from the same template
-    PAGE_EN = _with_question(tracking_text.page(_assemble()))
+    PAGE_EN = _with_lang(tracking_text.page(_assemble()))
+with tracking_text.use('en', None):            # NGONNGU: the English page of an address that names no language
+    PAGE_EN_PLAIN = _with_lang(tracking_text.page(_assemble()))

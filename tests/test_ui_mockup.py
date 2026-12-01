@@ -21,6 +21,7 @@ from unittest.mock import patch
 
 from onecrew.v2 import tracking, tracking_dashboard, tracking_list, tracking_web
 from tests.test_ui33_task_first import Project, Served, js, milestone, text
+from tests.ngonngu_vi import keep_vietnamese
 
 INTERNAL = re.compile(r'plan-ns:\S+|TASK-[0-9a-f]{8}|(?:^|[\s·:(])[0-9a-f]{40,}(?=$|[\s·)])')
 
@@ -59,6 +60,7 @@ class Mockup(unittest.TestCase):
                 ('background_shell', {'tool': 'Bash', 'label': 'Kiểm tra bản mẫu'}), ('session_end', {})]):
             p.emit('RUN', 'hook.observed', dict(fields, observation=kind, session='phien-mau', revision=1, recorded_at=stamp.format(i)))
         cls.pid = p.ledger.project_id
+        keep_vietnamese(cls.state)
         cls.server = Served(cls.state)
         cls.server.__enter__()
         cls.addClassCleanup(cls.server.__exit__, None, None, None)

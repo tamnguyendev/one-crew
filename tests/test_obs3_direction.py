@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 from onecrew.snapshots import Snapshots
 from onecrew.v2 import plan, session_observe, tracking_direction
 from tests.test_ui33_task_first import Project, Served, milestone
+from tests.ngonngu_vi import keep_vietnamese
 
 
 class Packaging(unittest.TestCase):
@@ -74,6 +75,7 @@ class Direction(unittest.TestCase):
             assert next(session_observe._rows(event, 'first-session', target))['observation'] == 'tool_call'
             for i in range(tracking_direction.PAGE_SIZE + 3):
                 obs('owner_prompt', f'Nhật ký riêng {i:03}')
+        keep_vietnamese(state)
         cls.server = Served(state)
         cls.server.__enter__()
         cls.addClassCleanup(cls.server.__exit__, None, None, None)

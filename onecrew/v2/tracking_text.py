@@ -1,8 +1,8 @@
-"""The words of the tracking pages in two languages (TRANGEN; docs/tracking-language.vi.md).
+"""The words of the tracking pages in two languages (TRANGEN, NGONNGU; docs/tracking-language.vi.md).
 
 The key of an entry is the Vietnamese text exactly as the code writes it, so the Vietnamese pages stay byte for byte what they were: `t(key)`
 answers the key itself unless the language of this view is `en`. The language is a context value, 'vi' by default: the tracking server sets it
-for one request from `lang=en` (`use`); the command line and `--json` never set it. This is the table of the tracking pages only; init, doctor
+for every request (`use`: address, cookie, tracking.json, else English); the command line and `--json` never set it. This is the table of the tracking pages only; init, doctor
 and the owner verbs keep messages.py, and ONECREW_LANG is not read here.
 
 `PY` holds the words Python builds (a template with {name} places is looked up before it is formatted). `PAGE` holds the fragments of the
@@ -13,19 +13,23 @@ and their entries in `PY`).
 """
 import contextlib
 import contextvars
+import html
 import re
+import urllib.parse
 
 LANGS = ('vi', 'en')
-_LANG = contextvars.ContextVar('onecrew_tracking_lang', default=None)     # None: the address names no language (Vietnamese words)
+_LANG = contextvars.ContextVar('onecrew_tracking_lang', default=None)     # the language of the words (None: Vietnamese)
+_CARRY = contextvars.ContextVar('onecrew_tracking_carry', default=None)   # the language the links of this view name as `lang=`
+_SAME = object()
 
 
 def lang():
     return _LANG.get() or 'vi'
 
 
-def asked():
-    """The language the address of this view names ('vi' or 'en'), or None."""
-    return _LANG.get()
+def carried():
+    """The language ('vi' or 'en') the links of this view name, or None."""
+    return _CARRY.get()
 
 
 def en():
@@ -33,17 +37,20 @@ def en():
 
 
 def chosen(value):
-    """The language a `lang` query value names: exactly 'vi' or 'en', else None (anything else counts as not given and is never echoed)."""
+    """The language a value names: exactly 'vi' or 'en', else None (anything else counts as not given and is never echoed)."""
     return value if value in LANGS else None
 
 
 @contextlib.contextmanager
-def use(value):
-    """Build words inside the block in the language `value` names ('vi' or 'en'; anything else names none: Vietnamese words)."""
+def use(value, carry=_SAME):
+    """Build words inside the block in the language `value` names ('vi' or 'en'; anything else names none: Vietnamese words). `carry` is the
+    `lang=` the links get; when not given, English links keep lang=en."""
     token = _LANG.set(chosen(value))
+    kept = _CARRY.set(('en' if value == 'en' else None) if carry is _SAME else chosen(carry))
     try:
         yield
     finally:
+        _CARRY.reset(kept)
         _LANG.reset(token)
 
 
@@ -55,11 +62,12 @@ def t(vi, ctx=None):
 
 
 def href(url):
-    """A link to a tracking page or /api/ path that keeps the language of this view (`lang=en`; unchanged in Vietnamese)."""
-    if _LANG.get() != 'en':
+    """A link to a tracking page or /api/ path that keeps the language the address of this view names (unchanged when it names none)."""
+    carry = _CARRY.get()
+    if not carry:
         return url
     base, mark, fragment = url.partition('#')
-    return base + ('&' if '?' in base else '?') + 'lang=en' + mark + fragment
+    return base + ('&' if '?' in base else '?') + 'lang=' + carry + mark + fragment
 
 
 # ---- fixed words other modules put into the tracking model (D5): translated here, those modules unchanged ---------------------------------
@@ -89,41 +97,38 @@ def finding_blocker(text):
 
 
 # ---- the pages' own markup, style and script ----------------------------------------------------------------------------------------------
-_page_pattern = None
+_page_patterns = {}
 
 
 def page(text):
-    """The English form of a page's markup, style or script: every fragment of PAGE replaced, in one pass, longest first."""
-    global _page_pattern
-    if _page_pattern is None:
-        _page_pattern = re.compile('|'.join(re.escape(k) for k in sorted(PAGE, key=len, reverse=True)) or r'(?!)')
-    return _page_pattern.sub(lambda m: PAGE[m.group(0)], text)
+    """The English form of a page's markup, style or script: every fragment of PAGE replaced, in one pass, longest first. A view whose
+    links name no language keeps as they are the fragments that only add lang=en: following a link must not make a choice."""
+    linked = not (en() and carried() is None)
+    pattern = _page_patterns.get(linked)
+    if pattern is None:
+        keys = [k for k, v in PAGE.items() if linked or not ('lang=en' in v or "set('lang','en')" in v)]
+        pattern = _page_patterns[linked] = re.compile('|'.join(re.escape(k) for k in sorted(keys, key=len, reverse=True)) or r'(?!)')
+    return pattern.sub(lambda m: PAGE[m.group(0)], text)
 
 
-# ---- the question asked when a page is opened without lang (D1: kept in the open tab, sessionStorage) ---------------------------------------
-# Everything new on the Vietnamese pages sits in lang-choice blocks: with the blocks removed a page is what it was.
-CHOICE_KEY = 'onecrew-lang'
-CHOICE_HTML = ('<!--lang-choice--><style>#lang-choice{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;'
-               'justify-content:center;gap:16px;background:var(--paper,#fff);color:var(--ink,#141b27);font:16px/1.4 system-ui,"Segoe UI",sans-serif}'
-               '#lang-choice[hidden]{display:none}#lang-choice div{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}'
-               '#lang-choice button{min-width:11em;padding:12px 20px;font:600 18px/1.3 system-ui,"Segoe UI",sans-serif;cursor:pointer;'
-               'border:1px solid var(--rule,#999);border-radius:10px;background:var(--sheet,#fff);color:inherit}</style>'
-               '<div id="lang-choice" role="dialog" aria-modal="true" aria-label="Tiếng Việt / English"><strong>Tiếng Việt / English</strong>'
-               '<div><button type="button" data-lang-choice="vi">Tiếng Việt</button><button type="button" data-lang-choice="en" lang="en">English</button></div>'
-               '</div><!--/lang-choice-->')
-CHOICE_SCRIPT = ('/*lang-choice*/function ocLangAsk(){try{var box=document.getElementById("lang-choice"),asked=new URLSearchParams(location.search).get("lang");'
-                 'var hide=function(){if(box)box.hidden=true};if(asked==="vi"||asked==="en"){hide();return}'
-                 'var kept=null;try{kept=sessionStorage.getItem("onecrew-lang")}catch(e){}'
-                 'var english=function(){var q=new URLSearchParams(location.search);q.set("lang","en");location.replace(location.pathname+"?"+q.toString()+(location.hash||""))};'
-                 'if(kept==="en"){english();return}if(kept==="vi"){hide();return}'
-                 'document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-lang-choice]"):null;if(!b)return;'
-                 'var v=b.getAttribute("data-lang-choice")==="en"?"en":"vi";try{sessionStorage.setItem("onecrew-lang",v)}catch(err){}'
-                 'if(v==="en")english();else hide()})}catch(e){}}ocLangAsk();/*/lang-choice*/')
+# ---- the language switch of every page and the cookie that remembers it (NGONNGU) ----------------------------------------------------------
+# What is added to a page sits in lang-choice blocks.
+SWITCH_MARK = '<!--lang-switch-->'      # where the header takes the switch; the server fills it with the address of the request
+SCRIPT = ('/*lang-choice*/function ocLang(){try{var v=new URLSearchParams(location.search).get("lang");'
+          'if(v==="vi"||v==="en")document.cookie="onecrew-lang="+v+"; Path=/; Max-Age=31536000; SameSite=Strict"}catch(e){}'
+          'document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("[data-lang]"):null;if(!a)return;'
+          'var q=new URLSearchParams(location.search);q.set("lang",a.getAttribute("data-lang")==="en"?"en":"vi");'
+          'a.setAttribute("href",location.pathname+"?"+q.toString()+(location.hash||""))},true)}ocLang();/*/lang-choice*/')
 
 
-def choice_html():
-    """The question's block; hidden from the start when the address of this view already names the language."""
-    return CHOICE_HTML.replace('<div id="lang-choice"', '<div hidden id="lang-choice"', 1) if asked() else CHOICE_HTML
+def switch_html(address):
+    """The "English · Tiếng Việt" links to `address` (path and query of the request) with that lang=, the other query values kept; the
+    script adds the #fragment and what the page has put in the address since."""
+    url = urllib.parse.urlsplit(address)
+    kept = [(k, v) for k, v in urllib.parse.parse_qsl(url.query, keep_blank_values=True) if k != 'lang']
+    links = ' · '.join(f'<a href="{html.escape(url.path + "?" + urllib.parse.urlencode(kept + [("lang", code)]))}" data-lang="{code}" '
+                       f'lang="{code}">{name}</a>' for code, name in (('en', 'English'), ('vi', 'Tiếng Việt')))
+    return f'<!--lang-choice--><span style="white-space:nowrap;font-size:13px">{links}</span><!--/lang-choice-->'
 
 
 # ---- the table ----------------------------------------------------------------------------------------------------

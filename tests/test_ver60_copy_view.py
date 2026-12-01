@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from tests.ngonngu_vi import keep_vietnamese
 
 from onecrew.ledger import Ledger
 from onecrew.v2 import plan, tracking, tracking_web, verdict
@@ -40,6 +41,7 @@ class CopyView(Fixture):
             self.assertEqual(root.parent, self.scratch)
             self.assertTrue((root / 'ledger.sqlite3').is_file())
             self.assertFalse(browser)
+            keep_vietnamese(root)
             with tracking_web.make_server(root, project_id=project_id, port=port, comparison=comparison) as server:
                 thread = threading.Thread(target=server.serve_forever)
                 thread.start()

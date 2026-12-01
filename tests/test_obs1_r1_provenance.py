@@ -24,6 +24,7 @@ from onecrew.ledger import utcnow
 from onecrew.v2 import engine, plan as plans, tracking, tracking_web
 from tests.obs1_ux_fixture import Managed
 from tests.test_wf_engine import EngineFixture, node
+from tests.ngonngu_vi import keep_vietnamese
 
 
 class Provenance(EngineFixture):
@@ -59,6 +60,7 @@ class Provenance(EngineFixture):
                                                                          'node': 'A', 'generation': 1})
 
     def http_detail(self, limit):
+        keep_vietnamese(self.ledger.state_root)
         server = tracking_web.make_server(self.ledger.state_root, interval=1.0)
         thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True); thread.start()
         try:
@@ -275,6 +277,7 @@ class Provenance(EngineFixture):
             self.assertEqual((rows[0]['inherits'], rows[3]['inherits']), ([], []), f'{where}: the first and a plain generation inherit nothing')
 
     def http_get(self, path):
+        keep_vietnamese(self.ledger.state_root)
         server = tracking_web.make_server(self.ledger.state_root, interval=1.0)
         thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True); thread.start()
         try:

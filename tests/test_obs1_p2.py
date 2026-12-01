@@ -20,6 +20,7 @@ from onecrew.v2 import engine, executors, plan as plans, progress_track, trackin
 from tests.test_obs1_tracking import _Blocking
 from tests.test_v2_l1 import Fixture, plan_json
 from tests.test_wf_engine import EngineFixture, node
+from tests.ngonngu_vi import keep_vietnamese
 
 
 class Managed(executors.Executor):
@@ -183,6 +184,7 @@ class ProjectScope(Fixture):
             plans.emit(self.ledger_b, conn, root['task_id'], 'workflow.checkpoint', {'phase': 'review', 'message': 'test', 'evidence': self.key_b})
 
     def serve(self, project_id):
+        keep_vietnamese(self.ledger.state_root)
         server = tracking_web.make_server(self.ledger.state_root, project_id=project_id)
         thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.2}, daemon=True); thread.start()
         def stop():
