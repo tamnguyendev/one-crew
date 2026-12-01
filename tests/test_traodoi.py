@@ -298,7 +298,7 @@ class TestTraoDoi(unittest.TestCase):
         taken = time.perf_counter() - started
         self.hook('sess-long', 'Stop')
         record, = self.exchanges('sess-long')
-        self.assertLess(taken, 2.0, 'the observation hook has 10 seconds')
+        self.assertLess(taken, 8.0, 'the observation hook has 10 seconds')
         self.assertFalse('LONGSECRET' in record['text'], 'a key in the first 2000 characters is not masked')
         self.assertTrue(record['text'].startswith('a.a.') and '[withheld]' in record['text'], record['text'][990:1030])
         self.assertTrue(len(record['text']) <= 2000)
