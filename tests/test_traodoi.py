@@ -426,8 +426,11 @@ class TestTraoDoi(unittest.TestCase):
         # next blank line or the end of the text
         self.withheld('sess-open', ['password: "ab""\nLEAK1', 'mật khẩu: "ab""\ncd LEAK2"', 'password: "ab""LEAK3"', "api_key='ab''\nLEAK4'",
                                     'token: `ab``\nLEAK5`', 'secret: "ab"" cd\nLEAK6', 'mat khau: "ab""\nLEAK7 va tiep', 'password: "x" y "z\nLEAK8'])
-        for text, rest in (('password: "ab""\nLEAK', ''), ('password: "a" ok "b" fine\nnext line "q"', '\nnext line "q"')):
+        for text, rest in (('password: "ab""\nLEAK', ''), ('password: "a" ok "b" fine\nnext line "q"', '\nnext line "q"'),
+                           ('password: “ab”“\nLEAK', ''), ('password: “a” ok “b” fine\nnext line “q”', '\nnext line “q”'),
+                           ('password: “ab”“cd\nLEAK\n\nhet', '\n\nhet')):
             self.assertEqual(session_observe._masked(text)[0], 'password: [withheld]' + rest)
+        self.withheld('sess-open-curly', ['mật khẩu: “ab”“\nLEAK1', 'password: ‘ab’‘\nLEAK2', 'password: “ab”“cd\nLEAK3', 'mật khẩu: “ab”“cd\nef LEAK4”'])
 
     # The probe of the coordinator and the forms of the reviews: each text holds a LEAK that _masked must not leave, the way it is written
     # (D9 promised more than 80 forms, checked by machine).
@@ -453,6 +456,9 @@ class TestTraoDoi(unittest.TestCase):
         # a doubled or open quote after the value: it goes to its closing quote, or to the next blank line or the end of the text
         'password: "ab""\nLEAK91', 'mật khẩu: "ab""\ncd LEAK92"', 'password: "ab""LEAK93"', "api_key='ab''\nLEAK94'", 'token: `ab``\nLEAK95`',
         'secret: "ab"" cd\nLEAK96\n\nhet', 'password: "x" y "z\nLEAK97\n\nhet', 'mat khau: "a" b "c" d "e\nLEAK98',
+        # the same with curly and angle quotes: the opening quote met again after the closing one opens another value
+        'mật khẩu: “ab”“\nLEAK109', 'password: ‘ab’‘\nLEAK110', 'password: “ab”“cd\nLEAK111\n\nhet', 'mật khẩu: «ab»«\nLEAK112',
+        'password: “ab”“cd LEAK113”', 'mật khẩu: “ab”“cd\nef LEAK114”\n\nhet', 'token: ‘ab’ x ‘y\nLEAK115',
         # more prefixes of keys, and more addresses
         'ghu_LEAK100abc', 'ghr_LEAK101abc', 'github_pat_LEAK102abc', 'sk-ant-LEAK103abc', 'xoxp-LEAK104-abc', 'e.LEAK105@a.b.c.vn',
         'Dùng sk-' + 'LEAK106' * 4 + ' nhé', 'api key = "ab""\nLEAK107', 'access-key: LEAK108']

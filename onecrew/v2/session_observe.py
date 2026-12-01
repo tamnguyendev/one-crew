@@ -59,14 +59,22 @@ _CHAT_CREDENTIAL = re.compile(
 #   After a quoted value's closing quote, the rest of its line goes; a quote of the same kind in that rest ("ab""cd", a quote left open) opens
 # another quoted value, which goes to its closing quote, or, with none, to the next blank line or the end of the text.
 _PARAGRAPH = r"""[^\n]*(?:\n(?![^\S\n]*(?:\n|\Z))[^\n]*)*"""
+
+
+def _curly(opening, closing):
+    """A value in curly or angle quotes, with the same rule after its closing quote: the opening quote met again opens another value."""
+    return (opening + '[^' + closing + r']*(?:' + closing + r'|\Z)(?:[^\n' + opening + ']|' + opening + '(?:[^' + closing + ']*' + closing + '|'
+            + _PARAGRAPH + '))*')
+
+
 _ENCLOSED =(r"""(?:```[\s\S]*?(?:```|\Z)|~~~[\s\S]*?(?:~~~|\Z))[^\n]*"""
              r"""|[|>][-+0-9]*[^\S\n]*(?:#[^\n]*)?(?=\n|\Z)(?:\n(?:[^\S\n]+[^\n]*|(?=\n)))*"""
              r"""|\\*(?P<q>["'`])(?:\\[\s\S]|(?!(?P=q))[^\\])*(?:(?P=q)|\\?\Z)"""
              r"""(?:(?!(?P=q))[^\n]|(?P=q)(?:(?:\\[\s\S]|(?!(?P=q))[^\\])*(?P=q)|""" + _PARAGRAPH + r"""))*"""
-             r"""|\\*(?:“[^”]*(?:”|\Z)|‘[^’]*(?:’|\Z)|«[^»]*(?:»|\Z))[^\n]*""")
+             r"""|\\*(?:""" + '|'.join(_curly(*pair) for pair in ('“”', '‘’', '«»')) + r""")""")
 # A value that starts on a line below its name goes with everything up to the next blank line (a list, a quote over lines, several lines), and on
 # past blank lines for as long as what follows them still opens like a list or quote item
-_BLOCK =_PARAGRAPH + r"""(?:\n(?:[^\S\n]*\n)+(?=[^\S\n]*(?:[-*+>]|\d+[.)]))""" + _PARAGRAPH + r""")*"""
+_BLOCK = _PARAGRAPH +r"""(?:\n(?:[^\S\n]*\n)+(?=[^\S\n]*(?:[-*+>]|\d+[.)]))""" + _PARAGRAPH + r""")*"""
 _SEPARATOR = r"""["'`*\\]*[^\S\n]*(?::=|=>|[:=])"""
 # the names, each with a few words allowed before the separator: "API key for admin:", "mật khẩu của tôi là:"; a Vietnamese one may carry a
 # suffix ("mat_khau_admin", "matkhau1")
