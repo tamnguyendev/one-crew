@@ -91,7 +91,8 @@ def lint(ledger, raw, author=None):
 # presentation.request / user_sees / acceptance_steps / not_doing: the four sentences the tracking page shows whoever follows the work.
 # Required once the owner-rules file exists in the state root (the owner's own setup, as for the provenance rules); plain words whenever given.
 OWNER_PARTS = (('request', 'Việc này làm gì'), ('user_sees', 'Xong bạn thấy gì'), ('acceptance_steps', 'Làm sao biết đạt'), ('not_doing', 'Không làm gì'))
-OWNER_CODES = ('owner_view_missing', 'owner_view_technical')
+OWNER_CODES = ('owner_view_missing', 'owner_view_technical', 'owner_gate_internal_owner_manual', 'owner_gate_internal_no_review',
+               'owner_gate_visible_no_owner_step', 'owner_gate_visible_question')
 # dev14 (owner 09/11 "Đồng ý": refuse only what is certainly technical, warn on what may be). Two levels, because the same shapes are everyday
 # Vietnamese, medical above all: ICD codes (F32.1, I10, J18.9), doses (5 mg/kg/ngày, 1 mg/kg/24 giờ), vitamins and rooms (D3, phòng B12), choices
 # (A/B/C, Q1/Q2). A pattern list that refuses every ambiguous shape never stops growing; a warning lets the author look and the owner decide.
@@ -201,7 +202,27 @@ def owner_view(ledger, contract):
                 reasons.append(('owner_view_technical', f'Phần "{label}" có {hit[0]} «{hit[1][:60]}»: người theo dõi không đọc được chữ này. '
                                                         'Viết lại bằng lời thường (nói việc và kết quả, không nêu tên file, đường dẫn, cờ lệnh, mã lỗi hay mã nội bộ).'))
                 break
-    return reasons
+    return reasons + owner_gate_rules(contract)
+
+
+def owner_gate_rules(contract):
+    """BAMTHAT: milestones and question that do not fit the declared acceptance."""
+    gate = contract.get('owner_gate')
+    if not gate: return []
+    types = [m['verifier']['type'] for m in contract['milestones']]
+    out = []
+    if gate['acceptance'] == 'internal':
+        if 'owner-manual' in types:
+            out.append(('owner_gate_internal_owner_manual', 'owner_gate.acceptance là internal (việc nội bộ, xem gộp) nên không được có mốc owner-manual.'))
+        if 'reviewer' not in types:
+            out.append(('owner_gate_internal_no_review', 'owner_gate.acceptance là internal nên phải có ít nhất một mốc reviewer soát độc lập.'))
+        return out
+    if 'owner-manual' not in types:
+        out.append(('owner_gate_visible_no_owner_step', 'owner_gate.acceptance là visible (chủ tự nhìn thấy) nên phải có một mốc owner-manual.'))
+    steps = (contract.get('presentation') or {}).get('acceptance_steps') or []
+    if len(steps) != 1 or not steps[0].rstrip().endswith('?'):
+        out.append(('owner_gate_visible_question', 'owner_gate.acceptance là visible nên presentation.acceptance_steps phải đúng một câu hỏi, kết thúc bằng "?".'))
+    return out
 
 
 def owner_view_warnings(contract):
@@ -552,6 +573,9 @@ def check(ledger, raw, author=None, ack_criteria=False):
     warnings = [] if ack_criteria else _warnings(ledger, raw, contract)
     if step0.needs_advice(ledger, contract):
         warnings.append(('advice_required', 'Trước khi chủ duyệt, chạy onecrew plan advise <tên kế hoạch>.'))
+    if not contract.get('owner_gate') and step0.rules_path(ledger).exists():      # BAMTHAT: a warning only
+        warnings.append(('owner_gate_missing', 'Hợp đồng chưa khai owner_gate {amendments, acceptance}: mọi bản sửa chờ chủ duyệt và kết quả chờ chủ '
+                                               'nghiệm thu. Khai owner_gate nếu muốn bản sửa nhỏ ghi sổ hay việc nội bộ duyệt gộp.'))
     return reasons, (warnings + owner_view_warnings(contract) + _command_input_warnings(ledger.project, contract)
                      + existing_test_warnings(ledger.project, contract)
                      + _saved_baseline_warnings(ledger.project, contract))

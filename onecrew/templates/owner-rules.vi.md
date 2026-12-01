@@ -8,6 +8,7 @@ R3. Mọi sản phẩm bàn giao (code, mockup, tài liệu, bản build) đều
 R4. Chẩn đoán chỉ đọc dưới khoảng 5 lệnh và các động từ của chủ sản phẩm nằm ngoài v2 nhưng phải được ghi log.
 R5. Mọi việc khác nằm ngoài v2 phải được chủ sản phẩm đồng ý trước.
 R6. Không báo "Xin nghiệm thu" cho tính năng giao diện khi chưa chạy thử trên thiết bị thật.
+R7. Bản sửa nhỏ (chỉ câu soát, thêm lượt soát, ghi lại sự việc) được ghi sổ, không hỏi lại; chủ sản phẩm xem gộp lúc phát hành; đổi phạm vi, quyền, chi phí hay phương án thì vẫn phải xin duyệt.
 
 ## Mẫu tin nhắn (tối đa 6 dòng)
 

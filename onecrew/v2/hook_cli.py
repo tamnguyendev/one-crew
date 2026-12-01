@@ -2754,7 +2754,8 @@ REMIND_EVENTS = (('PreToolUse', 'remind', 10, REMIND_MATCHER, 'continue'),)
 OBSERVATION_DENY_RULES = [f'{tool}(*hook {verb}*)' for tool in ('Bash', 'PowerShell') for verb in ('observe', 'sync')]
 OWNER_DENY = ('plan approve', 'plan accept', 'plan enforce', 'plan goal-pin', 'verdict record', 'hook mode', 'plan unknown close*owner', 'plan poc record*owner',
               'owner approve', 'owner accept', 'owner enforce', 'owner record', 'owner answer', 'question answer',
-              'support confirm', 'support target add', 'support rollback', 'support cleanup*--v')    # owner-only entry points
+              'support confirm', 'support target add', 'support rollback', 'support cleanup*--v',
+              'plan batch-confirm', 'owner batch-confirm')                                           # owner-only entry points
 
 
 def build_settings(handler, state_root, background=False, remind=False):

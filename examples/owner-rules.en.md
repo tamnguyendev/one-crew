@@ -8,6 +8,7 @@ R3. Every deliverable (code, mockup, document, build) goes through a v2 contract
 R4. Read-only diagnostics under about 5 commands, and the product owner's own verbs, sit outside v2 but must be logged.
 R5. Any other work outside v2 needs the product owner's agreement first.
 R6. Do not send "Request for acceptance" for a user-interface feature before it has run on a real device.
+R7. A minor amendment (a reworded review question, more review rounds, a recorded fact) is only recorded and the product owner sees it in one batch at release; a change of scope, authority, cost or approach still needs approval.
 
 ## Message template (at most 6 lines)
 

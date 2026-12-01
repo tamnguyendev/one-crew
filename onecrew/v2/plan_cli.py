@@ -34,6 +34,11 @@ def _parser():
     p.add_argument('name'); p.add_argument('--revision', type=int); p.add_argument('--out', type=Path)
     p = plan.add_parser('digest', help='One line per plan in the state root; open plans first (read-only, no model).')
     p.add_argument('--out', type=Path, help='Save the page here instead of printing it.')
+    p = plan.add_parser('batch', help='What waits for the owner at release, one line each: recorded amendments and finished internal plans of this project (read-only).')
+    p.add_argument('--out', type=Path, help='Save the page here instead of printing it.')
+    p = plan.add_parser('batch-confirm', help='Owner only: confirm exactly the batch page seen (= onecrew owner batch-confirm).')
+    p.add_argument('--by', required=True); p.add_argument('--reference', required=True)
+    p.add_argument('--page-sha', required=True, help='The page-sha line of plan batch.')
     p = plan.add_parser('approve', help='Owner only.')
     p.add_argument('name'); p.add_argument('--by', required=True, help='Must be: owner'); p.add_argument('--reference', required=True, help='Where the owner said yes.')
     p.add_argument('--revision', type=int); p.add_argument('--tick', action='append', default=[], metavar='ITEM', help='Run this should item.')
@@ -143,6 +148,10 @@ def _dispatch(ledger, args):
             else: text = report.render_report(ledger.state_root, args.name, args.revision, project_id=ledger.project_id) if args.command == 'report' else report.render_digest(ledger.state_root)
             return report.write_out(text, args.out, ledger.state_root) if args.out else text
         if args.command == 'propose': return plans.propose(ledger, args.name, read_json(args.file), args.author, workflow=args.workflow, capabilities=args.capability, reuse_existing=args.reuse_existing, check_form=True)
+        if args.command == 'batch':                                 # BAMTHAT
+            text = report.render_batch(ledger.state_root, ledger.project_id, ledger.project)
+            return report.write_out(text, args.out, ledger.state_root) if args.out else text
+        if args.command == 'batch-confirm': return plans.batch_confirm(ledger, args.by, args.reference, args.page_sha)
         if args.command == 'show': return plans.show(ledger, args.name, args.revision)
         if args.command == 'goal-pin':
             from . import goal_history
@@ -238,21 +247,33 @@ def main(argv=None):
         from . import lint
         ledger = lint.ReadOnlyLedger(args.project, args.state_root)
     else:
+        if args.group == 'plan' and args.command == 'batch-confirm':
+            # BAMTHAT: the owner and the page sha are judged first, on a ledger that refuses writes: a refused confirmation opens nothing for
+            # writing. This command never syncs (below): a page that changes after this check is refused with no event of any kind written
+            from . import lint, plan as plans
+            try: plans.batch_check(lint.ReadOnlyLedger(args.project, args.state_root), args.by, args.reference, args.page_sha)
+            except Exception as error: return _failed(error)
         ledger = Ledger(args.project, args.state_root)
     try:
-        read_only = (read_survey or read_retention or dry_close or (args.group == 'plan' and args.command in ('show', 'report', 'digest', 'present'))
+        read_only = (read_survey or read_retention or dry_close or (args.group == 'plan' and args.command in ('show', 'report', 'digest', 'present', 'batch'))
                      or (args.group == 'verdict' and args.command in ('diff', 'artifact')))     # review of dev22 (P2): show too (verdict status records lost runs: it writes)
-        if not read_only:      # sync_refusals writes the ledger; these never do
+        # sync_refusals writes the ledger; the read-only commands never do, and batch-confirm writes only what batch_confirm accepted
+        if not read_only and not (args.group == 'plan' and args.command == 'batch-confirm'):
             from .gate import sync_refusals
             sync_refusals(ledger)
         result = _dispatch(ledger, args)
         _print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except Exception as error:
-        import sqlite3
-        if not isinstance(error, (ValueError, OSError, sqlite3.Error)): raise
-        print(json.dumps({'error': str(error), 'type': type(error).__name__, **(error.structured() if hasattr(error, 'structured') else {})}, ensure_ascii=False))
-        return 2
+        return _failed(error)
+
+
+def _failed(error):
+    """The JSON line and exit 2 of a refused command; anything unexpected is raised again."""
+    import sqlite3
+    if not isinstance(error, (ValueError, OSError, sqlite3.Error)): raise error
+    print(json.dumps({'error': str(error), 'type': type(error).__name__, **(error.structured() if hasattr(error, 'structured') else {})}, ensure_ascii=False))
+    return 2
 
 
 if __name__ == '__main__':

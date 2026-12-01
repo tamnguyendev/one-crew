@@ -232,7 +232,8 @@ def _resume_closure(ledger, name, milestone_id):
 def stuck_streak(state, revision, milestone_id, artifact_sha):
     """How many failing verdicts in a row (the one being recorded included) this milestone has had on exactly this artifact."""
     streak = 1
-    for v in reversed([v for v in state['verdicts'] if v['revision'] == revision and v['milestone'] == milestone_id]):
+    floor = plans.chain_floor(state, revision)      # BAMTHAT: a recorded revision does not start the streak again
+    for v in reversed([v for v in state['verdicts'] if floor <= v['revision'] <= revision and v['milestone'] == milestone_id]):
         if v['result'] == 'pass' or v['artifact_sha'] != artifact_sha: break
         streak += 1
     return streak
@@ -243,8 +244,10 @@ def _refuse_frozen(name, target, milestone_id):
     replaced) and not on the pending one (not approved)."""
     frozen = target['frozen']
     if frozen and milestone_id in frozen['frozen']:
+        runs_on = (f'revision {frozen["recorded_revision"]} (recorded by the machine, on the owner\'s approval of revision {frozen["approved_revision"]})'
+                   if frozen.get('recorded_revision') else f'revision {frozen["approved_revision"]}')
         raise LedgerError(f'Milestone {milestone_id} of plan {name} is frozen: revision {frozen["pending_revision"]} changes it and is not approved yet. '
-                          f'Unchanged milestones ({", ".join(frozen["runnable"]) or "none"}) still run on revision {frozen["approved_revision"]}.')
+                          f'Unchanged milestones ({", ".join(frozen["runnable"]) or "none"}) still run on {runs_on}.')
 
 
 def stop_reason(contract, state, views, milestone, failures, artifact_sha, revision=None):

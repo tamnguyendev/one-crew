@@ -15,6 +15,7 @@ data, then seven numbered sections. Text that came from the ledger or the contra
 as it is: nothing is cut; long lines wrap at WIDTH and only whitespace is folded. Times are the machine's local time.
 """
 import datetime as dt
+import hashlib
 import json
 import os
 import sqlite3
@@ -36,6 +37,9 @@ OPEN_CAP = 10                                  # lines for open plans in the dig
 WIDTH = 110
 SCOPE_WORDS = ('scope', 'owned', 'outside', 'refused')
 NOTHING = 'không gì'
+WAIT_BATCH = 'xem gộp lúc phát hành'           # BAMTHAT
+KIND_WORDS = {'cau-soat': 'chỉ câu soát', 'luot-soat': 'lượt soát', 'su-viec': 'sự việc'}
+CATEGORY_WORDS = {'pham-vi': 'phạm vi', 'quyen': 'quyền', 'chi-phi': 'chi phí', 'phuong-an': 'phương án'}
 GIT_TIMEOUT = 30
 
 
@@ -271,6 +275,7 @@ def _needs(f):
     if _open_findings(f): return 'chưa cần quyết; AI cần xử lý finding còn mở'
     if f.get('finding_error'): return 'chưa thể nghiệm thu: không đọc được sổ finding'
     first = next((v for v in f['views'] if v['state'] != 'passed'), None)
+    if first is None and _internal(f['contract']): return WAIT_BATCH              # BAMTHAT: accepted with the batch page, not one by one
     if first is None or (first['state'] == 'pending' and first['verifier'] == 'owner-manual'): return 'nghiệm thu'
     return NOTHING                                                                # the AI repairs, or a check is still to run
 
@@ -437,7 +442,7 @@ def _question_blocks(question):
 
 def _budget_time(f, cutoff):
     """Integrate once on the task clock. Only evidenced root-wide waits suspend the budget."""
-    latest = approved = 0
+    latest = running = 0      # running: not who approved it
     questions, passed = {}, set()
     runnable = None
     start = previous = None
@@ -449,7 +454,7 @@ def _budget_time(f, cutoff):
         if at.tzinfo is None or (previous and at < previous):
             raise ValueError('Incomplete clock')
         if start is not None and at > previous:
-            if not approved or any(questions.values()) or (runnable is not None and not (runnable - passed)):
+            if not running or any(questions.values()) or (runnable is not None and not (runnable - passed)):
                 waiting += (at - previous).total_seconds()
             elif None in questions.values():
                 uncertain = True
@@ -461,8 +466,8 @@ def _budget_time(f, cutoff):
             latest = revision
             if start is None:
                 start = at
-            if approved:
-                old = plans.load(reader, f['state'], approved)[0]
+            if running:
+                old = plans.load(reader, f['state'], running)[0]
                 new = {m['id']: m for m in plans.load(reader, f['state'], latest)[0]['milestones']}
                 runnable = {m['id'] for m in old['milestones'] if m['id'] in new and
                             (m['title'], m['verifier']) == (new[m['id']]['title'], new[m['id']]['verifier'])
@@ -470,11 +475,14 @@ def _budget_time(f, cutoff):
         elif kind == 'plan.approved':
             if not latest or payload['revision'] != latest:
                 raise ValueError('Missing proposal')
-            approved, runnable = latest, None
+            running, runnable = latest, None
             passed.clear()
-        elif kind == 'verdict.recorded' and not approved:
+        elif kind == plans.RECORD_KIND and running and payload['revision'] == latest:    # runs, not owner-approved
+            running, runnable = latest, None
+            passed.clear()
+        elif kind == 'verdict.recorded' and not running:
             raise ValueError('Missing approval')
-        elif kind == 'verdict.recorded' and payload.get('revision') == approved:
+        elif kind == 'verdict.recorded' and payload.get('revision') == running:
             if payload['result'] == 'pass':
                 passed.add(payload['milestone'])
             else:
@@ -486,7 +494,7 @@ def _budget_time(f, cutoff):
         elif kind in ('request.answered', 'request.superseded'):
             del questions[payload['request_id']]
         elif kind in ('plan.accepted', 'plan.closed'):
-            if not approved:
+            if not running:
                 raise ValueError('Missing approval')
             break
     if start is None:
@@ -681,8 +689,12 @@ def render_digest(state_root):
     anchors = _anchors(state_root)
     names = [namespaces.parse(row['request_key'])[0] for row, _ in anchors]
     opened, counts = [], {'accepted': 0, 'stopped': 0, 'failed': 0, 'closed': 0}
+    recorded = internal = 0                 # for the batch page
     for row, last in anchors:
         f = _gather(state_root, row)
+        if row['request_key'].startswith(namespaces.NAMESPACED):
+            recorded += len(_unseen(f['state']))
+            internal += 1 if _internal_done(f) else 0
         kind, _ = _standing(f)
         if kind not in ('open', 'stopped'): counts[kind] += 1; continue
         if kind == 'stopped': counts[kind] += 1                                    # not closed: the owner decides it, so it stays on the list with that decision
@@ -713,7 +725,10 @@ def render_digest(state_root):
                 next_step = '; chưa xác minh được bước engine tiếp theo: ' + str(error)[:160]
         if kind == 'stopped' and not next_step:
             next_step = '; đã dừng ở mốc ' + str((f['state']['stopped'].get(f['state']['latest']) or {}).get('milestone')) + ': xem plan show'
-        opened.append((last, f'{label:<38} {f["state"]["status"]:<12} mốc {total:<5} cần bạn làm gì: {need}' + next_step))
+        word, runs_on = f['state']['status'], f['state'].get('approved') or {}
+        if word == 'approved' and runs_on.get('recorded'):      # never listed as approved
+            word, next_step = 'ghi sổ', next_step + f'; máy ghi sổ, chạy theo lời duyệt bản {runs_on["based_on_owner_revision"]}'
+        opened.append((last, f'{label:<38} {word:<12} mốc {total:<5} cần bạn làm gì: {need}' + next_step))
     opened.sort(key=lambda item: item[0], reverse=True)
     lines = [f'TÓM TẮT CÁC VIỆC ({len(anchors)} kế hoạch) — sổ: {Path(state_root).resolve()}']
     lines += [text for _, text in opened[:OPEN_CAP]]
@@ -722,6 +737,97 @@ def render_digest(state_root):
     else: lines.append(f'{counts["accepted"] + counts["failed"] + counts["closed"]} việc đã đóng: {counts["accepted"]} nghiệm thu, {counts["failed"]} hỏng' +
                        (f', {counts["closed"]} chủ sở hữu đóng' if counts['closed'] else '') +
                        (f'; {counts["stopped"]} việc đã dừng chờ bạn quyết định' if counts['stopped'] else ''))
+    if recorded or internal: lines.append(f'Chờ xem gộp lúc phát hành: {recorded} bản sửa ghi sổ, {internal} việc nội bộ')
+    return '\n'.join(lines) + '\n'
+
+
+# ---- BAMTHAT: the batch page ----
+
+def _internal(contract):
+    return bool(contract) and (contract.get('owner_gate') or {}).get('acceptance') == 'internal'
+
+
+def _unseen(state):
+    """Records the owner has neither seen nor approved past."""
+    approved = state['owner_approved']['revision'] if state.get('owner_approved') else 0
+    return [r for r in state.get('recorded', ()) if r['revision'] not in state['batch_seen'] and r['revision'] > approved]
+
+
+def _internal_done(f):
+    return _internal(f['contract']) and f['state']['status'] == 'approved' and _needs(f) == WAIT_BATCH
+
+
+def _one_line(text):
+    return ' '.join(str(text).split())
+
+
+def _record_changes(old, new):
+    """What a record changed; review questions in full."""
+    out = []
+    before = {m['id']: m for m in old['milestones']}
+    for m in new['milestones']:
+        mid, was = m['id'], before.get(m['id'])
+        criteria = (m['verifier'].get('config') or {}).get('criteria') or []
+        if was is None:
+            out.append(f'thêm mốc soát {mid} «{m["title"]}»: ' + '; '.join(f'{c["id"]} «{c["question"]}»' for c in criteria))
+            continue
+        asked = {c['id']: c['question'] for c in (was['verifier'].get('config') or {}).get('criteria') or []}
+        for c in criteria:
+            if c['id'] not in asked: out.append(f'{mid} thêm câu {c["id"]}: «{c["question"]}»')
+            elif asked[c['id']] != c['question']: out.append(f'{mid}/{c["id"]}: «{asked[c["id"]]}» → «{c["question"]}»')
+        if was['max_repairs'] != m['max_repairs']: out.append(f'{mid} lượt sửa {was["max_repairs"]} → {m["max_repairs"]}')
+        if was['title'] != m['title']: out.append(f'{mid} đổi tên «{was["title"]}» → «{m["title"]}»')
+    risks = [(c.get('presentation') or {}).get('risk') or [] for c in (old, new)]
+    out += [f'thêm rủi ro: «{r}»' for r in risks[1][len(risks[0]):]]
+    return out
+
+
+@_stores_nothing
+def batch_items(state_root, project_id):
+    """One project's items, in a fixed order."""
+    items = []
+    rows = sorted((row for row, _ in _anchors(state_root) if row['project_id'] == project_id and row['request_key'].startswith(namespaces.NAMESPACED)),
+                  key=lambda row: row['request_key'])
+    for row in rows:
+        f = _gather(state_root, row)
+        state, name = f['state'], f['name']
+        reader = _Reader(state_root, row['project_id'], row['project_path'])
+        for record in _unseen(state):
+            revision, owner = record['revision'], record['owner_revision']
+            previous = max([r['revision'] for r in state['recorded'] if r['owner_revision'] == owner and r['revision'] < revision], default=owner)
+            try:
+                changes = _record_changes(plans.load(reader, state, previous)[0], plans.load(reader, state, revision)[0])
+            except LedgerError as error:
+                changes = [f'{NO_DATA} (không đọc được bản: {error})']
+            kinds = ', '.join(KIND_WORDS.get(k, k) for k in record['kinds']) or 'trở về đúng chữ bạn đã duyệt'
+            line = (f'- ghi sổ · {name} · bản {previous} → {revision} · loại: {kinds} · lý do: «{state["revisions"][revision].get("reason")}»'
+                    + ''.join(' · ' + c for c in changes))
+            items.append({'type': 'recorded', 'plan': name, 'anchor': row['request_key'], 'revision': revision, 'sha': record['sha'], 'line': _one_line(line)})
+        if not (_internal(f['contract']) and state['status'] == 'approved'): continue
+        f['views'] = plans.views_for(reader, f['contract'], state, f['revision'])
+        if not _internal_done(f): continue
+        final = contracts.delivery_milestone(f['contract'])
+        artifact = next((v['last_verdict']['artifact_sha'] for v in f['views'] if v['id'] == final), None)
+        if artifact is None: continue
+        request = (f['contract'].get('presentation') or {}).get('request') or f['contract']['title']
+        line = (f'- nội bộ · {name} · bản {f["revision"]} · «{request}» · mốc đạt: {", ".join(v["id"] for v in f["views"])} · artifact {artifact[:12]}')
+        items.append({'type': 'internal', 'plan': name, 'anchor': row['request_key'], 'revision': f['revision'], 'sha': state['revisions'][f['revision']]['sha'],
+                      'artifact': artifact, 'line': _one_line(line)})
+    return items
+
+
+def page_sha(items):
+    """Over each line and all a confirmation acts on."""
+    bound = [[i['type'], i['anchor'], i['revision'], i['sha'], i.get('artifact'), i['line']] for i in items]
+    return hashlib.sha256(json.dumps(bound, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+def render_batch(state_root, project_id, project):
+    """`plan batch`: read-only."""
+    items = batch_items(state_root, project_id)
+    lines = [f'BẢNG GỘP CHỜ XEM LÚC PHÁT HÀNH — dự án {project}']
+    if not items: lines.append('Không có gì chờ xem gộp.')
+    else: lines += [i['line'] for i in items] + [f'page-sha: {page_sha(items)}']
     return '\n'.join(lines) + '\n'
 
 
@@ -853,7 +959,10 @@ def _limits(f):
 
 def _heading(f, word):
     state, c = f['state'], f['contract']
-    lines = [f'{word}: {f["name"]} — bản {f["revision"]}/{state["latest"]}, trạng thái {state["status"]}']
+    status, runs_on = state['status'], state.get('approved') or {}
+    if status == 'approved' and runs_on.get('recorded'):        # BAMTHAT
+        status = f'máy ghi sổ, chạy theo lời duyệt bản {runs_on["based_on_owner_revision"]}'
+    lines = [f'{word}: {f["name"]} — bản {f["revision"]}/{state["latest"]}, trạng thái {status}']
     lines += _wrap(f'Tiêu đề: «{c["title"]}»' if c else f'Tiêu đề: {NO_DATA}', '', '  ')
     return lines + _wrap(f'Dự án: {f["row"]["project_path"]}', '', '  ')
 
@@ -885,8 +994,10 @@ def _value(value):
 def _pending(f):
     """(baseline revision, was it approved) when the revision shown waits for the owner after an amendment; else None."""
     state = f['state']
+    record = _record_of(f)
+    if record: return record['owner_revision'], True      # same block for a record
     if f['revision'] != state['latest'] or state['latest'] < 2 or state['status'] != 'proposed': return None
-    approved = state['approved']
+    approved = state.get('owner_approved')      # "đã duyệt" is the owner's only
     if approved and approved['revision'] < state['latest']: return approved['revision'], True
     return state['revisions'][state['latest']].get('from_revision') or state['latest'] - 1, False
 
@@ -916,12 +1027,39 @@ def _amend_block(f):
     except LedgerError:
         target = None
     frozen = target['frozen'] if target else None
-    if frozen:
-        lines += _wrap('Ảnh hưởng: mốc chạy tiếp được trên bản đã duyệt: ' + (', '.join(frozen['runnable']) or 'không có') +
+    if _record_of(f):
+        lines += _wrap(f'Ảnh hưởng: các mốc chạy tiếp trên bản {f["revision"]} theo lời duyệt bản {base} của chủ', '', '    ')
+    elif frozen:
+        on = (f'bản {frozen["recorded_revision"]} (máy ghi sổ, chạy theo lời duyệt bản {frozen["approved_revision"]})'
+              if frozen.get('recorded_revision') else 'bản đã duyệt')
+        lines += _wrap(f'Ảnh hưởng: mốc chạy tiếp được trên {on}: ' + (', '.join(frozen['runnable']) or 'không có') +
                        '; mốc chờ bản mới được duyệt: ' + (', '.join(frozen['frozen']) or 'không có'), '', '    ')
     else:
         lines += _wrap('Ảnh hưởng: chưa mốc nào chạy được cho tới khi bản mới được duyệt', '', '    ')
     return lines
+
+
+def _record_of(f):
+    """The record of the revision shown, until the owner approves it or a later one."""
+    state = f['state']
+    owner = state['owner_approved']['revision'] if state.get('owner_approved') else 0
+    return next((r for r in state.get('recorded', ()) if r['revision'] == f['revision'] and r['revision'] > owner), None)
+
+
+def _gate_lines(f):
+    """Recorded, or waiting and why."""
+    record = _record_of(f)
+    if record:
+        kinds = ', '.join(KIND_WORDS.get(k, k) for k in record['kinds']) or 'trở về đúng chữ bạn đã duyệt'
+        seen = 'bạn đã xem trên bảng gộp' if f['revision'] in f['state']['batch_seen'] else 'chờ xem gộp lúc phát hành'
+        return ([''] + _wrap(f'GHI SỔ (loại: {kinds}): máy ghi sổ, chạy theo lời duyệt bản {record["owner_revision"]} của chủ; bản '
+                             f'{f["revision"]} không phải lời duyệt; {seen}.', '', '  '))
+    event = f['state']['revisions'].get(f['revision']) or {}
+    gate = event.get('gate') or {}
+    why = [CATEGORY_WORDS.get(c, c) for c in gate.get('categories') or ()]
+    if gate.get('behind'): why.append(f'bản {gate["behind"]} trước đó còn chờ bạn duyệt')
+    if not why or f['revision'] != f['state']['latest'] or f['state']['status'] != 'proposed': return []
+    return _wrap('cần bạn duyệt vì: ' + ' / '.join(why), '', '  ')
 
 
 def _present_request(f):
@@ -1036,9 +1174,9 @@ def render_present(state_root, name, revision=None, project_id=None):
     """`plan present`: one page of plain text, from the ledger, no model - what the owner reads before approving or accepting."""
     f = _lookup(state_root, name, revision, project_id)
     state = f['state']
-    approved = state['approved']['revision'] if state['approved'] else 'chưa có'
+    approved = state['owner_approved']['revision'] if state.get('owner_approved') else 'chưa có'  # never a record
     lines = _heading(f, 'TRÌNH') + [f'Bản đã duyệt: {approved}', f'Sha bản: {state["revisions"][f["revision"]]["sha"]}', f'Mã việc: {state["task_id"]}']
-    lines += _wrap(f'Cần bạn làm: {_needs(f)}', '', '  ') + _standing_flag(f) + _amend_block(f)
+    lines += _wrap(f'Cần bạn làm: {_needs(f)}', '', '  ') + _standing_flag(f) + _gate_lines(f) + _amend_block(f)
     lines += _forecast_lines(f)
     for unknown in f.get('runtime_unknowns', []):
         lines += _wrap(f'Chưa rõ {unknown["unknown"]}: {unknown["question"]}; giữ {", ".join(unknown["required_by"])}; chủ thể giải: {unknown["resolver"]}.', '', '  ')
