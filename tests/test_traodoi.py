@@ -16,6 +16,7 @@ import re
 import subprocess
 import tempfile
 import time
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -360,6 +361,35 @@ class TestTraoDoi(unittest.TestCase):
         self.assertEqual([r['text'] for r in records if 'LEAK' in r['text'] or not r['text'].endswith('[withheld]\nhet')], [])
         self.assertFalse('LEAK' in json.dumps([p for _, _, p in self.events()], ensure_ascii=False), 'in the ledger')
         self.assertFalse('LEAK' in self.panel(self.page(self.index + '&session=' + key('sess-english'))), 'on the page')
+
+    def withheld(self, session, said):
+        """Each text of `said` as one message: no LEAK in the outbox, the records, the ledger or the page, and the line after the value stays."""
+        for n, text in enumerate(said):
+            self.hook(session, 'PreToolUse', tool_name='SendMessage', tool_use_id=f'{session}-{n}',
+                      tool_input={'to': 'local_peer01', 'message': f'HOLE{n}-QTX {text}\nhet'})
+        files = ''.join(p.read_bytes().decode('utf-8', 'replace') for p in self.state.rglob('*') if p.is_file() and p.suffix in ('.jsonl', '.batch'))
+        self.assertFalse('LEAK' in files, 'in the outbox')
+        self.hook(session, 'Stop')
+        records = self.exchanges(session)
+        self.assertEqual(len(records), len(said))
+        self.assertEqual([r['text'] for r in records if 'LEAK' in r['text'] or not r['text'].endswith('[withheld]\nhet')], [])
+        self.assertFalse('LEAK' in json.dumps([p for _, _, p in self.events()], ensure_ascii=False), 'in the ledger')
+        self.assertFalse('LEAK' in self.panel(self.page(self.index + '&session=' + key(session))), 'on the page')
+
+    def test_a_curly_quoted_value_over_lines(self):
+        self.withheld('sess-curly', ['password: “ab\ncd LEAK1”', 'mật khẩu: “ab\ncd LEAK2”', 'mat khau: «ab\ncd LEAK13»'])
+
+    def test_a_tilde_block_and_a_yaml_block(self):
+        self.withheld('sess-block', ['password:\n~~~\nLEAK3\n~~~', 'password: |\n  LEAK4\n  LEAK5', 'password: >-\n  LEAK6',
+                                     'mật khẩu: |\n  LEAK11\n\n  LEAK14'])
+
+    def test_words_between_the_vietnamese_name_and_the_colon(self):
+        self.withheld('sess-words', ['Mật khẩu mới: LEAK7', 'mật khẩu admin = LEAK8', 'mật mã: LEAK9', 'mat ma: LEAK12'])
+
+    def test_a_decomposed_vietnamese_name(self):
+        said = unicodedata.normalize('NFD', 'mật khẩu: LEAK10')
+        self.assertNotEqual(said, unicodedata.normalize('NFC', said))
+        self.withheld('sess-nfd', [said])
 
     def test_long_identifiers_that_share_a_start_stay_apart(self):
         calls, agents = (['toolu_' + 'k' * 214 + end * 30 for end in 'AB'], ['a' + 'm' * 219 + end * 30 for end in 'AB'])

@@ -25,6 +25,7 @@ import itertools
 import json
 import os
 import re
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -51,17 +52,20 @@ _CHAT_CREDENTIAL = re.compile(
     r"""(?ix)(\b[\w.-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|authorization)"""
     r"""["']?[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\])*(?:"|\Z)|'(?:\\.|[^'\\])*(?:'|\Z)|\r?\n[ \t]*[^\r\n]+)""")
 
-# The enclosed forms of a value after a password or credential name, one rule for the Vietnamese and the English pattern: a ``` block, whole; a
-# quoted value with the rest of the line its quote ends on, or to the end of the text (no way of escaping a quote can leave a part); a value
-# opened by a curly quote, to the end of its line.
-_ENCLOSED = (r"""```[\s\S]*?(?:```|\Z)[^\n]*"""
+# The enclosed forms of a value after a password or credential name, one rule for the Vietnamese and the English pattern: a ``` or ~~~ block,
+# whole; a YAML block ("|", ">-"), with the indented lines under it; a quoted value, straight or curly, with the rest of the line its quote ends
+# on, or to the end of the text (no way of escaping a quote can leave a part).
+_ENCLOSED = (r"""(?:```[\s\S]*?(?:```|\Z)|~~~[\s\S]*?(?:~~~|\Z))[^\n]*"""
+             r"""|[|>][-+0-9]*[ \t]*(?:#[^\n]*)?(?=\r?\n|\Z)(?:\r?\n(?:[ \t]+[^\n]*|(?=\r?\n)))*"""
              r"""|\\*(?P<q>["'`])(?:\\[\s\S]|(?!(?P=q))[^\\])*(?:(?P=q)|\\?\Z)[^\n]*"""
-             r"""|\\*[“‘«][^\n]*""")
+             r"""|\\*(?:“[^”]*(?:”|\Z)|‘[^’]*(?:’|\Z)|«[^»]*(?:»|\Z))[^\n]*""")
 # The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
 # in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
 SECRET_MASKS = [
-    # "mật khẩu: x", "mat khau=x" (the value may stand lines below); the words without ':' or '=' are ordinary talk and stay
-    (re.compile(r"""(?i)((?:mật|mat)[ \t_-]*(?:khẩu|khau)["'`*\\]*[ \t]*[:=][\s*]*)(?:""" + _ENCLOSED + r"""|\S+)"""), r'\1[withheld]'),
+    # "mật khẩu: x", "mat khau=x", "mật mã: x", up to two words before the ':' ("mật khẩu mới: x"); the value may stand lines below. The
+    # words without ':' or '=' are ordinary talk and stay
+    (re.compile(r"""(?i)((?<![^\W_])(?:mật|mat)[ \t_-]*(?:khẩu|khau|mã|ma)(?![^\W_])(?:[ \t]+[^\s:=]+){0,2}["'`*\\]*[ \t]*[:=][\s*]*)"""
+                r"""(?:""" + _ENCLOSED + r"""|\S+)"""), r'\1[withheld]'),
     (re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S), '[đã che khóa riêng]'),
     (re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*'), '[đã che khóa]'),
     (re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'), '[đã che email]'),
@@ -358,7 +362,8 @@ def _masked(value):
     EXCHANGE_CUT characters of the masked window are dropped too: nothing near the edge is kept. `length` is the length of the masked text;
     beyond the window it is only APPROXIMATE (the masked window plus the rest as it was)."""
     if not isinstance(value, str): return '', 0
-    text = _clean(_QUOTED_CREDENTIAL.sub(r'\1[withheld]', value[:MASK_WINDOW]), None)
+    window = unicodedata.normalize('NFC', value[:MASK_WINDOW])       # a decomposed "mật khẩu" is the same name
+    text = _clean(_QUOTED_CREDENTIAL.sub(r'\1[withheld]', window), None)
     for pattern, word in SECRET_MASKS: text = pattern.sub(word, text)
     text = text.encode('utf-8', 'replace').decode('utf-8')       # a lone surrogate must not stop the hook from writing its rows
     rest = len(value) - MASK_WINDOW
