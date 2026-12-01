@@ -83,15 +83,17 @@ def _credential(name, bare):
 # Secrets known by their own shape: a PEM block of any kind, whole; a key with a known prefix. For the exchange records they are masked FIRST
 # (_masked), before every pattern keyed on a name: such a pattern takes the first word of a value, which would eat the "-----BEGIN" of a block.
 _PEM_BLOCK = re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S)
-_PREFIXED_KEY = re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*')
+# (a bare "sk-" must start a word and be followed by 20 or more key characters, so "task-..." and short words stay)
+_PREFIXED_KEY = re.compile(r'(?:gh[pousr]_|github_pat_|sk-ant-|sk-proj-)[A-Za-z0-9_\-]*|(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{20,}')
 # The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
 # in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
 SECRET_MASKS = [
-    # "mật khẩu: x", "mat khau=x", "mật mã: x"; the words without a separator are ordinary talk and stay
-    (_credential(_VIETNAMESE_NAME, r'\S+'), r'\1[withheld]'),
+    # secrets known by their shape FIRST, for every user of this list (the merged page has no step before it): a name takes a value's first word
     (_PEM_BLOCK, '[đã che khóa riêng]'),
     (_PREFIXED_KEY, '[đã che khóa]'),
-    (re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'), '[đã che email]'),
+    # "mật khẩu: x", "mat khau=x", "mật mã: x"; the words without a separator are ordinary talk and stay
+    (_credential(_VIETNAMESE_NAME, r'\S+'), r'\1[withheld]'),
+    (re.compile(r'[\w.%+-]+[@＠][\w.-]+\.[^\W\d_]{2,}'), '[đã che email]'),             # letters with marks too ("nguyễn.x@...")
 ]
 
 
@@ -385,6 +387,7 @@ def _masked(value):
     if not isinstance(value, str): return '', 0
     window = unicodedata.normalize('NFC', value[:MASK_WINDOW])       # a decomposed "mật khẩu" is the same name
     window = _PREFIXED_KEY.sub('[withheld]', _PEM_BLOCK.sub('[withheld]', window))       # secrets known by their shape go before any name
+    # _clean is the shared filter (not in this change): it adds the forms this file does not name (Bearer, headers, URL and flag passwords, ...)
     text = _BARE_CREDENTIAL.sub(r'\1[withheld]', _clean(_QUOTED_CREDENTIAL.sub(r'\1[withheld]', window), None))
     for pattern, word in SECRET_MASKS: text = pattern.sub(word, text)
     text = text.encode('utf-8', 'replace').decode('utf-8')       # a lone surrogate must not stop the hook from writing its rows
@@ -406,15 +409,14 @@ def _party(role, ident=None, name=None):
 # that OPENS with one of them is an exchange, never owner words. Every other prompt, one that opens with <system-reminder> included, stays the
 # owner's words (owner_prompt).
 _APP_TAGS = ('task-notification', 'cross-session-message')
-_OPENING_TAG = re.compile(r'<([\w-]+)(?=[\s/>]|$)')
+_OPENING_TAG = re.compile('[' + chr(0xFEFF) + r' \t\r\n]*<([\w-]+)(?=[\s/>]|$)')      # only a byte-order mark and blank space may stand before the tag
 
 
 def _app_message(prompt):
     """(tag, the prompt from the tag on) when the prompt opens with one of _APP_TAGS; None for every other prompt."""
     if not isinstance(prompt, str): return None
-    head = prompt.lstrip(giao_viec._LEADING)     # drops only the blank space and byte-order mark before the tag, never a block of text
-    found = _OPENING_TAG.match(head)
-    return (found.group(1), head) if found and found.group(1) in _APP_TAGS else None
+    found = _OPENING_TAG.match(prompt)
+    return (found.group(1), prompt[found.start(1) - 1:]) if found and found.group(1) in _APP_TAGS else None
 
 
 def _tagged(text, tag):
@@ -424,8 +426,8 @@ def _tagged(text, tag):
 
 def _keys(**named):
     """The keys that join records, made from each identifier AS IT IS (it is not exchange content; masking or cutting it could make two calls
-    one): a short plain identifier is kept, any other becomes the SHA-256 of the whole of it."""
-    return [f'claude:{kind}:' + (value if re.fullmatch(r'[A-Za-z0-9_-]{1,200}', value)
+    one): a short plain identifier that no mask would change is kept, any other becomes the SHA-256 of the whole of it."""
+    return [f'claude:{kind}:' + (value if re.fullmatch(r'[A-Za-z0-9_-]{1,200}', value) and _masked(value)[0] == value
                                  else 'sha256:' + hashlib.sha256(value.encode('utf-8', 'surrogatepass')).hexdigest())
             for kind, value in named.items() if isinstance(value, str) and value]
 

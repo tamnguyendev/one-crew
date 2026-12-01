@@ -287,6 +287,14 @@ class TestTraoDoi(unittest.TestCase):
         up, = [r for r in records if r['text'].startswith('UPWARD-QTX')]
         self.assertEqual((up['from']['role'], up['from']['id'], up['to']['role']), ('subagent', 'a-nested', 'lead'))
         self.assertNotIn('khach.rieng', json.dumps(records, ensure_ascii=False))
+        # blank space and a byte-order mark before the tag: still the app's message; behind a <system-reminder> it stays the owner's words
+        peer = '<cross-session-message from="local_peer03">{}</cross-session-message>'
+        self.hook('sess-wrap', 'UserPromptSubmit', prompt=chr(0xFEFF) + ' \r\n' + peer.format('BOMPEER-QTX'))
+        self.hook('sess-wrap', 'UserPromptSubmit', prompt='<system-reminder>x</system-reminder>\n' + peer.format('BEHIND-QTX'))
+        self.hook('sess-wrap', 'Stop')
+        self.assertEqual([(r['direction'], r['text']) for r in self.exchanges('sess-wrap')], [('receive', 'BOMPEER-QTX')])
+        owner = [p['text'] for _, _, p in self.events('hook.observed') if p.get('session') == 'sess-wrap' and p.get('observation') == 'owner_prompt']
+        self.assertTrue(len(owner) == 1 and 'BEHIND-QTX' in owner[0], owner)
         kind, body = self.item(self.items(self.panel(self.page(self.other))), 'SHELLNOTE-QTX')
         self.assertEqual(kind, 'tra')
         self.assertIn('Tác vụ nền', body)
@@ -427,6 +435,19 @@ class TestTraoDoi(unittest.TestCase):
         self.assertEqual([r['text'] for r in records if 'U0VDUkVU' in r['text'] or '-----END' in r['text']], [])
         self.assertFalse('U0VDUkVU' in json.dumps([p for _, _, p in self.events()], ensure_ascii=False), 'in the ledger')
         self.assertFalse('U0VDUkVU' in self.panel(self.page(self.index + '&session=' + key('sess-pem'))), 'on the page')
+        # the list on its own, as the merged page uses it: the block goes before the name takes its first word
+        listed = 'mật khẩu: -----BEGIN RSA PRIVATE KEY-----\nBODYX\n-----END RSA PRIVATE KEY-----'
+        for pattern, word in session_observe.SECRET_MASKS: listed = pattern.sub(word, listed)
+        self.assertNotIn('BODYX', listed)
+        # an address with marked letters; more key prefixes; a word that only holds "sk-" stays
+        word = 'task-forwarding-the-report-to-the-coordinator'
+        shapes = ('SHAPES-QTX nguyễn.secret@x.vn nguyễn.secret＠x.vn gho_LEAKabc ghs_LEAKabc sk-proj-' + 'LEAKproj' * 4 + ' sk-' + 'LEAKbare' * 3
+                  + ' ' + word)
+        self.hook('sess-shapes', 'PreToolUse', tool_name='SendMessage', tool_use_id='tu-shapes', tool_input={'to': 'local_peer01', 'message': shapes})
+        self.hook('sess-shapes', 'Stop')
+        record, = self.exchanges('sess-shapes')
+        self.assertFalse('LEAK' in record['text'] or 'nguyễn' in record['text'], record['text'])
+        self.assertIn(word, record['text'])
 
     def test_long_identifiers_that_share_a_start_stay_apart(self):
         calls, agents = (['toolu_' + 'k' * 214 + end * 30 for end in 'AB'], ['a' + 'm' * 219 + end * 30 for end in 'AB'])
@@ -445,6 +466,12 @@ class TestTraoDoi(unittest.TestCase):
             self.assertIn(f'Viec dai {n}', body)
             self.assertNotIn(f'Viec dai {other}', body)
         self.assertIn('claude:call:tu-sync', [k for r in self.exchanges('sess-main') for k in r['keys']], 'a short identifier is kept')
+        shaped = 'ghp_' + 'TASKIDSECRET' * 2                  # an identifier shaped like a key never stands in a key as it is
+        self.hook('sess-keyid', 'UserPromptSubmit', prompt=notification('tu-keyid', shaped, 'xong', 'KEYID-QTX'))
+        self.hook('sess-keyid', 'Stop')
+        record, = self.exchanges('sess-keyid')
+        self.assertNotIn('TASKIDSECRET', json.dumps(record))
+        self.assertTrue(any(k.startswith('claude:agent:sha256:') for k in record['keys']), record['keys'])
 
     def test_english_page_names_the_panel_in_english(self):
         html = self.page(self.main + '&lang=en')
