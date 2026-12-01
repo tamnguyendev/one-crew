@@ -293,17 +293,28 @@ class TestTraoDoi(unittest.TestCase):
 
     def test_long_unbroken_text_is_written_fast_and_masked(self):
         token = 'ghp_' + 'LONGSECRET' * 4
-        text = 'a.' * 500 + token + '.' + 'a.' * 100000 + '＠'
-        started = time.perf_counter()
-        self.hook('sess-long', 'PreToolUse', tool_name='SendMessage', tool_use_id='tu-long', tool_input={'to': 'local_peer01', 'message': text})
-        taken = time.perf_counter() - started
+        made = lambda size: 'a.' * 500 + token + '.' + 'a.' * ((size - 1045) // 2) + '＠'      # the worst shape: one run without a space
+
+        def written(size, run):
+            started = time.perf_counter()
+            self.hook('sess-long', 'PreToolUse', tool_name='SendMessage', tool_use_id=f'tu-long-{size}-{run}',
+                      tool_input={'to': 'local_peer01', 'message': made(size)})
+            return time.perf_counter() - started
+
+        # RELATIVE, so a busy machine does not decide it: ten times the text must not cost much more (a whole-text mask costs about 100 times)
+        t40, t400 = (min(written(size, run) for run in (1, 2)) for size in (40000, 400000))
         self.hook('sess-long', 'Stop')
-        record, = self.exchanges('sess-long')
-        self.assertLess(taken, 30.0, 'quadratic time on this text would take minutes (the observation hook has 10 seconds)')
-        self.assertFalse('LONGSECRET' in record['text'], 'a key in the first 2000 characters is not masked')
-        self.assertTrue(record['text'].startswith('a.a.') and '[withheld]' in record['text'], record['text'][990:1030])
-        self.assertTrue(len(record['text']) <= 2000)
-        self.assertTrue(len(text) - 100 < record['cut_from'] <= len(text), record['cut_from'])
+        taken = f't40 = {t40:.2f} s, t400 = {t400:.2f} s'
+        self.assertLess(t400, 3 * t40 + 0.5, taken)
+        # a safety net only: it does NOT prove the hook's limit of 10 seconds
+        self.assertLess(t400, 30.0, taken)
+        records = self.exchanges('sess-long')
+        self.assertEqual(len(records), 4)
+        for record, size in zip(records, (40000, 40000, 400000, 400000)):
+            self.assertFalse('LONGSECRET' in record['text'], 'a key in the first 2000 characters is not masked')
+            self.assertTrue(record['text'].startswith('a.a.') and '[withheld]' in record['text'], record['text'][990:1030])
+            self.assertTrue(len(record['text']) <= 2000)
+            self.assertTrue(len(made(size)) - 100 < record['cut_from'] <= len(made(size)), record['cut_from'])
 
     def test_a_secret_at_the_edge_of_the_masked_window_is_not_kept(self):
         # the window ends inside an address, which then no longer looks like one; masking shrank the head, which must not bring it into view
