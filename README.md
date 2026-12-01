@@ -109,15 +109,15 @@ For version-specific evidence and limitations, use the [release notes](https://g
 
 ## What's new in 2.5.0.dev37
 
-- **TRANGEN:** the tracking pages can be read in English or in Vietnamese (`lang=en` or `lang=vi`); what people wrote is shown as written.
-- **BAMTHAT:** a contract may declare `owner_gate`, so minor amendments are recorded without waiting for you and internal work is confirmed together on one page; without it every amendment and acceptance waits as before.
-- **SOTAM:** running OneCrew's own tests now keeps the ledgers they create in the temporary folder.
-- **MODELCAP:** a contract may list the allowed `models`; a reviewer, advisor or sub-task using a model outside the list is refused before it is called.
-- **TRANGV2:** the task detail page shows the files each step produced with their before and after fingerprints and a bounded diff, which version each check looked at, the shared budget, and the model that was granted and the one observed.
-- **QSWT:** with session observation on, a session working in an unregistered worktree that holds an active plan is now recorded.
-- **PHIENWT:** reading a file no longer attaches a session to a task, and the work tab lists the sub-agents of the lead sessions.
-- **BAMHIEN:** the approval shown is the one you gave, a machine-recorded revision is named separately, and acceptance is refused while a recorded change has not been shown to you.
-- **NGONNGU:** the tracking pages are in English unless you choose otherwise, with an "English · Tiếng Việt" switch the browser remembers; `onecrew init --lang en|vi` saves the choice.
+- **English and Vietnamese tracking pages (#65):** the tracking pages can be read in English or in Vietnamese (`lang=en` or `lang=vi`); what people wrote is shown as written.
+- **Approval only for real decisions (#66):** a contract may declare `owner_gate`, so minor amendments are recorded without waiting for you and internal work is confirmed together on one page; without it every amendment and acceptance waits as before.
+- **Temp-folder test ledger (#67):** running OneCrew's own tests now keeps the ledgers they create in the temporary folder.
+- **Owner-granted model list (#68):** a contract may list the allowed `models`; a reviewer, advisor or sub-task using a model outside the list is refused before it is called.
+- **Worker job page (#69):** the task detail page shows the files each step produced with their before and after fingerprints and a bounded diff, which version each check looked at, the shared budget, and the model that was granted and the one observed.
+- **Unregistered-worktree session recording (#70):** with session observation on, a session working in an unregistered worktree that holds an active plan is now recorded.
+- **Sessions and sub-agents (#71):** reading a file no longer attaches a session to a task, and the work tab lists the sub-agents of the lead sessions.
+- **Approved vs machine-recorded revision (#72):** the approval shown is the one you gave, a machine-recorded revision is named separately, and acceptance is refused while a recorded change has not been shown to you.
+- **English default and language switch (#73):** the tracking pages are in English unless you choose otherwise, with an "English · Tiếng Việt" switch the browser remembers; `onecrew init --lang en|vi` saves the choice.
 
 ## What's new in 2.5.0.dev36
 

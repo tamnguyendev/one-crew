@@ -1,26 +1,26 @@
 # CHANGELOG
 
-## v2.5.0.dev37: trang theo dõi hai thứ tiếng (TRANGEN), chủ chỉ bấm khi có quyết định thật (BAMTHAT), sổ thử của test về thư mục tạm (SOTAM), danh sách model chủ cấp (MODELCAP), trang chi tiết việc đầy đủ (TRANGV2), ghi phiên ở worktree (QSWT), phiên và agent con ở tab Công việc (PHIENWT), tách lời chủ duyệt khỏi bản máy ghi (BAMHIEN), trang mặc định tiếng Anh có nút đổi tiếng (NGONNGU)
+## v2.5.0.dev37: English and Vietnamese tracking pages (#65), approval only for real decisions (#66), temp-folder test ledger (#67), owner-granted model list (#68), worker job page (#69), unregistered-worktree session recording (#70), sessions and sub-agents (#71), approved vs machine-recorded revision (#72), English default and language switch (#73)
 
-- **TRANGEN, trang theo dõi hai thứ tiếng:**
-  - Mọi trang theo dõi xem được bằng tiếng Anh hoặc tiếng Việt (`lang=en`, `lang=vi`); chữ người viết giữ nguyên. Xem `docs/tracking-language.vi.md`.
-- **BAMTHAT, chủ chỉ bấm khi có quyết định thật:**
-  - Hợp đồng khai thêm được `owner_gate`: bản sửa nhỏ được ghi sổ không chờ duyệt, việc nội bộ đã đạt được xác nhận gộp bằng `plan batch` và `owner batch-confirm`; không khai thì như trước. Xem `docs/chu-bam-khi-quyet.vi.md`.
-- **SOTAM, sổ thử của test:**
-  - Phần dựng chung của bộ test giữ sổ thử trong thư mục tạm. Chỉ đổi test.
-- **MODELCAP, danh sách model chủ cấp:**
-  - Hợp đồng khai thêm được `models`; người soát, cố vấn hay việc con dùng model ngoài danh sách bị từ chối trước khi gọi. Xem `docs/model-chu-cap.vi.md`.
-- **TRANGV2, trang chi tiết việc:**
-  - Trang hiện tệp mỗi bước ra (SHA trước và sau, diff có giới hạn), phiên bản mỗi lượt kiểm đã xem, ngân sách chung, model được cấp và model quan sát thấy.
-- **QSWT, ghi phiên ở worktree:**
-  - Quan sát phiên ghi cả phiên làm trong worktree chưa đăng ký nhưng có bản xuất plan đang chạy.
-- **PHIENWT, phiên và agent con:**
-  - Đọc một tệp không còn gắn phiên vào một việc; tab Công việc liệt kê agent con của các phiên chính.
-- **BAMHIEN, lời chủ duyệt và bản máy ghi:**
-  - Chỗ hiện lời duyệt chỉ là lời của chủ, bản máy ghi sổ được nêu riêng; nghiệm thu bị từ chối khi còn bản ghi chủ chưa thấy.
-- **NGONNGU, ngôn ngữ mặc định:**
-  - Trang mặc định tiếng Anh, có nút "English · Tiếng Việt" nhớ trong trình duyệt, không còn hỏi khi mở; `onecrew init --lang en|vi` lưu lựa chọn.
-- **Đóng gói:** thêm `onecrew.v2.amend_gate` và `onecrew.v2.tracking_text`.
+- **English and Vietnamese tracking pages (#65):**
+  - Every tracking page can be read in English or in Vietnamese (`lang=en`, `lang=vi`); what people wrote is shown as written. See `docs/tracking-language.vi.md`.
+- **Approval only for real decisions (#66):**
+  - A contract may also declare `owner_gate`: minor amendments are recorded without waiting for approval, and internal work that passed is confirmed together with `plan batch` and `owner batch-confirm`; without it nothing changes. See `docs/chu-bam-khi-quyet.vi.md`.
+- **Temp-folder test ledger (#67):**
+  - The shared test fixture keeps its ledgers in the temporary folder. Tests only.
+- **Owner-granted model list (#68):**
+  - A contract may also declare `models`; a reviewer, advisor or sub-task using a model outside the list is refused before it is called. See `docs/model-chu-cap.vi.md`.
+- **Worker job page (#69):**
+  - The page shows the files each step produced (before and after SHA, bounded diff), the version each check looked at, the shared budget, and the granted and observed model.
+- **Unregistered-worktree session recording (#70):**
+  - Session observation also records a session working in an unregistered worktree that has the export of a running plan.
+- **Sessions and sub-agents (#71):**
+  - Reading a file no longer attaches a session to a job; the work tab lists the sub-agents of the lead sessions.
+- **Approved vs machine-recorded revision (#72):**
+  - Where an approval is shown it is the owner's only, and a machine-recorded revision is named separately; acceptance is refused while a record has not been seen by the owner.
+- **English default and language switch (#73):**
+  - Pages are in English by default, with an "English · Tiếng Việt" switch the browser remembers and no question on open; `onecrew init --lang en|vi` saves the choice.
+- **Packaging:** added `onecrew.v2.amend_gate` and `onecrew.v2.tracking_text`.
 
 ## v2.5.0.dev36: lệnh nâng cấp cho máy khác (NANGMAY), lỗi đọc git không còn thành "không có test" (BAOVETEST), trang Công việc của worker (TRANGCV), nhận ba bản CLI đang cài (CLIPIN), hai sửa test (A1A2)
 
