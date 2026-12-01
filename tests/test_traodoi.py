@@ -442,7 +442,10 @@ class TestTraoDoi(unittest.TestCase):
         # an address with marked letters; more key prefixes; a word that only holds "sk-" stays
         word = 'task-forwarding-the-report-to-the-coordinator'
         shapes = ('SHAPES-QTX nguyễn.secret@x.vn nguyễn.secret＠x.vn gho_LEAKabc ghs_LEAKabc sk-proj-' + 'LEAKproj' * 4 + ' sk-' + 'LEAKbare' * 3
-                  + ' ' + word)
+                  # a scheme and its key after a name; more key shapes; more characters before the "@"
+                  + '\nAuthorization: Bearer LEAK80\ntoken: Basic LEAK81\nmật khẩu: Basic LEAK87'
+                  + '\nAKIALEAK82ABCDEFGHIJ xoxb-LEAK83-abc AIzaLEAK84' + 'a' * 29
+                  + "\no'LEAK85@x.com a/LEAK86@x.com\n" + word)
         self.hook('sess-shapes', 'PreToolUse', tool_name='SendMessage', tool_use_id='tu-shapes', tool_input={'to': 'local_peer01', 'message': shapes})
         self.hook('sess-shapes', 'Stop')
         record, = self.exchanges('sess-shapes')

@@ -26,7 +26,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from ..ledger import LedgerError
-from . import namespaces, session_observe, tracking, tracking_sessions, tracking_text
+from . import namespaces, session_observe, tracking, tracking_sessions, tracking_text    # session_observe.SECRET_MASKS: shared with the exchange records
 
 PORT_FILE = 'tracking.json'
 KEYS = ('so', 'de_xuat_tu', 'phien_claude_thu_muc')

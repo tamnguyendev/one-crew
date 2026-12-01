@@ -84,7 +84,10 @@ def _credential(name, bare):
 # (_masked), before every pattern keyed on a name: such a pattern takes the first word of a value, which would eat the "-----BEGIN" of a block.
 _PEM_BLOCK = re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S)
 # (a bare "sk-" must start a word and be followed by 20 or more key characters, so "task-..." and short words stay)
-_PREFIXED_KEY = re.compile(r'(?:gh[pousr]_|github_pat_|sk-ant-|sk-proj-)[A-Za-z0-9_\-]*|(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{20,}')
+_PREFIXED_KEY = re.compile(r'(?:gh[pousr]_|github_pat_|sk-ant-|sk-proj-)[A-Za-z0-9_\-]*|(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{20,}'
+                           r'|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]+|AIza[\w-]{35}')
+# a bare value on a name's own line: its first word, and with "Bearer" or "Basic" the word after the scheme too
+_BARE_VALUE = r'(?:(?:Bearer|Basic)[^\S\n]+)?\S+'
 # The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
 # in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
 SECRET_MASKS = [
@@ -92,16 +95,18 @@ SECRET_MASKS = [
     (_PEM_BLOCK, '[đã che khóa riêng]'),
     (_PREFIXED_KEY, '[đã che khóa]'),
     # "mật khẩu: x", "mat khau=x", "mật mã: x"; the words without a separator are ordinary talk and stay
-    (_credential(_VIETNAMESE_NAME, r'\S+'), r'\1[withheld]'),
-    (re.compile(r'[\w.%+-]+[@＠][\w.-]+\.[^\W\d_]{2,}'), '[đã che email]'),             # letters with marks too ("nguyễn.x@...")
+    (_credential(_VIETNAMESE_NAME, _BARE_VALUE), r'\1[withheld]'),
+    # letters with marks too ("nguyễn.x@..."), and the other characters an address may have before the "@"
+    (re.compile(r"""[\w.%+\-'/=!#$&*?^`{|}~]+[@＠][\w.-]+\.[^\W\d_]{2,}"""), '[đã che email]'),
 ]
 
 
 # Under an English credential name, for the exchange records (_masked), in two passes. BEFORE the shared filters: an enclosed value and a value on
-# the lines below, because those filters end a value at the first closing quote (a doubled quote "ab""cd" would leave the rest), and a first word
-# alone could hide "Bearer" from them. AFTER them: a bare value on the name's own line that they did not know ("tokens: x"), its first word.
-_QUOTED_CREDENTIAL = _credential(_ENGLISH_NAME, r'(?!)')
-_BARE_CREDENTIAL = _credential(_ENGLISH_NAME, r'\S+')
+# the lines below, because those filters end a value at the first closing quote (a doubled quote "ab""cd" would leave the rest); and "Bearer x" or
+# "Basic x" with both words, because they would take the scheme as the value and leave a short key. AFTER them: a bare value on the name's own
+# line that they did not know ("tokens: x").
+_QUOTED_CREDENTIAL = _credential(_ENGLISH_NAME, r'(?:Bearer|Basic)[^\S\n]+\S+')
+_BARE_CREDENTIAL = _credential(_ENGLISH_NAME, _BARE_VALUE)
 
 
 def _digest(text):
@@ -407,7 +412,8 @@ def _party(role, ident=None, name=None):
 
 # The two tags the app opens a prompt with when it delivers a message: a background task's notification and another session's message. A prompt
 # that OPENS with one of them is an exchange, never owner words. Every other prompt, one that opens with <system-reminder> included, stays the
-# owner's words (owner_prompt).
+# owner's words (owner_prompt). This is a deliberate choice: only a prompt that opens with exactly the app's wrapper becomes an exchange, so
+# words typed in the session are never taken from the owner because they quote one further down.
 _APP_TAGS = ('task-notification', 'cross-session-message')
 _OPENING_TAG = re.compile('[' + chr(0xFEFF) + r' \t\r\n]*<([\w-]+)(?=[\s/>]|$)')      # only a byte-order mark and blank space may stand before the tag
 
