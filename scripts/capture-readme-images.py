@@ -468,8 +468,11 @@ def capture(browser, url, out):
     doms = out / 'dom'
     doms.mkdir(parents=True, exist_ok=True)
 
-    def keep(name):
+    def snap(name):
+        """A screenshot together with the DOM of the page as it is at that moment: the only way a picture is taken."""
+        image = browser.shot()
         (doms / f'{name}.html').write_text(browser.dom(), encoding='utf-8')
+        return image
 
     listed = 'document.querySelector("#list").children.length && document.querySelector("#activityjobs").textContent.includes("Fix the login error")'
     job_link = ('Array.from(document.querySelectorAll("#activityjobs a,#activityjobs button,#activityjobs [role=button],#activityjobs li"))'
@@ -480,57 +483,54 @@ def capture(browser, url, out):
     # the work list
     browser.size(860)
     browser.open(url + '?lang=en', listed)
-    listing = browser.shot()
+    listing = snap('jobs-tab')
     save_png(listing, out / 'jobs-tab.png')
-    keep('jobs-tab')
 
     # open a job, then look deeper
     target = browser.centre(job_link)
     frames = [(listing, 900)] + glide(listing, corner, target)
     browser.js(f'({job_link}).click()')
     browser.wait(job_page)
-    page = browser.shot()
-    keep('job-page')
+    page = snap('job-page')
     frames.append((page, 1100))
     diff = 'Array.from(document.querySelectorAll("#task-activity details>summary")).find(e=>e.textContent.includes("login.py"))'
     spot = browser.centre(diff)
     frames += glide(page, target, spot)
     browser.js(f'({diff}).click()')
     time.sleep(0.8)
-    frames.append((pointer(browser.shot(), spot), 1800))
+    frames.append((pointer(snap('job-diff-open'), spot), 1800))
     save_gif(frames, out / 'open-job-deep-view.gif')
     browser.size(1360)                      # a taller view for the still picture: the outcome, the dispatch and the diff together
     browser.js('window.scrollTo(0,0)')
     time.sleep(0.8)
-    save_png(browser.shot(), out / 'job-deep-view.png')
-    keep('job-deep-view')
+    save_png(snap('job-deep-view'), out / 'job-deep-view.png')
 
     # the lead session and its sub-agents
     browser.size(1000)
     browser.open(url + 'sessions?plan=search-speed&lang=en', 'document.querySelector(".gantt, [data-lanes] svg")')
-    save_png(browser.shot(), out / 'sessions-subagents.png')
-    keep('sessions-subagents')
+    save_png(snap('sessions-subagents'), out / 'sessions-subagents.png')
 
     # the language switch
     browser.size(860)
     browser.open(url + '?lang=en', listed)
-    english = browser.shot()
+    english = snap('language-start')
     to_vi = 'document.querySelector("[data-lang=vi]")'
     vi_at = browser.centre(to_vi)
     frames = [(english, 900)] + glide(english, corner, vi_at)
     browser.js(f'({to_vi}).click()')
     time.sleep(0.5)
     browser.wait(listed + '&&location.search.includes("lang=vi")')
-    vietnamese = browser.shot()
-    keep('language-vietnamese')
+    vietnamese = snap('language-vietnamese')
     save_png(vietnamese, out / 'language-switch.png')
     frames.append((pointer(vietnamese, vi_at), 1700))
     to_en = 'document.querySelector("[data-lang=en]")'
     en_at = browser.centre(to_en)
     frames += glide(vietnamese, vi_at, en_at, 3)
-    frames.append((pointer(english, en_at), 1400))
+    browser.js(f'({to_en}).click()')
+    time.sleep(0.5)
+    browser.wait(listed + '&&location.search.includes("lang=en")&&document.documentElement.lang==="en"')
+    frames.append((pointer(snap('language-english'), en_at), 1400))
     save_gif(frames, out / 'language-switch.gif')
-    keep('language-english')
 
 
 def main():
