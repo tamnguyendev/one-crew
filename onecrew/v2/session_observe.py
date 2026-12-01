@@ -179,10 +179,6 @@ def _targets(event):
     # or config planted in a tool's working directory cannot select a ledger.
     projects = where._read_registry(where.registry_file())
     places = hook_cli.candidate_dirs(None, event, session_dir=event['cwd'])
-    if event.get('tool_name') == 'Read':
-        path = (event.get('tool_input') or {}).get('file_path')
-        if isinstance(path, str):
-            places.append((Path(event['cwd']).joinpath(path).parent, hook_cli.LIMITED))
     targets, own = {}, None
     for place, role in places:
         for directory in where.repository_dirs(place):

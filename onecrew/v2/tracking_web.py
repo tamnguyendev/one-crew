@@ -389,6 +389,8 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                         try: tracking_list.params(q)
                         except ValueError as error: return self._send(HTTPStatus.BAD_REQUEST, {'error': str(error), 'read_only': True})
                         value = tracking_list.page(root, q, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
+                        agents = tracking.subagents(root, project_id=scope)        # PHIENWT: the sub-agents of the whole scope, not of this page
+                        if agents: value['subagents'] = agents
                     else:
                         value = tracking.overview(root, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
                     stats['last_read_ms'] = round((time.perf_counter() - started) * 1000, 1)
@@ -1230,6 +1232,7 @@ table.pv td.pv-name{white-space:normal;min-width:11em;max-width:26em;overflow-wr
 .act-state{font-size:.875rem;white-space:nowrap}#activityjobs h2{margin:.65rem 0}
 #activityjobs .act-job{padding:.65rem .55rem;border-radius:.4rem;align-items:flex-start;gap:.6rem}#activityjobs .act-job strong{font-weight:550;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #activityjobs .act-job[aria-current="page"]{background:var(--band);box-shadow:inset 3px 0 var(--run)}#activityjobs .act-state{font-size:.78rem}
+#activityagents h2{margin:.65rem 0}#activityagents .act-job{padding:.65rem .55rem;border-radius:.4rem;align-items:flex-start;gap:.6rem}#activityagents .act-job strong{font-weight:550;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#activityagents .act-state{font-size:.78rem}
 #task-activity{max-width:56rem;background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;overflow-wrap:anywhere}
 #task-activity .thead{padding:16px 18px 0;margin:0}#task-activity #dtitle{margin:0}
 .act-outcome{position:sticky;top:0;z-index:2;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;padding:9px 18px 12px;background:var(--sheet);border-bottom:1px solid var(--rule)}
@@ -1304,6 +1307,7 @@ table.pv td.pv-name{white-space:normal;min-width:11em;max-width:26em;overflow-wr
 <div id="empty"><span class="lskel" role="status" aria-busy="true" aria-label="Đang lấy danh sách việc từ sổ"><b>Đang đọc danh sách việc từ sổ…</b><i></i><i></i><i></i></span></div>
 <div id="list" role="group" aria-label="Bảng công việc"></div>
 <section id="activityjobs" aria-label="Công việc có hoạt động worker" hidden></section>
+<section id="activityagents" aria-label="Agent con của phiên lead" hidden></section>
 <div id="listfoot" class="listfoot" aria-live="polite"></div>
 <details id="untrackedbox" data-k="untracked"><summary>Chưa được theo dõi</summary><div id="untracked" class="small"></div></details><span id="count" hidden></span></section>
 <section class="pane" id="detailpane" aria-label="Chi tiết task"><span id="dconn" role="status" hidden></span><div id="detail"><div id="nodetail" class="pick">Chọn một việc trong danh sách.</div></div></section>
@@ -1462,6 +1466,21 @@ function paintJobs(){
   function jobLabel(t){var n=t.title||t.key||t.id,where=String(t.project||'').split(/[\\\/]/).filter(Boolean).pop();return names['$'+n]>1&&where?n+' · '+where:n}   // equal titles: the project's folder name, never the path
   var html=jobs.length?'<h2>Công việc của agent</h2>'+jobs.map(function(t){return activityHref(t,jobLabel(t),t.needs_owner?'Cần bạn':jobStatus(t.execution))}).join(''):'';
   box.hidden=!jobs.length;if(box.innerHTML!==html)box.innerHTML=html;return jobs.length}
+function agentPaths(){var map={};((last.list&&last.list.projects)||[]).forEach(function(p){if(p.project_id)map[p.project_id]=p.path});
+  (last.projects||[]).forEach(function(p){(p.tasks||[]).forEach(function(t){if(t.project_id)map[t.project_id]=p.path})});return map}
+function agentVisible(a,path){
+  var cur=$('#proj').value,q=($('#q').value||'').trim().toLowerCase(),own=(last.ledgers||[]).filter(function(l){return l.own})[0];
+  if(window.gopSo&&(!own||own.id!==window.gopSo))return false;   // the list holds the sub-agents of the page's own ledger
+  if(cur&&!(cur.startsWith('repo:')?cur.slice(5).split(',').includes(a.project_id):path===cur))return false;
+  return !q||[a.plan,a.agent_type,a.summary,a.agent_id,path].some(function(v){return String(v||'').toLowerCase().includes(q)})}
+function agentRow(a){
+  var states={running:'Đang chạy',done:'Xong',unknown:'Không rõ'},label=[a.agent_type||'Agent con',a.summary,a.plan].filter(Boolean).join(' · ');
+  var href='/sessions?plan='+encodeURIComponent(a.plan)+'&project_id='+encodeURIComponent(a.project_id)+'&session='+encodeURIComponent(a.session);
+  return '<a class="act-job" href="'+esc(href)+'"><strong title="'+esc(label)+'">'+esc(label)+'</strong><span class="act-state">'+esc(states[a.state]||states.unknown)+'</span></a>'}
+function paintAgents(){
+  var box=$('#activityagents'),paths=agentPaths(),list=((last&&last.subagents)||[]).filter(function(a){return agentVisible(a,paths[a.project_id])});
+  var html=list.length?'<h2>Agent con của phiên lead</h2>'+list.map(agentRow).join(''):'';
+  box.hidden=!list.length;if(box.innerHTML!==html)box.innerHTML=html;return list.length}
 function render(force){
   if(!last)return;var ps=$('#proj'),cur=ps.value,opts='<option value="">tất cả</option>';
   if(cur.startsWith('repo:'))opts+='<option selected value="'+esc(cur)+'">Các worktree của repo đã chọn</option>';
@@ -1477,7 +1496,7 @@ function render(force){
   if(sig!==listSig||force){var foc=document.activeElement&&document.activeElement.getAttribute&&document.activeElement.getAttribute('data-k');
     $('#list').setAttribute('data-mode',listMode);$('#list').innerHTML=vis.length?(listMode==='board'?workBoard(vis):workRows(vis)):'';listSig=sig;
     if(foc){var again=document.querySelector('[data-k="'+foc.replace(/"/g,'\\"')+'"]');if(again)again.focus({preventScroll:true})}}
-  var jobsShown=paintJobs();$('#empty').textContent=vis.length||jobsShown?'':(all.length||activityJobs().length?'Không có task nào khớp bộ lọc.':L&&L.total?'Không có task nào khớp bộ lọc'+(L.complete?'.':' trong phần đã xét; bấm “Xem thêm” để xét tiếp.'):'Không có plan nào trong sổ này.');
+  paintAgents();var jobsShown=paintJobs();$('#empty').textContent=vis.length||jobsShown?'':(all.length||activityJobs().length?'Không có task nào khớp bộ lọc.':L&&L.total?'Không có task nào khớp bộ lọc'+(L.complete?'.':' trong phần đã xét; bấm “Xem thêm” để xét tiếp.'):'Không có plan nào trong sổ này.');
   paintFoot();paintHost();
   var u=last.untracked||{},other=(u.other_tasks||[]).filter(function(t){return !t.id||!t.project_id||!t.execution}),parts=['<div>'+esc(u.statement||'')+'</div>'],n=other.length+(u.registry_projects_without_plan||[]).length+(u.hook_sessions||[]).length;
   other.slice(0,10).forEach(function(o){parts.push('<div>· task <code>'+esc(o.id.slice(0,12))+'</code> '+esc(o.key)+' phase '+esc(o.phase)+' — '+esc(o.note)+'</div>')});

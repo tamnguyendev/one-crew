@@ -114,7 +114,7 @@ class TestQsatGan(unittest.TestCase):
         self.home_dir = self.other
         self.call('PreToolUse', tool_name='Edit', tool_use_id='edit-a', tool_input={'file_path': str(self.a.root / 'a.txt')})
         self.assertEqual(self.binding(), ('bound', 'PA'))
-        self.call('PreToolUse', tool_name='Read', tool_use_id='read-b', tool_input={'file_path': str(self.b.root / 'a.txt')})
+        self.call('PreToolUse', tool_name='Edit', tool_use_id='read-b', tool_input={'file_path': str(self.b.root / 'a.txt')})
         self.call('UserPromptSubmit', prompt='ambiguous private text')
         self.call('Stop')
         item, = session_observe.bindings()
@@ -147,7 +147,7 @@ class TestQsatGan(unittest.TestCase):
     def test_unregistered_two_plans_cause_is_places(self):
         self.home_dir = self.other
         self.call('PreToolUse', tool_name='Edit', tool_use_id='edit-a', tool_input={'file_path': str(self.a.root / 'a.txt')})
-        self.call('PreToolUse', tool_name='Read', tool_use_id='read-b', tool_input={'file_path': str(self.b.root / 'a.txt')})
+        self.call('PreToolUse', tool_name='Edit', tool_use_id='read-b', tool_input={'file_path': str(self.b.root / 'a.txt')})
         item, = session_observe.bindings()
         self.assertEqual((item['status'], item.get('cause')), ('unbound', 'places'))
 
@@ -159,7 +159,7 @@ class TestQsatGan(unittest.TestCase):
         self.home_dir = c.root
         self.call('PreToolUse', tool_name='Edit', tool_use_id='edit-a', tool_input={'file_path': str(self.a.root / 'a.txt')})
         self.assertEqual(self.binding(), ('bound', 'PA'))
-        self.call('PreToolUse', tool_name='Read', tool_use_id='read-b', tool_input={'file_path': str(self.b.root / 'a.txt')})
+        self.call('PreToolUse', tool_name='Edit', tool_use_id='read-b', tool_input={'file_path': str(self.b.root / 'a.txt')})
         item, = session_observe.bindings()
         self.assertEqual((item['status'], item['reason'], item.get('cause')), ('unbound', 'multiple plans', 'places'))
 
