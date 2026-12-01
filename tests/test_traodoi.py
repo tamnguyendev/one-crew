@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -288,6 +289,41 @@ class TestTraoDoi(unittest.TestCase):
         kind, body = self.item(self.items(self.panel(self.page(self.other))), 'SHELLNOTE-QTX')
         self.assertEqual(kind, 'tra')
         self.assertIn('Tác vụ nền', body)
+
+    def test_long_unbroken_text_is_written_fast_and_masked(self):
+        token = 'ghp_' + 'LONGSECRET' * 4
+        text = 'a.' * 500 + token + '.' + 'a.' * 100000 + '＠'
+        started = time.perf_counter()
+        self.hook('sess-long', 'PreToolUse', tool_name='SendMessage', tool_use_id='tu-long', tool_input={'to': 'local_peer01', 'message': text})
+        taken = time.perf_counter() - started
+        self.hook('sess-long', 'Stop')
+        record, = self.exchanges('sess-long')
+        self.assertLess(taken, 2.0, 'the observation hook has 10 seconds')
+        self.assertFalse('LONGSECRET' in record['text'], 'a key in the first 2000 characters is not masked')
+        self.assertTrue(record['text'].startswith('a.a.') and '[withheld]' in record['text'], record['text'][990:1030])
+        self.assertTrue(len(record['text']) <= 2000)
+        self.assertTrue(len(text) - 100 < record['cut_from'] <= len(text), record['cut_from'])
+
+    def test_a_secret_at_the_edge_of_the_masked_window_is_not_kept(self):
+        # the window ends inside an address, which then no longer looks like one; masking shrank the head, which must not bring it into view
+        key_run = ('ghp_' + 'A' * 96 + ' ') * 30                             # 3030 characters that mask down to a few hundred
+        text = key_run + 'x' * (4000 - len(key_run) - 21) + ' edge.person@benhvien.example va tiep'
+        self.hook('sess-edge', 'PreToolUse', tool_name='SendMessage', tool_use_id='tu-edge', tool_input={'to': 'local_peer01', 'message': text})
+        self.hook('sess-edge', 'Stop')
+        record, = self.exchanges('sess-edge')
+        self.assertFalse('edge.person' in record['text'], 'a part of an address split by the window is kept')
+        self.assertTrue(record['cut_from'] and record['cut_from'] > len(record['text']))
+
+    def test_vietnamese_password_masked(self):
+        said = ('VNPASS-QTX mật khẩu: Abc123xyz\nmat khau=Abc123xyz\nMật Khẩu : "Abc123xyz"\n**Mật khẩu**: Abc123xyz\nmatkhau=Abc123xyz\n'
+                'mật khẩu:\n  Abc123xyz\nmat khau: Zz*9`q"7Abc123xyz\nnhớ đổi mật khẩu định kỳ')
+        self.hook('sess-pass', 'PreToolUse', tool_name='SendMessage', tool_use_id='tu-pass', tool_input={'to': 'local_peer01', 'message': said})
+        self.hook('sess-pass', 'Stop')
+        record, = self.exchanges('sess-pass')
+        self.assertFalse('Abc123xyz' in record['text'], record['text'])
+        self.assertEqual(record['text'].count('[withheld]'), 7, record['text'])
+        self.assertFalse('Zz*9' in record['text'], record['text'])
+        self.assertIn('nhớ đổi mật khẩu định kỳ', record['text'])
 
     def test_english_page_names_the_panel_in_english(self):
         html = self.page(self.main + '&lang=en')

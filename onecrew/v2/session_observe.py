@@ -51,9 +51,12 @@ _CHAT_CREDENTIAL = re.compile(
     r"""(?ix)(\b[\w.-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|authorization)"""
     r"""["']?[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\])*(?:"|\Z)|'(?:\\.|[^'\\])*(?:'|\Z)|\r?\n[ \t]*[^\r\n]+)""")
 
-# The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses. The merged page
-# (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
+# The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
+# in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
 SECRET_MASKS = [
+    # "mật khẩu: x", "mat khau=x" (the value may stand on the next line); the words without ':' or '=' are ordinary talk and stay
+    (re.compile(r"""(?i)((?:mật|mat)[ \t_-]*(?:khẩu|khau)["'`*]*[ \t]*[:=][ \t*`]*(?:\r?\n[ \t]*)?)(?:"[^"\n]*"|'[^'\n]*'|\S+)"""),
+     r'\1[withheld]'),
     (re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S), '[đã che khóa riêng]'),
     (re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*'), '[đã che khóa]'),
     (re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'), '[đã che email]'),
@@ -327,6 +330,8 @@ def _rows(event, session, target):
 EXCHANGE = 'exchange'                  # the observation of an outbox line that flush() writes as EXCHANGE_KIND, never as hook.observed
 EXCHANGE_KIND = 'hook.exchange'
 EXCHANGE_CUT = 2000
+# Only this much of a text is masked: the shared filters take quadratic time on a long run without spaces, and the hook has 10 seconds.
+MASK_WINDOW = 2 * EXCHANGE_CUT
 # PreToolUse: tool -> (direction, the fields that hold the text, first one wins)
 _SENDS = {'Agent': ('giao', ('prompt',)), 'Task': ('giao', ('prompt',)), 'SendMessage': ('gui', ('message', 'content')),
           'mcp__ccd_session__start_session': ('gui', ('prompt',)), 'mcp__ccd_session_mgmt__send_message': ('gui', ('message',))}
@@ -334,16 +339,22 @@ _CROSS_SESSION = re.compile(r'<cross-session-message((?:\s+[\w-]+="[^"]*")*)\s*>
 
 
 def _masked(value):
-    """The whole text with its secrets masked (the shared redaction, then SECRET_MASKS); file paths stay. None when `value` is not text."""
-    text = _clean(value, None)
-    if text is None: return None
+    """(text, length): `value` with its secrets masked (the shared redaction, then SECRET_MASKS), file paths kept; ('', 0) when it is not text.
+    Of a text longer than MASK_WINDOW only that window is read. A secret the window's edge splits in two may go unrecognised, so the last
+    EXCHANGE_CUT characters of the masked window are dropped too: nothing near the edge is kept. `length` is the length of the masked text;
+    beyond the window it is only APPROXIMATE (the masked window plus the rest as it was)."""
+    if not isinstance(value, str): return '', 0
+    text = _clean(value[:MASK_WINDOW], None)
     for pattern, word in SECRET_MASKS: text = pattern.sub(word, text)
-    return text.encode('utf-8', 'replace').decode('utf-8')       # a lone surrogate must not stop the hook from writing its rows
+    text = text.encode('utf-8', 'replace').decode('utf-8')       # a lone surrogate must not stop the hook from writing its rows
+    rest = len(value) - MASK_WINDOW
+    if rest <= 0: return text, len(text)
+    return text[:max(0, len(text) - EXCHANGE_CUT)], len(text) + rest
 
 
 def _short(value, limit):
     """A name or identifier: masked, then cut; None when there is none."""
-    return (_masked(value) or '').strip()[:limit] or None
+    return _masked(value)[0].strip()[:limit] or None
 
 
 def _party(role, ident=None, name=None):
@@ -423,17 +434,19 @@ def _exchange_found(event):
 
 
 def _exchanges(event, session, target):
-    """The outbox rows of the exchange one hook event shows (none or one). The text is masked WHOLE and only then cut to EXCHANGE_CUT, so no
-    unmasked text and no half of a secret reaches the outbox; cut_from is the length of the masked text when it was cut."""
+    """The outbox rows of the exchange one hook event shows (none or one). The text is masked first (_masked) and only then cut to EXCHANGE_CUT,
+    so no unmasked text and no half of a secret reaches the outbox; cut_from is the length of the masked text when it was cut (approximate for
+    a text longer than MASK_WINDOW)."""
     found = _exchange_found(event)
     if not found: return []
     direction, sender, receiver, keys, text, label = found
     name, call, agent = event['hook_event_name'], _short(event.get('tool_use_id'), 200), _short(event.get('agent_id'), 200)
-    body = _masked(text) or ''
+    masked, length = _masked(text)
+    body = masked[:EXCHANGE_CUT]
     spool_id = _digest(json.dumps([session, agent, call, name, EXCHANGE, direction])) if call else uuid.uuid4().hex
     return [{'observation': EXCHANGE, 'schema': 1, 'source': 'claude', 'session': session, 'direction': direction, 'from': sender, 'to': receiver,
              'keys': keys or ['claude:one:' + spool_id], 'observed_at': dt.datetime.now(dt.timezone.utc).isoformat(),
-             'text': body[:EXCHANGE_CUT], 'cut_from': len(body) if len(body) > EXCHANGE_CUT else None, 'label': _short(label, 160),
+             'text': body, 'cut_from': length if length > len(body) else None, 'label': _short(label, 160),
              'host': {'hook': name, 'tool': _short(event.get('tool_name'), 120), 'tool_use_id': call, 'agent_id': agent,
                       'agent_type': _short(event.get('agent_type'), 120)},
              'project': target['project'], 'plan': target['plan'], 'revision': target['revision'], 'anchor': target['anchor'],
