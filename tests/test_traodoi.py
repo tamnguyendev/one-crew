@@ -328,7 +328,7 @@ class TestTraoDoi(unittest.TestCase):
 
     def test_vietnamese_password_masked(self):
         said = ('VNPASS-QTX mật khẩu: Abc123xyz\nmat khau=Abc123xyz\nMật Khẩu : "Abc123xyz"\n**Mật khẩu**: Abc123xyz\nmatkhau=Abc123xyz\n'
-                'mật khẩu:\n  Abc123xyz\nmat khau: Zz*9`q"7Abc123xyz\nnhớ đổi mật khẩu định kỳ')
+                'mật khẩu:\n  Abc123xyz\n\nmat khau: Zz*9`q"7Abc123xyz\nnhớ đổi mật khẩu định kỳ')
         self.hook('sess-pass', 'PreToolUse', tool_name='SendMessage', tool_use_id='tu-pass', tool_input={'to': 'local_peer01', 'message': said})
         self.hook('sess-pass', 'Stop')
         record, = self.exchanges('sess-pass')
@@ -362,28 +362,28 @@ class TestTraoDoi(unittest.TestCase):
                 'password:\n```\nLEAK21\n```', 'secret:\n```text\nLEAK23\n```', 'token:\n\n"x\\"LEAK25"', 'token:\n\nBearer LEAK27abcdef']
         for n, text in enumerate(said):
             self.hook('sess-english', 'PreToolUse', tool_name='SendMessage', tool_use_id=f'tu-en-{n}',
-                      tool_input={'to': 'local_peer01', 'message': f'ENQUOTE{n}-QTX {text}\nhet'})
+                      tool_input={'to': 'local_peer01', 'message': f'ENQUOTE{n}-QTX {text}\n\nhet'})
         stored = lambda: ''.join(p.read_bytes().decode('utf-8', 'replace') for p in self.state.rglob('*')
                                  if p.is_file() and p.suffix in ('.jsonl', '.batch', '.rejected'))
         self.assertFalse('LEAK' in stored(), 'in the outbox')
         self.hook('sess-english', 'Stop')
         records = self.exchanges('sess-english')
         self.assertEqual(len(records), len(said))
-        self.assertEqual([r['text'] for r in records if 'LEAK' in r['text'] or not r['text'].endswith('[withheld]\nhet')], [])
+        self.assertEqual([r['text'] for r in records if 'LEAK' in r['text'] or '[withheld]' not in r['text'] or not r['text'].endswith('\nhet')], [])
         self.assertFalse('LEAK' in json.dumps([p for _, _, p in self.events()], ensure_ascii=False), 'in the ledger')
         self.assertFalse('LEAK' in self.panel(self.page(self.index + '&session=' + key('sess-english'))), 'on the page')
 
     def withheld(self, session, said):
-        """Each text of `said` as one message: no LEAK in the outbox, the records, the ledger or the page, and the line after the value stays."""
+        """Each text of `said` as one message: no LEAK in the outbox, the records, the ledger or the page; what follows a blank line stays."""
         for n, text in enumerate(said):
             self.hook(session, 'PreToolUse', tool_name='SendMessage', tool_use_id=f'{session}-{n}',
-                      tool_input={'to': 'local_peer01', 'message': f'HOLE{n}-QTX {text}\nhet'})
+                      tool_input={'to': 'local_peer01', 'message': f'HOLE{n}-QTX {text}\n\nhet'})
         files = ''.join(p.read_bytes().decode('utf-8', 'replace') for p in self.state.rglob('*') if p.is_file() and p.suffix in ('.jsonl', '.batch'))
         self.assertFalse('LEAK' in files, 'in the outbox')
         self.hook(session, 'Stop')
         records = self.exchanges(session)
         self.assertEqual(len(records), len(said))
-        self.assertEqual([r['text'] for r in records if 'LEAK' in r['text'] or not r['text'].endswith('[withheld]\nhet')], [])
+        self.assertEqual([r['text'] for r in records if 'LEAK' in r['text'] or '[withheld]' not in r['text'] or not r['text'].endswith('\nhet')], [])
         self.assertFalse('LEAK' in json.dumps([p for _, _, p in self.events()], ensure_ascii=False), 'in the ledger')
         self.assertFalse('LEAK' in self.panel(self.page(self.index + '&session=' + key(session))), 'on the page')
 
@@ -397,7 +397,10 @@ class TestTraoDoi(unittest.TestCase):
     def test_words_between_the_vietnamese_name_and_the_colon(self):
         self.withheld('sess-words', ['Mật khẩu mới: LEAK7', 'mật khẩu admin = LEAK8', 'mật mã: LEAK9', 'mat ma: LEAK12', 'mật khẩu của tôi là: LEAK39',
                                      # on a line below, behind a list or quote mark: the whole line goes, under either language
-                                     'mật khẩu:\n- LEAK36', 'mật khẩu:\n> LEAK37', 'mật khẩu:\n1. LEAK38', 'password:\n- LEAK41'])
+                                     'mật khẩu:\n- LEAK36', 'mật khẩu:\n> LEAK37', 'mật khẩu:\n1. LEAK38', 'password:\n- LEAK41',
+                                     # lines below: all of them up to the next blank line
+                                     'password:\n- "ab\ncd LEAK42"', 'mật khẩu:\n- a\n- LEAK43', 'token:\n  x\n  LEAK44\n\nnext: ok'])
+        self.assertTrue(any('\n\nnext: ok\n\nhet' in r['text'] for r in self.exchanges('sess-words')), 'what follows the blank line is gone')
 
     def test_a_decomposed_vietnamese_name(self):
         said = unicodedata.normalize('NFD', 'mật khẩu: LEAK10')

@@ -59,26 +59,29 @@ _ENCLOSED = (r"""(?:```[\s\S]*?(?:```|\Z)|~~~[\s\S]*?(?:~~~|\Z))[^\n]*"""
              r"""|[|>][-+0-9]*[ \t]*(?:#[^\n]*)?(?=\r?\n|\Z)(?:\r?\n(?:[ \t]+[^\n]*|(?=\r?\n)))*"""
              r"""|\\*(?P<q>["'`])(?:\\[\s\S]|(?!(?P=q))[^\\])*(?:(?P=q)|\\?\Z)[^\n]*"""
              r"""|\\*(?:“[^”]*(?:”|\Z)|‘[^’]*(?:’|\Z)|«[^»]*(?:»|\Z))[^\n]*""")
+# A value that starts on a line below its name goes with everything up to the next blank line: a list, a quote over lines, several lines
+_PARAGRAPH = r"""[^\n]*(?:\n(?![ \t\r]*(?:\n|\Z))[^\n]*)*"""
 # The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
 # in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
 SECRET_MASKS = [
     # "mật khẩu: x", "mat khau=x", "mật mã: x", up to four words before the ':' ("mật khẩu của tôi là: x"). A value on a line below (blank
-    # lines skipped) goes with the WHOLE of that line ("- x", "> x", "1. x"). The words without ':' or '=' are ordinary talk and stay
+    # lines skipped) goes with all the lines up to the next blank one. The words without ':' or '=' are ordinary talk and stay
     (re.compile(r"""(?i)((?<![^\W_])(?:mật|mat)[ \t_-]*(?:khẩu|khau|mã|ma)(?![^\W_])(?:[ \t]+[^\s:=]+){0,4}["'`*\\]*[ \t]*[:=][ \t*]*"""
-                r"""(?P<below>\r?\n[\s*]*)?)(?:""" + _ENCLOSED + r"""|(?(below)[^\n]+|\S+))"""), r'\1[withheld]'),
+                r"""(?P<below>\r?\n[\s*]*)?)(?(below)(?=\S))(?:""" + _ENCLOSED + r"""|(?(below)|\S+))(?(below)""" + _PARAGRAPH + r""")"""),
+     r'\1[withheld]'),
     (re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S), '[đã che khóa riêng]'),
     (re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*'), '[đã che khóa]'),
     (re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'), '[đã che email]'),
 ]
 
 
-# An enclosed value, or a value on a line below, under an English credential name, for the exchange records (_masked). It runs BEFORE the shared
-# filters: those end a value at the first closing quote, so a doubled quote ("ab""cd") would leave the rest. Below the label (blank lines
-# skipped) the WHOLE first line goes: masking only its first word could hide "Bearer" from the shared filters and leave the key after it. A bare
-# value on the label's own line is the shared filters' work.
+# An enclosed value, or a value on the lines below, under an English credential name, for the exchange records (_masked). It runs BEFORE the
+# shared filters: those end a value at the first closing quote, so a doubled quote ("ab""cd") would leave the rest. Below the label (blank lines
+# skipped) all the lines up to the next blank one go, whole: masking only a first word could hide "Bearer" from the shared filters and leave the
+# key after it. A bare value on the label's own line is the shared filters' work.
 _QUOTED_CREDENTIAL = re.compile(
     r"""(?i)((?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|authorization)["'`*\\]*[ \t]*[:=][ \t*]*"""
-    r"""(?P<below>\r?\n[\s*]*)?)(?:""" + _ENCLOSED + r"""|(?(below)[^\n]+|(?!)))""")
+    r"""(?P<below>\r?\n[\s*]*)?)(?(below)(?=\S))(?:""" + _ENCLOSED + r"""|(?(below)|(?!)))(?(below)""" + _PARAGRAPH + r""")""")
 
 
 def _digest(text):
