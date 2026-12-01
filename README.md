@@ -8,6 +8,20 @@ OneCrew is a local workflow tool for people who delegate work to AI assistants. 
 
 > **Beta:** this README describes **`2.5.0.dev37`**, tested on Windows. The [getting-started guide](docs/GETTING-STARTED.en.md) installs the published `2.5.0.dev37` release. The separate `2.5.0.dev28+mrr.4` release adds experimental multi-repository reading; it does **not** include the later changes (the dev28 tracking list, the dev30 user-level hook, the dev31 background tracking and shared-resource leases, the dev33 session observation and new tracking page, or the [dev34 changes below](#whats-new-in-250dev34)). Choose a release explicitly rather than installing from `main`.
 
+## See it in action
+
+The local tracking page, captured from an invented sample ledger.
+
+![Animation: choosing "Fix the login error" in the work list opens the job, then the diff of login.py is unfolded](docs/images/open-job-deep-view.gif)
+
+- **See what waits for you:** the work list counts the tasks that need you and shows which agent jobs are running or finished.
+- **Look behind "done":** for a job split between parallel workers, its page shows who was given which file, the recorded diff, the merge and the QA verdict.
+- **Read-only:** looking at the page approves nothing and does not start or stop a worker.
+
+![Work list of the tracking page: two tasks need you, four agent jobs and three sub-agents of a lead session](docs/images/jobs-tab.png)
+
+![Job page of "Fix the login error": QA passed, two workers were assigned a file each, and the diff of login.py is open](docs/images/job-deep-view.png)
+
 ## Why OneCrew?
 
 When an AI says “I'm working on it” or “done,” you still need to know:
@@ -78,6 +92,16 @@ With the variables from the getting-started guide:
 The local viewer helps answer **what is happening, what changed, what was checked, and who needs to act next**. It shows recorded tasks, not every Claude conversation on your machine. A connected page means it can read its data source; it does not mean the work has passed verification. A passing check made on older code is shown as needing a recheck and is not counted; a check that timed out is shown as inconclusive, with the reason.
 
 The page is read-only. Where a validated owner command is available, you can copy it and run it in your own terminal. Opening evidence is not approval; closing the page does not stop a worker. Missing evidence or timing data means unknown, not zero work or success.
+
+With [session observation](#session-observation-optional) turned on, the sessions page lays out the recorded steps of the main session, its sub-agents and background commands on one timeline:
+
+![Claude sessions page: step counts and a timeline with lanes for the main session, three sub-agents and a background command](docs/images/sessions-subagents.png)
+
+The "English · Tiếng Việt" switch at the top changes the language of the page; what people wrote stays as written.
+
+![Work list in Vietnamese after choosing "Tiếng Việt" in the language switch at the top right](docs/images/language-switch.png)
+
+![Animation: the pointer chooses "Tiếng Việt", the page turns Vietnamese, then "English" turns it back](docs/images/language-switch.gif)
 
 ## How it fits together
 
