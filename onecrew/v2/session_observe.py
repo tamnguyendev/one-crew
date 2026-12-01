@@ -51,6 +51,15 @@ _CHAT_CREDENTIAL = re.compile(
     r"""(?ix)(\b[\w.-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|authorization)"""
     r"""["']?[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\])*(?:"|\Z)|'(?:\\.|[^'\\])*(?:'|\Z)|\r?\n[ \t]*[^\r\n]+)""")
 
+# The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses. The merged page
+# (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
+SECRET_MASKS = [
+    (re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S), '[đã che khóa riêng]'),
+    (re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*'), '[đã che khóa]'),
+    (re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'), '[đã che email]'),
+]
+
+
 def _digest(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
@@ -271,7 +280,8 @@ def _rows(event, session, target):
                     spool_id=_digest(json.dumps(identity)) if tool_id else uuid.uuid4().hex, **values)
 
     if name == 'UserPromptSubmit':
-        if isinstance(event.get('prompt'), str):
+        # a message the app delivers is an exchange (_exchanges), never words typed in the session
+        if isinstance(event.get('prompt'), str) and not _app_message(event['prompt']):
             yield row('owner_prompt', source_of_input, text=_clean(event['prompt'], None))
     elif tool == 'AskUserQuestion' and name in ('PreToolUse', 'PostToolUse'):
         response = event.get('tool_response')
@@ -309,6 +319,127 @@ def _rows(event, session, target):
                    'SessionStart': 'session_start', 'SessionEnd': 'session_end', 'Stop': 'turn_end'}.get(name, 'tool_call'))
 
 
+# ---- TRAODOI: what the agents tell each other --------------------------------------------------------------------------------------------------
+# One record per exchange, in its own event kind, with words no single tool owns (a Codex or Kiro writer later fills the same fields):
+# schema, source, session, direction, from/to {role, id, name}, keys, observed_at, text, cut_from, label; what only Claude names is under `host`.
+# direction: giao (given to a sub-agent), tra (its reply), gui (sent to another or a new session), nhan (received from one), noi (no text: it only
+# joins two keys). Records that share a key belong to one exchange.
+EXCHANGE = 'exchange'                  # the observation of an outbox line that flush() writes as EXCHANGE_KIND, never as hook.observed
+EXCHANGE_KIND = 'hook.exchange'
+EXCHANGE_CUT = 2000
+# PreToolUse: tool -> (direction, the fields that hold the text, first one wins)
+_SENDS = {'Agent': ('giao', ('prompt',)), 'Task': ('giao', ('prompt',)), 'SendMessage': ('gui', ('message', 'content')),
+          'mcp__ccd_session__start_session': ('gui', ('prompt',)), 'mcp__ccd_session_mgmt__send_message': ('gui', ('message',))}
+_CROSS_SESSION = re.compile(r'<cross-session-message((?:\s+[\w-]+="[^"]*")*)\s*>')
+
+
+def _masked(value):
+    """The whole text with its secrets masked (the shared redaction, then SECRET_MASKS); file paths stay. None when `value` is not text."""
+    text = _clean(value, None)
+    if text is None: return None
+    for pattern, word in SECRET_MASKS: text = pattern.sub(word, text)
+    return text.encode('utf-8', 'replace').decode('utf-8')       # a lone surrogate must not stop the hook from writing its rows
+
+
+def _short(value, limit):
+    """A name or identifier: masked, then cut; None when there is none."""
+    return (_masked(value) or '').strip()[:limit] or None
+
+
+def _party(role, ident=None, name=None):
+    return {'role': role, 'id': _short(ident, 200), 'name': _short(name, 200)}
+
+
+def _app_message(prompt):
+    """(wrapper, the prompt from the wrapper on) of a message the app delivers as a prompt: another session's message or a background task's
+    notification. None for every other prompt."""
+    if not isinstance(prompt, str): return None
+    head = prompt.lstrip(giao_viec._LEADING)
+    found = giao_viec._APP_WRAPPED.match(head)
+    wrapper = found.group(0)[1:] if found else None
+    return (wrapper, head) if wrapper in ('cross-session-message', 'task-notification') else None
+
+
+def _tagged(text, tag):
+    found = re.search(f'<{tag}>(.*?)</{tag}>', text, re.S)
+    return found.group(1).strip() if found else None
+
+
+def _keys(**named):
+    return [f'claude:{kind}:{_short(value, 200)}' for kind, value in named.items() if isinstance(value, str) and value]
+
+
+def _exchange_found(event):
+    """(direction, from, to, keys, text, label) of the exchange one hook event shows, all still unmasked but the parties and keys; else None."""
+    name, tool, call = event['hook_event_name'], event.get('tool_name'), event.get('tool_use_id')
+    inputs = event.get('tool_input') if isinstance(event.get('tool_input'), dict) else {}
+    agent = event.get('agent_id')
+    caller = _party('subagent', agent, event.get('agent_type')) if agent else _party('lead')
+    if name == 'PreToolUse' and tool in _SENDS:
+        direction, fields = _SENDS[tool]
+        text = next((inputs[f] for f in fields if isinstance(inputs.get(f), str) and inputs[f].strip()), None)
+        if text is None: return None
+        if direction == 'giao':
+            label = inputs.get('description')
+            receiver = _party('subagent', name=label or inputs.get('subagent_type'))
+        elif tool == 'mcp__ccd_session__start_session':
+            label = inputs.get('title')
+            receiver = _party('new_session', name=label)
+        else:
+            label = inputs.get('summary')
+            to = inputs.get('session_id') if tool != 'SendMessage' else inputs.get('to') or inputs.get('recipient')
+            receiver = _party('lead' if to == 'main' else 'session', to)
+        return direction, caller, receiver, _keys(call=call), text, label
+    if name == 'PostToolUse' and tool in ('Agent', 'Task'):
+        response = event.get('tool_response') if isinstance(event.get('tool_response'), dict) else {}
+        child, content = response.get('agentId'), response.get('content')
+        if isinstance(content, list):
+            content = '\n'.join(c['text'] for c in content if isinstance(c, dict) and isinstance(c.get('text'), str))
+        # a background launch answers with the prompt and no reply: only its two identifiers are kept
+        reply = content if isinstance(content, str) and response.get('status') != 'async_launched' else ''
+        if not reply.strip():
+            if not (isinstance(child, str) and child): return None
+            reply = ''
+        return 'tra' if reply else 'noi', _party('subagent', child), caller, _keys(call=call, agent=child), reply, inputs.get('description')
+    if name == 'SubagentStop':
+        text = event.get('last_assistant_message')
+        if not (isinstance(text, str) and text.strip()): return None
+        return 'tra', _party('subagent', agent, event.get('agent_type')), _party('lead'), _keys(agent=agent), text, None
+    message = _app_message(event.get('prompt')) if name == 'UserPromptSubmit' else None
+    if not message: return None
+    wrapper, head = message
+    if wrapper == 'cross-session-message':
+        opening = _CROSS_SESSION.match(head)
+        sender = dict(re.findall(r'([\w-]+)="([^"]*)"', opening.group(1))) if opening else {}
+        body = head[opening.end():] if opening else head
+        text = ''.join(body.rsplit('</cross-session-message>', 1)).strip()       # what follows the closing tag is kept too
+        return 'nhan', _party('session', sender.get('from'), sender.get('from-name')), _party('lead'), [], text, None
+    start, end = head.find('<result>'), head.rfind('</result>')
+    result = head[start + len('<result>'):end].strip() if 0 <= start < end else ''
+    outer = head[:start] if result else head                    # a result may quote these tags: the identifiers are read before it
+    task, summary = _tagged(outer, 'task-id'), _tagged(outer, 'summary')
+    keys = _keys(call=_tagged(outer, 'tool-use-id'), agent=task)
+    return 'tra', _party('subagent', task), _party('lead'), keys, result or summary or head, summary
+
+
+def _exchanges(event, session, target):
+    """The outbox rows of the exchange one hook event shows (none or one). The text is masked WHOLE and only then cut to EXCHANGE_CUT, so no
+    unmasked text and no half of a secret reaches the outbox; cut_from is the length of the masked text when it was cut."""
+    found = _exchange_found(event)
+    if not found: return []
+    direction, sender, receiver, keys, text, label = found
+    name, call, agent = event['hook_event_name'], _short(event.get('tool_use_id'), 200), _short(event.get('agent_id'), 200)
+    body = _masked(text) or ''
+    spool_id = _digest(json.dumps([session, agent, call, name, EXCHANGE, direction])) if call else uuid.uuid4().hex
+    return [{'observation': EXCHANGE, 'schema': 1, 'source': 'claude', 'session': session, 'direction': direction, 'from': sender, 'to': receiver,
+             'keys': keys or ['claude:one:' + spool_id], 'observed_at': dt.datetime.now(dt.timezone.utc).isoformat(),
+             'text': body[:EXCHANGE_CUT], 'cut_from': len(body) if len(body) > EXCHANGE_CUT else None, 'label': _short(label, 160),
+             'host': {'hook': name, 'tool': _short(event.get('tool_name'), 120), 'tool_use_id': call, 'agent_id': agent,
+                      'agent_type': _short(event.get('agent_type'), 120)},
+             'project': target['project'], 'plan': target['plan'], 'revision': target['revision'], 'anchor': target['anchor'],
+             'task': target['task'], 'spool_id': spool_id}]
+
+
 def _outbox(project, state_root):
     return Path(state_root) / 'claude-observations' / _digest(os.path.normcase(str(Path(project).resolve())))
 
@@ -325,7 +456,7 @@ def observe(event, key=None):
     if event['hook_event_name'] == 'PostToolUse':
         from . import owner_results
         owner_results.hook(dict(target, anchor_task=target['task']), target['project'], event)
-    rows = list(_rows(event, session, target))
+    rows = list(_rows(event, session, target)) + _exchanges(event, session, target)
     if not rows: return
     folder = _outbox(target['project'], target['state_root'])
     folder.mkdir(parents=True, exist_ok=True)
@@ -398,9 +529,13 @@ def flush(ledger, key=None):
                             except (ValueError, KeyError, TypeError):
                                 damaged = True
                                 continue
-                            if conn.execute("SELECT 1 FROM events WHERE task_id=? AND kind='hook.observed' AND json_extract(payload,'$.spool_id')=?",
-                                            (anchor['id'], spool_id)).fetchone(): continue
-                            plan.emit(ledger, conn, anchor['id'], 'hook.observed', r)
+                            kind = 'hook.observed'
+                            if r.get('observation') == EXCHANGE:
+                                kind = EXCHANGE_KIND
+                                del r['observation']
+                            if conn.execute('SELECT 1 FROM events WHERE task_id=? AND kind=? AND json_extract(payload,\'$.spool_id\')=?',
+                                            (anchor['id'], kind, spool_id)).fetchone(): continue
+                            plan.emit(ledger, conn, anchor['id'], kind, r)
                             imported += 1
             if damaged: batch.rename(batch.with_suffix('.rejected'))
             else: batch.unlink()

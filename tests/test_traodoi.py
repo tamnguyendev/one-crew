@@ -1,0 +1,332 @@
+"""TRAODOI (owner 1/12/2026: "toi muon lam b, va hay thiet ke theo huong sau nay co the quan ly cho ca codex va kiro, nhung uu tien thi làm truoc
+cho claude"): the observe hook writes each exchange (what was given to a sub-agent and what it returned, messages sent to other or new sessions and
+messages received from them) into the ledger as a source-neutral `hook.exchange` record, masked at write time and cut at 2000 characters; the
+Sessions page of a picked session shows them from the ledger (a ledger copy too).
+
+Black box at the hook entry point: fake Claude hook payloads go to session_observe.observe(event, key) on a temporary ledger. Two seams are
+patched, nothing else: session_observe.accepted (the install key) and session_observe._binding (the session -> plan binding, which needs an
+approved plan). So no plan is approved, no key file is written and no environment marker is touched. Stop imports the outbox. Pages come from the
+tracking server on port 0, a session picked with session=<sha256 hex of its id>. Every text to look for ends in QTX (not hex)."""
+import contextlib
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from onecrew.ledger import Ledger
+from onecrew.v2 import plan as plans, session_observe, tracking_web
+from tests.ngonngu_vi import keep_vietnamese
+from tests.test_ui33_task_first import Served, milestone, plan_json
+
+KEY = 'traodoi-test-key-' + 'k' * 24
+KIND = 'hook.exchange'
+PANEL = 'aria-label="Trao đổi"'
+ITEM = re.compile(r'<li\b[^>]*\bdata-chieu="([a-z]+)"[^>]*>(.*?)</li>', re.S)
+SECRETS = ('Hunter2secretPW', 'SECRETKEYabc123', 'SECRETghp456def', 'PEMSECRETLINE789', 'khachhang.secret', 'benhvien.example')
+KEPT_PATH = 'C:' + '\\Users\\tester\\khach-hang-bimat\\ho-so.txt'     # the owner chose to keep file paths as written
+MASKED_PROMPT = ('MASKCASE-QTX giao viec\npassword=Hunter2secretPW\nkey sk-ant-api03-SECRETKEYabc123 tiep\ntoken ghp_SECRETghp456def tiep\n'
+                 '-----BEGIN RSA PRIVATE KEY-----\nPEMSECRETLINE789\n-----END RSA PRIVATE KEY-----\n'
+                 'email khachhang.secret@benhvien.example het\npath ' + KEPT_PATH + ' het\nend')
+
+
+class CopyServed(Served):
+    """The page as a ledger copy serves it: comparison=False."""
+
+    def __init__(self, state_root):
+        self.server = tracking_web.make_server(state_root, interval=1.0, comparison=False)
+        self.server.handle_error = lambda *a: None
+        self.url = tracking_web.url_of(self.server)
+
+
+def key(session):
+    return hashlib.sha256(session.encode()).hexdigest()
+
+
+def notification(call, agent, summary, result=None):
+    return (f'<task-notification>\n<task-id>{agent}</task-id>\n<tool-use-id>{call}</tool-use-id>\n<status>completed</status>\n'
+            f'<summary>{summary}</summary>\n' + (f'<result>{result}</result>\n' if result else '') + '</task-notification>')
+
+
+class TestTraoDoi(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        base = Path(temp.name)
+        env = patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(base / 'profile'), 'LOCALAPPDATA': str(base / 'local'), 'APPDATA': str(base / 'roaming')})
+        env.start()
+        cls.addClassCleanup(env.stop)
+        cls.state = base / 'state'
+        root = base / 'project'
+        root.mkdir()
+        git = lambda *a: subprocess.run(['git', '-C', str(root), *a], check=True, capture_output=True)
+        git('init', '-q'); git('config', 'user.name', 'T'); git('config', 'user.email', 't@localhost')
+        (root / 'a.txt').write_text('one\n', encoding='utf-8'); git('add', '.'); git('commit', '-q', '-m', 'base')
+        cls.ledger = Ledger(root, cls.state)
+        with contextlib.redirect_stderr(io.StringIO()):
+            plans.propose(cls.ledger, 'PLAN', plan_json([milestone()]), 'claude', workflow=True)
+        with cls.ledger.transaction() as conn:
+            made = plans.derive(cls.ledger, conn, 'PLAN')
+        cls.task = made['task_id']
+        target = {'project': cls.ledger.project_path, 'state_root': os.path.normcase(str(cls.state.resolve())), 'plan': made['name'],
+                  'anchor': made['anchor'], 'task': made['task_id'], 'revision': 1}
+        for seam in (patch.object(session_observe, 'accepted', session_observe.key_id),
+                     patch.object(session_observe, '_binding', lambda event, session: target)):
+            seam.start()
+            cls.addClassCleanup(seam.stop)
+        cls.feed_main()
+        cls.feed_cap()
+        cls.feed_other()
+        with cls.ledger.transaction(write=True) as conn:          # a session recorded before this feature: hook.observed rows only
+            for i, kind in enumerate(('session_start', 'tool_call', 'turn_end')):
+                plans.emit(cls.ledger, conn, cls.task, 'hook.observed', {'observation': kind, 'session': 'sess-old', 'hook': 'PreToolUse',
+                                                                          'recorded_at': f'2026-11-19T09:0{i}:00+00:00'})
+        keep_vietnamese(cls.state)
+        cls.server = Served(cls.state)
+        cls.server.__enter__()
+        cls.addClassCleanup(cls.server.__exit__, None, None, None)
+        cls.index = '/sessions?plan=PLAN&project_id=' + cls.ledger.project_id
+        cls.main, cls.cap, cls.old, cls.other = (cls.index + '&session=' + key(s) for s in ('sess-main', 'sess-cap', 'sess-old', 'sess-other'))
+
+    @staticmethod
+    def hook(session, name, **fields):
+        session_observe.observe(dict({'hook_event_name': name, 'session_id': session, 'cwd': os.getcwd()}, **fields), KEY)
+
+    @classmethod
+    def tool(cls, session, tool, call, inputs, response=None):
+        cls.hook(session, 'PreToolUse', tool_name=tool, tool_use_id=call, tool_input=inputs)
+        cls.hook(session, 'PostToolUse', tool_name=tool, tool_use_id=call, tool_input=inputs, tool_response=response)
+
+    @classmethod
+    def feed_main(cls):
+        s, hook, tool = 'sess-main', cls.hook, cls.tool
+        hook(s, 'SessionStart', source='startup')
+        hook(s, 'UserPromptSubmit', prompt='Loi chu go OWNERWORDS-PLAIN lam tiep')
+        # a foreground sub-agent: its reply comes by SubagentStop and again in PostToolUse (one item on the page)
+        sync = {'description': 'Mo ta dong bo', 'subagent_type': 'general-purpose', 'prompt': 'GIAO-SYNC-QTX lam viec dong bo'}
+        hook(s, 'PreToolUse', tool_name='Agent', tool_use_id='tu-sync', tool_input=sync)
+        hook(s, 'SubagentStart', agent_id='a-sync', agent_type='general-purpose')
+        hook(s, 'SubagentStop', agent_id='a-sync', agent_type='general-purpose', last_assistant_message='TRA-SYNC-QTX xong viec')
+        hook(s, 'PostToolUse', tool_name='Agent', tool_use_id='tu-sync', tool_input=sync,
+             tool_response={'status': 'completed', 'agentId': 'a-sync', 'content': [{'type': 'text', 'text': 'TRA-SYNC-QTX xong viec'}]})
+        tool(s, 'SendMessage', 'tu-send', {'to': 'local_peer01', 'summary': 'Bao tien do', 'message': 'GUI-PEER-QTX tin gui phien khac'},
+             {'success': True, 'message': 'SENT-ACK-QTX'})
+        tool(s, 'mcp__ccd_session__start_session', 'tu-start', {'title': 'Phien moi kiem', 'prompt': 'GUI-MOI-QTX loi mo phien moi'},
+             'STARTED-ACK-QTX local_new01')
+        hook(s, 'UserPromptSubmit', prompt='<cross-session-message from="local_peer01" from-name="phien-ban-kiem">\nNHAN-PEER-QTX tin tu phien khac\n'
+                                           '</cross-session-message>')
+        # two background sub-agents: A launched first, B finishes first; A's reply comes twice (SubagentStop, then the notification)
+        for name in ('A', 'B'):
+            inputs = {'description': f'Viec nen {name}', 'subagent_type': 'Explore', 'prompt': f'GIAO-BG{name}-QTX', 'run_in_background': True}
+            tool(s, 'Agent', f'tu-bg{name}', inputs, {'status': 'async_launched', 'agentId': f'a-bg{name}', 'prompt': f'GIAO-BG{name}-QTX'})
+        hook(s, 'UserPromptSubmit', prompt=notification('tu-bgB', 'a-bgB', 'Agent "Viec nen B" completed', 'TRA-BGB-QTX ket qua B'))
+        hook(s, 'SubagentStop', agent_id='a-bgA', agent_type='Explore', last_assistant_message='TRA-BGA-QTX ket qua A')
+        hook(s, 'UserPromptSubmit', prompt=notification('tu-bgA', 'a-bgA', 'Agent "Viec nen A" completed', 'TRA-BGA-QTX ket qua A'))
+        # secrets in a prompt; one long message
+        hook(s, 'PreToolUse', tool_name='Agent', tool_use_id='tu-mask', tool_input={'description': 'Viec che', 'prompt': MASKED_PROMPT})
+        hook(s, 'PreToolUse', tool_name='SendMessage', tool_use_id='tu-cut',
+             tool_input={'to': 'local_peer01', 'summary': 'Tin dai', 'message': 'q' * 2000 + 'Z' * 500})
+        hook(s, 'Stop')
+
+    @classmethod
+    def feed_cap(cls):
+        cls.hook('sess-cap', 'SessionStart', source='startup')
+        for n in range(1, 251):
+            cls.hook('sess-cap', 'PreToolUse', tool_name='SendMessage', tool_use_id=f'tu-cap-{n}',
+                     tool_input={'to': 'local_peer01', 'summary': f'Tin {n}', 'message': f'CAPMSG-{n:03d}-QTX'})
+        cls.hook('sess-cap', 'Stop')
+
+    @classmethod
+    def feed_other(cls):
+        """A secret that straddles the 2000th character, the app's send_message, a sub-agent's own message and a notification without a result."""
+        s, hook = 'sess-other', cls.hook
+        hook(s, 'SessionStart', source='startup')
+        hook(s, 'PreToolUse', tool_name='mcp__ccd_session_mgmt__send_message', tool_use_id='tu-app',
+             tool_input={'session_id': 'local_peer02', 'message': 'APPSEND-QTX ' + 'y' * 1980 + ' ghp_' + 'STRADDLE' * 5})
+        hook(s, 'PreToolUse', tool_name='SendMessage', tool_use_id='tu-up', agent_id='a-nested', agent_type='Explore',
+             tool_input={'to': 'main', 'content': 'UPWARD-QTX khach.rieng@benhvien.example'})
+        hook(s, 'UserPromptSubmit', prompt=notification('tu-shell', 'b-shell', 'Background command "Chay thu" completed SHELLNOTE-QTX'))
+        hook(s, 'Stop')
+
+    # ---- helpers -------------------------------------------------------------------------------------------------------------------------------
+    def page(self, path, server=None):
+        status, body = (server or self.server).get(path)
+        self.assertEqual(status, 200, body[:300])
+        return body.decode('utf-8')
+
+    def panel(self, html):
+        self.assertTrue(PANEL in html, 'the Sessions page of a picked session has no "Trao đổi" panel')
+        at = html.index(PANEL)
+        return html[html.rindex('<section', 0, at):html.index('</section>', at)]
+
+    def items(self, panel):
+        return [(m[1], m[2]) for m in ITEM.finditer(panel)]
+
+    def item(self, items, marker):
+        found = [(kind, body) for kind, body in items if marker in body]
+        self.assertEqual(len(found), 1, f'{marker}: {len(found)} items hold it')
+        return found[0]
+
+    def events(self, kind=None):
+        with self.ledger.transaction() as conn:
+            rows = conn.execute('SELECT seq, kind, payload FROM events ORDER BY seq').fetchall()
+        return [(r['seq'], r['kind'], json.loads(r['payload'])) for r in rows if kind is None or r['kind'] == kind]
+
+    def exchanges(self, session):
+        return [p for _, _, p in self.events(KIND) if p.get('session') == session]
+
+    # ---- new behaviour -------------------------------------------------------------------------------------------------------------------------
+    def test_exchange_records_are_source_neutral(self):
+        records = self.exchanges('sess-main')
+        self.assertTrue(records, 'no hook.exchange record was written for the session')
+        for r in records:
+            with self.subTest(direction=r.get('direction'), text=str(r.get('text'))[:40]):
+                self.assertEqual((r.get('schema'), r.get('source')), (1, 'claude'))
+                self.assertIn(r.get('direction'), ('giao', 'tra', 'gui', 'nhan', 'noi'))
+                for side in ('from', 'to'):
+                    self.assertIsInstance(r.get(side), dict)
+                    self.assertEqual(sorted(r[side]), ['id', 'name', 'role'])
+                    self.assertIn(r[side]['role'], ('lead', 'subagent', 'session', 'new_session'))
+                self.assertTrue(isinstance(r.get('keys'), list) and r['keys'] and all(isinstance(k, str) and k for k in r['keys']))
+                self.assertIsInstance(r.get('observed_at'), str)
+                self.assertTrue(isinstance(r.get('text'), str) and len(r['text']) <= 2000)
+                self.assertTrue(r.get('cut_from') is None or type(r.get('cut_from')) is int)
+                self.assertFalse({'tool', 'tool_use_id', 'agent_id', 'agent_type', 'hook', 'observation'} & set(r), 'host names belong under "host"')
+        cut, = [r for r in records if r.get('text', '').startswith('qqq')]
+        self.assertEqual((cut['text'], cut['cut_from']), ('q' * 2000, 2500))
+        self.assertEqual(len(self.exchanges('sess-cap')), 250, 'every message is written; only the page keeps the newest 200')
+
+    def test_four_kinds_with_direction_in_time_order(self):
+        panel = self.panel(self.page(self.main))
+        items = self.items(panel)
+        expected = [('GIAO-SYNC-QTX', 'giao'), ('TRA-SYNC-QTX', 'tra'), ('GUI-PEER-QTX', 'gui'), ('GUI-MOI-QTX', 'gui'), ('NHAN-PEER-QTX', 'nhan')]
+        for marker, kind in expected:
+            self.assertEqual(self.item(items, marker)[0], kind, marker)
+        places = [panel.index(marker) for marker, _ in expected]
+        self.assertEqual(places, sorted(places), 'items are not in time order')
+        self.assertIn('phiên mới', self.item(items, 'GUI-MOI-QTX')[1])
+        self.assertIn('phien-ban-kiem', self.item(items, 'NHAN-PEER-QTX')[1])
+        self.assertIn('Mo ta dong bo', self.item(items, 'TRA-SYNC-QTX')[1])
+        self.assertFalse('SENT-ACK-QTX' in panel or 'STARTED-ACK-QTX' in panel, 'the result of SendMessage or start_session is shown')
+
+    def test_background_results_matched_and_shown_once(self):
+        panel = self.panel(self.page(self.main))
+        items = self.items(panel)
+        self.assertEqual(self.item(items, 'GIAO-BGA-QTX')[0], 'giao')
+        self.assertEqual(self.item(items, 'GIAO-BGB-QTX')[0], 'giao')
+        kind_a, body_a = self.item(items, 'TRA-BGA-QTX')
+        kind_b, body_b = self.item(items, 'TRA-BGB-QTX')
+        self.assertEqual((kind_a, kind_b), ('tra', 'tra'))
+        self.assertIn('Viec nen A', body_a); self.assertNotIn('TRA-BGB', body_a)
+        self.assertIn('Viec nen B', body_b); self.assertNotIn('TRA-BGA', body_b)
+        self.assertLess(panel.index('TRA-BGB-QTX'), panel.index('TRA-BGA-QTX'))
+
+    def test_messages_from_the_app_are_exchanges_not_owner_words(self):
+        records = self.exchanges('sess-main')
+        directions = {r.get('direction') for r in records if 'NHAN-PEER-QTX' in str(r.get('text'))}
+        self.assertEqual(directions, {'nhan'})
+        prompts = [p.get('text') or '' for _, _, p in self.events('hook.observed') if p.get('observation') == 'owner_prompt']
+        for marker in ('NHAN-PEER-QTX', 'TRA-BGB-QTX', 'TRA-BGA-QTX', 'SHELLNOTE-QTX'):
+            self.assertFalse(any(marker in t for t in prompts), f'{marker} is recorded as words typed in the session')
+        self.assertTrue(any('OWNERWORDS-PLAIN' in t for t in prompts), 'a plain prompt is still recorded as before')
+
+    def test_secrets_masked_before_the_ledger(self):
+        records = [r for r in self.exchanges('sess-main') if 'MASKCASE-QTX' in str(r.get('text'))]
+        self.assertEqual(len(records), 1, 'the prompt with secrets is not recorded as one exchange')
+        self.assertTrue('[withheld]' in records[0]['text'] or '[đã che' in records[0]['text'], records[0]['text'][:300])
+        stored = json.dumps([p for _, _, p in self.events()], ensure_ascii=False)
+        files = ''.join(p.read_bytes().decode('utf-8', 'replace') for p in self.state.rglob('*')
+                        if p.is_file() and p.suffix in ('.jsonl', '.batch', '.rejected'))
+        html = self.page(self.main)
+        for secret in SECRETS:
+            with self.subTest(secret=secret):
+                self.assertFalse(secret in stored, 'in the ledger')
+                self.assertFalse(secret in files, 'in the outbox')
+                self.assertFalse(secret in html, 'on the page')
+        self.assertIn(KEPT_PATH, records[0]['text'], 'the file path is not kept verbatim in the record')
+        self.assertIn(KEPT_PATH, html, 'the file path is not shown verbatim on the page')
+
+    def test_long_item_cut_at_2000_with_note(self):
+        html = self.page(self.main)
+        kind, body = self.item(self.items(self.panel(html)), 'q' * 2000)
+        self.assertEqual(kind, 'gui')
+        self.assertNotIn('q' * 2001, body)
+        self.assertFalse('qZ' in html or 'ZZZ' in html, 'a character after the first 2000 is on the page')
+        self.assertIn('đã cắt, còn 500 ký tự', body)
+
+    def test_at_most_200_items_newest_kept(self):
+        panel = self.panel(self.page(self.cap))
+        self.assertEqual(len(self.items(panel)), 200)
+        for marker in ('CAPMSG-051-QTX', 'CAPMSG-250-QTX'):
+            self.assertIn(marker, panel)
+        for marker in ('CAPMSG-001-QTX', 'CAPMSG-050-QTX'):
+            self.assertNotIn(marker, panel)
+        self.assertLess(panel.index('CAPMSG-051-QTX'), panel.index('CAPMSG-250-QTX'))
+
+    def test_content_labelled_recorded_by_claude_unverified(self):
+        self.assertIn('Claude ghi lại, chưa xác thực', self.panel(self.page(self.main)))
+
+    def test_ledger_copy_shows_the_exchanges(self):
+        with CopyServed(self.state) as copy:
+            panel = self.panel(self.page(self.main, copy))
+        self.assertEqual(self.item(self.items(panel), 'GIAO-SYNC-QTX')[0], 'giao')
+
+    def test_masked_whole_before_the_cut_and_other_messages(self):
+        records = self.exchanges('sess-other')
+        app, = [r for r in records if r['text'].startswith('APPSEND-QTX')]
+        self.assertEqual((app['direction'], app['to']['id'], len(app['text']), app['cut_from']), ('gui', 'local_peer02', 2000, 2003))
+        self.assertFalse('ghp_' in app['text'] or 'STRADDLE' in app['text'], 'part of a key is left at the cut')
+        up, = [r for r in records if r['text'].startswith('UPWARD-QTX')]
+        self.assertEqual((up['from']['role'], up['from']['id'], up['to']['role']), ('subagent', 'a-nested', 'lead'))
+        self.assertNotIn('khach.rieng', json.dumps(records, ensure_ascii=False))
+        kind, body = self.item(self.items(self.panel(self.page(self.other))), 'SHELLNOTE-QTX')
+        self.assertEqual(kind, 'tra')
+        self.assertIn('Tác vụ nền', body)
+
+    def test_english_page_names_the_panel_in_english(self):
+        html = self.page(self.main + '&lang=en')
+        self.assertIn('aria-label="Exchanges"', html)
+        self.assertIn('Recorded by Claude, unverified', html)
+        self.assertIn('cut, characters not shown: 500', html)
+
+    # ---- controls ------------------------------------------------------------------------------------------------------------------------------
+    def test_hand_over_rows_keep_summary_only(self):
+        observed = [p for _, _, p in self.events('hook.observed')]
+        give, = [p for p in observed if p.get('tool_use_id') == 'tu-sync' and p.get('hook') == 'PreToolUse']
+        self.assertEqual(give.get('summary'), 'Mo ta dong bo')
+        text = json.dumps(observed, ensure_ascii=False)
+        for marker in ('GIAO-SYNC-QTX', 'GUI-PEER-QTX', 'GUI-MOI-QTX', 'MASKCASE-QTX', 'CAPMSG-', 'TRA-SYNC-QTX', 'qqqqqqqqqq'):
+            self.assertFalse(marker in text, f'{marker} is in a hook.observed row')
+
+    def test_all_sessions_view_shows_no_content(self):
+        html = self.page(self.index)
+        for marker in ('GIAO-SYNC-QTX', 'GUI-PEER-QTX', 'GUI-MOI-QTX', 'MASKCASE-QTX', 'CAPMSG-', 'TRA-SYNC-QTX', 'q' * 100):
+            self.assertFalse(marker in html, f'{marker} on the page of all sessions')
+
+    def test_ledger_without_exchanges_renders_as_before(self):
+        html = self.page(self.old)
+        self.assertFalse('data-chieu=' in html, 'an exchange item on a session that has none')
+        for value in ('Claude đã làm gì', '<h3>Phiên chính</h3>'):
+            self.assertTrue(value in html, value + ' is missing')
+
+    def test_opening_pages_adds_no_ledger_rows(self):
+        before = [(s, k, json.dumps(p, sort_keys=True)) for s, k, p in self.events()]
+        for path in (self.main, self.cap, self.old, self.index):
+            self.page(path)
+        self.assertEqual(before, [(s, k, json.dumps(p, sort_keys=True)) for s, k, p in self.events()])
+
+    def test_existing_session_page_still_holds(self):
+        html = self.page(self.main)
+        for value in ('Claude đã làm gì', '<h3>Phiên chính</h3>', '<h3>Agent con · a-sync</h3>'):
+            self.assertTrue(value in html, value + ' is missing')
+        self.assertTrue('Ghi nhận trong phiên Claude (chưa xác thực)' in html or 'Máy gửi trong phiên Claude' in html, 'the typed prompt is not labelled')
+
+
+if __name__ == '__main__':
+    unittest.main()

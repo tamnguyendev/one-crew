@@ -26,6 +26,7 @@ CLASS_0 = (
 )
 CLASS_A = (
     'hook.observed',  # Filtered local Claude host event on the target plan. No execution or approval authority.
+    'hook.exchange',  # TRAODOI: what agents told each other, masked and cut, on the target plan. Read only by the Sessions page.
     'hook.mode_recorded',
     'executor.managed',
     'review.observed',

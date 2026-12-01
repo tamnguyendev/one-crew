@@ -1,5 +1,6 @@
 """QSAT (A): a hand-over keeps one short line. The PreToolUse row of Agent/Task, SendMessage and start_session carries `summary` = the tool's own short
-field (description, summary, title), masked and cut to 160 characters; the PostToolUse row has none; the prompt or message itself is never stored.
+field (description, summary, title), masked and cut to 160 characters; the PostToolUse row has none; the prompt or message itself is never in a
+hook.observed row (TRAODOI: it is stored, masked, only in hook.exchange).
 
 The fixture follows tests/test_obs3_observe.py (a private Claude profile, registry, project and ledger; the observer installed into a fixture settings
 file and run in process), copied here so that no test class of that module is imported (and run twice)."""
@@ -123,12 +124,14 @@ class TestQsatTomTat(unittest.TestCase):
         for i, (tool, inputs) in enumerate(calls):
             for hook in ('PreToolUse', 'PostToolUse'):
                 self.call(hook, tool_name=tool, tool_use_id=f'body-{i}', tool_input=inputs, tool_response={'text': 'PRIVATE-OUTPUT'})
-        spool = ''.join(p.read_text(encoding='utf-8') for p in self.ledger.state_root.rglob('pending.jsonl'))
         self.call('Stop')
         rows = self.observed()
         self.assertEqual(len([r for r in rows if str(r.get('tool_use_id', '')).startswith('body-')]), 10)
-        self.assertNotIn('PRIVATE-', spool)
         self.assertNotIn('PRIVATE-', str(rows))
+        # the bodies are exchange records and nothing else: one per call, in their own event kind; no tool result is kept
+        task = self.project.state('PA')['task_id']
+        texts = sorted(e['payload']['text'] for e in self.ledger.events(task) if e['kind'] == 'hook.exchange')
+        self.assertEqual(texts, sorted(['PRIVATE-PROMPT-1', 'PRIVATE-PROMPT-2', 'PRIVATE-MESSAGE-3', 'PRIVATE-BRIEF-4', 'PRIVATE-APP-5']))
 
 
 if __name__ == '__main__':
