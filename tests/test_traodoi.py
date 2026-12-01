@@ -344,6 +344,21 @@ class TestTraoDoi(unittest.TestCase):
         self.assertEqual(len(self.items(panel)), len(said))
         self.assertFalse('LEAK' in panel, 'on the page')
 
+    def test_quoted_english_credential_leaves_no_part(self):
+        said = ['password="ab""LEAK7"', "api_key='x''LEAK8'", 'token = "ab`" cd LEAK9"']
+        for n, text in enumerate(said):
+            self.hook('sess-english', 'PreToolUse', tool_name='SendMessage', tool_use_id=f'tu-en-{n}',
+                      tool_input={'to': 'local_peer01', 'message': f'ENQUOTE{n}-QTX {text}\nhet'})
+        stored = lambda: ''.join(p.read_bytes().decode('utf-8', 'replace') for p in self.state.rglob('*')
+                                 if p.is_file() and p.suffix in ('.jsonl', '.batch', '.rejected'))
+        self.assertFalse('LEAK' in stored(), 'in the outbox')
+        self.hook('sess-english', 'Stop')
+        records = self.exchanges('sess-english')
+        self.assertEqual(len(records), len(said))
+        self.assertEqual([r['text'] for r in records if 'LEAK' in r['text'] or not r['text'].endswith('[withheld]\nhet')], [])
+        self.assertFalse('LEAK' in json.dumps([p for _, _, p in self.events()], ensure_ascii=False), 'in the ledger')
+        self.assertFalse('LEAK' in self.panel(self.page(self.index + '&session=' + key('sess-english'))), 'on the page')
+
     def test_long_identifiers_that_share_a_start_stay_apart(self):
         calls, agents = (['toolu_' + 'k' * 214 + end * 30 for end in 'AB'], ['a' + 'm' * 219 + end * 30 for end in 'AB'])
         for n in (1, 2):

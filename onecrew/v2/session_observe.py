@@ -64,6 +64,13 @@ SECRET_MASKS = [
 ]
 
 
+# A quoted value under an English credential name, for the exchange records (_masked). It runs BEFORE the shared filters: those end a value at the
+# first closing quote, so a doubled quote ("ab""cd") would leave the rest. The value goes with the rest of the line its quote ends on.
+_QUOTED_CREDENTIAL = re.compile(
+    r"""(?i)((?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|authorization)["'`*\\]*[ \t]*[:=][\s*]*)"""
+    r"""(?:\\*(["'`])(?:\\[\s\S]|(?!\2)[^\\])*(?:\2|\\?\Z)[^\n]*|\\*[“‘«][^\n]*)""")
+
+
 def _digest(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
@@ -345,7 +352,7 @@ def _masked(value):
     EXCHANGE_CUT characters of the masked window are dropped too: nothing near the edge is kept. `length` is the length of the masked text;
     beyond the window it is only APPROXIMATE (the masked window plus the rest as it was)."""
     if not isinstance(value, str): return '', 0
-    text = _clean(value[:MASK_WINDOW], None)
+    text = _clean(_QUOTED_CREDENTIAL.sub(r'\1[withheld]', value[:MASK_WINDOW]), None)
     for pattern, word in SECRET_MASKS: text = pattern.sub(word, text)
     text = text.encode('utf-8', 'replace').decode('utf-8')       # a lone surrogate must not stop the hook from writing its rows
     rest = len(value) - MASK_WINDOW
