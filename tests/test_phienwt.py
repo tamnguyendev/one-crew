@@ -25,6 +25,7 @@ from onecrew.task_intake import submit
 from onecrew.v2 import active_plan, hook_cli, install, session_observe, tracking, where
 from tests import dev31_page_js as page
 from tests.test_ui33_task_first import Project, milestone
+from tests.ngonngu_vi import keep_vietnamese
 
 SECTION = 'id="activityagents"'
 VI = re.compile('[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]')
@@ -53,6 +54,7 @@ class TestPhienWT(unittest.TestCase):
             where.register_project(project.root, project.ledger.state_root)
         self.observe_args = self.install_fixture_observer(base)
         self.home_dir = self.a.root          # the session's own folder (the hook process directory); a test may move it
+        keep_vietnamese(self.state)
 
     # ---- helpers -----------------------------------------------------------------------------------------------------------------------
 

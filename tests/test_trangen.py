@@ -42,7 +42,7 @@ WORDS = {
 BASE_VI = ('310e7fbc01c4a9c3 90ef06fd59e0d118 002a40e74a3842c0 f2a45ed16ed12ae3 ed5068951f4af349 de5b239d2edd9cfd 6b43d3661b85ffc5 '
            'df0dc17273b1acec 6f865978457952ef f3a10a0a974aefba')
 BASE_CLI = 'c39fb005d3055704 d8b0deedf755a1c4 6b43d3661b85ffc5'
-BASE_PAGE = '8fcc8eddf7e0d0a71fc9e8b07b20cadd1e82270bde4704e81d33c44d30e21acf'
+BASE_PAGE = 'fda2a3a2af3c59802fd2ceca208f63049a048056fb762451210c62bb52fe2b54'
 
 
 def vi_spots(text):
