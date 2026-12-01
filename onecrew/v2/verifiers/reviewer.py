@@ -55,6 +55,9 @@ def check_independence(revision_event, config):
     if config['provider'] == 'claude': results = [independence(name, None, model, config['provider'], config['model']) for name, model in authors(revision_event)]
     else: results = [providers.independence(name, model, config['provider'], config['model']) for name, model in authors(revision_event)]     # W43: judged by vendor
     if not results: raise LedgerError('The plan revision records no author, so independence cannot be shown.')
+    # MODELCAP: through Kiro the vendor is the model's; first in the list, so it is the one recorded when the levels are equal
+    through_kiro = [providers.independence_through_kiro(name, model, config['provider'], config['model']) for name, model in authors(revision_event)]
+    results = [r for r in through_kiro if r] + results
     return min(results, key=lambda r: rank[r['level']])
 
 

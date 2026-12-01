@@ -82,6 +82,28 @@ def independence(author, author_model, provider, model):
     return dict(base, level='same_vendor_other_model', note='A different model of the same vendor reviews.')
 
 
+def independence_through_kiro(author, author_model, provider, model):
+    """MODELCAP: the second judgment when the author or the reviewer goes through Kiro, which runs models of several vendors, so only the model
+    says whose work it is; None when neither side does. reviewer.check_independence records the weaker of this and the older judgment, so it can
+    only lower a level or add a refusal. A side whose model says no vendor gives unknown_author_vendor (the note says which side)."""
+    kiro_author = 'kiro' in re.split(r'[^a-z0-9]+', str(author).lower())
+    if not kiro_author and provider != 'kiro': return None
+    theirs = model_vendor(author_model or '') if kiro_author else author_vendor(author, None) or model_vendor(author_model or '')
+    vendor = model_vendor(model) if provider == 'kiro' else provider
+    base = {'author_vendor': theirs, 'author_model': author_model, 'reviewer_provider': provider, 'reviewer_model': model, 'reviewer_vendor': vendor}
+    if theirs is None or vendor is None:
+        unknown = ' and '.join(side for side, value in (('author', theirs), ('reviewer', vendor)) if value is None)
+        return dict(base, level='unknown_author_vendor', note=f'The {unknown} vendor is unknown (the Kiro model names none), so independence cannot be shown.')
+    if theirs != vendor:
+        return dict(base, level='cross_vendor', note='The reviewer is another vendor than the author.')
+    if not author_model:
+        raise LedgerError(f'The author is {theirs} and the reviewer model {model} ({provider}) is {vendor} too: record the author model so a reviewer '
+                          'model that differs from the author\'s can be shown. An unknown author model is not accepted as independent.')
+    if _same_model(author_model, model):
+        raise LedgerError('The reviewer would be the author (same vendor and model); choose another reviewer model.')
+    return dict(base, level='same_vendor_other_model', note='A different model of the same vendor reviews.')
+
+
 # ---- finding and building the command ---------------------------------------------------------------------------------------
 
 def places(provider, home=None):
