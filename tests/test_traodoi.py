@@ -328,7 +328,7 @@ class TestTraoDoi(unittest.TestCase):
     def test_quoted_password_masked_whatever_the_escaping(self):
         said = ['mật khẩu: "ab\\"LEAK"', "mat khau='x\\'LEAK2'", 'mật khẩu: "ab""LEAK3" xong', 'mat khau: "ab`"LEAK4"',
                 'mật khẩu: "ab\ncd LEAK5"', '{\\"matkhau\\": \\"ab LEAK6\\"}', 'mật khẩu: “ab LEAK7”', 'mat khau:\n\n```\nLEAK8\n```',
-                'mật khẩu: "ab LEAK9']
+                'mật khẩu: "ab LEAK9', 'mật khẩu:\n```text\nLEAK22\n```']
         for n, text in enumerate(said):
             self.hook('sess-quote', 'PreToolUse', tool_name='SendMessage', tool_use_id=f'tu-quote-{n}',
                       tool_input={'to': 'local_peer01', 'message': f'QUOTE{n}-QTX {text}'})
@@ -345,7 +345,9 @@ class TestTraoDoi(unittest.TestCase):
         self.assertFalse('LEAK' in panel, 'on the page')
 
     def test_quoted_english_credential_leaves_no_part(self):
-        said = ['password="ab""LEAK7"', "api_key='x''LEAK8'", 'token = "ab`" cd LEAK9"']
+        said = ['password="ab""LEAK7"', "api_key='x''LEAK8'", 'token = "ab`" cd LEAK9"',
+                # the value lines below the name: in a ``` block (with or without a language), after blank lines
+                'password:\n```\nLEAK21\n```', 'secret:\n```text\nLEAK23\n```', 'token:\n\n"x\\"LEAK25"', 'token:\n\nBearer LEAK27abcdef']
         for n, text in enumerate(said):
             self.hook('sess-english', 'PreToolUse', tool_name='SendMessage', tool_use_id=f'tu-en-{n}',
                       tool_input={'to': 'local_peer01', 'message': f'ENQUOTE{n}-QTX {text}\nhet'})
