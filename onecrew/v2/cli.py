@@ -7,7 +7,7 @@ import sys
 
 from .messages import t
 
-GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau')
+GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau')
 # SQD: `decision` is a group of the installed command only. In a checkout the word is v1's JEV verb (`decision configure|doctor`, onecrew/cli.py),
 # which routes GROUPS before it, so it is not listed there; from a checkout: python -m onecrew.v2.cli decision ...
 INSTALLED_GROUPS = ('decision',)
@@ -35,6 +35,7 @@ OLD_HELP_LINES = ('  plan       propose / show / approve / accept / amend / enfo
                   '  desktop    enable / disable / status / show / retry (shared local outbox)\n'
                   '  executor   list / observe / summary (declared capabilities and observed runs)\n'
                   '  executor   state / pause / stop / recover / isolate (managed attempts)\n'
+                  '  parts      run / show / recover (parallel sessions of an approved plan on the run machine; BONOI)\n'
                   '  support    report / show / status / list / classify / link / bundle / import-spool / confirm (report an error once, 2.4-S1)\n'
                   '  track      list / show / evidence / serve / open (read-only tracking: task list, detail/timeline, local web page; OBS-1)\n'
                   '  review     advise show / request (stored advice on how to check; a proposal, never a pass; RD-A2)\n')
@@ -96,6 +97,9 @@ def route(args, index):
             return managed_cli.main(args)
         from .executors import main as executor_main
         return executor_main(args)
+    if args[index] == 'parts':
+        from .session_runner import main as parts_main
+        return parts_main(args)
     if args[index] in ('outcome', 'continue', 'context', 'wiki'):
         from .evidence_cli import main as evidence_main
         return evidence_main(args)

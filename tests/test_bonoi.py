@@ -10,6 +10,7 @@ inside a case through need(), which fails BY ASSERTION when it is missing.
 """
 import copy
 import importlib
+import io
 import json
 import os
 import re
@@ -23,7 +24,7 @@ from unittest.mock import patch
 from onecrew.ledger import Ledger, LedgerError, content_hash
 from onecrew import process_core
 from onecrew.control_core import Control
-from onecrew.v2 import contract as contracts, executors, lint, managed_executor, ownership, plan as plans, report, step0, tracking, tracking_text
+from onecrew.v2 import cli, compat, contract as contracts, executors, lint, managed_executor, ownership, plan as plans, report, step0, tracking, tracking_text
 from tests.v2_fixture import AUTHOR, DECISION, plan_json, sourced
 
 FACTS = {'same_files': {'answer': False, 'why': 'the two parts touch different files'},
@@ -462,6 +463,7 @@ class BoNoi(unittest.TestCase):
     def test_a_crashed_run_is_recovered_by_one_command(self):
         runner, adapters = self.need('onecrew.v2.session_runner'), self.need('onecrew.v2.adapters')
         declaration, session = self.fake()
+        where = ['--project', str(self.root), '--state-root', str(self.ledger.state_root)]
         pid_file = self.base / 'grandchild.pid'
         with patch.dict(adapters.TABLE, {'fake-credits': session}):
             self.approved(execution(workers='fake-credits'))
@@ -499,7 +501,9 @@ class BoNoi(unittest.TestCase):
                 runner.run(self.ledger, 'P1', self.doc(('p2', ['b.txt'], {'write': {'b.txt': 'new\n'}})))
             self.assertIn('parts_unsettled', str(caught.exception))
             self.assertIn('parts recover', str(caught.exception))
-            self.assertEqual(runner.recover(self.ledger, 'P1')['open'], 0)
+            with patch('sys.stdout', new=io.StringIO()) as out:
+                code = runner.main([*where, 'parts', 'recover', 'P1'])
+            self.assertEqual(code, 0, out.getvalue()[-500:])
             self.assertEqual([r[2] for r in self.attempts() if r[0].startswith('wf:')], ['settled'])
             kinds = [k for k, _ in self.events()]
             self.assertIn('parts.recovered', kinds)
@@ -508,6 +512,34 @@ class BoNoi(unittest.TestCase):
             self.assertEqual(runner.recover(self.ledger, 'P1')['runs'], [], 'nothing left open: recover has nothing to do')
             again = runner.run(self.ledger, 'P1', self.doc(('p2', ['b.txt'], {'write': {'b.txt': 'new\n'}}), check=CHECK.replace("'two'", "'one'")))
         self.assertEqual(again['parts'][0]['state'], 'done', 'after recovery the plan runs again')
+
+    def test_parts_command_runs_and_shows(self):
+        runner, adapters = self.need('onecrew.v2.session_runner'), self.need('onecrew.v2.adapters')
+        self.assertIn('parts', cli.GROUPS)
+        self.assertEqual({compat.event_class(f'parts.{k}') for k in ('started', 'exchange', 'part_finished', 'merged', 'checked', 'finished', 'recovered')}, {'A'})
+        declaration, session = self.fake()
+        doc = self.base / 'parts.json'
+        doc.write_text(json.dumps(self.doc(('p1', ['a.txt'], {'write': {'a.txt': 'two\n'}}), ('p2', ['b.txt'], {'write': {'b.txt': 'new\n'}}))), encoding='utf-8')
+        where = ['--project', str(self.root), '--state-root', str(self.ledger.state_root)]
+        with patch.dict(adapters.TABLE, {'fake-credits': session}):
+            self.approved(execution(workers='fake-credits'))
+            with patch('sys.stdout', new=io.StringIO()) as out:
+                code = runner.main([*where, 'parts', 'run', 'P1', '--file', str(doc)])
+        self.assertEqual(code, 0, out.getvalue()[-500:])
+        run = json.loads(out.getvalue())['run']
+        with patch('sys.stdout', new=io.StringIO()) as out:
+            self.assertEqual(runner.main([*where, 'parts', 'show', 'P1']), 0)
+        shown = json.loads(out.getvalue())
+        self.assertEqual([r['run'] for r in shown], [run])
+        self.assertEqual({p['id']: (p['state'], p['spent'], p['unit'], p['attempt_status']) for p in shown[0]['parts']},
+                         {'p1': ('done', 7, 'credits', 'settled'), 'p2': ('done', 7, 'credits', 'settled')})
+        self.assertEqual([p['answer'] for p in shown[0]['parts']], ['done', 'done'])
+        with patch('sys.stdout', new=io.StringIO()) as out:
+            self.assertEqual(runner.main([*where, 'parts', 'recover', 'P1']), 0, 'nothing left open: recover has nothing to do')
+        self.assertEqual([k for k, _ in self.events() if k == 'parts.recovered'], [], 'recover records nothing when nothing was open')
+        with patch('sys.stdout', new=io.StringIO()) as out:                      # a refusal prints its code and exits 2
+            self.assertEqual(runner.main([*where, 'parts', 'run', 'Nobody', '--file', str(doc)]), 2)
+        self.assertIn('error', json.loads(out.getvalue()))
 
     def test_claude_adapter_opens_an_unattended_session(self):
         adapters = self.need('onecrew.v2.adapters')

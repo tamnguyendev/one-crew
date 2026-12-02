@@ -302,3 +302,57 @@ def recover(ledger, plan):
                                                                    'why': 'the run stopped before it finished; recovered'})
     still = [a for a in attempts_of(ledger, root) if a['status'] in OPEN]
     return {'plan': state['name'], 'runs': [{'run': r, 'parts': p} for r, p in by_run.items()], 'open': len(still)}
+
+
+def show(ledger, plan):
+    """The runs of a plan, read from its parts.* records: per part what it was told, what it answered, what it cost, and its attempt's state."""
+    root = _plan(ledger, plan)['task_id']
+    status = {a['id']: a['status'] for a in attempts_of(ledger, root)}
+    runs = {}
+    for kind, p in events_of(ledger, root):
+        if kind == 'parts.started':
+            runs[p['run']] = {'run': p['run'], 'base': p['base'], 'adapter': p['adapter'], 'state': 'open', 'advanced': False,
+                              'parts': {i['id']: {'id': i['id'], 'attempt': None, 'attempt_status': None, 'state': 'open', 'spent': None, 'unit': None,
+                                                  'brief': None, 'answer': None} for i in p['parts']}}
+        elif p.get('run') in runs and kind == 'parts.finished': runs[p['run']].update(state=p['state'], advanced=p['advanced'])
+        elif p.get('run') in runs and kind == 'parts.part_finished':
+            runs[p['run']]['parts'][p['part']].update(attempt=p['attempt'], state=p['state'], spent=p['spent'], unit=p['unit'])
+        elif p.get('run') in runs and kind == 'parts.exchange':
+            runs[p['run']]['parts'][p['part']].update(**({'brief': p['text']} if p['direction'] == 'to_part' else {'answer': p['text']}), attempt=p['attempt'])
+    for entry in runs.values():
+        for part in entry['parts'].values(): part['attempt_status'] = status.get(part['attempt'])
+        entry['parts'] = list(entry['parts'].values())
+    return list(runs.values())
+
+
+def main(argv=None):
+    """`onecrew parts run <PLAN> --file F | show <PLAN> | recover <PLAN>`: prints JSON. Exit 0: run done, or nothing left open; 1: not done, or still open; 2: refused."""
+    import argparse
+    import sys
+    args = list(sys.argv[1:] if argv is None else argv)
+    if 'parts' in args: args.remove('parts')                       # the router passes the group word too
+    parser = argparse.ArgumentParser(prog='onecrew parts')
+    parser.add_argument('--project', type=Path, default=Path.cwd())
+    parser.add_argument('--state-root', type=Path)
+    sub = parser.add_subparsers(dest='command', required=True)
+    for name in ('run', 'show', 'recover'): sub.add_parser(name).add_argument('plan')
+    sub.choices['run'].add_argument('--file', type=Path, required=True)
+    parsed = parser.parse_args(args)
+    try:
+        from ..ledger import Ledger
+        from . import lint, where
+        state_root = where.state_root_for(parsed.project, parsed.state_root)
+        if parsed.command == 'show':
+            print(json.dumps(show(lint.ReadOnlyLedger(parsed.project, state_root), parsed.plan), ensure_ascii=False, indent=2))
+            return 0
+        ledger = Ledger(parsed.project, state_root)
+        if parsed.command == 'run':
+            value = run(ledger, parsed.plan, json.loads(parsed.file.read_text(encoding='utf-8-sig')))
+            print(json.dumps(value, ensure_ascii=False, indent=2))
+            return 0 if value['state'] == 'done' else 1
+        value = recover(ledger, parsed.plan)
+        print(json.dumps(value, ensure_ascii=False, indent=2))
+        return 0 if not value['open'] else 1
+    except (LedgerError, OSError, ValueError, TypeError) as error:
+        print(json.dumps({'error': str(error), 'type': type(error).__name__}, ensure_ascii=False))
+        return 2
