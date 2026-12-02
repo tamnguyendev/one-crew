@@ -1473,7 +1473,7 @@ def step(ledger, selector, executor, *, control=None, slots=1, _target=None, _sw
         if result.get('state') in ('held', 'waiting', 'produced') and 'next_action' not in result:
             result['next_action'] = next_action(ledger, selector, result.get('node'))
             if result['next_action'].get('delivery_limit'): result['delivery_limit'] = result['next_action']['delivery_limit']
-            if result['state'] == 'waiting' and result['next_action']['state'] in ('handoff_ready', 'handoff_blocked', 'verification_required', 'awaiting_acceptance'):
+            if result['state'] == 'waiting' and 'tools_in_progress' not in (result.get('reasons') or ()) and result['next_action']['state'] in ('handoff_ready', 'handoff_blocked', 'verification_required', 'awaiting_acceptance'):
                 result.update(state=result['next_action']['state'], reason=result['next_action']['reason'])
     except Exception as error:                        # a projection/delivery fault must not discard the committed executor outcome
         result['operator_guidance_pending'] = str(error)[:300]

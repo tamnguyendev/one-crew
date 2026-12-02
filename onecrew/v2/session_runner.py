@@ -17,7 +17,7 @@ from pathlib import Path
 
 from .. import control_core, process_core, task_intake
 from ..ledger import LedgerError
-from . import adapters, authority, executors, managed_executor, ownership, plan as plans
+from . import adapters, authority, exchange, executors, managed_executor, ownership, plan as plans
 
 PART_ID = re.compile(r'[a-z][a-z0-9-]{0,19}')
 DOC_KEYS = ('parts', 'check', 'part_minutes', 'check_minutes')
@@ -137,7 +137,10 @@ class Run:
         self.root, self.name = state['task_id'], state['name']
         self.adapter = block['workers']['adapter']
         self.declaration = executors.declaration_of(adapters.TABLE[self.adapter])
-        self.run = 'r' + uuid.uuid4().hex[:8]
+        try: self.writer, self.writer_refused = exchange.writer_of(self.declaration), None     # the door's reading of the adapter's declaration
+        except exchange.Refused as error: self.writer, self.writer_refused = None, error.code    # the run goes on; the part's row says so
+        self.tasks, self.refused = {}, {}      # part (or 'check') -> its child task id; part -> the codes the door refused its records with
+        self.run ='r' + uuid.uuid4().hex[:8]
         self.base = git(ledger.project, 'rev-parse', 'HEAD')
         self.lock = threading.Lock()
         self.slots = min(block['limits']['max_parallel'], MACHINE_CAP)
@@ -150,14 +153,37 @@ class Run:
             plans.emit(self.ledger, conn, self.root, kind, dict(payload, run=self.run))
 
     def exchange(self, part, attempt, direction, text, **extra):
-        self.emit('parts.exchange', part=part, attempt=attempt, direction=direction, text=text, source=self.adapter, **extra)
+        """One hand-over ('delegate') or reply ('return') of a part, through the shared door, on the plan's anchor task (the Sessions page reads
+        it there). The door may refuse a record (a field or a declaration it does not accept): the run is not stopped for a record; the
+        code goes to the part's `parts.part_finished` row."""
+        told = direction == 'delegate'
+        lead, worker = {'role': 'lead'}, {'role': 'worker', 'id': part, 'name': part}
+        fields = dict(session=self.run, direction=direction, keys=[f'{self.run}:{part}'], text=text or ('(no words)' if told else '(no output)'),
+                      model=self.block['workers']['model'], identity='declared', once=[part, direction, extra.get('label')],
+                      host={'attempt': attempt}, **{'from': lead if told else worker, 'to': worker if told else lead}, **extra)
+        try:
+            if self.writer is None: raise exchange.Refused('bad_writer', self.writer_refused)
+            exchange.record(self.ledger, self.root, self.writer, fields)
+        except exchange.Refused as error:
+            with self.lock: self.refused.setdefault(part, []).append(error.code)
+
+    def close(self, key, ok):
+        """The child task's execution row says how its work ended: 'completed' or 'failed', no longer 'queued'. A task that was never configured has
+        no row; a part whose attempt is still open (state 'unknown') is never closed here: `recover` settles it."""
+        task = self.tasks.get(key)
+        if task is None: return
+        with self.lock, self.ledger.transaction(write=True) as conn:
+            conn.execute("UPDATE executions SET status=? WHERE task_id=? AND cancel_requested=0 AND status IN ('queued','completed','failed')",
+                         ('completed' if ok else 'failed', task))
 
     def branch(self, part): return f'onecrew-parts/{self.run}/{part}'
 
     def task(self, part, brief, minutes):
-        """The child task of the plan and its attempt on the old machine; None when no slot freed within the part's time."""
-        task = task_intake.submit(self.ledger, brief, f'wf:{self.root}:parts-{self.run}-{part}:g1', plan_selector=self.state['selector'],
+        """The child task of the plan and its attempt on the old machine; None when no slot freed within the part's time. The task's goal starts
+        with `<part> · `: the tracking page names a task by the head of its goal, and the whole goal is the assignment detail."""
+        task = task_intake.submit(self.ledger, f'{part} · {brief}', f'wf:{self.root}:parts-{self.run}-{part}:g1', plan_selector=self.state['selector'],
                                   plan_revision=self.state['latest'], max_calls=1, max_seconds=int(minutes * 60) + 60)
+        self.tasks[part] = task['id']
         execution = self.control.configure(task['id'], task['revision'], {'mode': 'parts', 'run': self.run, 'part': part})
         waited = time.monotonic()
         while True:
@@ -175,7 +201,7 @@ class Run:
             attempt = self.task(part['id'], part['brief'], minutes)
             if attempt is None: return self.finished(out, reason='no free slot within the part\'s time')
             out['attempt'] = attempt['id']
-            self.exchange(part['id'], attempt['id'], 'to_part', part['brief'], model=self.block['workers']['model'], label='sent')
+            self.exchange(part['id'], attempt['id'], 'delegate', part['brief'], label='sent')
             launch = self.dispatcher.send(adapters.TABLE[self.adapter], 'open_unattended', {
                 'run': self.run, 'part': part['id'], 'workdir': str(workdir), 'brief': part['brief'], 'files': part['files'],
                 'model': self.block['workers']['model'], 'minutes': minutes})
@@ -191,14 +217,14 @@ class Run:
         if result['reason']: return self.finished(out, state='stopped')
         text = Path(result['stdout']).read_text(encoding='utf-8', errors='replace')
         if result['exit_code']:
-            self.exchange(part['id'], attempt['id'], 'from_part', Path(result['stderr']).read_text(encoding='utf-8', errors='replace')[-2000:], label='stderr')
+            self.exchange(part['id'], attempt['id'], 'return', Path(result['stderr']).read_text(encoding='utf-8', errors='replace')[-2000:], label='stderr')
             return self.finished(out, state='failed')
         try:
             answer = launch['parse'](text)
         except Exception as error:
             return self.finished(out, state='unknown', reason='the answer could not be read: ' + str(error)[:150])
         out['spent'] = answer['spent']
-        self.exchange(part['id'], attempt['id'], 'from_part', answer['text'][:MAX_BRIEF], spent=answer['spent'], unit=self.declaration.token_unit, label='declared')
+        self.exchange(part['id'], attempt['id'], 'return', answer['text'][:MAX_BRIEF], spent=answer['spent'], unit=self.declaration.token_unit, label='declared')
         out['changed'] = _changed(workdir, self.base)
         out['outside'] = [f for f in out['changed'] if not authority.owned_match(f, part['files'])]
         if out['outside']: return self.finished(out, state='outside_scope')
@@ -210,7 +236,8 @@ class Run:
     def finished(self, out, state=None, reason=None):
         out.update(state=state or out['state'], reason=reason or out['reason'])
         self.emit('parts.part_finished', part=out['id'], **{k: out[k] for k in ('attempt', 'state', 'exit_code', 'reason', 'seconds', 'changed', 'outside', 'spent', 'commit')},
-                  unit=out['unit'])
+                  unit=out['unit'], **({'exchange_refused': self.refused[out['id']]} if self.refused.get(out['id']) else {}))
+        if out['state'] != 'unknown': self.close(out['id'], out['state'] == 'done')
         return out
 
     def merge(self, done):
@@ -222,6 +249,7 @@ class Run:
             if git(where, *IDENTITY, 'merge', '--no-ff', '--no-edit', part['branch'], check=False).returncode:
                 git(where, 'merge', '--abort', check=False)
                 part['state'] = 'merge_conflict'
+                self.close(part['id'], False)
                 conflicts.append(part['id'])
             else: merged.append(part['id'])
         commit = git(where, 'rev-parse', 'HEAD')
@@ -241,6 +269,7 @@ class Run:
         except Exception as error:
             out['tail'] = str(error)[:2000]
         self.emit('parts.checked', **out)
+        if out['state'] != 'unknown': self.close('check', out['state'] == 'passed')
         return out
 
 
@@ -317,8 +346,13 @@ def show(ledger, plan):
         elif p.get('run') in runs and kind == 'parts.finished': runs[p['run']].update(state=p['state'], advanced=p['advanced'])
         elif p.get('run') in runs and kind == 'parts.part_finished':
             runs[p['run']]['parts'][p['part']].update(attempt=p['attempt'], state=p['state'], spent=p['spent'], unit=p['unit'])
-        elif p.get('run') in runs and kind == 'parts.exchange':
+        elif p.get('run') in runs and kind == 'parts.exchange':      # a run of an older release wrote its exchanges as parts.exchange
             runs[p['run']]['parts'][p['part']].update(**({'brief': p['text']} if p['direction'] == 'to_part' else {'answer': p['text']}), attempt=p['attempt'])
+    with ledger.transaction() as conn:       # a later one writes them through the shared door, on the same task
+        records = [json.loads(r['payload']) for r in conn.execute('SELECT payload FROM events WHERE task_id=? AND kind=? ORDER BY seq', (root, exchange.KIND))]
+    for r in records:
+        part = runs.get(r['session'], {}).get('parts', {}).get((r['to'] if r['direction'] == 'delegate' else r['from']).get('id'))
+        if part is not None: part.update({'brief': r['text']} if r['direction'] == 'delegate' else {'answer': r['text']})
     for entry in runs.values():
         for part in entry['parts'].values(): part['attempt_status'] = status.get(part['attempt'])
         entry['parts'] = list(entry['parts'].values())

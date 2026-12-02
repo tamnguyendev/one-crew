@@ -346,8 +346,11 @@ class BoNoi(unittest.TestCase):
         events = self.events()
         kinds = [k for k, _ in events]
         self.assertEqual((kinds[0], kinds[-1]), ('parts.started', 'parts.finished'))
-        told = {p['part']: p for k, p in events if k == 'parts.exchange' and p['direction'] == 'to_part'}
-        answered = {p['part']: p for k, p in events if k == 'parts.exchange' and p['direction'] == 'from_part'}
+        from onecrew.v2 import exchange     # GOP38: the runner writes them through the shared door
+        with self.ledger.transaction() as conn:
+            records = [json.loads(r['payload']) for r in conn.execute('SELECT payload FROM events WHERE kind=? ORDER BY seq', (exchange.KIND,))]
+        told = {p['to']['id']: p for p in records if p['direction'] == 'delegate'}
+        answered = {p['from']['id']: p for p in records if p['direction'] == 'return'}
         self.assertEqual(json.loads(told['p1']['text'])['answer'], 'a.txt is two')
         self.assertEqual((answered['p2']['text'], answered['p2']['spent'], answered['p2']['unit'], answered['p2']['label'], answered['p2']['source']),
                          ('b.txt added', 7, 'credits', 'declared', 'fake-credits'))
