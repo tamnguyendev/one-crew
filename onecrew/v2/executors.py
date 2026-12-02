@@ -22,9 +22,13 @@ from pathlib import Path
 from ..ledger import LedgerError, text_field, utcnow
 from . import plan as plans
 
-CAPABILITIES = ('start', 'stop', 'pause_at_safe_point', 'isolate', 'measure', 'recover', 'resume_session')   # 2.4-C: no shipped adapter declares resume_session
+CAPABILITIES = ('start', 'stop', 'pause_at_safe_point', 'isolate', 'measure', 'recover', 'resume_session',   # 2.4-C: no shipped adapter declares resume_session
+                'open_unattended')    # BONOI: the one command sent to a session adapter; it only RETURNS how to open a session (argv, result reader)
+# BONOI: what a tool does by itself: declared, never sent as a command (Dispatcher.send takes CAPABILITIES only)
+FEATURES = ('unattended', 'subagents', 'peer_messaging', 'pre_tool_block', 'observe_events', 'token_report', 'identity_observed')
+TOKEN_UNITS = ('usd', 'credits', 'unknown')
 MEASURES = ('time', 'calls')
-KINDS = ('external_hook', 'managed', 'verifier')
+KINDS = ('external_hook', 'managed', 'verifier', 'session')
 WHATS = ('start', 'end', 'wait')
 WAIT_REASONS = ('owner', 'resource', 'external_service')
 # Where a time or a fact may come from. A session OneCrew does not run has no clock of its own that OneCrew can read.
@@ -43,14 +47,19 @@ class CapabilityMissing(LedgerError):
 class Declaration:
     """What an adapter says it can do. Whatever it does not say is not promised."""
 
-    def __init__(self, name, kind, capabilities=(), measures=()):
+    def __init__(self, name, kind, capabilities=(), measures=(), features=(), provider=None, token_unit='unknown'):
         if not (isinstance(name, str) and re.fullmatch(r'[a-z][a-z0-9_.-]{0,59}', name)): raise LedgerError('executor name: lower-case letters, digits, _ . -')
         if kind not in KINDS: raise LedgerError(f'executor kind must be one of {", ".join(KINDS)}.')
         capabilities, measures = frozenset(capabilities), frozenset(measures)
         if capabilities - set(CAPABILITIES): raise LedgerError('unknown capability: ' + ', '.join(sorted(capabilities - set(CAPABILITIES))))
         if measures - set(MEASURES): raise LedgerError('unknown measure: ' + ', '.join(sorted(measures - set(MEASURES))))
         if bool(measures) != ('measure' in capabilities): raise LedgerError('"measure" is declared together with what it measures (time, calls), and only then.')
+        features = frozenset(features)
+        if features - set(FEATURES): raise LedgerError('unknown feature: ' + ', '.join(sorted(features - set(FEATURES))))
+        if token_unit not in TOKEN_UNITS: raise LedgerError(f'token_unit must be one of {", ".join(TOKEN_UNITS)}.')
+        if 'token_report' in features and token_unit == 'unknown': raise LedgerError('"token_report" is declared together with the unit of the tokens (usd, credits).')
         self.name, self.kind, self.capabilities, self.measures = name, kind, capabilities, measures
+        self.features, self.provider, self.token_unit = features, provider, token_unit
 
     def supports(self, capability):
         return capability in self.capabilities
@@ -61,8 +70,13 @@ class Declaration:
     def sources(self):
         return EXTERNAL_SOURCES if self.kind == 'external_hook' else MANAGED_SOURCES
 
+    def has(self, feature):
+        return feature in self.features
+
     def view(self):
-        return {'executor': self.name, 'kind': self.kind, 'capabilities': sorted(self.capabilities), 'measures': sorted(self.measures)}
+        return {'executor': self.name, 'kind': self.kind, 'capabilities': sorted(self.capabilities), 'measures': sorted(self.measures),
+                **({'features': sorted(self.features)} if self.features else {}), **({'provider': self.provider} if self.provider else {}),
+                **({'token_unit': self.token_unit} if self.token_unit != 'unknown' else {})}
 
 
 class Executor:
@@ -335,7 +349,8 @@ def _parser():
     p = argparse.ArgumentParser(prog='onecrew executor')
     p.add_argument('--project', type=Path, default=Path.cwd()); p.add_argument('--state-root', type=Path)
     sub = p.add_subparsers(dest='command', required=True)
-    sub.add_parser('list', help='The declared capabilities of each known executor.')
+    sub.add_parser('list', help='The declared capabilities of each known executor.').add_argument(
+        '--adapters', action='store_true', help='Also list the session adapters (what each declares).')
     o = sub.add_parser('observe', help='Record one observation of an executor attempt, with its source.')
     o.add_argument('--plan', required=True); o.add_argument('--executor', required=True, choices=sorted(REGISTRY)); o.add_argument('--attempt', required=True)
     o.add_argument('--what', required=True, choices=WHATS); o.add_argument('--source', required=True); o.add_argument('--ref', required=True)
@@ -352,13 +367,16 @@ def _parser():
     return p
 
 
-def listing():
+def listing(with_adapters=False):
     """`executor list`: every declaration OneCrew knows, exactly as declared (2.3-B, design §7 case 14). The two runtime executors the
     engine itself starts carry a `process` note saying what their process containment really does; the hook declares nothing and gets
     no note. Observation from outside (`observe`/`progress`) stays limited to REGISTRY."""
     from ..common_executor import NativeExecutor
     from .managed_executor import ManagedExecutor
     rows = [d.view() for d in REGISTRY.values()]
+    if with_adapters:       # BONOI: the session adapters of the adapter table, only when asked (`executor list --adapters`)
+        from . import adapters
+        rows += [declaration_of(a).view() for a in adapters.TABLE.values()]
     rows.append(dict(ManagedExecutor.declaration.view(), process={
         'contained_by': 'one named Windows Job per attempt (Supervisor), killed with its last handle',
         'stop': 'a live controller honours the stop at once; a hung controller\'s tree is terminated by recover only after the stop request '
@@ -385,7 +403,7 @@ def main(argv=None):
     parsed = _parser().parse_args(_without_group(sys.argv[1:] if argv is None else argv))
     try:
         if parsed.command == 'list':
-            print(json.dumps(listing(), ensure_ascii=False, indent=2)); return 0
+            print(json.dumps(listing(parsed.adapters), ensure_ascii=False, indent=2)); return 0
         from ..ledger import Ledger
         from . import where
         state_root = where.state_root_for(parsed.project, parsed.state_root)

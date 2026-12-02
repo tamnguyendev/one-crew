@@ -1071,6 +1071,8 @@ def _present_request(f):
     reader = _Reader(f['state_root'], f['row']['project_id'], f['row']['project_path'])
     for line in goal_history.lines(goal_history.view(reader, f['state'], f['revision'], c)):
         lines += _wrap(line)
+    from . import execution
+    if execution.owner_line(c): lines += _wrap(execution.owner_line(c))      # BONOI: how the work runs
     lines += _wrap('Không làm: ' + (shown['not_doing'] if shown.get('not_doing') else '; '.join(c['non_goals']) or 'không ghi'))
     if shown.get('guard'): lines += _wrap('Giữ nguyên: ' + shown['guard'])
     return lines

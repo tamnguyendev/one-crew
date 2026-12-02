@@ -299,9 +299,9 @@ def contract_rules(ledger, contract):
     """dev12: the rules of the contract text that lint shares with approve, as step 0 reasons: the owner part (lint.owner_view; owner 09/11 "bật
     hết") and a reviewer criterion's "fail if" (lint.no_fail_clause; review K1, owner "Sửa tiếp hết"). Pure: no run, no write, so approve can ask
     again in its final write (a rules file created meanwhile) and on a repeat of an approval made before the rules."""
-    from . import lint
+    from . import execution, lint
     return ([(code, text + ' Viết lại bằng plan amend rồi duyệt bản mới.') for code, text in lint.owner_view(ledger, contract)]
-            + lint.no_fail_clause(contract))
+            + lint.no_fail_clause(contract) + execution.adapter_reasons(contract))
 
 
 def evaluate(ledger, name, revision, sha, contract, closed, choose=None, run=True, author=None, advice=None, proposal_check=None):

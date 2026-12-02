@@ -599,7 +599,8 @@ def refuse_form(ledger, raw, author, verb='Propose', fix=None):
     author/criteria notes stay lint's."""
     from . import lint
     reasons = [r for r in lint.lint(lint.ReadOnlyLedger(ledger.project, ledger.state_root), raw, author)
-               if r[0] in lint.FORM_CODES or r[0] in ('argv_control_char', 'criterion_no_fail_clause') or r[0] in lint.OWNER_CODES]   # dev11/12
+               if r[0] in lint.FORM_CODES or r[0] in ('argv_control_char', 'criterion_no_fail_clause') or r[0] in lint.OWNER_CODES
+               or r[0].startswith('execution_')]   # dev11/12; BONOI: what an adapter did not declare
     if reasons:
         raise LedgerError(f'{verb} refused: plan lint reports {len(reasons)} form reason{"s" if len(reasons) != 1 else ""} that approve would refuse; '
                           f'nothing was written. {fix[0].upper() + fix[1:] if fix else "Fix them and " + verb.lower() + " again"}:\n' + '\n'.join(f' - [{code}] {text}' for code, text in reasons))

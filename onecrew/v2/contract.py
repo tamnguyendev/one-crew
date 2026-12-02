@@ -202,7 +202,7 @@ FIELDS = FIELDS | {'advisor'}
 
 # MODELCAP: `models` = {provider: [model, ...]}, the models the owner allows for this contract, sealed with the approval (changed by amend only).
 # Optional: without it nothing is restricted and the normalized contract is byte-identical. A model is compared as the exact string.
-FIELDS = FIELDS | {'models'}
+FIELDS = FIELDS | {'models', 'execution'}      # BONOI: `execution` = how the work runs (execution.normalize); absent, the contract is byte-identical
 MAX_MODELS = 20
 
 
@@ -305,6 +305,9 @@ def validate(value):
         if not isinstance(value['standing'], bool): raise LedgerError('standing: true or false (a standing plan: expiry = approval + budget.time, Stop never blocks).')
         if value['standing']: optional['standing'] = True
     if 'owner_gate' in value: optional['owner_gate'] = _owner_gate(value['owner_gate'])
+    if 'execution' in value:
+        from . import execution
+        optional['execution'] = execution.normalize(value['execution'], size)
     if 'models' in value:       # MODELCAP: every reviewer and the advisor the contract names are in its own list
         optional['models'] = _models(value['models'])
         for m in milestones:
