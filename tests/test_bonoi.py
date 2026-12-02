@@ -221,7 +221,12 @@ class BoNoi(unittest.TestCase):
             'executor': 'claude-code', 'kind': 'session', 'capabilities': ['open_unattended'], 'measures': [], 'provider': 'claude',
             'token_unit': 'usd',
             'features': ['identity_observed', 'observe_events', 'peer_messaging', 'pre_tool_block', 'subagents', 'token_report', 'unattended']})
-        self.assertIn('claude-code', [row['executor'] for row in executors.listing()])
+        self.assertIn('claude-code', [row['executor'] for row in executors.listing(True)])
+        self.assertNotIn('claude-code', [row['executor'] for row in executors.listing()], '`executor list` without the flag prints what it always did')
+        for flags, wanted in (([], False), (['--adapters'], True)):
+            with patch('sys.stdout', new=io.StringIO()) as out:
+                self.assertEqual(executors.main(['executor', 'list', *flags]), 0)
+            self.assertEqual('claude-code' in [row['executor'] for row in json.loads(out.getvalue())], wanted)
 
     def test_fake_adapter_goes_through_the_same_core(self):
         adapters = self.need('onecrew.v2.adapters')
@@ -231,14 +236,14 @@ class BoNoi(unittest.TestCase):
             self.assertEqual([code for code, _ in self.lint(raw)], [])
             self.propose(raw)
             self.assertIn('bộ nối fake-credits', folded(report.render_present(self.ledger.state_root, 'P1')))
-            row = next(r for r in executors.listing() if r['executor'] == 'fake-credits')
+            row = next(r for r in executors.listing(True) if r['executor'] == 'fake-credits')
             self.assertEqual((row['token_unit'], row['features']), ('credits', ['observe_events', 'token_report', 'unattended']))
             dispatcher = executors.Dispatcher()
             launch = dispatcher.send(session, 'open_unattended', {'run': 'r1', 'part': 'p1', 'workdir': str(self.root), 'brief': '{}', 'files': ['a.txt'],
                                                                   'model': 'm', 'minutes': 1})
             self.assertEqual((launch['argv'][0], launch['parse']('{"answer": "x", "credits": 3}')), (process_core.native_python(), {'text': 'x', 'spent': 3}))
             self.assertEqual([(s['executor'], s['command']) for s in dispatcher.sent], [('fake-credits', 'open_unattended')])
-        self.assertNotIn('fake-credits', [row['executor'] for row in executors.listing()], 'the table is back as it was')
+        self.assertNotIn('fake-credits', [row['executor'] for row in executors.listing(True)], 'the table is back as it was')
 
     def test_core_refuses_what_the_adapter_did_not_declare(self):
         adapters = self.need('onecrew.v2.adapters')

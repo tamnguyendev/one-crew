@@ -349,7 +349,8 @@ def _parser():
     p = argparse.ArgumentParser(prog='onecrew executor')
     p.add_argument('--project', type=Path, default=Path.cwd()); p.add_argument('--state-root', type=Path)
     sub = p.add_subparsers(dest='command', required=True)
-    sub.add_parser('list', help='The declared capabilities of each known executor.')
+    sub.add_parser('list', help='The declared capabilities of each known executor.').add_argument(
+        '--adapters', action='store_true', help='Also list the session adapters (what each declares).')
     o = sub.add_parser('observe', help='Record one observation of an executor attempt, with its source.')
     o.add_argument('--plan', required=True); o.add_argument('--executor', required=True, choices=sorted(REGISTRY)); o.add_argument('--attempt', required=True)
     o.add_argument('--what', required=True, choices=WHATS); o.add_argument('--source', required=True); o.add_argument('--ref', required=True)
@@ -366,14 +367,16 @@ def _parser():
     return p
 
 
-def listing():
+def listing(with_adapters=False):
     """`executor list`: every declaration OneCrew knows, exactly as declared (2.3-B, design §7 case 14). The two runtime executors the
     engine itself starts carry a `process` note saying what their process containment really does; the hook declares nothing and gets
     no note. Observation from outside (`observe`/`progress`) stays limited to REGISTRY."""
     from ..common_executor import NativeExecutor
     from .managed_executor import ManagedExecutor
-    from . import adapters
-    rows = [d.view() for d in REGISTRY.values()] + [declaration_of(a).view() for a in adapters.TABLE.values()]
+    rows = [d.view() for d in REGISTRY.values()]
+    if with_adapters:       # BONOI: the session adapters of the adapter table, only when asked (`executor list --adapters`)
+        from . import adapters
+        rows += [declaration_of(a).view() for a in adapters.TABLE.values()]
     rows.append(dict(ManagedExecutor.declaration.view(), process={
         'contained_by': 'one named Windows Job per attempt (Supervisor), killed with its last handle',
         'stop': 'a live controller honours the stop at once; a hung controller\'s tree is terminated by recover only after the stop request '
@@ -400,7 +403,7 @@ def main(argv=None):
     parsed = _parser().parse_args(_without_group(sys.argv[1:] if argv is None else argv))
     try:
         if parsed.command == 'list':
-            print(json.dumps(listing(), ensure_ascii=False, indent=2)); return 0
+            print(json.dumps(listing(parsed.adapters), ensure_ascii=False, indent=2)); return 0
         from ..ledger import Ledger
         from . import where
         state_root = where.state_root_for(parsed.project, parsed.state_root)
