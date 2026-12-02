@@ -3,7 +3,7 @@
     python scripts/capture-readme-images.py --out docs/images --work <scratch folder>
 
 Everything shown is invented here (project "shop-app" and its tasks). The page is served by the code of this checkout, in this process, on
-127.0.0.1; a headless Edge photographs it and Pillow joins the GIF frames. <out> receives four PNG, two GIF and dom/*.html (the DOM of every
+127.0.0.1; a headless Edge photographs it and Pillow joins the GIF frames. <out> receives three PNG, one GIF and dom/*.html (the DOM of every
 captured page). Nothing is approved or accepted. The machine folders the page looks at and the browser profile live under --work; the sample
 project and ledger live in a temporary folder at the root of the system drive, so that no user folder shows in a page. Both are removed at
 the end; the server and the browser are stopped even when a step fails.
@@ -511,28 +511,6 @@ def capture(browser, url, out):
     browser.size(1000)
     browser.open(url + 'sessions?plan=search-speed&lang=en', 'document.querySelector(".gantt, [data-lanes] svg")')
     save_png(snap('sessions-subagents'), out / 'sessions-subagents.png')
-
-    # the language switch
-    browser.size(860)
-    browser.open(url + '?lang=en', listed)
-    english = snap('language-start')
-    to_vi = 'document.querySelector("[data-lang=vi]")'
-    vi_at = browser.centre(to_vi)
-    frames = [(english, 900)] + glide(english, corner, vi_at)
-    browser.js(f'({to_vi}).click()')
-    time.sleep(0.5)
-    browser.wait(listed + '&&location.search.includes("lang=vi")')
-    vietnamese = snap('language-vietnamese')
-    save_png(vietnamese, out / 'language-switch.png')
-    frames.append((pointer(vietnamese, vi_at), 1700))
-    to_en = 'document.querySelector("[data-lang=en]")'
-    en_at = browser.centre(to_en)
-    frames += glide(vietnamese, vi_at, en_at, 3)
-    browser.js(f'({to_en}).click()')
-    time.sleep(0.5)
-    browser.wait(listed + '&&location.search.includes("lang=en")&&document.documentElement.lang==="en"')
-    frames.append((pointer(snap('language-english'), en_at), 1400))
-    save_gif(frames, out / 'language-switch.gif')
 
 
 def main():

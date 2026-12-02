@@ -98,12 +98,6 @@ With [session observation](#session-observation-optional) turned on, the session
 
 ![Claude sessions page: step counts and a timeline with lanes for the main session, three sub-agents and a background command](docs/images/sessions-subagents.png)
 
-The "English · Tiếng Việt" switch at the top changes the language of the page; what people wrote stays as written.
-
-![Work list in Vietnamese after choosing "Tiếng Việt" in the language switch at the top right](docs/images/language-switch.png)
-
-![Animation: the pointer chooses "Tiếng Việt", the page turns Vietnamese, then "English" turns it back](docs/images/language-switch.gif)
-
 ## How it fits together
 
 | Component | Responsibility |
