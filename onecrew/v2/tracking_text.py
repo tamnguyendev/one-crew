@@ -403,6 +403,7 @@ PY = {
     'Mục tiêu bản 1 (nguồn chưa rõ)': 'Goal of revision 1 (source unknown)',
     'chưa ghi': 'not recorded',
     'Bản sửa chưa rõ nguồn lời chủ: ': 'Amendments without a known source in the owner’s words: ',
+    'Bản {revision}: máy ghi sổ theo lần duyệt bản {owner} của bạn (loại: {kinds})': 'Revision {revision}: recorded by the machine under your approval of revision {owner} (kinds: {kinds})',
     'Mục tiêu gốc chủ đã ghim (không phải lời xin đổi)': 'Original goal pinned by the owner (not a change request)',
     'Phương án chủ chọn lúc duyệt (không phải lời xin đổi)': 'Option the owner chose at approval (not a change request)',
     'Ghi nhận trong phiên Claude (chưa xác thực)': 'Recorded in a Claude session (unverified)',

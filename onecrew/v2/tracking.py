@@ -1657,6 +1657,9 @@ def _goal_lines(view):
     result = [label + ': ' + (original.get('text') or word('chưa ghi'))]
     if view['unsourced_revisions']:
         result.append(word('Bản sửa chưa rõ nguồn lời chủ: ') + ', '.join(map(str, view['unsourced_revisions'])))
+    for r in view.get('recorded_revisions') or ():
+        result.append(word('Bản {revision}: máy ghi sổ theo lần duyệt bản {owner} của bạn (loại: {kinds})').format(
+            revision=r['revision'], owner=r['based_on_owner_revision'], kinds=', '.join(r['kinds'])))
     labels = {'pinned_goal': word('Mục tiêu gốc chủ đã ghim (không phải lời xin đổi)'),
               'approved_choice': word('Phương án chủ chọn lúc duyệt (không phải lời xin đổi)'),
               'typed': word(SESSION_INPUT_LABELS['owner_prompt']),

@@ -83,7 +83,7 @@ class GoalOrigin(AdvisorFixture):
         approved = [e['seq'] for e in self.ledger.events(task) if e['kind'] == 'plan.approved'][-1]
         with self.assertRaises(LedgerError):
             self.amend(plan_json(title='Three'), approved)
-        self.assertEqual(self.amend(plan_json(title='Three'))['goal_history']['unsourced_revisions'], [2, 3])
+        self.assertEqual(self.amend(plan_json(title='Three'))['goal_history']['unsourced_revisions'], [3])
 
     def test_machine_prompt_cannot_source_an_amendment(self):
         self.propose()
