@@ -16,8 +16,8 @@ from html import escape
 from urllib.parse import urlencode
 
 from ..ledger import LedgerError
-from . import owner_results, report, session_transcript, tracking, tracking_dashboard, tracking_text
-from .session_observe import EXCHANGE_KIND, SESSION_INPUT_LABELS, input_label
+from . import exchange, owner_results, report, session_transcript, tracking, tracking_dashboard, tracking_text
+from .session_observe import SESSION_INPUT_LABELS, input_label
 from .tracking_dashboard import chip, icon
 
 KINDS = ('hook.observed', 'hook.logged', 'hook.blocked', 'hook.stop_blocked')
@@ -150,7 +150,13 @@ def _read(state_root, selector, project_id, selected=None):
         sessions = conn.execute("SELECT json_extract(payload,'$.session') AS sid, count(*) AS total, "
                                 "max(seq) AS last_seq, max(created_at) AS last_at" + where
                                 + " GROUP BY sid ORDER BY last_seq DESC", args).fetchall()
-        sessions = [dict(r) for r in sessions]
+        sessions = [dict(r, hooked=True) for r in sessions]
+        # a session that only has exchange records (a run no hook saw) is listed and opens too, after the hook's own
+        listed = {r['sid'] for r in sessions}
+        sessions += [dict(r, hooked=False) for r in conn.execute(
+            "SELECT json_extract(payload,'$.session') AS sid, count(*) AS total, max(seq) AS last_seq, max(created_at) AS last_at FROM events "
+            "WHERE task_id=? AND kind=? AND json_type(payload,'$.session')='text' AND json_extract(payload,'$.session')<>'' "
+            "GROUP BY sid ORDER BY last_seq DESC", (task['id'], exchange.KIND)) if r['sid'] not in listed]
         session = None
         if selected is not None:
             session = next((r['sid'] for r in sessions if _key(r['sid']) == selected), None)
@@ -161,7 +167,7 @@ def _read(state_root, selector, project_id, selected=None):
         # what was exchanged is read only for the ONE session the reader picked
         exchanges = [json.loads(e['payload']) for e in conn.execute(
             "SELECT payload FROM events WHERE task_id=? AND kind=? AND json_extract(payload,'$.session')=? ORDER BY seq",
-            (task['id'], EXCHANGE_KIND, session))] if session else []
+            (task['id'], exchange.KIND, session))] if session else []
     rows = sorted((_normal(e) for e in records), key=lambda r: r['time'])
     return task, revision, sessions, session, rows, exchanges
 
@@ -169,6 +175,7 @@ def _read(state_root, selector, project_id, selected=None):
 def observed(state_root, selector, project_id):
     """The ledger's view of a task's latest observed session (no transcript): rows, counts and time range (the overview's card)."""
     task, _revision, sessions, _session, rows, _exchanges = _read(state_root, selector, project_id)
+    sessions = [s for s in sessions if s['hooked']]
     if sessions:
         latest = sessions[0]['sid']
         rows = [r for r in rows if r.get('session') == latest]
@@ -325,10 +332,11 @@ def exchange_items(records):
 
 
 def _party_words(party, name=None):
-    name = name or party['name'] or (party['id'] if party['role'] == 'session' else None)
+    name = name or party['name'] or (party['id'] if party['role'] in ('session', 'worker') else None)
     if party['role'] == 'lead': return tracking_text.t('Phiên chính')
     if party['role'] == 'subagent': words = tracking_text.t('Agent con')
     elif party['role'] == 'new_session': words = tracking_text.t('phiên mới')
+    elif party['role'] == 'worker': words = tracking_text.t('Phần việc')
     else: return _show(name) if name else tracking_text.t('Phiên khác')
     return words + (' · ' + _show(name) if name else '')
 
@@ -345,18 +353,26 @@ def _exchange_item(r, handed):
     cut = (f'<p class="small mut">{tracking_text.t("đã cắt, còn {n} ký tự").format(n=r["cut_from"] - len(text))}</p>'
            if r['cut_from'] else '')
     mark, word = EXCHANGE_WORDS[direction]
+    more = ''.join(' · ' + part for part in (
+        _show(r.get('model')) if r.get('model') else '',
+        tracking_text.t('mục {items}').format(items=_show(', '.join(r['items']))) if r.get('items') else '',
+        tracking_text.t('đã dùng {spent:g} {unit}').format(spent=r['spent'], unit=_show(r.get('unit'))) if direction == 'return' and isinstance(r.get('spent'), (int, float)) and not isinstance(r['spent'], bool) else '')
+        if part)
     return (f'<li data-chieu="{mark}"><span class="st1"><time title="{_clock(r["observed_at"])}">{_hm(r["observed_at"])}</time> '
             f'<b>{tracking_text.t(word, "chieu")}</b> · {who} → {_party_words(receiver)}'
-            + (' · ' + _show(label) if label else '') + f'</span><p>{escape(text)}</p>{cut}</li>')
+            + (' · ' + _show(label) if label else '') + more + f'</span><p>{escape(text)}</p>{cut}</li>')
 
 
 def exchange_panel(records):
-    """The panel of the exchanges, or nothing at all when the session has none (an older ledger looks as it did)."""
+    """The panel of the exchanges, or nothing at all when the session has none (an older ledger looks as it did). One chip for each writer
+    whose records are shown."""
     items = exchange_items(records)
     if not items: return ''
     name = tracking_text.t('Trao đổi')
+    writers = dict.fromkeys(r['source'][:1].upper() + r['source'][1:] for r, _handed in items if isinstance(r.get('source'), str) and r['source'])
+    chips = ''.join(chip(tracking_text.t('{nguon} ghi lại, chưa xác thực').format(nguon=who), 'wait') for who in writers)
     return (f'<section class="panel" aria-label="{name}" style="margin-top:12px"><h3 class="ptitle">{icon("robot", "sm")}<span class="grow">{name}</span>'
-            f'{chip(tracking_text.t("Claude ghi lại, chưa xác thực"), "wait")}</h3><div class="steps-box"><ol class="plain slist">'
+            f'{chips}</h3><div class="steps-box"><ol class="plain slist">'
             + ''.join(_exchange_item(r, handed) for r, handed in items) + '</ol></div></section>')
 
 
@@ -401,7 +417,7 @@ def page(state_root, selector, project_id, selected, *, comparison=True):
     name = plan_name(task['request_key'])
     scope = dict(plan=selector, project_id=task['project_id'])
     reading = None
-    if session is not None:
+    if session is not None and any(s['sid'] == session and s['hooked'] for s in sessions):      # a session of exchange records only has no log to read
         rows = [r for r in rows if r.get('session') == session]
         reading = (session_transcript.read(session, rows) if comparison else
                    session_transcript.Reading(note='Bản sao sổ chỉ hiển thị sự kiện đã ghi nhận.'))
