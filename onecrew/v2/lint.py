@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ..ledger import Ledger, LedgerError, content_hash, text_field
-from . import contract as contracts, step0
+from . import contract as contracts, execution, step0
 from .plan import refuse_owner_author
 from .ownership import OWNER_ACTORS
 from .verifiers import command
@@ -84,7 +84,7 @@ def lint(ledger, raw, author=None):
         return reasons + [(code, str(error))]
     verdict = step0.evaluate(ledger, 'lint', 0, content_hash(contract), contract, {}, choose=contract['options']['recommended'] if contract['options'] else None,
                              run=False, author=author)
-    return reasons + [r for r in verdict['reasons'] if r[0] in FORM_CODES] + owner_view(ledger, contract) + no_fail_clause(raw)
+    return reasons + [r for r in verdict['reasons'] if r[0] in FORM_CODES] + owner_view(ledger, contract) + no_fail_clause(raw) + execution.adapter_reasons(contract)
 
 
 # ---- dev11: the owner part of a contract ---------------------------------------------------------------------------------------------

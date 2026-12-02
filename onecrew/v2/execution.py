@@ -68,6 +68,28 @@ def normalize(value, size):
             'lead': lead, 'workers': workers, 'limits': limits}
 
 
+def adapter_reasons(contract):
+    """[(code, text)]: what the block asks that the adapter table says its adapters did not declare. Asks declarations, never a name."""
+    block = contract.get('execution')
+    if not block: return []
+    from . import adapters, contract as contracts, executors
+    reasons, seen = [], {}
+    for seat in ('lead', 'workers'):
+        found = adapters.TABLE.get(block[seat]['adapter'])
+        if found is None: reasons.append(('execution_adapter_unknown', f"execution.{seat}.adapter {block[seat]['adapter']} is not in the adapter table ({', '.join(sorted(adapters.TABLE))})."))
+        else: seen[seat] = executors.declaration_of(found)
+    need = [('lead', 'peer_messaging')] * (block['shape'] == 'team') + [('workers', 'unattended')] * (block['shape'] == 'parallel')
+    if block['facts']['unattended']['answer']: need += [('lead', 'unattended'), ('workers', 'unattended')]
+    for seat, feature in dict.fromkeys(need):
+        if seat in seen and not seen[seat].has(feature):
+            reasons.append(('execution_capability_missing', f"execution.{seat}: adapter {seen[seat].name} did not declare {feature}, which this contract's "
+                            f"{'team' if feature == 'peer_messaging' else 'way of working'} needs."))
+    for seat, declared in seen.items():
+        if contract.get('models') and not (declared.provider and contracts.model_allowed(contract, declared.provider, block[seat]['model'])):
+            reasons.append(('execution_model_not_allowed', f"execution.{seat}: model {block[seat]['model']} is not in the contract's models list under provider {declared.provider}."))
+    return reasons
+
+
 def owner_line(contract, lang='vi'):
     """The line the owner reads at approval, or None when the contract has no block."""
     block = contract.get('execution')
