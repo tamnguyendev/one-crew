@@ -107,6 +107,7 @@ py-modules = [
     "onecrew.v2.metrics",
     "onecrew.v2.estimates",
     "onecrew.v2.exceptions",
+    "onecrew.v2.exchange",
     "onecrew.v2.progress_track",
     "onecrew.v2.notification_cli",
     "onecrew.v2.notification_window",
