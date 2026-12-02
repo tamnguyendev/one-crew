@@ -352,7 +352,9 @@ def show(ledger, plan):
         records = [json.loads(r['payload']) for r in conn.execute('SELECT payload FROM events WHERE task_id=? AND kind=? ORDER BY seq', (root, exchange.KIND))]
     for r in records:
         part = runs.get(r['session'], {}).get('parts', {}).get((r['to'] if r['direction'] == 'delegate' else r['from']).get('id'))
-        if part is not None: part.update({'brief': r['text']} if r['direction'] == 'delegate' else {'answer': r['text']})
+        if part is None: continue
+        part.update({'brief': r['text']} if r['direction'] == 'delegate' else {'answer': r['text']})
+        part['attempt'] = part['attempt'] or (r.get('host') or {}).get('attempt')      # a part still open has no parts.part_finished row: the hand-over names its attempt
     for entry in runs.values():
         for part in entry['parts'].values(): part['attempt_status'] = status.get(part['attempt'])
         entry['parts'] = list(entry['parts'].values())

@@ -196,6 +196,22 @@ class Gop38(unittest.TestCase):
             self.assertEqual((got[pid]['spent'], got[pid]['unit'], got[pid]['state'], got[pid]['attempt'], got[pid]['attempt_status']),
                              (7, 'credits', 'done', done['attempt'], 'settled'), pid)
 
+    def test_show_gives_the_attempt_of_an_open_part(self):
+        # a run that was cut short: the part was handed over (the record names its attempt) and no parts.part_finished row was written
+        runner, exchange = self.need('onecrew.v2.session_runner'), self.door()
+        result, declaration = self.run_parts(('p1', ['a.txt'], order('P1', write={'a.txt': 'two\n'})))
+        known = result['parts'][0]['attempt']
+        root, run = self.anchor(), 'r0badcafe'
+        with self.ledger.transaction(write=True) as conn:
+            plans.emit(self.ledger, conn, root, 'parts.started', {'run': run, 'plan': 'P1', 'base': result['base'], 'adapter': 'fake-credits',
+                                                                  'parts': [{'id': 'p9', 'files': ['c.txt']}]})
+        exchange.record(self.ledger, root, exchange.writer_of(declaration), dict(
+            session=run, direction='delegate', keys=[f'{run}:p9'], text='GIAO-P9', model='claude-sonnet-5-5', identity='declared',
+            host={'attempt': known}, once=['p9', 'delegate', 'sent'], **{'from': {'role': 'lead'}, 'to': {'role': 'worker', 'id': 'p9', 'name': 'p9'}}))
+        shown = {r['run']: r for r in runner.show(self.ledger, 'P1')}
+        part = shown[run]['parts'][0]
+        self.assertEqual((part['id'], part['state'], part['brief'], part['attempt'], part['attempt_status']), ('p9', 'open', 'GIAO-P9', known, 'settled'))
+
     def test_claude_code_declaration_is_accepted_by_the_door(self):
         exchange, adapters = self.door(), self.need('onecrew.v2.adapters')
         declaration = executors.declaration_of(adapters.TABLE['claude-code'])
