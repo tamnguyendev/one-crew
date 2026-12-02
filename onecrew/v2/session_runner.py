@@ -1,0 +1,304 @@
+"""BONOI: run the parts of an approved plan as parallel unattended sessions on the OLD run machine.
+
+Each part is a child task of the plan (task_intake.submit bound to the approved plan) with one Control attempt, run by process_core.Supervisor in
+its own named Job: the Job stops the whole tree over its time, and `recover` settles what a dead controller left. An adapter only says HOW to open
+a session (`Dispatcher.send(adapter, 'open_unattended', spec)` returns argv and a result reader); this module asks declarations, never a name.
+The runner measures the files each part changed, merges the parts that stayed in their files with git, checks once and records it all.
+"""
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from .. import control_core, process_core, task_intake
+from ..ledger import LedgerError
+from . import adapters, authority, executors, managed_executor, ownership, plan as plans
+
+PART_ID = re.compile(r'[a-z][a-z0-9-]{0,19}')
+DOC_KEYS = ('parts', 'check', 'part_minutes', 'check_minutes')
+MAX_MINUTES, MAX_BRIEF, MACHINE_CAP = 240, 8000, 2        # the old machine runs two attempts at once (control_core.py)
+OPEN = ('reserved', 'running', 'unknown')
+IDENTITY = ('-c', 'user.name=onecrew', '-c', 'user.email=onecrew@localhost')
+
+
+class RunRefused(LedgerError):
+    """Refused before anything was created: the message starts with the code."""
+
+
+def refuse(code, text):
+    raise RunRefused(f'{code}: {text}')
+
+
+def child_environment():
+    """The environment of this process plus the marker of a process OneCrew started; nothing is removed."""
+    return ownership.child_env(dict(os.environ))
+
+
+def git(where, *args, check=True):
+    done = subprocess.run(['git', '-C', str(where), *args], capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if check and done.returncode: raise LedgerError(f'git {args[0]} failed: ' + (done.stderr or done.stdout).strip()[:300])
+    return done.stdout.strip() if check else done
+
+
+def _minutes(value, name):
+    if type(value) not in (int, float) or not 0 < value <= MAX_MINUTES: refuse('parts_bad_input', f'{name}: a number above 0 and at most {MAX_MINUTES}.')
+    return value
+
+
+def check_doc(doc):
+    """The parts file, normalized, or RunRefused(parts_bad_input)."""
+    if not isinstance(doc, dict) or set(doc) != set(DOC_KEYS): refuse('parts_bad_input', 'the parts file takes exactly ' + ', '.join(DOC_KEYS) + '.')
+    parts, seen = doc['parts'], set()
+    if not isinstance(parts, list) or not parts: refuse('parts_bad_input', 'parts: a non-empty list.')
+    clean = []
+    for part in parts:
+        if not isinstance(part, dict) or set(part) != {'id', 'files', 'brief'}: refuse('parts_bad_input', 'each part takes id, files, brief.')
+        if not isinstance(part['id'], str) or not PART_ID.fullmatch(part['id']) or part['id'] in seen: refuse('parts_bad_input', f'part id {part["id"]!r}: a different short id such as p1.')
+        seen.add(part['id'])
+        if not isinstance(part['brief'], str) or not part['brief'].strip() or len(part['brief']) > MAX_BRIEF: refuse('parts_bad_input', f'{part["id"]}.brief: text up to {MAX_BRIEF} characters.')
+        if not isinstance(part['files'], list) or not part['files']: refuse('parts_bad_input', f'{part["id"]}.files: a non-empty list of paths.')
+        try:
+            files = [authority._scope_path(f) for f in part['files']]
+        except LedgerError as error:
+            refuse('parts_bad_input', f'{part["id"]}.files: {error}')
+        clean.append({'id': part['id'], 'files': files, 'brief': part['brief']})
+    check = doc['check']
+    if (not isinstance(check, list) or not check or not all(isinstance(a, str) and a for a in check) or not os.path.isabs(check[0])
+            or not check[0].lower().endswith('.exe')): refuse('parts_bad_input', 'check: an argv whose first word is the absolute path of an .exe.')
+    return {'parts': clean, 'check': check, 'part_minutes': _minutes(doc['part_minutes'], 'part_minutes'), 'check_minutes': _minutes(doc['check_minutes'], 'check_minutes')}
+
+
+def _plan(ledger, name):
+    with ledger.transaction() as conn:
+        state = plans.derive(ledger, conn, name)
+    if state is None: raise LedgerError(f'Unknown plan {name}.')
+    return state
+
+
+def attempts_of(ledger, root):
+    """Every Control attempt of the part and check tasks of this plan: {id, status, key}."""
+    with ledger.transaction() as conn:
+        if conn is None or not conn.execute("SELECT 1 FROM sqlite_master WHERE name='attempts'").fetchone(): return []
+        return [{'id': r['id'], 'status': r['status'], 'key': r['request_key']} for r in conn.execute(
+            'SELECT a.id, a.status, t.request_key FROM attempts a JOIN tasks t ON t.id=a.task_id WHERE t.project_id=? AND t.request_key LIKE ? ORDER BY a.created_at',
+            (ledger.project_id, f'wf:{root}:parts-%'))]
+
+
+def events_of(ledger, root):
+    with ledger.transaction() as conn:
+        return [(r['kind'], json.loads(r['payload'])) for r in conn.execute("SELECT kind, payload FROM events WHERE task_id=? AND kind LIKE 'parts.%' ORDER BY seq", (root,))]
+
+
+def _refuse_plan(ledger, state, doc):
+    """The refusals that come from the plan, its block and the project; returns (contract, block, sha)."""
+    if state['status'] != 'approved': refuse('parts_plan_not_approved', f'plan {state["name"]} is {state["status"]}: the latest revision is not approved.')
+    contract, sha = plans.load(ledger, state)
+    block = contract.get('execution')
+    if not block: refuse('parts_no_execution', 'the contract has no execution block.')
+    if block['shape'] == 'team': refuse('parts_team_is_interactive', 'an agent team runs only with someone beside it; this runner opens unattended sessions.')
+    adapter = adapters.TABLE.get(block['workers']['adapter'])
+    if adapter is None: refuse('parts_adapter_unknown', f'adapter {block["workers"]["adapter"]} is not in the adapter table.')
+    if not executors.declaration_of(adapter).supports('open_unattended'):
+        refuse('parts_capability_missing', f'adapter {block["workers"]["adapter"]} did not declare open_unattended.')
+    parts = doc['parts']
+    if len(parts) > block['workers']['count']: refuse('parts_too_many', f'{len(parts)} parts; the contract allows {block["workers"]["count"]}.')
+    for i, a in enumerate(parts):
+        for b in parts[i + 1:]:
+            if any(authority.owned_match(x, [y]) or authority.owned_match(y, [x]) for x in a['files'] for y in b['files']):
+                refuse('parts_overlap', f'parts {a["id"]} and {b["id"]} share files.')
+        for f in a['files']:
+            if not authority.owned_match(f, contract['scope']['owned']): refuse('parts_outside_scope', f'{f} of part {a["id"]} is not in the contract\'s scope.owned.')
+    if git(ledger.project, 'status', '--porcelain'): refuse('parts_dirty_project', 'the project has changes that are not committed.')
+    open_ones = [a for a in attempts_of(ledger, state['task_id']) if a['status'] in OPEN]
+    if open_ones:
+        refuse('parts_unsettled', f'attempt {open_ones[0]["id"]} of an earlier run is still {open_ones[0]["status"]}; run `onecrew parts recover {state["name"]}` first.')
+    return contract, block, sha
+
+
+def _changed(workdir, base):
+    """Paths a part changed, measured here: the working tree against HEAD (renames both ways) and what it committed itself."""
+    fields = git(workdir, 'status', '--porcelain=v1', '-z', '--untracked-files=all', check=False).stdout.split('\0')   # not stripped: a status starts with a space
+    paths, i = set(), 0
+    while i < len(fields) and fields[i]:
+        paths.add(fields[i][3:])
+        if fields[i][0] in 'RC': paths.add(fields[i + 1])
+        i += 2 if fields[i][0] in 'RC' else 1
+    return sorted(paths | set(git(workdir, 'diff', '--name-only', base, 'HEAD').split()))
+
+
+class Run:
+    def __init__(self, ledger, state, block, sha, doc, dispatcher):
+        self.ledger, self.state, self.block, self.sha, self.doc, self.dispatcher = ledger, state, block, sha, doc, dispatcher
+        self.root, self.name = state['task_id'], state['name']
+        self.adapter = block['workers']['adapter']
+        self.declaration = executors.declaration_of(adapters.TABLE[self.adapter])
+        self.run = 'r' + uuid.uuid4().hex[:8]
+        self.base = git(ledger.project, 'rev-parse', 'HEAD')
+        self.lock = threading.Lock()
+        self.slots = min(block['limits']['max_parallel'], MACHINE_CAP)
+        control_core.migrate(ledger)
+        self.control = control_core.Control(ledger)
+        self.folder = ledger.state_root / 'parts' / self.run
+
+    def emit(self, kind, **payload):
+        with self.lock, self.ledger.transaction(write=True) as conn:
+            plans.emit(self.ledger, conn, self.root, kind, dict(payload, run=self.run))
+
+    def exchange(self, part, attempt, direction, text, **extra):
+        self.emit('parts.exchange', part=part, attempt=attempt, direction=direction, text=text, source=self.adapter, **extra)
+
+    def branch(self, part): return f'onecrew-parts/{self.run}/{part}'
+
+    def task(self, part, brief, minutes):
+        """The child task of the plan and its attempt on the old machine; None when no slot freed within the part's time."""
+        task = task_intake.submit(self.ledger, brief, f'wf:{self.root}:parts-{self.run}-{part}:g1', plan_selector=self.state['selector'],
+                                  plan_revision=self.state['latest'], max_calls=1, max_seconds=int(minutes * 60) + 60)
+        execution = self.control.configure(task['id'], task['revision'], {'mode': 'parts', 'run': self.run, 'part': part})
+        waited = time.monotonic()
+        while True:
+            try:
+                return self.control.reserve(task['id'], execution['revision'], 'node-run', {'unit': 'task:' + part, 'stage': part})
+            except control_core.CapacityWait:
+                if time.monotonic() - waited >= minutes * 60: return None
+                time.sleep(1)
+
+    def part(self, part):
+        out = {'id': part['id'], 'attempt': None, 'state': 'not_started', 'exit_code': None, 'reason': None, 'seconds': None, 'changed': [], 'outside': [],
+               'spent': None, 'unit': self.declaration.token_unit, 'branch': self.branch(part['id']), 'commit': None}
+        workdir, minutes, attempt = self.folder / part['id'], self.doc['part_minutes'], None
+        try:
+            attempt = self.task(part['id'], part['brief'], minutes)
+            if attempt is None: return self.finished(out, reason='no free slot within the part\'s time')
+            out['attempt'] = attempt['id']
+            self.exchange(part['id'], attempt['id'], 'to_part', part['brief'], model=self.block['workers']['model'], label='sent')
+            launch = self.dispatcher.send(adapters.TABLE[self.adapter], 'open_unattended', {
+                'run': self.run, 'part': part['id'], 'workdir': str(workdir), 'brief': part['brief'], 'files': part['files'],
+                'model': self.block['workers']['model'], 'minutes': minutes})
+        except Exception as error:      # nothing was opened: an attempt that was only reserved is closed as not started
+            if attempt and attempt['status'] == 'reserved': self.control.finish(attempt['id'], attempt['generation'], {'reason': 'not_launched'}, not_started=True)
+            return self.finished(out, reason=str(error)[:200])
+        try:
+            result = process_core.Supervisor(self.control).run(attempt, launch['argv'], cwd=str(workdir), stdin=part['brief'], timeout=minutes * 60,
+                                                               env=child_environment())
+        except Exception as error:      # the stop of the tree could not be confirmed: the attempt is unknown, and nothing runs again
+            return self.finished(out, state='unknown', reason=str(error)[:200])
+        out.update(exit_code=result['exit_code'], reason=result['reason'], seconds=result['seconds'])
+        if result['reason']: return self.finished(out, state='stopped')
+        text = Path(result['stdout']).read_text(encoding='utf-8', errors='replace')
+        if result['exit_code']:
+            self.exchange(part['id'], attempt['id'], 'from_part', Path(result['stderr']).read_text(encoding='utf-8', errors='replace')[-2000:], label='stderr')
+            return self.finished(out, state='failed')
+        try:
+            answer = launch['parse'](text)
+        except Exception as error:
+            return self.finished(out, state='unknown', reason='the answer could not be read: ' + str(error)[:150])
+        out['spent'] = answer['spent']
+        self.exchange(part['id'], attempt['id'], 'from_part', answer['text'][:MAX_BRIEF], spent=answer['spent'], unit=self.declaration.token_unit, label='declared')
+        out['changed'] = _changed(workdir, self.base)
+        out['outside'] = [f for f in out['changed'] if not authority.owned_match(f, part['files'])]
+        if out['outside']: return self.finished(out, state='outside_scope')
+        if not out['changed']: return self.finished(out, state='no_change')
+        if git(workdir, 'status', '--porcelain'): git(workdir, 'add', '-A'); git(workdir, *IDENTITY, 'commit', '-q', '-m', f'parts {self.run} {part["id"]}')
+        out['commit'] = git(workdir, 'rev-parse', 'HEAD')
+        return self.finished(out, state='done')
+
+    def finished(self, out, state=None, reason=None):
+        out.update(state=state or out['state'], reason=reason or out['reason'])
+        self.emit('parts.part_finished', part=out['id'], **{k: out[k] for k in ('attempt', 'state', 'exit_code', 'reason', 'seconds', 'changed', 'outside', 'spent', 'commit')},
+                  unit=out['unit'])
+        return out
+
+    def merge(self, done):
+        """The parts that stayed in their files, merged with git in a worktree of their own; a conflict aborts and names the part."""
+        merged, conflicts = [], []
+        where = self.folder / '_merge'
+        git(self.ledger.project, 'worktree', 'add', '-b', f'onecrew-parts/{self.run}-merged', str(where), self.base)
+        for part in done:
+            if git(where, *IDENTITY, 'merge', '--no-ff', '--no-edit', part['branch'], check=False).returncode:
+                git(where, 'merge', '--abort', check=False)
+                part['state'] = 'merge_conflict'
+                conflicts.append(part['id'])
+            else: merged.append(part['id'])
+        commit = git(where, 'rev-parse', 'HEAD')
+        self.emit('parts.merged', merged=merged, conflicts=conflicts, commit=commit)
+        return where, merged
+
+    def check(self, where):
+        out = {'attempt': None, 'state': 'unknown', 'exit_code': None, 'reason': None, 'seconds': None, 'tail': ''}
+        try:
+            attempt = self.task('check', 'check of the merged parts of run ' + self.run, self.doc['check_minutes'])
+            if attempt is None: raise LedgerError('no free slot for the check')
+            out['attempt'] = attempt['id']
+            result = process_core.Supervisor(self.control).run(attempt, self.doc['check'], cwd=str(where), timeout=self.doc['check_minutes'] * 60, env=child_environment())
+            out.update(exit_code=result['exit_code'], reason=result['reason'], seconds=result['seconds'],
+                       tail=Path(result['stdout']).read_text(encoding='utf-8', errors='replace')[-2000:],
+                       state='stopped' if result['reason'] else 'passed' if result['exit_code'] == 0 else 'failed')
+        except Exception as error:
+            out['tail'] = str(error)[:2000]
+        self.emit('parts.checked', **out)
+        return out
+
+
+def run(ledger, plan, doc, *, dispatcher=None):
+    doc = check_doc(doc)
+    state = _plan(ledger, plan)
+    _, block, sha = _refuse_plan(ledger, state, doc)
+    go = Run(ledger, state, block, sha, doc, dispatcher or executors.Dispatcher())
+    result = {'run': go.run, 'plan': go.name, 'base': go.base, 'branch': f'onecrew-parts/{go.run}-merged', 'state': 'failed', 'advanced': False, 'why': '',
+              'parts': [], 'merged': [], 'check': None}
+    try:
+        for part in doc['parts']: git(ledger.project, 'worktree', 'add', '-b', go.branch(part['id']), str(go.folder / part['id']), go.base)
+        go.emit('parts.started', plan=go.name, revision=state['latest'], sha=sha, base=go.base, adapter=go.adapter, model=block['workers']['model'],
+                parts=[{'id': p['id'], 'files': p['files']} for p in doc['parts']], max_parallel=go.slots, part_minutes=doc['part_minutes'])
+        with ThreadPoolExecutor(max_workers=go.slots) as pool:
+            result['parts'] = list(pool.map(go.part, doc['parts']))
+        done = [p for p in result['parts'] if p['state'] == 'done']
+        if done:
+            where, result['merged'] = go.merge(done)
+            if result['merged']: result['check'] = go.check(where)
+        every = len(done) == len(result['parts']) and len(result['merged']) == len(done)
+        passed = bool(result['check']) and result['check']['state'] == 'passed'
+        if not every or not passed: result['why'] = 'a part did not finish in its files, or the merge or the check did not pass'
+        elif git(ledger.project, 'rev-parse', 'HEAD') != go.base or git(ledger.project, 'status', '--porcelain'): result['why'] = 'the project moved while the parts ran'
+        else:
+            git(ledger.project, 'merge', '--ff-only', result['branch'])
+            result['advanced'] = True
+        result['state'] = 'done' if result['advanced'] else 'partial' if result['merged'] else 'failed'
+        go.emit('parts.finished', state=result['state'], advanced=result['advanced'], branch=result['branch'], why=result['why'])
+        return result
+    except BaseException:
+        try: go.emit('parts.finished', state='failed', advanced=False, branch=result['branch'], why='the runner stopped on an error')
+        except Exception: pass
+        raise
+
+
+RUN_OF = re.compile(r'parts-(r[0-9a-f]{8})-([a-z][a-z0-9-]*):g1$')
+
+
+def recover(ledger, plan):
+    """Settle what a controller that died left: each open attempt of the parts goes through the old machine's own recovery. Never runs anything again."""
+    state = _plan(ledger, plan)
+    root = state['task_id']
+    open_ones = [a for a in attempts_of(ledger, root) if a['status'] in OPEN]
+    if not open_ones: return {'plan': state['name'], 'runs': [], 'open': 0}
+    control = control_core.Control(ledger)
+    by_run = {}
+    for attempt in open_ones:
+        run_id, part = RUN_OF.search(attempt['key']).groups()
+        recovered = managed_executor.recover_contained(control, attempt['id'])
+        after = control.attempt(attempt['id'])['status']
+        by_run.setdefault(run_id, []).append({'id': part, 'attempt': attempt['id'], 'before': attempt['status'], 'state': after, 'cleanup': recovered.get('cleanup')})
+    ended = {p['run'] for kind, p in events_of(ledger, root) if kind == 'parts.finished'}
+    for run_id, parts in by_run.items():
+        with ledger.transaction(write=True) as conn:
+            plans.emit(ledger, conn, root, 'parts.recovered', {'run': run_id, 'parts': parts})
+            if run_id not in ended and all(p['state'] == 'settled' for p in parts):
+                plans.emit(ledger, conn, root, 'parts.finished', {'run': run_id, 'state': 'interrupted', 'advanced': False, 'branch': None,
+                                                                   'why': 'the run stopped before it finished; recovered'})
+    still = [a for a in attempts_of(ledger, root) if a['status'] in OPEN]
+    return {'plan': state['name'], 'runs': [{'run': r, 'parts': p} for r, p in by_run.items()], 'open': len(still)}
