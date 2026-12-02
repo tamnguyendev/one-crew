@@ -14,7 +14,10 @@ cuts a title to its first line of words, so the part id leads); the check task i
 import hashlib
 import json
 import re
+import subprocess
+import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from onecrew.ledger import LedgerError
@@ -211,6 +214,51 @@ class Gop38(unittest.TestCase):
         shown = {r['run']: r for r in runner.show(self.ledger, 'P1')}
         part = shown[run]['parts'][0]
         self.assertEqual((part['id'], part['state'], part['brief'], part['attempt'], part['attempt_status']), ('p9', 'open', 'GIAO-P9', known, 'settled'))
+
+    def test_recover_closes_the_task_of_an_interrupted_part(self):
+        # the lead's process dies while a part runs: its attempt stays open and its task is not closed; `recover` settles the attempt, and the task
+        # of a part that has no result is closed as failed
+        runner, adapters = self.need('onecrew.v2.session_runner'), self.need('onecrew.v2.adapters')
+        process_core = self.need('onecrew.process_core')
+        declaration, session = self.fake()
+        with patch.dict(adapters.TABLE, {'fake-credits': session}):
+            self.approved(execution(workers='fake-credits'))
+        pid_file = self.base / 'grandchild.pid'
+        doc = self.doc(('p1', ['a.txt'], {'write': {'a.txt': 'two\n'}, 'child_pid_file': str(pid_file), 'sleep': 600}), minutes=5)
+        script = self.base / 'controller.py'
+        script.write_text(
+            'import json, sys\n'
+            f'sys.path.insert(0, {str(Path(executors.__file__).resolve().parents[2])!r})\n'
+            'from onecrew.ledger import Ledger\n'
+            'from onecrew import process_core\n'
+            'from onecrew.v2 import adapters, executors, session_runner\n'
+            f'FAKE = {bonoi.FAKE!r}\n'
+            "declaration = executors.Declaration('fake-credits', 'session', ('open_unattended',), (), features=('unattended', 'observe_events', 'token_report'), token_unit='credits')\n"
+            'class FakeSession(executors.Executor):\n'
+            '    def __init__(self): self.declaration = declaration\n'
+            "    def open_unattended(self, spec): return {'argv': [process_core.native_python(), '-c', FAKE], 'parse': json.loads}\n"
+            "adapters.TABLE['fake-credits'] = FakeSession()\n"
+            f'session_runner.run(Ledger({str(self.root)!r}, {str(self.ledger.state_root)!r}), "P1", {doc!r})\n', encoding='utf-8')
+        controller = subprocess.Popen([process_core.native_python(), '-B', str(script)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(lambda: controller.poll() is None and controller.kill())
+        for _ in range(300):
+            if pid_file.exists() and pid_file.read_text().strip(): break
+            time.sleep(0.1)
+        grandchild = int(pid_file.read_text())
+        controller.kill()
+        controller.wait(timeout=30)
+        for _ in range(50):
+            if process_core.exists(grandchild) == 'dead': break
+            time.sleep(0.1)
+        self.assertEqual(process_core.exists(grandchild), 'dead')
+        run = re.search(r'parts-(r[0-9a-f]{8})-', next(r[0] for r in self.attempts() if r[0].startswith('wf:'))).group(1)
+        task, before = self.child_tasks(run)['p1']
+        self.assertNotIn(before, ('completed', 'failed'), 'an open attempt leaves its task for `recover`')
+        with patch.dict(adapters.TABLE, {'fake-credits': session}):
+            settled = runner.recover(self.ledger, 'P1')
+        self.assertEqual((settled['open'], [p['state'] for r in settled['runs'] for p in r['parts']]), (0, ['settled']))
+        self.assertEqual(self.child_tasks(run)['p1'][1], 'failed')
+        self.assertEqual(self.activity(task)['execution'], 'failed', 'the tracking page of the interrupted part')
 
     def test_claude_code_declaration_is_accepted_by_the_door(self):
         exchange, adapters = self.door(), self.need('onecrew.v2.adapters')

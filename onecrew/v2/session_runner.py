@@ -131,6 +131,13 @@ def _changed(workdir, base):
     return sorted(paths | set(git(workdir, 'diff', '--name-only', base, 'HEAD').split()))
 
 
+def close_execution(ledger, task, ok):
+    """The execution row of a child task: 'completed' or 'failed'. A cancelled one is left as it is."""
+    with ledger.transaction(write=True) as conn:
+        conn.execute("UPDATE executions SET status=? WHERE task_id=? AND cancel_requested=0 AND status IN ('queued','completed','failed')",
+                     ('completed' if ok else 'failed', task))
+
+
 class Run:
     def __init__(self, ledger, state, block, sha, doc, dispatcher):
         self.ledger, self.state, self.block, self.sha, self.doc, self.dispatcher = ledger, state, block, sha, doc, dispatcher
@@ -172,9 +179,7 @@ class Run:
         no row; a part whose attempt is still open (state 'unknown') is never closed here: `recover` settles it."""
         task = self.tasks.get(key)
         if task is None: return
-        with self.lock, self.ledger.transaction(write=True) as conn:
-            conn.execute("UPDATE executions SET status=? WHERE task_id=? AND cancel_requested=0 AND status IN ('queued','completed','failed')",
-                         ('completed' if ok else 'failed', task))
+        with self.lock: close_execution(self.ledger, task, ok)
 
     def branch(self, part): return f'onecrew-parts/{self.run}/{part}'
 
@@ -321,6 +326,7 @@ def recover(ledger, plan):
         run_id, part = RUN_OF.search(attempt['key']).groups()
         recovered = managed_executor.recover_contained(control, attempt['id'])
         after = control.attempt(attempt['id'])['status']
+        if after == 'settled': close_execution(ledger, control.attempt(attempt['id'])['task_id'], False)      # an interrupted part has no result: its task failed
         by_run.setdefault(run_id, []).append({'id': part, 'attempt': attempt['id'], 'before': attempt['status'], 'state': after, 'cleanup': recovered.get('cleanup')})
     ended = {p['run'] for kind, p in events_of(ledger, root) if kind == 'parts.finished'}
     for run_id, parts in by_run.items():
