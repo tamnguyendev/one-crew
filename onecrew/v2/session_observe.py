@@ -25,11 +25,10 @@ import itertools
 import json
 import os
 import re
-import unicodedata
 import uuid
 from pathlib import Path
 
-from . import giao_viec, hook_cli, where
+from . import exchange, giao_viec, hook_cli, where
 
 SESSION_SOURCE = 'claude_session'
 # Keep the historical observation keys so that links and replay IDs remain stable.
@@ -46,79 +45,10 @@ def input_label(record):
 OBSERVE_EVENTS = ('SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure',
                   'SubagentStart', 'SubagentStop', 'Stop', 'SessionEnd')
 
-# Chat can contain quoted config values spanning lines, or a credential on the
-# line below its label. Mask these before running the shared per-line filter.
-_CHAT_CREDENTIAL = re.compile(
-    r"""(?ix)(\b[\w.-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|authorization)"""
-    r"""["']?[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\])*(?:"|\Z)|'(?:\\.|[^'\\])*(?:'|\Z)|\r?\n[ \t]*[^\r\n]+)""")
-
-# The enclosed forms of a value after a password or credential name, one rule for the Vietnamese and the English pattern: a ``` or ~~~ block,
-# whole; a YAML block ("|", ">-"), with the indented lines under it; a quoted value, straight or curly, with the rest of the line its quote ends
-# on, or to the end of the text (no way of escaping a quote can leave a part).
-#   Horizontal space is [^\S\n] everywhere, so a no-break space (U+00A0) counts as space.
-#   After a quoted value's closing quote, the rest of its line goes; a quote of the same kind in that rest ("ab""cd", a quote left open) opens
-# another quoted value, which goes to its closing quote, or, with none, to the next blank line or the end of the text.
-_PARAGRAPH = r"""[^\n]*(?:\n(?![^\S\n]*(?:\n|\Z))[^\n]*)*"""
-
-
-def _curly(opening, closing):
-    """A value in curly or angle quotes, with the same rule after its closing quote: the opening quote met again opens another value."""
-    return (opening + '[^' + closing + r']*(?:' + closing + r'|\Z)(?:[^\n' + opening + ']|' + opening + '(?:[^' + closing + ']*' + closing + '|'
-            + _PARAGRAPH + '))*')
-
-
-_ENCLOSED =(r"""(?:```[\s\S]*?(?:```|\Z)|~~~[\s\S]*?(?:~~~|\Z))[^\n]*"""
-             r"""|[|>][-+0-9]*[^\S\n]*(?:#[^\n]*)?(?=\n|\Z)(?:\n(?:[^\S\n]+[^\n]*|(?=\n)))*"""
-             r"""|\\*(?P<q>["'`])(?:\\[\s\S]|(?!(?P=q))[^\\])*(?:(?P=q)|\\?\Z)"""
-             r"""(?:(?!(?P=q))[^\n]|(?P=q)(?:(?:\\[\s\S]|(?!(?P=q))[^\\])*(?P=q)|""" + _PARAGRAPH + r"""))*"""
-             r"""|\\*(?:""" + '|'.join(_curly(*pair) for pair in ('“”', '‘’', '«»')) + r""")""")
-# A value that starts on a line below its name goes with everything up to the next blank line (a list, a quote over lines, several lines), and on
-# past blank lines for as long as what follows them still opens like a list or quote item
-_BLOCK = _PARAGRAPH +r"""(?:\n(?:[^\S\n]*\n)+(?=[^\S\n]*(?:[-*+>]|\d+[.)]))""" + _PARAGRAPH + r""")*"""
-_SEPARATOR = r"""["'`*\\]*[^\S\n]*(?::=|=>|[:=])"""
-# the names, each with a few words allowed before the separator: "API key for admin:", "mật khẩu của tôi là:"; a Vietnamese one may carry a
-# suffix ("mat_khau_admin", "matkhau1")
-_ENGLISH_NAME = (r"""(?:password|passwd|pwd|token|secret|(?:api|access|private)(?:[^\S\n]|[_-])*key|authorization)s?"""
-                 r"""(?:[^\S\n]+[^\s:=]+){0,4}""")
-_VIETNAMESE_NAME = (r"""(?<![^\W_])(?:mật|mat)(?:[^\S\n]|[_-])*(?:khẩu|khau|mã|ma)(?![^\W\d_])(?:[\d_.-][\w.-]*)?"""
-                    r"""(?:[^\S\n]+[^\s:=]+){0,8}""")
-
-
-def _credential(name, bare):
-    """The pattern of "name, separator, value"; group 1 is all but the value. A value on a line below goes with its whole block; on the name's
-    own line an enclosed value goes, and `bare` says what an unquoted one takes ('(?!)': nothing)."""
-    return re.compile(r'(?i)(' + name + _SEPARATOR + r'(?:[^\S\n]|\*)*(?P<below>\n[\s*]*)?)(?(below)(?=\S))(?:' + _ENCLOSED
-                      + r'|(?(below)|' + bare + r'))(?(below)' + _BLOCK + r')')
-
-
-# Secrets known by their own shape: a PEM block of any kind, whole; a key with a known prefix. For the exchange records they are masked FIRST
-# (_masked), before every pattern keyed on a name: such a pattern takes the first word of a value, which would eat the "-----BEGIN" of a block.
-_PEM_BLOCK = re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S)
-# (a bare "sk-" must start a word and be followed by 20 or more key characters, so "task-..." and short words stay)
-_PREFIXED_KEY = re.compile(r'(?:gh[pousr]_|github_pat_|sk-ant-|sk-proj-)[A-Za-z0-9_\-]*|(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{20,}'
-                           r'|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]+|AIza[\w-]{35}')
-# a bare value on a name's own line: its first word, and with "Bearer" or "Basic" the word after the scheme too
-_BARE_VALUE = r'(?:(?:Bearer|Basic)[^\S\n]+)?\S+'
-# The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
-# in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
-SECRET_MASKS = [
-    # secrets known by their shape FIRST, for every user of this list (the merged page has no step before it): a name takes a value's first word
-    (_PEM_BLOCK, '[đã che khóa riêng]'),
-    (_PREFIXED_KEY, '[đã che khóa]'),
-    # "mật khẩu: x", "mat khau=x", "mật mã: x"; the words without a separator are ordinary talk and stay
-    (_credential(_VIETNAMESE_NAME, _BARE_VALUE), r'\1[withheld]'),
-    # letters with marks too ("nguyễn.x@..."), and the other characters an address may have before the "@"; after it, any domain of two or more
-    # labels (letters, digits, hyphens: punycode "xn--p1ai" too) or an address literal "[10.0.0.1]"
-    (re.compile(r"""[\w.%+\-'/=!#$&*?^`{|}~]+[@＠](?:\[[^\]\s]+\]|[\w-]+(?:\.[\w-]+)+)"""), '[đã che email]'),
-]
-
-
-# Under an English credential name, for the exchange records (_masked), in two passes. BEFORE the shared filters: an enclosed value and a value on
-# the lines below, because those filters end a value at the first closing quote (a doubled quote "ab""cd" would leave the rest); and "Bearer x" or
-# "Basic x" with both words, because they would take the scheme as the value and leave a short key. AFTER them: a bare value on the name's own
-# line that they did not know ("tokens: x").
-_QUOTED_CREDENTIAL = _credential(_ENGLISH_NAME, r'(?:Bearer|Basic)[^\S\n]+\S+')
-_BARE_CREDENTIAL = _credential(_ENGLISH_NAME, _BARE_VALUE)
+# The masking of what is said (TRAODOI) lives in the shared door of the exchange records; these names stay here as the same objects.
+_masked = exchange.masked
+SECRET_MASKS = exchange.SECRET_MASKS
+_clean = exchange.clean
 
 
 def _digest(text):
@@ -170,12 +100,6 @@ def input_source(entrypoint=None):
     every other entrypoint (sdk-cli = `claude -p`, sdk-ts, sdk-py, scheduled runs, anything new)."""
     value = os.environ.get('CLAUDE_CODE_ENTRYPOINT') if entrypoint is None else entrypoint
     return SESSION_SOURCE if not value or value in INTERACTIVE_ENTRYPOINTS else MACHINE_SOURCE
-
-
-def _clean(value, limit):
-    from .diagnostics import redact
-    if not isinstance(value, str): return None
-    return redact(_CHAT_CREDENTIAL.sub(r'\1[withheld]', value), line_limit=None)[0][:limit]
 
 
 def _sessions():
@@ -386,31 +310,14 @@ def _rows(event, session, target):
 # direction: delegate (given to a sub-agent), return (its reply), send (to another or a new session), receive (from one), internal (no text: it
 # only joins two keys). Records that share a key belong to one exchange.
 EXCHANGE = 'exchange'                  # the observation of an outbox line that flush() writes as EXCHANGE_KIND, never as hook.observed
-EXCHANGE_KIND = 'hook.exchange'
-EXCHANGE_CUT = 2000
-# Only this much of a text is masked: the shared filters take quadratic time on a long run without spaces, and the hook has 10 seconds.
-MASK_WINDOW = 2 * EXCHANGE_CUT
+EXCHANGE_KIND = exchange.KIND
+EXCHANGE_CUT = exchange.CUT
+MASK_WINDOW = exchange.MASK_WINDOW
+WRITER = exchange.Writer('claude', vendor='claude')       # source 'claude' as since TRAODOI: the door fills source and vendor from this
 # PreToolUse: tool -> (direction, the fields that hold the text, first one wins)
 _SENDS = {'Agent': ('delegate', ('prompt',)), 'Task': ('delegate', ('prompt',)), 'SendMessage': ('send', ('message', 'content')),
           'mcp__ccd_session__start_session': ('send', ('prompt',)), 'mcp__ccd_session_mgmt__send_message': ('send', ('message',))}
 _CROSS_SESSION = re.compile(r'<cross-session-message((?:\s+[\w-]+="[^"]*")*)\s*>')
-
-
-def _masked(value):
-    """(text, length): `value` with its secrets masked (the shared redaction, then SECRET_MASKS), file paths kept; ('', 0) when it is not text.
-    Of a text longer than MASK_WINDOW only that window is read. A secret the window's edge splits in two may go unrecognised, so the last
-    EXCHANGE_CUT characters of the masked window are dropped too: nothing near the edge is kept. `length` is the length of the masked text;
-    beyond the window it is only APPROXIMATE (the masked window plus the rest as it was)."""
-    if not isinstance(value, str): return '', 0
-    window = unicodedata.normalize('NFC', value[:MASK_WINDOW])       # a decomposed "mật khẩu" is the same name
-    window = _PREFIXED_KEY.sub('[withheld]', _PEM_BLOCK.sub('[withheld]', window))       # secrets known by their shape go before any name
-    # _clean is the shared filter (not in this change): it adds the forms this file does not name (Bearer, headers, URL and flag passwords, ...)
-    text = _BARE_CREDENTIAL.sub(r'\1[withheld]', _clean(_QUOTED_CREDENTIAL.sub(r'\1[withheld]', window), None))
-    for pattern, word in SECRET_MASKS: text = pattern.sub(word, text)
-    text = text.encode('utf-8', 'replace').decode('utf-8')       # a lone surrogate must not stop the hook from writing its rows
-    rest = len(value) - MASK_WINDOW
-    if rest <= 0: return text, len(text)
-    return text[:max(0, len(text) - EXCHANGE_CUT)], len(text) + rest
 
 
 def _short(value, limit):
@@ -419,7 +326,8 @@ def _short(value, limit):
 
 
 def _party(role, ident=None, name=None):
-    return {'role': role, 'id': _short(ident, 200), 'name': _short(name, 200)}
+    """A party as the shared door takes it: the words as they are (the door masks and cuts them), None for what is not text."""
+    return {'role': role, 'id': ident if isinstance(ident, str) else None, 'name': name if isinstance(name, str) else None}
 
 
 # The two tags the app opens a prompt with when it delivers a message: a background task's notification and another session's message. A prompt
@@ -504,25 +412,28 @@ def _exchange_found(event):
 
 
 def _exchanges(event, session, target):
-    """The outbox rows of the exchange one hook event shows (none or one). The text is masked first (_masked) and only then cut to EXCHANGE_CUT,
-    so no unmasked text and no half of a secret reaches the outbox; cut_from is the length of the masked text when it was cut (approximate for
-    a text longer than MASK_WINDOW)."""
+    """The outbox rows of the exchange one hook event shows (none or one). The shared door (exchange.prepare) masks the text first and only then
+    cuts it to EXCHANGE_CUT, so no unmasked text and no half of a secret reaches the outbox; cut_from is the length of the masked text when it
+    was cut (approximate for a text longer than MASK_WINDOW). The row is the door's record plus the target the session is bound to."""
     found = _exchange_found(event)
     if not found: return []
     direction, sender, receiver, keys, text, label = found
-    name, call, agent = event['hook_event_name'], _short(event.get('tool_use_id'), 200), _short(event.get('agent_id'), 200)
-    masked, length = _masked(text)
-    body = masked[:EXCHANGE_CUT]
+    name, call = event['hook_event_name'], _short(event.get('tool_use_id'), 200)
+    word = lambda value: value if isinstance(value, str) else None
     # from the whole identifiers, as the keys: cut ones would make the second of two long calls look like a replay, and drop it
-    spool_id = (_digest(json.dumps([session, event.get('agent_id'), event.get('tool_use_id'), name, EXCHANGE, direction])) if call
-                else uuid.uuid4().hex)
-    return [{'observation': EXCHANGE, 'schema': 1, 'source': 'claude', 'session': session, 'direction': direction, 'from': sender, 'to': receiver,
-             'keys': keys or ['claude:one:' + spool_id], 'observed_at': dt.datetime.now(dt.timezone.utc).isoformat(),
-             'text': body, 'cut_from': length if length > len(body) else None, 'label': _short(label, 160),
-             'host': {'hook': name, 'tool': _short(event.get('tool_name'), 120), 'tool_use_id': call, 'agent_id': agent,
-                      'agent_type': _short(event.get('agent_type'), 120)},
-             'project': target['project'], 'plan': target['plan'], 'revision': target['revision'], 'anchor': target['anchor'],
-             'task': target['task'], 'spool_id': spool_id}]
+    once = [word(event.get('agent_id')), word(event.get('tool_use_id')), name, EXCHANGE, direction] if call else None
+    if not keys:
+        one = uuid.uuid4().hex
+        keys, once = [f'claude:one:{one}'], [one]
+    fields = {'session': session, 'direction': direction, 'from': sender, 'to': receiver, 'keys': keys, 'text': text, 'label': word(label),
+              'host': {'hook': name, 'tool': word(event.get('tool_name')), 'tool_use_id': word(event.get('tool_use_id')),
+                       'agent_id': word(event.get('agent_id')), 'agent_type': word(event.get('agent_type'))}, 'once': once}
+    try:
+        record = exchange.prepare(WRITER, fields)
+    except exchange.Refused:
+        return []
+    return [dict(record, observation=EXCHANGE, project=target['project'], plan=target['plan'], revision=target['revision'],
+                 anchor=target['anchor'], task=target['task'])]
 
 
 def _outbox(project, state_root):
@@ -556,7 +467,8 @@ def observe(event, key=None):
         flush(Ledger(target['project'], target['state_root']), key)
 
 
-HELD_FLUSHES = 20      # a line that names another installed key is put back at most this many times, then dropped (its signature cannot be checked here)
+TARGET_FIELDS = ('project', 'plan', 'revision', 'anchor', 'task')      # where an outbox row was bound; the door's record does not name them
+HELD_FLUSHES = 20     # a line that names another installed key is put back at most this many times, then dropped (its signature cannot be checked here)
 
 
 def _opened(line, key, mine, known):
@@ -616,8 +528,13 @@ def flush(ledger, key=None):
                                 continue
                             kind = 'hook.observed'
                             if r.get('observation') == EXCHANGE:
-                                kind = EXCHANGE_KIND
                                 del r['observation']
+                                target = {k: r.pop(k) for k in TARGET_FIELDS if k in r}
+                                try:             # the shared door checks the line, as it would one it prepared itself
+                                    imported += exchange.write(ledger, conn, anchor['id'], r, target)
+                                except exchange.Refused:
+                                    damaged = True
+                                continue
                             if conn.execute('SELECT 1 FROM events WHERE task_id=? AND kind=? AND json_extract(payload,\'$.spool_id\')=?',
                                             (anchor['id'], kind, spool_id)).fetchone(): continue
                             plan.emit(ledger, conn, anchor['id'], kind, r)

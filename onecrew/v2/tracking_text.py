@@ -950,7 +950,10 @@ PY = {
     'Kết quả lệnh chủ': 'Results of owner commands',
     # TRAODOI: the exchange panel of the sessions page ('phiên mới', 'Agent con', 'Phiên chính' are above)
     'Trao đổi': 'Exchanges',
-    'Claude ghi lại, chưa xác thực': 'Recorded by Claude, unverified',
+    '{nguon} ghi lại, chưa xác thực': 'Recorded by {nguon}, unverified',
+    'Phần việc': 'Part',
+    'mục {items}': 'items {items}',
+    'đã dùng {spent:g} {unit}': 'spent {spent:g} {unit}',
     'Giao việc##chieu': 'Hand-over',
     'Trả về##chieu': 'Reply',
     'Gửi##chieu': 'Sent',
