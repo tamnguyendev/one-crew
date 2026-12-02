@@ -26,7 +26,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from ..ledger import LedgerError
-from . import namespaces, session_observe, tracking, tracking_sessions, tracking_text
+from . import namespaces, session_observe, tracking, tracking_sessions, tracking_text    # session_observe.SECRET_MASKS: shared with the exchange records
 
 PORT_FILE = 'tracking.json'
 KEYS = ('so', 'de_xuat_tu', 'phien_claude_thu_muc')
@@ -44,9 +44,7 @@ CACHE_SECONDS = 20
 _TAIL = r'(?:[^\s"\'<>|*?`]|[ ](?=[^\s"\'<>|*?`]*[\\/]))*'          # a path runs on through a space when the next word has a separator
 _PATH = '[đã che đường dẫn]'
 _MASKS = [
-    (re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S), '[đã che khóa riêng]'),
-    (re.compile(r'(?:ghp_|github_pat_|sk-ant-)[A-Za-z0-9_\-]*'), '[đã che khóa]'),
-    (re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'), '[đã che email]'),
+    *session_observe.SECRET_MASKS,          # keys, PEM blocks, e-mails: one list with the hook's own; the paths below are this page's
     (re.compile(r'(["\'`])(?:[A-Za-z]:[\\/]|%[A-Za-z_]\w*%[\\/]|\$env:[A-Za-z_]\w*[\\/]|~[\\/]|/[A-Za-z]/|[/\\]Users[/\\])[^"\'`\n]*?\1', re.I),
      r'\1' + _PATH + r'\1'),
     (re.compile(r'\b[A-Za-z]:[\\/]' + _TAIL), _PATH),

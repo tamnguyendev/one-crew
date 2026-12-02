@@ -25,6 +25,7 @@ import itertools
 import json
 import os
 import re
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -50,6 +51,75 @@ OBSERVE_EVENTS = ('SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse
 _CHAT_CREDENTIAL = re.compile(
     r"""(?ix)(\b[\w.-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|private[_-]?key|authorization)"""
     r"""["']?[ \t]*[:=][ \t]*)(?:"(?:\\.|[^"\\])*(?:"|\Z)|'(?:\\.|[^'\\])*(?:'|\Z)|\r?\n[ \t]*[^\r\n]+)""")
+
+# The enclosed forms of a value after a password or credential name, one rule for the Vietnamese and the English pattern: a ``` or ~~~ block,
+# whole; a YAML block ("|", ">-"), with the indented lines under it; a quoted value, straight or curly, with the rest of the line its quote ends
+# on, or to the end of the text (no way of escaping a quote can leave a part).
+#   Horizontal space is [^\S\n] everywhere, so a no-break space (U+00A0) counts as space.
+#   After a quoted value's closing quote, the rest of its line goes; a quote of the same kind in that rest ("ab""cd", a quote left open) opens
+# another quoted value, which goes to its closing quote, or, with none, to the next blank line or the end of the text.
+_PARAGRAPH = r"""[^\n]*(?:\n(?![^\S\n]*(?:\n|\Z))[^\n]*)*"""
+
+
+def _curly(opening, closing):
+    """A value in curly or angle quotes, with the same rule after its closing quote: the opening quote met again opens another value."""
+    return (opening + '[^' + closing + r']*(?:' + closing + r'|\Z)(?:[^\n' + opening + ']|' + opening + '(?:[^' + closing + ']*' + closing + '|'
+            + _PARAGRAPH + '))*')
+
+
+_ENCLOSED =(r"""(?:```[\s\S]*?(?:```|\Z)|~~~[\s\S]*?(?:~~~|\Z))[^\n]*"""
+             r"""|[|>][-+0-9]*[^\S\n]*(?:#[^\n]*)?(?=\n|\Z)(?:\n(?:[^\S\n]+[^\n]*|(?=\n)))*"""
+             r"""|\\*(?P<q>["'`])(?:\\[\s\S]|(?!(?P=q))[^\\])*(?:(?P=q)|\\?\Z)"""
+             r"""(?:(?!(?P=q))[^\n]|(?P=q)(?:(?:\\[\s\S]|(?!(?P=q))[^\\])*(?P=q)|""" + _PARAGRAPH + r"""))*"""
+             r"""|\\*(?:""" + '|'.join(_curly(*pair) for pair in ('“”', '‘’', '«»')) + r""")""")
+# A value that starts on a line below its name goes with everything up to the next blank line (a list, a quote over lines, several lines), and on
+# past blank lines for as long as what follows them still opens like a list or quote item
+_BLOCK = _PARAGRAPH +r"""(?:\n(?:[^\S\n]*\n)+(?=[^\S\n]*(?:[-*+>]|\d+[.)]))""" + _PARAGRAPH + r""")*"""
+_SEPARATOR = r"""["'`*\\]*[^\S\n]*(?::=|=>|[:=])"""
+# the names, each with a few words allowed before the separator: "API key for admin:", "mật khẩu của tôi là:"; a Vietnamese one may carry a
+# suffix ("mat_khau_admin", "matkhau1")
+_ENGLISH_NAME = (r"""(?:password|passwd|pwd|token|secret|(?:api|access|private)(?:[^\S\n]|[_-])*key|authorization)s?"""
+                 r"""(?:[^\S\n]+[^\s:=]+){0,4}""")
+_VIETNAMESE_NAME = (r"""(?<![^\W_])(?:mật|mat)(?:[^\S\n]|[_-])*(?:khẩu|khau|mã|ma)(?![^\W\d_])(?:[\d_.-][\w.-]*)?"""
+                    r"""(?:[^\S\n]+[^\s:=]+){0,8}""")
+
+
+def _credential(name, bare):
+    """The pattern of "name, separator, value"; group 1 is all but the value. A value on a line below goes with its whole block; on the name's
+    own line an enclosed value goes, and `bare` says what an unquoted one takes ('(?!)': nothing)."""
+    return re.compile(r'(?i)(' + name + _SEPARATOR + r'(?:[^\S\n]|\*)*(?P<below>\n[\s*]*)?)(?(below)(?=\S))(?:' + _ENCLOSED
+                      + r'|(?(below)|' + bare + r'))(?(below)' + _BLOCK + r')')
+
+
+# Secrets known by their own shape: a PEM block of any kind, whole; a key with a known prefix. For the exchange records they are masked FIRST
+# (_masked), before every pattern keyed on a name: such a pattern takes the first word of a value, which would eat the "-----BEGIN" of a block.
+_PEM_BLOCK = re.compile(r'-----BEGIN[^\n]*?-----.*?(?:-----END[^\n]*?-----|\Z)', re.S)
+# (a bare "sk-" must start a word and be followed by 20 or more key characters, so "task-..." and short words stay)
+_PREFIXED_KEY = re.compile(r'(?:gh[pousr]_|github_pat_|sk-ant-|sk-proj-)[A-Za-z0-9_\-]*|(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{20,}'
+                           r'|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]+|AIza[\w-]{35}')
+# a bare value on a name's own line: its first word, and with "Bearer" or "Basic" the word after the scheme too
+_BARE_VALUE = r'(?:(?:Bearer|Basic)[^\S\n]+)?\S+'
+# The secrets the shared redaction does not cover: PEM blocks of any kind, GitHub and Anthropic key prefixes, e-mail addresses, a password named
+# in Vietnamese. The merged page (tracking_gop) adds its path patterns to these; the exchange records keep file paths (owner choice, TRAODOI).
+SECRET_MASKS = [
+    # secrets known by their shape FIRST, for every user of this list (the merged page has no step before it): a name takes a value's first word
+    (_PEM_BLOCK, '[đã che khóa riêng]'),
+    (_PREFIXED_KEY, '[đã che khóa]'),
+    # "mật khẩu: x", "mat khau=x", "mật mã: x"; the words without a separator are ordinary talk and stay
+    (_credential(_VIETNAMESE_NAME, _BARE_VALUE), r'\1[withheld]'),
+    # letters with marks too ("nguyễn.x@..."), and the other characters an address may have before the "@"; after it, any domain of two or more
+    # labels (letters, digits, hyphens: punycode "xn--p1ai" too) or an address literal "[10.0.0.1]"
+    (re.compile(r"""[\w.%+\-'/=!#$&*?^`{|}~]+[@＠](?:\[[^\]\s]+\]|[\w-]+(?:\.[\w-]+)+)"""), '[đã che email]'),
+]
+
+
+# Under an English credential name, for the exchange records (_masked), in two passes. BEFORE the shared filters: an enclosed value and a value on
+# the lines below, because those filters end a value at the first closing quote (a doubled quote "ab""cd" would leave the rest); and "Bearer x" or
+# "Basic x" with both words, because they would take the scheme as the value and leave a short key. AFTER them: a bare value on the name's own
+# line that they did not know ("tokens: x").
+_QUOTED_CREDENTIAL = _credential(_ENGLISH_NAME, r'(?:Bearer|Basic)[^\S\n]+\S+')
+_BARE_CREDENTIAL = _credential(_ENGLISH_NAME, _BARE_VALUE)
+
 
 def _digest(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
@@ -271,7 +341,8 @@ def _rows(event, session, target):
                     spool_id=_digest(json.dumps(identity)) if tool_id else uuid.uuid4().hex, **values)
 
     if name == 'UserPromptSubmit':
-        if isinstance(event.get('prompt'), str):
+        # a message the app delivers is an exchange (_exchanges), never words typed in the session
+        if isinstance(event.get('prompt'), str) and not _app_message(event['prompt']):
             yield row('owner_prompt', source_of_input, text=_clean(event['prompt'], None))
     elif tool == 'AskUserQuestion' and name in ('PreToolUse', 'PostToolUse'):
         response = event.get('tool_response')
@@ -309,6 +380,151 @@ def _rows(event, session, target):
                    'SessionStart': 'session_start', 'SessionEnd': 'session_end', 'Stop': 'turn_end'}.get(name, 'tool_call'))
 
 
+# ---- TRAODOI: what the agents tell each other --------------------------------------------------------------------------------------------------
+# One record per exchange, in its own event kind, with words no single tool owns (a Codex or Kiro writer later fills the same fields):
+# schema, source, session, direction, from/to {role, id, name}, keys, observed_at, text, cut_from, label; what only Claude names is under `host`.
+# direction: delegate (given to a sub-agent), return (its reply), send (to another or a new session), receive (from one), internal (no text: it
+# only joins two keys). Records that share a key belong to one exchange.
+EXCHANGE = 'exchange'                  # the observation of an outbox line that flush() writes as EXCHANGE_KIND, never as hook.observed
+EXCHANGE_KIND = 'hook.exchange'
+EXCHANGE_CUT = 2000
+# Only this much of a text is masked: the shared filters take quadratic time on a long run without spaces, and the hook has 10 seconds.
+MASK_WINDOW = 2 * EXCHANGE_CUT
+# PreToolUse: tool -> (direction, the fields that hold the text, first one wins)
+_SENDS = {'Agent': ('delegate', ('prompt',)), 'Task': ('delegate', ('prompt',)), 'SendMessage': ('send', ('message', 'content')),
+          'mcp__ccd_session__start_session': ('send', ('prompt',)), 'mcp__ccd_session_mgmt__send_message': ('send', ('message',))}
+_CROSS_SESSION = re.compile(r'<cross-session-message((?:\s+[\w-]+="[^"]*")*)\s*>')
+
+
+def _masked(value):
+    """(text, length): `value` with its secrets masked (the shared redaction, then SECRET_MASKS), file paths kept; ('', 0) when it is not text.
+    Of a text longer than MASK_WINDOW only that window is read. A secret the window's edge splits in two may go unrecognised, so the last
+    EXCHANGE_CUT characters of the masked window are dropped too: nothing near the edge is kept. `length` is the length of the masked text;
+    beyond the window it is only APPROXIMATE (the masked window plus the rest as it was)."""
+    if not isinstance(value, str): return '', 0
+    window = unicodedata.normalize('NFC', value[:MASK_WINDOW])       # a decomposed "mật khẩu" is the same name
+    window = _PREFIXED_KEY.sub('[withheld]', _PEM_BLOCK.sub('[withheld]', window))       # secrets known by their shape go before any name
+    # _clean is the shared filter (not in this change): it adds the forms this file does not name (Bearer, headers, URL and flag passwords, ...)
+    text = _BARE_CREDENTIAL.sub(r'\1[withheld]', _clean(_QUOTED_CREDENTIAL.sub(r'\1[withheld]', window), None))
+    for pattern, word in SECRET_MASKS: text = pattern.sub(word, text)
+    text = text.encode('utf-8', 'replace').decode('utf-8')       # a lone surrogate must not stop the hook from writing its rows
+    rest = len(value) - MASK_WINDOW
+    if rest <= 0: return text, len(text)
+    return text[:max(0, len(text) - EXCHANGE_CUT)], len(text) + rest
+
+
+def _short(value, limit):
+    """A name or identifier: masked, then cut; None when there is none."""
+    return _masked(value)[0].strip()[:limit] or None
+
+
+def _party(role, ident=None, name=None):
+    return {'role': role, 'id': _short(ident, 200), 'name': _short(name, 200)}
+
+
+# The two tags the app opens a prompt with when it delivers a message: a background task's notification and another session's message. A prompt
+# that OPENS with one of them is an exchange, never owner words. Every other prompt, one that opens with <system-reminder> included, stays the
+# owner's words (owner_prompt). This is a deliberate choice: only a prompt that opens with exactly the app's wrapper becomes an exchange, so
+# words typed in the session are never taken from the owner because they quote one further down.
+_APP_TAGS = ('task-notification', 'cross-session-message')
+_OPENING_TAG = re.compile('[' + chr(0xFEFF) + r' \t\r\n]*<([\w-]+)(?=[\s/>]|$)')      # only a byte-order mark and blank space may stand before the tag
+
+
+def _app_message(prompt):
+    """(tag, the prompt from the tag on) when the prompt opens with one of _APP_TAGS; None for every other prompt."""
+    if not isinstance(prompt, str): return None
+    found = _OPENING_TAG.match(prompt)
+    return (found.group(1), prompt[found.start(1) - 1:]) if found and found.group(1) in _APP_TAGS else None
+
+
+def _tagged(text, tag):
+    found = re.search(f'<{tag}>(.*?)</{tag}>', text, re.S)
+    return found.group(1).strip() if found else None
+
+
+def _keys(**named):
+    """The keys that join records, made from each identifier AS IT IS (it is not exchange content; masking or cutting it could make two calls
+    one): a short plain identifier that no mask would change is kept, any other becomes the SHA-256 of the whole of it."""
+    return [f'claude:{kind}:' + (value if re.fullmatch(r'[A-Za-z0-9_-]{1,200}', value) and _masked(value)[0] == value
+                                 else 'sha256:' + hashlib.sha256(value.encode('utf-8', 'surrogatepass')).hexdigest())
+            for kind, value in named.items() if isinstance(value, str) and value]
+
+
+def _exchange_found(event):
+    """(direction, from, to, keys, text, label) of the exchange one hook event shows, all still unmasked but the parties and keys; else None."""
+    name, tool, call = event['hook_event_name'], event.get('tool_name'), event.get('tool_use_id')
+    inputs = event.get('tool_input') if isinstance(event.get('tool_input'), dict) else {}
+    agent = event.get('agent_id')
+    caller = _party('subagent', agent, event.get('agent_type')) if agent else _party('lead')
+    if name == 'PreToolUse' and tool in _SENDS:
+        direction, fields = _SENDS[tool]
+        text = next((inputs[f] for f in fields if isinstance(inputs.get(f), str) and inputs[f].strip()), None)
+        if text is None: return None
+        if direction == 'delegate':
+            label = inputs.get('description')
+            receiver = _party('subagent', name=label or inputs.get('subagent_type'))
+        elif tool == 'mcp__ccd_session__start_session':
+            label = inputs.get('title')
+            receiver = _party('new_session', name=label)
+        else:
+            label = inputs.get('summary')
+            to = inputs.get('session_id') if tool != 'SendMessage' else inputs.get('to') or inputs.get('recipient')
+            receiver = _party('lead' if to == 'main' else 'session', to)
+        return direction, caller, receiver, _keys(call=call), text, label
+    if name == 'PostToolUse' and tool in ('Agent', 'Task'):
+        response = event.get('tool_response') if isinstance(event.get('tool_response'), dict) else {}
+        child, content = response.get('agentId'), response.get('content')
+        if isinstance(content, list):
+            content = '\n'.join(c['text'] for c in content if isinstance(c, dict) and isinstance(c.get('text'), str))
+        # a background launch answers with the prompt and no reply: only its two identifiers are kept
+        reply = content if isinstance(content, str) and response.get('status') != 'async_launched' else ''
+        if not reply.strip():
+            if not (isinstance(child, str) and child): return None
+            reply = ''
+        return 'return' if reply else 'internal', _party('subagent', child), caller, _keys(call=call, agent=child), reply, inputs.get('description')
+    if name == 'SubagentStop':
+        text = event.get('last_assistant_message')
+        if not (isinstance(text, str) and text.strip()): return None
+        return 'return', _party('subagent', agent, event.get('agent_type')), _party('lead'), _keys(agent=agent), text, None
+    message = _app_message(event.get('prompt')) if name == 'UserPromptSubmit' else None
+    if not message: return None
+    wrapper, head = message
+    if wrapper == 'cross-session-message':
+        opening = _CROSS_SESSION.match(head)
+        sender = dict(re.findall(r'([\w-]+)="([^"]*)"', opening.group(1))) if opening else {}
+        body = head[opening.end():] if opening else head
+        text = ''.join(body.rsplit('</cross-session-message>', 1)).strip()       # what follows the closing tag is kept too
+        return 'receive', _party('session', sender.get('from'), sender.get('from-name')), _party('lead'), [], text, None
+    start, end = head.find('<result>'), head.rfind('</result>')
+    result = head[start + len('<result>'):end].strip() if 0 <= start < end else ''
+    outer = head[:start] if result else head                    # a result may quote these tags: the identifiers are read before it
+    task, summary = _tagged(outer, 'task-id'), _tagged(outer, 'summary')
+    keys = _keys(call=_tagged(outer, 'tool-use-id'), agent=task)
+    return 'return', _party('subagent', task), _party('lead'), keys, result or summary or head, summary
+
+
+def _exchanges(event, session, target):
+    """The outbox rows of the exchange one hook event shows (none or one). The text is masked first (_masked) and only then cut to EXCHANGE_CUT,
+    so no unmasked text and no half of a secret reaches the outbox; cut_from is the length of the masked text when it was cut (approximate for
+    a text longer than MASK_WINDOW)."""
+    found = _exchange_found(event)
+    if not found: return []
+    direction, sender, receiver, keys, text, label = found
+    name, call, agent = event['hook_event_name'], _short(event.get('tool_use_id'), 200), _short(event.get('agent_id'), 200)
+    masked, length = _masked(text)
+    body = masked[:EXCHANGE_CUT]
+    # from the whole identifiers, as the keys: cut ones would make the second of two long calls look like a replay, and drop it
+    spool_id = (_digest(json.dumps([session, event.get('agent_id'), event.get('tool_use_id'), name, EXCHANGE, direction])) if call
+                else uuid.uuid4().hex)
+    return [{'observation': EXCHANGE, 'schema': 1, 'source': 'claude', 'session': session, 'direction': direction, 'from': sender, 'to': receiver,
+             'keys': keys or ['claude:one:' + spool_id], 'observed_at': dt.datetime.now(dt.timezone.utc).isoformat(),
+             'text': body, 'cut_from': length if length > len(body) else None, 'label': _short(label, 160),
+             'host': {'hook': name, 'tool': _short(event.get('tool_name'), 120), 'tool_use_id': call, 'agent_id': agent,
+                      'agent_type': _short(event.get('agent_type'), 120)},
+             'project': target['project'], 'plan': target['plan'], 'revision': target['revision'], 'anchor': target['anchor'],
+             'task': target['task'], 'spool_id': spool_id}]
+
+
 def _outbox(project, state_root):
     return Path(state_root) / 'claude-observations' / _digest(os.path.normcase(str(Path(project).resolve())))
 
@@ -325,7 +541,7 @@ def observe(event, key=None):
     if event['hook_event_name'] == 'PostToolUse':
         from . import owner_results
         owner_results.hook(dict(target, anchor_task=target['task']), target['project'], event)
-    rows = list(_rows(event, session, target))
+    rows = list(_rows(event, session, target)) + _exchanges(event, session, target)
     if not rows: return
     folder = _outbox(target['project'], target['state_root'])
     folder.mkdir(parents=True, exist_ok=True)
@@ -398,9 +614,13 @@ def flush(ledger, key=None):
                             except (ValueError, KeyError, TypeError):
                                 damaged = True
                                 continue
-                            if conn.execute("SELECT 1 FROM events WHERE task_id=? AND kind='hook.observed' AND json_extract(payload,'$.spool_id')=?",
-                                            (anchor['id'], spool_id)).fetchone(): continue
-                            plan.emit(ledger, conn, anchor['id'], 'hook.observed', r)
+                            kind = 'hook.observed'
+                            if r.get('observation') == EXCHANGE:
+                                kind = EXCHANGE_KIND
+                                del r['observation']
+                            if conn.execute('SELECT 1 FROM events WHERE task_id=? AND kind=? AND json_extract(payload,\'$.spool_id\')=?',
+                                            (anchor['id'], kind, spool_id)).fetchone(): continue
+                            plan.emit(ledger, conn, anchor['id'], kind, r)
                             imported += 1
             if damaged: batch.rename(batch.with_suffix('.rejected'))
             else: batch.unlink()
