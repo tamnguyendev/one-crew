@@ -1595,9 +1595,11 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
             'read_only': True}
     if not full: return item
     if contract:
-        from . import goal_history
+        from . import execution, goal_history
         history_view = goal_history.view(rd, state, state['latest'], contract)
         item['goal_history_lines'] = _goal_lines(history_view) if tracking_text.en() else goal_history.lines(history_view)
+        method = execution.owner_line(contract, 'en' if tracking_text.en() else 'vi')       # BONOI: how the work runs, after the goal lines
+        if method: item['goal_history_lines'].append(method)
         for need in needs:
             if need['kind'] == 'approve':
                 need['goal_history_lines'] = item['goal_history_lines']
