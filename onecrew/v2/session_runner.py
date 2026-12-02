@@ -326,7 +326,9 @@ def recover(ledger, plan):
         run_id, part = RUN_OF.search(attempt['key']).groups()
         recovered = managed_executor.recover_contained(control, attempt['id'])
         after = control.attempt(attempt['id'])['status']
-        if after == 'settled': close_execution(ledger, control.attempt(attempt['id'])['task_id'], False)      # an interrupted part has no result: its task failed
+        # open_ones come from attempts_of(root): only attempts of the part and check tasks that a Run created (request_key wf:<root>:parts-<run>-<part>:g1).
+        # Each was still open, so its part never reported a result: once the attempt is settled, its task is failed.
+        if after == 'settled': close_execution(ledger, control.attempt(attempt['id'])['task_id'], False)
         by_run.setdefault(run_id, []).append({'id': part, 'attempt': attempt['id'], 'before': attempt['status'], 'state': after, 'cleanup': recovered.get('cleanup')})
     ended = {p['run'] for kind, p in events_of(ledger, root) if kind == 'parts.finished'}
     for run_id, parts in by_run.items():
