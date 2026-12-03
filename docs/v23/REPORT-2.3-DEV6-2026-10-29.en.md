@@ -2,9 +2,9 @@
 
 # OneCrew 2.3.0.dev6 handover following Codex’s review of the dev5 package
 
-Writer: Claude (Opus 5.5), lead deployment 2.3, 29/10/2026, as per user directive 29/10 ("Continue to improve OneCrew 2.3 from Codex review dev5..."). This is an author's self-test, not a Codex review, not a pre-acceptance, not a release, not a general roadmap push/tag. and 92 beta tasks not fixed; not calling real providers. Previous report: [BAO-CAO-2.3-DEV5-2026-10-29](BAO-CAO-2.3-DEV5-2026-10-29.en.md) (added a correction at the beginning: the sentence "local section closed" there is incorrect).
+Writer: Claude (Opus 5.5), lead deployment 2.3, 29/10/2026, as per user directive 29/10 ("Continue to improve OneCrew 2.3 from Codex review dev5..."). This is an author's self-test, not a Codex review, not a pre-acceptance, not a release, not a general roadmap push/tag. and 92 beta tasks not fixed; not calling real providers. Previous report: [BAO-CAO-2.3-DEV5-2026-10-29](REPORT-2.3-DEV5-2026-10-29.en.md) (added a correction at the beginning: the sentence "local section closed" there is incorrect).
 
-> No handover; replaced by `2.3.0.dev7`: [BAO-CAO-2.3-DEV7-2026-10-30](BAO-CAO-2.3-DEV7-2026-10-30.en.md).
+> No handover; replaced by `2.3.0.dev7`: [BAO-CAO-2.3-DEV7-2026-10-30](REPORT-2.3-DEV7-2026-10-30.en.md).
 
 The `docs/` version of the package is the one that was built at the time of the package build. Sections §1, §5, §7 (the "after") and §8 are only available in the checkout `D:\TamNT\Workspace\11.OneCrew\wf-v23\docs\v23\BAO-CAO-2.3-DEV6-2026-10-29.vi.md` version, written after the checkout. The package does not certify itself.
 
@@ -18,7 +18,7 @@ The `docs/` version of the package is the one that was built at the time of the 
 
 ## 1. What is ready to test?
 
-**No handover.** Package `2.3.0.dev6` passes every check from package (§5), but gate on `4bb41b3` stops at 155/286 check (§5) and dark directive 29/10 extends range 2.3 ( wiki creation when `init`, points are open at §3) before gate runs. Alternatives: `2.3.0.dev7`, [BAO-CAO-2.3-DEV7-2026-10-30](BAO-CAO-2.3-DEV7-2026-10-30.en.md).
+**No handover.** Package `2.3.0.dev6` passes every check from package (§5), but gate on `4bb41b3` stops at 155/286 check (§5) and dark directive 29/10 extends range 2.3 ( wiki creation when `init`, points are open at §3) before gate runs. Alternatives: `2.3.0.dev7`, [BAO-CAO-2.3-DEV7-2026-10-30](REPORT-2.3-DEV7-2026-10-30.en.md).
 
 Test ranges such as dev5: A1, A2, B on private project copy and root state, Windows, native worker of engine; rehearsals using dummy `claude`. Not for real or task windows.
 

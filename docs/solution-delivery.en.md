@@ -17,7 +17,7 @@ $env:ONECREW_ACTOR='claude'
 & 'D:\TamNT\Workspace\9.VMAgent\onecrew\onecrew.ps1' --project 'D:\path\to\project' --state-root 'C:\path\to\OneCrew' delivery submit --solution SOL-... --revision <rev> --goal "..." --key <k> --start
 ```
 
-OneCrew explores the environment, creates and seals the plan in the envelope, and recovers technical errors with limited time and only asks once when it is necessary to decide. Details, recovery table and acceptance criteria: [delivery-autopilot.vi.md](delivery-autopilot.en.md). The following is the delivery method written by the entry (still supported; if SOL has an envelope, the plan must be in the envelope).
+OneCrew explores the environment, creates and seals the plan in the envelope, and recovers technical errors with limited time and only asks once when it is necessary to decide. Details, recovery table and acceptance criteria: [delivery-autopilot.en.md](delivery-autopilot.en.md). The following is the delivery method written by the entry (still supported; if SOL has an envelope, the plan must be in the envelope).
 
 <a id="claude-bắt-đầu-việc-mới-plan-do-entry-viết"></a>
 

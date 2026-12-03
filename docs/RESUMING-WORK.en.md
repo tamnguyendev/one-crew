@@ -8,7 +8,7 @@
 OneCrew gives the AI a work contract called a plan. The owner approves it, each milestone requires an independent verdict, and only a human can accept the result. Six invariants apply.
 1. Work starts only after contract approval. 2. OneCrew blocks out-of-scope work. 3. Work stops when the budget runs out. 4. A milestone requires a verdict to pass. 5. Authors cannot approve their own work. 6. Only a human can accept the final result.
 
-For the features and limits of each release, see the [changelog](CHANGELOG.en.md) and [GitHub release notes](https://github.com/tamnguyendev/one-crew/releases). See [Known issues](obs2/su-dung/LOI-DA-BIET.en.md) for limitations. For the design, see [Step 0](v2-step0.en.md), [reviewers](v2-reviewer.en.md), [advisors](v2-advisor.en.md), [hooks](v2-l2-hooks.en.md) and [reports](v2-report.en.md).
+For the features and limits of each release, see the [changelog](CHANGELOG.en.md) and [GitHub release notes](https://github.com/tamnguyendev/one-crew/releases). See [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md) for limitations. For the design, see [Step 0](v2-step0.en.md), [reviewers](v2-reviewer.en.md), [advisors](v2-advisor.en.md), [hooks](v2-l2-hooks.en.md) and [reports](v2-report.en.md).
 
 <a id="2-chương-trình-sổ-và-hook-nằm-đâu-máy-này"></a>
 
@@ -126,15 +126,15 @@ There is a file from version GSDP-A (#63 times). The runtime version has not bee
 
 ## 9. Three-role model: owner, exchange session, coordination session
 
-There is a version from the storage container VAI3. The runtime version that was released earlier does not include the following notes.
+The owner reminder was introduced in the release that included VAI3.
 
-| Vai | Task | Template `CLAUDE.md` |
+| Role | Responsibility | `CLAUDE.md` template |
 |---|---|---|
-| Owner | State the requirements, review, responses, and final acceptance. | (Person, no template required) |
-| The exchange of information | Place where the owner talks; record what the owner says; transfer the task. | [trao-doi.vi.md](vai3/trao-doi.en.md) |
-| Coordination Meeting | Running under normal plans; by default, only tasks are assigned. | [dieu-phoi.vi.md](vai3/dieu-phoi.en.md) |
+| Owner | Sets requirements, approves work, answers questions and accepts the result. | None needed |
+| Exchange session | Talks with the owner, records their words and passes the task to the coordinator. | [Liaison](../onecrew/templates/role-liaison.en.md) |
+| Coordinator session | Works under a standing plan and delegates tasks by default. | [Coordinator](../onecrew/templates/role-coordinator.en.md) |
 
-Add an independent verification phase when necessary: [kiem.vi.md](vai3/kiem.en.md). The English version is located next to (`*.en.md`). The three roles are documents and templates: OneCrew does not accept roles by code, does not push information between phases, and has unchangeable rights.
+Add an independent session when you need a second check. Use the [checker template](../onecrew/templates/role-checker.en.md). These templates describe how people use the sessions. OneCrew does not assign the roles in code, forward messages between sessions or change who makes decisions.
 
 **Note when the owner types directly into the coordination phase:**
 - Applies when the plan for the meeting is regular (item 8). It is necessary to hook `hook prompt` while `onecrew init` is still being recorded; `--remind on` is not required.

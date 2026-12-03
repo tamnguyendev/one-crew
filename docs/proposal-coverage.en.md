@@ -518,7 +518,7 @@ Sources: architecture.vi.md, shared-conversation.vi.md, solution-approval.vi.md,
 
 Validation: full regression **443 tests passed** (289.772 s), then **81 focused tests passed** (28.069 s) after final gate/recovery changes. An additional 19 solution-gate tests passed; the final frozen-context recovery pass ran **83 tests successfully** (35.710 s), proving replies cannot change a reserved prompt or trigger duplicate inference. Compileall and diff checks pass. Wheel packaging succeeded: onecrew-0.1.0-py3-none-any.whl (isolated build; runtime dependencies unchanged). Existing process-containment tests emit ResourceWarning for subprocess objects, but cleanup and stop assertions pass. Synthetic live evidence: one Claude solution review; Claude and Codex CLI read/append the same CONV with independent durable MSG ACKs. Earlier MCP setup failures are retained in evidence; provider completion alone is not treated as tool success. No customer source modified, no old worker automatically resumed, no heartbeat re-enabled.
 
-An earlier full run found one Windows receipt sharing race; android_jobs read and durable atomic replace now retry only PermissionError on Windows, at most five attempts/200 ms total wait. Focused build tests and the subsequent full regression pass. The new shared discussion and decision gates are ready for a bounded real-task trial, not evidence of eight-hour soak or universal model-routing quality. Instructions: [revision9-implementation.vi.md](revision9-implementation.en.md).
+An earlier full run found one Windows receipt sharing race; android_jobs read and durable atomic replace now retry only PermissionError on Windows, at most five attempts/200 ms total wait. Focused build tests and the subsequent full regression pass. The new shared discussion and decision gates are ready for a bounded real-task trial, not evidence of eight-hour soak or universal model-routing quality. Instructions: [revision9-implementation.en.md](revision9-implementation.en.md).
 
 ## Discussion routing — revision 9
 
@@ -641,7 +641,7 @@ Active shared state preference saved/read back as Claude `sonnet` → Codex `gpt
 
 ## Revision 6 — recurring skills and model preference
 
-Source: user discussion and [skills-routing.vi.md](skills-routing.en.md), baseline `081307d`. This scope adds skills after recurring work is evidenced; it does not close unrelated revision 5 gaps. Preserve user edits below SPEC-005.
+Source: user discussion and [skills-routing.en.md](skills-routing.en.md), baseline `081307d`. This scope adds skills after recurring work is evidenced; it does not close unrelated revision 5 gaps. Preserve user edits below SPEC-005.
 
 | ID | Requirement | Evidence | Status | Limits |
 |---|---|---|---|---|
@@ -663,7 +663,7 @@ Coverage for this bounded revision-6 slice: **7 Complete, 0 Partial, 0 Missing, 
 
 ## Revision 5 implementation — KiroCrew + CAO
 
-Source: [architecture-kiro-cao.vi.md](architecture-kiro-cao.en.md), baseline `0f3d514`. Cycle 1 (`2117dce`): owned recipes, progress/evidence gates and local event sink. Cycle 2: common MCP entry, outcome/lesson evidence, delivery-specific worker/reviewer contracts and an isolated live trial. See [implementation contracts](revision5-implementation.en.md). Existing evidence below remains scoped to its original trials. No CAO installation, heartbeat reactivation or SRM modification implied.
+Source: [architecture-kiro-cao.en.md](architecture-kiro-cao.en.md), baseline `0f3d514`. Cycle 1 (`2117dce`): owned recipes, progress/evidence gates and local event sink. Cycle 2: common MCP entry, outcome/lesson evidence, delivery-specific worker/reviewer contracts and an isolated live trial. See [implementation contracts](revision5-implementation.en.md). Existing evidence below remains scoped to its original trials. No CAO installation, heartbeat reactivation or SRM modification implied.
 
 | ID | Proposal section | Requirement / mapping | Type | Implementation evidence | Test evidence | Status | Notes |
 |---|---|---|---|---|---|---|---|
@@ -695,7 +695,7 @@ Remaining mandatory roadmap gaps: broader AC coverage/discovery, generic framewo
 
 ## Background handoff — BG01–BG03 / IN01–IN03 / UX01
 
-Contract: [background-handoff.vi.md](background-handoff.en.md). Implementation phases: native detached Android execution, then durable deferred questions and acknowledged notification feed. Baseline b60469e; implementation commit `698b97f`. No product/SRM edits or live worker calls in this change.
+Contract: [background-handoff.en.md](background-handoff.en.md). Implementation phases: native detached Android execution, then durable deferred questions and acknowledged notification feed. Baseline b60469e; implementation commit `698b97f`. No product/SRM edits or live worker calls in this change.
 
 | ID | Status | Evidence |
 |---|---|---|
@@ -1234,7 +1234,7 @@ Implementation cycle 1 covers the connected SD01–SD09 runtime contracts plus f
 
 ## Eval-driven evidence — 12/10/2026
 
-Proposal: [eval-plan.vi.md](eval-plan.en.md). Iteration 3; baseline runtime `4e8253f`; harness `d24cc52`.
+Proposal: [eval-plan.en.md](eval-plan.en.md). Iteration 3; baseline runtime `4e8253f`; harness `d24cc52`.
 
 | ID | Requirement | Type | Implementation evidence | Verification evidence | Status | Notes |
 |---|---|---|---|---|---|---|

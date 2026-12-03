@@ -15,8 +15,8 @@
 
 ## Get started with
 
-- Repo has not been used yet: OneCrew; [Start using](BAT-DAU-SU-DUNG.en.md).
-- Repo in use OneCrew: [Only open new UI, or raise runtime](REPO-DANG-DUNG-ONECREW.en.md).
+- Repo has not been used yet: OneCrew; [Start using](GETTING-STARTED.en.md).
+- Repo in use OneCrew: [Only open new UI, or raise runtime](EXISTING-ONECREW-REPOSITORIES.en.md).
 
 <a id="có-gì"></a>
 
@@ -78,7 +78,7 @@ Local web interface, read-only, open with `onecrew track open` or script open/st
 - The repo is running runtime 2.3.0.dev11: only open the UI, copy the ledger, and view the ledger in read-only mode;
 - raise runtime and return to the hook, on repo lab.
 
-Steps need master or real model not rehearsed. Details in [Repo in use OneCrew](REPO-DANG-DUNG-ONECREW.en.md)'s "Rehearsed" section.
+Steps need master or real model not rehearsed. Details in [Repo in use OneCrew](EXISTING-ONECREW-REPOSITORIES.en.md)'s "Rehearsed" section.
 
 Causes, fixes and detailed proof: handover records `docs/obs2/HANDOVER.vi.md` in repo (dev8, dev9, dev10).
 
