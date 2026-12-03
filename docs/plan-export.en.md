@@ -8,7 +8,7 @@ The hook does not read the ledger when evaluating a normal command. It reads the
 
 ## Why were some repos locked?
 
-Before dev33, the command for accepting the output didn’t record the output itself. The old output was still recorded as `approved`. When the deadline passes, the hook blocks all AI commands from being executed. Meanwhile, `onecrew doctor` reads the log file and sees that the output has been accepted, and reports that everything is okay.
+Before dev33, acceptance could leave the exported plan marked approved. After expiry the hook could block operations while the ledger already showed acceptance.
 
 <a id="bản-xuất-khớp-sổ-ở-mỗi-đường-kết-thúc"></a>
 
@@ -44,7 +44,7 @@ Acceptance of job X while job Y is holding repo does not change the output of Y.
 onecrew --project <repo> --state-root <sổ> hook export <plan>
 ```
 
-The command records both output versions per ledger.
+The command regenerates the project and ledger copies of the active plan export from the ledger.
 
 <a id="hook-tự-thả-bản-xuất-hết-hạn"></a>
 
@@ -57,7 +57,7 @@ All other cases remain blocked as before.
 - The process is still open. There have been no reports regarding it, or it has been closed with the response “closed”.
 - ledger missing, unreadable, or locked for too long;
 - The printed version of the contract is different from the version that was actually accepted and approved.
-- It points to another table than the table currently used for the repo. (`--state-root` for the hook, and `.onecrew/config.json` if there isn’t one). Then, there’s also the registration table, and finally, the default table. The output table cannot be selected manually.
+- The export names a different ledger from the one resolved for the project. Resolution uses the hook’s explicit state root, project binding, registry or default. The export cannot select its own authority.
 - The published version lacks sufficient information for comparison purposes. It’s a very old version of the document.
 
 <a id="giới-hạn"></a>

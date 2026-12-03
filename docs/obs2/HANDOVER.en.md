@@ -61,7 +61,7 @@ Release notes: [RELEASE-NOTES-2.5.0.dev10.en.md](user-guide/RELEASE-NOTES-2.5.0.
 
 # Submit OBS-2 dev10 – close P2 of review dev9. The old replication that causes delays in error reporting no longer exists; there is no longer any backup replication available. 05/11/2026
 
-Ready for Codex to conduct independent testing. Not released yet, not reviewed yet. push/tagIt doesn’t actually improve the runtime performance at all. There are no reviews from Codex regarding this product on dev10.
+Ready for independent verification. At this checkpoint dev10 had not undergone Codex review, release, tagging, owner acceptance or a live runtime upgrade.
 - Created by: Claude (Opus 5.5).
 - Source of the issue: Review of Codex on dev9, `D:/OneCrewRuns/obs2-codex-review-dev9-20261105-011254`. The results are as follows: `superseded_probe.py` 20/23 for each size; `late_reject_probe.py` 20/22 for each size. The backup copies of the commands are recorded as `owner answer`.
 
@@ -197,7 +197,7 @@ The fixture is only marked as `.claude/settings.local.json` in the temporary dir
 
 # Submission of OBS-2 dev9 – closing the P3 focus of the review for dev8, and correcting the report for dev8. 05/11/2026
 
-Ready for Codex to conduct independent testing. Not released yet, not reviewed yet. push/tagIt doesn’t actually improve the runtime performance at all. There are no reviews from Codex regarding this product on dev9.
+Ready for independent verification. At this checkpoint dev9 had not undergone Codex review, release, tagging, owner acceptance or a live runtime upgrade.
 - Created by: Claude (Opus 5.5).
 - Source of the issue: Review of Codex on dev8, `D:/OneCrewRuns/obs2-codex-review-dev8-20261105-001551` (`focus_probe.py`: 15/16), with focus on SUMMARY.
 
@@ -341,7 +341,7 @@ Compared to the isolated check at the end of dev8 (`D:/OneCrewRuns/obs2-dev8/log
 
 # Submission of OBS-2 dev8 – closure of R7-1/R7-2 from review dev7, 04/11/2026
 
-Ready for Codex to conduct independent testing. Not released yet, not reviewed yet, push/tag. Not actually optimized for runtime.
+Ready for independent verification. Release, owner acceptance, push, tagging and live runtime upgrade were still pending.
 - The person who did this work is Claude (Opus 5.5). He took over the task according to the instructions given on day 04/11. He reviewed the work himself, made necessary corrections, and checked it himself.
 - Source of the issue: review dev7 (`../../../outputs/onecrew-as-qc/REVIEW-OBS2-DEV7-20261104.vi.md`, historical reference). The Codex has been recreated in `D:/OneCrewRuns/obs2-codex-review-dev7` (`4435ec71/unbind`, `milestone`).
 - **Edit:** Dev7 has been submitted with the note F1/F2 “Complete”. The review of Dev7 indicates that both of these tasks have been completed partially (R7-1, R7-2). Dev8 has completed both of those tasks.

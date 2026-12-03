@@ -1,6 +1,6 @@
 # Evaluation and verification
 
-[Documentation home](../README.md)
+[Documentation home](../README.md) · [Dev37 technical audit by document](dev37-document-audit.en.md)
 
 Start with the question you want the evidence to answer. Use the [test specification](../wf/sources/05-TESTCASES.en.md) for expected behavior, the [scope report](../wf/FEATURE-SCOPE.en.md) for development coverage, and the [observed-task report](../eval-results/2026-10-12/observed.en.md) for recorded assistance on real tasks.
 

@@ -72,7 +72,7 @@ Missing keys and values other than nonnegative integers use the default. If the 
 
 ## Limitations
 
-- Claude Code formatted the session log, and the prompt was silent until it was fixed.
-- The 1 - hour time limit is estimated from a field shift; otherwise, it is changed `ttl_seconds`.
+- A change to the Claude Code transcript format can suppress reminders until the reader is updated.
+- The one-hour default is an estimate from one field observation. Adjust `ttl_seconds` to fit your environment.
 - Only prompt when you type; a background session without your type is never prompted.
 - The reminder counter is in `.onecrew/hook-state.json`, this file holds the last 20 sessions.

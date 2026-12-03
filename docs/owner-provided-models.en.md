@@ -17,15 +17,15 @@ Contracts may have a high - level key `models`, in the form `{provider: [model, 
 
 Provider is `claude`, `codex` or `kiro`; each provider specifies 1 to 20 models, not identical. The list is sealed with the contract when the owner approves.
 
-Without `models` key, everything runs as before, with no limits and no warnings.
+If the contract omits `models`, the model-list check is inactive. Other contract limits still apply.
 
 <a id="chỗ-bị-từ-chối-khi-có-danh-sách"></a>
 
 ## Places denied when listing
 
-- `plan propose`, `plan amend`, `plan lint`: the control of the marker or advisor (`advisor`) using the off-list model.
-- Internal plan fixes (including bug fixes, replanning, test preparation): whether the child pins the model off the list, or not pin `executor`. Integrations must also pin.
-- Calls to the root's measurement model (controller, including private labeled calls): rejected before creating jobs or counting calls. The list only receives `claude`, `codex`, `kiro`, so the root has a list that cannot use Jev advice.
+- Plan lint, proposal and amendment reject a reviewer or advisor model outside the grant.
+- Each internal worker and integration node must pin an executor and an allowed model, including repair and replanning nodes.
+- The root checks metered model calls before job creation or charging. Jev cannot serve as advisor under this allowlist.
 - `plan advise`: rejected before calling, no record.
 
 The refusal states the provider, model and list.
@@ -40,7 +40,7 @@ The model is compared verbatim, in accordance with the provider: case sensitive,
 
 ## Change list
 
-The list is only changed to `amend` and the master approves it. The internal plan must be revised after that before it can be run again.
+Changing the list requires an amendment and fresh owner approval. Revise the internal plan before resuming it.
 
 <a id="tính-khác-hãng-khi-qua-kiro"></a>
 
@@ -51,7 +51,7 @@ Kiro runs on many models, so the model is calculated by model (`claude-*`, `gpt-
 - The writer goes through Kiro: the company that is the writer's model.
 - The reviewer is `kiro`: the brand is the brand of the reviewer's model.
 - Model with no carrier (e.g. `auto`): level is `unknown_author_vendor`, even if the controlling party is unknown; note clearly states which side.
-- Same brand, same model, or same brand without knowing the model the writer: no.
+- The independence check refuses a same-model review or a same-vendor review prohibited by the policy.
 
 The level is written as the weaker level between the old and this one, so it is never looser than before. QC old (v1) remains the same.
 
@@ -59,5 +59,5 @@ The level is written as the weaker level between the old and this one, so it is 
 
 ## Something that cannot be controlled/regulated
 
-- The model checklist is required, not the actual Kiro model: Kiro does not report the used model.
-- Old line outside engine v2 (old job sending, QC old) not checked list.
+- The grant checks the requested model. Kiro does not report which model actually ran.
+- Legacy dispatch and v1 QC do not use this v2 list.

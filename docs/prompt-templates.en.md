@@ -21,7 +21,7 @@ Your files in `<state-root>/plans/` (`mau-giao-viec.md`, `mau-loi-chu.md`) repla
 
 ### When should the number of versions be increased?
 
-The person who edits the template increases the number of items whenever the content is changed. This means that the recipient has to make adjustments to the content: adding or removing items, changing the headings, or altering the sections and sentences. It’s not necessary to correct spelling errors that don’t change the meaning of the text. The system doesn’t automatically increase the number of items, nor does it give any warnings when someone forgets to do this. The text is shortened in `onecrew mau list`, but this doesn’t affect the number of items. Therefore, it’s possible to review the text twice.
+Increment the template version when an edit changes what the recipient must do. Spelling-only changes need no increment. OneCrew does not bump the number or warn about a missed bump. The content hash in `onecrew mau list` changes when the bytes change.
 
 ## onecrew mau list
 

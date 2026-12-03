@@ -6,7 +6,7 @@ There may be many more tasks that you don’t intend to complete anymore. There 
 
 <a id="lệnh"></a>
 
-## Orders/Instructions
+## Command syntax
 
 ```
 onecrew --project <repo> --state-root <sổ> owner close <tên việc> --reference "<lời của bạn>" [--dry-run] [--human]
@@ -23,13 +23,13 @@ This command is similar to `plan close --by owner`.
 
 ## Who can run?
 
-It’s just you, in your own terminal. The command is rejected when it’s executed during session AI (Claude Code, Codex…), or during the self-provisioning process AI. The trial run is also rejected during session AI. AI isn’t able to complete any tasks at all.
+Run this from your own terminal. The owner guard also applies to dry runs in AI sessions.
 
 <a id="việc-gì-đóng-được"></a>
 
 ## Which tasks can be closed?
 
-| The state of this matter/thing | `owner close` |
+| Plan status | `owner close` |
 |---|---|
 | Still being proposed/under consideration | Can be closed |
 | Approved. | Can be closed |
@@ -39,7 +39,7 @@ It’s just you, in your own terminal. The command is rejected when it’s execu
 
 There are two other cases that were also rejected. Nothing was recorded regarding those cases.
 
-- It’s a very old thing, created by… OneCrew Before there was a root. `plan-ns:`. The versions OneCrew I still read such things. So, the instructions aren’t written down in those places.
+- Legacy plans created before the `plan-ns:` namespace are read-only for this operation.
 - Incorrect task name.
 
 <a id="sau-khi-đóng-thì-sao"></a>
@@ -47,12 +47,12 @@ There are two other cases that were also rejected. Nothing was recorded regardin
 ## What happens after closure?
 
 - The record also includes an event `plan.closed`. This event is recorded by the owner, your words, the state at the time of recording, and a mark `closed_by: owner_close`.
-- History, evidence, and files remain unchanged. `plan show` and `plan report` can still be read. There is also a line that says “READY”.
-- `plan digest` no longer appears in the list of actions to be performed. It’s listed at the end of the list, under the heading “…Owner Payment”.
-- It seems that the process is now complete. It no longer remains in the “running” or “waiting” state.
+- History, evidence and project files remain available. Plan views identify the work as closed.
+- The digest removes the plan from open work and includes it in the count closed by the owner.
+- The dashboard shows the plan as closed.
 - There’s nothing more that can be done regarding that matter: the engine doesn’t perform any operations at all. `verdict run`, `plan amend`, and `plan approve` all refuse to function.
-- It’s not possible to close it again. The door can’t be opened anymore. If you want to do it again, you need to create a new task.
-- Just keep that up, Hook.
+- Closing is final and does not constitute acceptance. Create a new plan to restart the work.
+- The hook releases the closed plan:
   - Closing the hook read file (`active-plan.json`) records its closed state with the `owner_close` marker. From then on, the hook no longer blocks file edits or command execution in that task's repo, as with an accepted task.
   - The repo operates normally, until you navigate to or enable a hook for some other function related to that repo (`owner approve`, `owner enforce`).
 - The process of responding with “stop” to the questions posed by OneCrew (`owner answer … --choice stop`) remains the same: The hook still refuses any modifications to its repository.
