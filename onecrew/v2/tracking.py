@@ -1760,7 +1760,8 @@ def _untracked(conn, rows, state_root, projects_seen, children=frozenset(), *, p
     projects without a plan in this ledger. Under a project scope the registry contributes only the scoped project's own entry (R2); a
     registry path is matched by the ledger identity (project_identity), so another spelling of a project that has a plan is not listed."""
     from .tracking_activity import execution_state
-    v1 = []
+    from . import tracking_parts
+    v1, numbered = [], {}      # TRANGTHAT: root task id -> the numbers of its runs, read once
     for row in rows:
         if row['request_key'].startswith((namespaces.LEGACY, namespaces.NAMESPACED)) or row['id'] in children: continue
         last = conn.execute("""SELECT created_at, json_extract(payload,'$.phase') AS phase,
@@ -1780,6 +1781,11 @@ def _untracked(conn, rows, state_root, projects_seen, children=frozenset(), *, p
                    'phase': clean(checkpoint.get('phase'), 40) or tracking_text.t('chưa xác định'), 'execution': execution_state(conn, row['id'], checkpoint),
                    'verification': checkpoint.get('verification'), 'acceptance': checkpoint.get('acceptance'),
                    'note': tracking_text.t('Mở Hoạt động để xem các lần giao việc, sửa và review đã ghi trong sổ.')})
+        child = tracking_parts.child_of(row['request_key'])      # TRANGTHAT: the task of a part (or the check) of a run says which run
+        if child:
+            root, run, _ = child
+            if root not in numbered: numbered[root] = tracking_parts.numbers(conn, root)
+            if run in numbered[root]: v1[-1]['run'] = {'root': root, 'number': numbered[root][run][0], 'at': numbered[root][run][1]}
     if not comparison:
         return {'statement': tracking_text.t(STATEMENT), 'other_tasks': v1, 'registry_projects_without_plan': [], 'registry': None, 'hook_sessions': []}
     registry = []
@@ -1967,6 +1973,13 @@ def _find(conn, reader, selector, project_id):
     return rows[0]
 
 
+def _add_parts(conn, row, item):
+    """TRANGTHAT: `parts`, the runs of a plan that was run as parts. A task with no run gets no key: its answer is as before."""
+    from . import tracking_parts
+    parts = tracking_parts.view(conn, row['id'], row['project_id'])
+    if parts: item['parts'] = parts
+
+
 def detail(state_root, selector, *, project_id=None, now=None, timeline_limit=200, reuse_seconds=0, comparison=True):
     """One root in full: nodes, attempts, requests, waits, notices, measured spans (union), ETA or unknown, holds, timeline, evidence keys.
     Everything returned passed the outbound guard. `reuse_seconds` (the server's 2 s polls): the comparison with the project is reused while the
@@ -1987,6 +2000,7 @@ def _detail(state_root, selector, *, project_id=None, now=None, timeline_limit=2
             item = _item(reader, conn, row, now, full=True, timeline_limit=timeline_limit, observe=observe)
             item.update(kind='onecrew-tracking-detail', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
+            _add_parts(conn, row, item)
             return item
     return _observed(read, now, reuse_seconds, stop=True, comparison=comparison)
 
@@ -2006,6 +2020,7 @@ def head(state_root, selector, *, project_id=None, now=None, reuse_seconds=0, co
             item = _item(reader, conn, row, now, observe=observe)
             item.update(kind='onecrew-tracking-head', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
+            _add_parts(conn, row, item)
             return item
     return outward(_observed(read, now, reuse_seconds, comparison=comparison))
 

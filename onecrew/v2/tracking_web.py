@@ -1203,6 +1203,24 @@ details.badge>summary::-webkit-details-marker{display:none}details.badge>summary
 .thead{margin:0 0 4px}.ttop{display:none;align-items:center;gap:8px}@media (max-width:899px){.ttop{display:flex}}.ttop .tsp{flex:1 1 auto}
 #detail #back{display:none;align-items:center;gap:4px;font-size:14px;padding:4px 10px;min-height:0;margin:0 0 4px;border-radius:6px;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);cursor:pointer;font-weight:600}
 @media (max-width:899px){#detail #back{display:inline-flex}}
+#activityjobs .grp-run{font-size:12.5px;font-weight:600;color:var(--ink2);margin:10px 0 2px}
+/* TRANGTHAT: a plan with runs takes the whole width, as the mockup's direction B */
+@media (min-width:900px){main#main[data-view=detail][data-runs="1"]{grid-template-columns:minmax(0,1fr)}main#main[data-view=detail][data-runs="1"] #listpane{display:none}
+main#main[data-runs="1"] #detail{max-width:1120px;margin:0 auto}main#main[data-runs="1"] #detail .ttop{display:flex}main#main[data-runs="1"] #detail #back{display:inline-flex}}
+.b-dau{display:flex;flex-wrap:wrap;gap:16px 32px;margin:8px 0 24px;padding:0 0 16px;border-bottom:1px solid var(--rule)}.b-say{flex:1 1 520px;min-width:0;overflow-wrap:anywhere}
+.b-line{margin:0 0 12px;font-size:18px;line-height:1.4}.b-ai{font-size:15px}.b-muc,.b-lead,.b-def{margin:0 0 12px;max-width:76ch;color:var(--ink2)}.b-kq{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0 0 12px}
+.b-can{flex:0 1 300px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:12px 18px;border-radius:0 12px 12px 0;background:var(--pen-bg);box-shadow:inset 3px 0 0 var(--pen);color:var(--ink);text-decoration:none}.b-can .h{font-size:18px;font-weight:650;color:var(--pen)}
+.b-sec{margin:0 0 24px}#detail .b-h{font-size:18px;font-weight:650;margin:0 0 8px;color:var(--ink)}.b-sec .lnk{display:inline-flex;align-items:center;gap:4px;min-height:36px;color:var(--run);font-weight:600;font-size:13px}
+.rst{display:inline-block;padding:1px 9px;border-radius:6px;font-size:13px;font-weight:600;white-space:nowrap}.rst.ok{background:var(--ok-bg);color:var(--ok)}.rst.fail{background:var(--fail-bg);color:var(--fail)}.rst.stop{background:var(--pen-bg);color:var(--pen)}.rst.idle{background:var(--idle-bg);color:var(--ink2)}
+.b-relay{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:0 28px;list-style:none;margin:0;padding:0}.b-relay>li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:12px 0;border-top:3px solid var(--ink2)}
+.r-who{font-weight:650}.r-parts{list-style:none;align-self:stretch;margin:0;padding:0}.r-parts>li{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:6px 0 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}.r-parts>li:last-child{border-bottom:0}.r-parts b{flex:1 1 60%}.money{font-weight:650;font-variant-numeric:tabular-nums}
+.mx-wrap{overflow-x:auto}table.mx{width:100%;border-collapse:collapse;font-size:13px}table.mx th,table.mx td{padding:10px 12px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+table.mx thead th{font-size:12px;color:var(--ink2);border-bottom:1px solid var(--ink2)}table.mx thead th span{display:block;font-weight:400}table.mx thead th.stop span{color:var(--pen)}table.mx td .c{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+table.mx td.t,table.mx th.t{text-align:right}table.mx td.bad{background:var(--fail-bg)}table.mx tfoot th,table.mx tfoot td{border-bottom:0}table.mx tfoot tr.k th,table.mx tfoot tr.k td{border-top:1px solid var(--ink2)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:899px){.b-line{font-size:15px}.b-can{flex:1 1 100%}.b-relay{grid-template-columns:minmax(0,1fr)}.b-relay>li{border-top:0;border-left:3px solid var(--ink2);padding:8px 0 12px 14px}
+.mx-wrap{overflow:visible}table.mx,table.mx tbody,table.mx tfoot,table.mx tr,table.mx th,table.mx td{display:block}table.mx thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+table.mx tr{padding:8px 0;border-bottom:1px solid var(--rule)}table.mx th,table.mx td{padding:2px 0;border:0}table.mx td.e{display:none}table.mx td.t{text-align:left}table.mx td[data-th]::before{content:attr(data-th);display:block;font-size:12px;font-weight:600;color:var(--ink2)}}
 .xbtn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;min-height:0;padding:0;border-radius:6px;border:1px solid var(--rule);background:transparent;color:var(--ink2);cursor:pointer}
 #detail .thead h2{font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-.01em;margin:2px 0 6px;overflow-wrap:anywhere;color:var(--ink)}
 .tmeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 10px;font-size:13px;color:var(--ink2)}
@@ -1405,7 +1423,7 @@ function loadHead(sel){var tok=++headToken;      // UIMOCK D4: the root as the l
   .catch(function(){if(tok!==headToken||!sameSel(sel,selected))return;if(!headOf(sel)&&!mine()){deepWanted=true;loadDetail('select')}})}
 function wantDeep(){if(!selected||mine())return;if(deepWanted&&reading())return;deepWanted=true;var v=viewData();if(v){var s=snapshot();renderDetail(v);restore(s)}dind();loadDetail('deep')}
 function thead(d){var u=updatedOf(d),q=urlOf({plan:d.selector,project:d.project_id,so:selected&&selected.so});
-  return '<div class="thead"><div class="ttop"><button type="button" id="back">‹ Quay lại</button><span class="tsp"></span><button type="button" id="close" class="xbtn" title="Đóng việc này" aria-label="Đóng việc này">'+ic('x','sm')+'</button></div>'
+  return '<div class="thead"><div class="ttop">'+(d.parts?'<button type="button" id="back">‹ Công việc</button>':'<button type="button" id="back">‹ Quay lại</button>')+'<span class="tsp"></span><button type="button" id="close" class="xbtn" title="Đóng việc này" aria-label="Đóng việc này">'+ic('x','sm')+'</button></div>'
     +'<h2 id="dtitle" data-k="dtitle" tabindex="-1">'+esc(fullName(d))+'</h2>'
     +'<p class="tmeta"><span data-state="'+stateKey(d)+'">'+stateIcon(d,'sm')+esc(statusWord(d))+'</span><span title="'+esc(d.project||'')+'">'+ic('box','sm')+esc(projName(d.project))+'</span>'
     +(u?'<span title="Cập nhật '+when(u)+'">'+ic('clock','sm','','Cập nhật')+'<time data-ago="'+esc(u)+'">'+agoShort(u)+'</time></span>':'')
@@ -1482,7 +1500,16 @@ function paintJobs(){
   var sort=$('#sort').value;if(sort==='created'||sort==='updated')jobs.sort(function(a,b){return sort==='created'?String(a.created_at||'').localeCompare(String(b.created_at||'')):String(b.updated_at||'').localeCompare(String(a.updated_at||''))});
   var names={};jobs.forEach(function(t){var n='$'+(t.title||t.key||t.id);names[n]=(names[n]||0)+1});
   function jobLabel(t){var n=t.title||t.key||t.id,where=String(t.project||'').split(/[\\\/]/).filter(Boolean).pop();return names['$'+n]>1&&where?n+' · '+where:n}   // equal titles: the project's folder name, never the path
-  var html=jobs.length?'<h2>Công việc của agent</h2>'+jobs.map(function(t){return activityHref(t,jobLabel(t),t.needs_owner?'Cần bạn':jobStatus(t.execution))}).join(''):'';
+  function row(t){return activityHref(t,jobLabel(t),t.needs_owner?'Cần bạn':jobStatus(t.execution))}
+  // TRANGTHAT: the tasks of a run sit together under its number and start time, in the order of the runs; every other task is listed as before
+  var plain=jobs.filter(function(t){return !t.run}),groups={},order=[];
+  jobs.forEach(function(t){if(!t.run)return;var k=t.run.root+':'+t.run.number;if(!groups[k]){groups[k]={run:t.run,rows:[],project:String(t.project||'').split(/[\\\/]/).filter(Boolean).pop()};order.push(k)}groups[k].rows.push(t)});
+  var firstAt={};order.forEach(function(k){var r=groups[k].run;if(!firstAt[r.root]||String(r.at)<firstAt[r.root])firstAt[r.root]=String(r.at)});
+  order.sort(function(a,b){var x=groups[a].run,y=groups[b].run;return firstAt[x.root].localeCompare(firstAt[y.root])||x.root.localeCompare(y.root)||x.number-y.number});
+  var roots=Object.keys(firstAt).length;
+  var html=jobs.length?'<h2>Công việc của agent</h2>'+plain.map(row).join('')+order.map(function(k){var g=groups[k];
+    g.rows.sort(function(a,b){return String(a.title||'').localeCompare(String(b.title||''))});
+    return '<div data-nhom-luot="'+esc(g.run.number)+'"><h3 class="grp-run">'+RW.rwRunCap+esc(g.run.number)+' · '+esc(clock(g.run.at))+(roots>1&&g.project?' · '+esc(g.project):'')+'</h3>'+g.rows.map(row).join('')+'</div>'}).join(''):'';
   box.hidden=!jobs.length;if(box.innerHTML!==html)box.innerHTML=html;return jobs.length}
 function agentPaths(){var map={};((last.list&&last.list.projects)||[]).forEach(function(p){if(p.project_id)map[p.project_id]=p.path});
   (last.projects||[]).forEach(function(p){(p.tasks||[]).forEach(function(t){if(t.project_id)map[t.project_id]=p.path})});return map}
@@ -1718,14 +1745,83 @@ function renderJobActivity(d){
     +'<div class="act-facts"><span data-execution="'+esc(d.execution)+'">Worker · '+esc(jobStatus(d.execution))+'</span>'
     +[d.verification&&'Kiểm chứng chính thức · '+jobStatus(d.verification),d.acceptance&&'Nghiệm thu · '+jobStatus(d.acceptance)].filter(Boolean).map(function(v){return '<span>'+esc(v)+'</span>'}).join('')+'</div>'+jobDeep(d)+'</section>';
   $('#detail').innerHTML=html}
+// TRANGTHAT: a plan that was run as parts shows, in place of the four tiles, its head, who gave work to whom, and its runs (mockup, direction B).
+// Every word taken from the ledger goes through esc(); what the ledger does not hold is said as such.
+var RW={rwGoal:'Mục tiêu ghi trong sổ: ',rwAgents:' phiên AI',rwWorked:' làm trong ',rwRecorded:'đã ghi ',rwNone:'chưa ghi trong sổ',rwLead:'Điều phối là lệnh bộ chạy, không phải phiên AI.',
+  rwCheck:'Kiểm của lượt',rwPass:'Đạt',rwFail:'Trượt',rwStop:'Bị dừng',rwUnknown:'Chưa rõ',rwNoCheck:'không chạy',rwAt:'ở ',rwRun:'lượt ',rwRunCap:'Lượt ',rwAnd:' và ',rwNoPass:'Chưa lượt nào kiểm Đạt',
+  rwSessTok:'Token của phiên gắn việc: ',rwCutTok:'Token của phần bị dừng: ',rwTok:' token',rwTin:'vào ',rwTout:'ra ',rwTcw:'ghi đệm ',rwTcr:'đọc đệm ',rwNeed:'Cần bạn',rwSec:' giây',
+  rwWho:'Ai giao việc cho ai',rwWhoLead:'Trao đổi ở đây là lời giao của điều phối và lời trả của từng phiên AI. Các phiên AI này không nói chuyện với nhau.',rwLeadName:'Điều phối',
+  rwGave:'giao việc ',rwTimes:' lần, nhận ',rwReplies:' lời trả',rwAll:'Xem mọi lượt ở trang Phiên',rwSee:'Xem trao đổi',rwRuns:'Lượt chạy',
+  rwDef:'Lượt là một lần điều phối giao một đợt phần cho các phiên AI. Các phần trong đợt chạy song song; xong thì gộp lại và kiểm một lần (Kiểm của lượt).',
+  rwPartCol:'Phần',rwMoneyCol:'Tiền đã ghi',rwTotal:'Tổng',rwTotalNote:'tiền của các lời trả; token không cộng vào tiền',rwNotSent:'không giao',
+  rwDone:'Xong',rwFailed:'Có lỗi',rwOutside:'Sửa ngoài phạm vi',rwNoChange:'Không sửa gì',rwPartOpen:'Đang chạy',rwCut:'bị dừng giữa chừng',rwAnswered:'trả lời sau ',rwMoney:'tiền: ',rwWhy:'lý do dừng: ',rwTokens:'token: ',
+  rwRecovered:'đã khôi phục',rwRunStopped:'bị dừng',rwRunFailed:'không đạt',rwRunOpen:'chưa xong',rwCheckStopped:', lượt bị dừng',
+  cInterrupted:'bị ngắt',cError:'lỗi bộ chạy',cRestart:'máy khởi động lại',cController:'tiến trình điều phối đã dừng',cUnknown:'không rõ',
+  xTimeout:'hết giờ',xDeadline:'quá hạn',xCancelled:'bị hủy',xPaused:'tạm dừng',xOutput:'quá giới hạn đầu ra',xRecovery:'bị dừng khi khôi phục',xMerge:'gộp bị xung đột'};
+function runCause(c){var m={interrupted:RW.cInterrupted,error:RW.cError,machine_restarted:RW.cRestart,controller_ended:RW.cController,unknown:RW.cUnknown};return c?m[c]||c:''}
+function runReason(c){var m={timeout:RW.xTimeout,deadline:RW.xDeadline,cancelled:RW.xCancelled,paused:RW.xPaused,output_limit:RW.xOutput,stopped_by_recovery:RW.xRecovery,merge_conflict:RW.xMerge};return c?m[c]||c:''}
+function runTok(t){if(!t)return RW.rwNone;var a=t.input||0,b=t.output||0,c=t.cache_write||0,e=t.cache_read||0;return (a+b+c+e)+RW.rwTok+' ('+RW.rwTin+a+', '+RW.rwTout+b+', '+RW.rwTcw+c+', '+RW.rwTcr+e+')'}
+function runMoney(list){return list.length?list.map(function(m){return m.unit==='usd'?m.total.toFixed(4).replace('.',',')+' USD':(Math.round(m.total*1e6)/1e6)+' '+(m.unit||'')}).join(' + '):RW.rwNone}
+function runSpent(parts){var out=[];parts.forEach(function(x){if(typeof x.spent!=='number')return;var m=out.filter(function(o){return o.unit===x.unit})[0];if(!m)out.push(m={unit:x.unit,total:0});m.total+=x.spent});return out}
+function runDur(s){if(typeof s!=='number')return RW.rwNone;return s<10?String(Math.round(s*10)/10).replace('.',',')+RW.rwSec:s<60?Math.round(s)+RW.rwSec:hms(s)}
+function runList(items){return items.length>1?items.slice(0,-1).join(', ')+RW.rwAnd+items[items.length-1]:items.join('')}
+function runChip(tone,word){return '<span class="rst '+tone+'">'+esc(word)+'</span>'}
+function runPartChip(x,run){
+  if(x.state==='done')return runChip('ok',RW.rwDone);if(x.state==='interrupted')return runChip('stop',RW.rwStop);
+  if(x.state==='failed')return runChip('fail',RW.rwFailed);if(x.state==='outside_scope')return runChip('fail',RW.rwOutside);if(x.state==='no_change')return runChip('idle',RW.rwNoChange);
+  return runChip('idle',run.state==='running'?RW.rwPartOpen:RW.rwUnknown)}
+function runCheckChip(c){return c.state==='passed'?runChip('ok',RW.rwPass):c.state==='failed'?runChip('fail',RW.rwFail):c.state==='stopped'?runChip('stop',RW.rwStop):runChip('idle',RW.rwUnknown)}
+function runParts(p){var names={},ids=[];p.runs.forEach(function(r){r.parts.forEach(function(x){var k='$'+x.part;if(!(k in names)){names[k]={id:x.part,title:null,ran:false,all:[],state:null,run:null};ids.push(k)}
+    var n=names[k];if(x.title)n.title=x.title;if(x.attempt)n.ran=true;n.all.push(x);n.state=x;n.run=r})});
+  return ids.map(function(k){var n=names[k];n.label=n.title?n.id+' · '+n.title:n.id;return n})}
+function runBlocks(d){
+  var p=d.parts,parts=runParts(p),agents=parts.filter(function(n){return n.ran}),q=urlOf({plan:d.selector,project:d.project_id,so:typeof selected!=='undefined'&&selected?selected.so:''});
+  function link(extra,word){return '<a class="lnk" href="'+esc('/sessions'+q+extra)+'">'+ic('robot','sm')+esc(word)+'</a>'}
+  var passed=p.passed_runs.map(function(n){return RW.rwRun+n}),needs=d.needs_user||[];
+  var h='<div class="b-dau" data-dau-trang><div class="b-say"><p class="b-muc">'+RW.rwGoal+'"'+esc(d.goal||d.headline||'')+'"</p>'
+    +'<p class="b-line"><span><b>'+p.agents+RW.rwAgents+'</b> <span class="b-ai">('+esc(agents.map(function(n){return n.label}).join(', '))+')</span>'+RW.rwWorked+'<b>'+runDur(p.seconds)+'</b>, '+RW.rwRecorded+'<b>'+esc(runMoney(p.spent))+'</b>.</span></p>'
+    +'<p class="b-muc">'+RW.rwLead+'</p>'
+    +'<p class="b-kq">'+RW.rwCheck+' '+(passed.length?runChip('ok',RW.rwPass)+'<span>'+RW.rwAt+esc(runList(passed))+'.</span>':runChip('idle',RW.rwNoPass))+'</p>'
+    +'<p class="b-muc">'+RW.rwSessTok+(p.sessions.length?p.sessions.map(function(s){return esc(s.model||RW.cUnknown)+': '+runTok(s.tokens)}).join('; '):RW.rwNone)+'</p></div>'
+    +(needs.length?'<a class="b-can" href="#needs"><span class="h">'+RW.rwNeed+'</span>'+needs.map(function(n){return '<span>'+esc(needTitle(n))+'</span>'}).join('')+'</a>':'')+'</div>';
+  var given=0,replies=0;p.runs.forEach(function(r){r.parts.forEach(function(x){if(x.attempt)given++;if(x.answered)replies++})});
+  var range=RW.rwRunCap+(p.runs.length>1?'1–'+p.runs.length:'1')+' · '+p.agents+RW.rwAgents+'.';
+  h+='<section class="b-sec" data-cay><h3 class="b-h">'+RW.rwWho+'</h3><p class="b-lead">'+range+' '+RW.rwWhoLead+'</p><ol class="b-relay">'
+    +'<li><span class="r-who">'+RW.rwLeadName+'</span><span>'+RW.rwGave+given+RW.rwTimes+replies+RW.rwReplies+'</span>'+link('&runs='+encodeURIComponent(d.id),RW.rwAll)+'</li>'
+    +'<li><span class="r-who">'+p.agents+RW.rwAgents+'</span><ul class="r-parts">'+parts.map(function(n){
+      return '<li data-phan="'+esc(n.id)+'"><b>'+esc(n.label)+'</b>'+runPartChip(n.state,n.run)+'<span class="money">'+esc(runMoney(runSpent(n.all)))+'</span>'+link('&runs='+encodeURIComponent(d.id)+'&part='+encodeURIComponent(n.id),RW.rwSee)+'</li>'}).join('')+'</ul></li></ol></section>';
+  var head=p.runs.map(function(r){var words=[];
+    if(r.state==='interrupted')words.push(RW.rwRunStopped);else if(r.state==='failed')words.push(RW.rwRunFailed);else if(r.state==='running')words.push(RW.rwRunOpen);
+    if(r.cause)words.push(runCause(r.cause));if(r.recovered)words.push(RW.rwRecovered);
+    return '<th scope="col"'+(r.state==='done'?'':' class="stop"')+'>'+RW.rwRunCap+r.number+' · '+esc(clock(r.started_at))+(words.length?'<span>'+esc(words.join(' · '))+'</span>':'')+'</th>'}).join('');
+  var cut=[];
+  var body=parts.map(function(n){return '<tr><th scope="row">'+esc(n.label)+'</th>'+p.runs.map(function(r){
+      var x=r.parts.filter(function(y){return y.part===n.id})[0],at=esc(n.id+':'+r.number);
+      if(!x)return '<td class="e" data-o="'+at+'"><span class="vh">'+RW.rwNotSent+'</span></td>';
+      var lost=x.state==='interrupted'||x.state==='unknown'&&r.state!=='running',cell='<span class="c">'+runPartChip(x,r)
+        +(x.state==='interrupted'?'<span>'+RW.rwCut+'</span>':x.state==='done'&&typeof x.seconds==='number'?'<span>'+RW.rwAnswered+runDur(x.seconds)+'</span>':'')+'</span>';
+      if(typeof x.spent==='number')cell+='<span class="c mut">'+esc(runMoney(runSpent([x])))+'</span>';else if(lost)cell+='<span class="c mut">'+RW.rwMoney+RW.rwNone+'</span>';
+      if(x.reason||lost)cell+='<span class="c mut">'+RW.rwWhy+esc(x.reason?runReason(x.reason):RW.rwNone)+'</span>';
+      if(x.tokens){cell+='<span class="c mut">'+runTok(x.tokens)+'</span>';cut.push(RW.rwRun+r.number+' '+n.id+': '+runTok(x.tokens))}else if(lost)cell+='<span class="c mut">'+RW.rwTokens+RW.rwNone+'</span>';
+      return '<td data-o="'+at+'" data-th="'+RW.rwRunCap+r.number+'"'+(x.state==='done'?'':' class="bad"')+'>'+cell+'<span class="c">'+link('&session='+encodeURIComponent(r.key)+'&part='+encodeURIComponent(n.id),RW.rwSee)+'</span></td>'}).join('')
+    +'<td class="t" data-th="'+RW.rwMoneyCol+'">'+esc(runMoney(runSpent(n.all)))+'</td></tr>'}).join('');
+  var checks=p.runs.map(function(r){var c=r.check;return '<td data-th="'+RW.rwRunCap+r.number+'">'
+    +(c.state==='none'?RW.rwNoCheck+(r.state==='interrupted'?RW.rwCheckStopped:''):runCheckChip(c)+(typeof c.seconds==='number'?' '+runDur(c.seconds):''))+'</td>'}).join('');
+  var note=[RW.rwTotalNote];if(cut.length)note.push(RW.rwCutTok+cut.join('; '));
+  note.push(RW.rwSessTok+(p.sessions.length?p.sessions.map(function(s){return (s.model||RW.cUnknown)+': '+runTok(s.tokens)}).join('; '):RW.rwNone));
+  h+='<section class="b-sec" data-luot><h3 class="b-h">'+RW.rwRuns+'</h3><p class="b-def">'+RW.rwDef+'</p><div class="mx-wrap"><table class="mx"><thead><tr><th scope="col">'+RW.rwPartCol+'</th>'+head+'<th scope="col" class="t">'+RW.rwMoneyCol+'</th></tr></thead>'
+    +'<tbody>'+body+'</tbody><tfoot><tr class="k"><th scope="row">'+RW.rwCheck+'</th>'+checks+'<td class="e"></td></tr>'
+    +'<tr class="sum"><th scope="row">'+RW.rwTotal+'</th><td class="mut" colspan="'+p.runs.length+'">'+note.map(esc).join('<br>')+'</td><td class="t" data-th="'+RW.rwTotal+'">'+esc(runMoney(p.spent))+'</td></tr></tfoot></table></div></section>';
+  return h}
 function renderDetail(d){   // UIMOCK: the task's head (title, a short line with icons), the four tiles, the reader's decisions, then "Xem sâu"
+  var main=$('#main');if(main&&main.setAttribute)main.setAttribute('data-runs',d&&d.parts&&!(selected&&selected.job)?'1':'0');   // TRANGTHAT: a plan with runs takes the whole width
   if(selected&&selected.job){renderJobActivity(d);return}
   var P=d.evidence_index?prov(d):null;
   var h=[thead(d)];
   if(detailError&&mine())h.push('<div id="dstatus" class="dstatus stale" role="status" data-state="stale" data-k="dstatus" tabindex="-1">Chi tiết chưa cập nhật từ '+clockMs(detailOkAt)+': lỗi tải chi tiết ('+esc(detailError.message)+', lần thử gần nhất <span id="dlast">'+clockMs(detailError.last)+'</span>); đang hiện dữ liệu lúc '+(d.generated_at?clock(d.generated_at):clockMs(detailOkAt))+'. Mẫu lệnh trả lời bên dưới là của lúc đó: nếu câu hỏi đã được trả lời hoặc đổi bản, OneCrew từ chối lệnh nhờ --revision. <span id="dnote" data-cap="1">'+cap(noteHtml())+'</span>.</div>');
   if(detailError&&!mine())h.push('<div id="dstatus" class="dstatus err" role="status" data-state="error" data-k="dstatus" tabindex="-1">Chưa đọc được chi tiết đầy đủ của việc này ('+esc(detailError.message)+') từ '+clockMs(detailError.since)+', lần thử gần nhất <span id="dlast">'+clockMs(detailError.last)+'</span>; <span id="dnote">'+noteHtml()+'</span>. Bốn ô dưới đây là dữ liệu của danh sách.</div>');
   var needs=d.needs_user||[],nq=needs.filter(function(n){return n.kind==='request'}).length,nother=needs.length-nq;
-  h.push(taskTiles(d));                                                                  // UIMOCK: Đầu ra / Còn tin được? / Bước tiếp / Bạn quyết
+  h.push(d.parts?runBlocks(d):taskTiles(d));                                             // UIMOCK: Đầu ra / Còn tin được? / Bước tiếp / Bạn quyết; TRANGTHAT: the runs instead
   var done=d.status.kind==='done';
   var nowKeys={};needs.forEach(function(n){nowKeys[needKey(n)]=n});
   if(copied&&!copiedStillValid(copied,d))copied=null;      // R7-1: feedback of a command this data no longer offers (binding lost, other runtime/state) is dropped, never shown again

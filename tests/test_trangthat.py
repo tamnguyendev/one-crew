@@ -80,6 +80,14 @@ class World:
         with patch.dict(adapters.TABLE, {'fake-credits': fake_adapter()[1]}):
             self.approved(bonoi.execution(workers='fake-credits'), name)
 
+    def proposed(self, name, goal):
+        """A plan that waits for the owner: proposed, never approved, never run."""
+        self.goal = goal
+        with patch.dict(adapters.TABLE, {'fake-credits': fake_adapter()[1]}):
+            raw = self.raw(bonoi.execution(workers='fake-credits'))
+            raw['scope'] = {'owned': list(bonoi.OWNED)}
+            self.propose(raw, name)
+
     def state(self, name):
         with self.ledger.transaction() as conn:
             return plans.derive(self.ledger, conn, name)
@@ -154,6 +162,7 @@ class TestTrangThat(unittest.TestCase):
         cls.third = world.run('P1', world.doc(('p3', ['c.txt'], order('P3', write={'c.txt': 'new\n'}))))
         if (cls.first['state'], cls.third['state']) != ('done', 'done'): raise AssertionError(f'set-up runs: {cls.first} {cls.third}')
         cls.feed_lead_session()
+        world.proposed('P2', 'Việc thử thứ hai, chờ duyệt')
         keep_vietnamese(world.ledger.state_root)
         cls.server = Served(world.ledger.state_root)
         cls.server.__enter__()
@@ -456,7 +465,84 @@ class TestTrangThat(unittest.TestCase):
                 launch = executors.Dispatcher().send(adapters.TABLE['claude-code'], 'open_unattended', {'model': 'm'})
             self.assertIs(launch['partial'], launch_partial)
 
+    # ---- P1: the runs on the task page and in the work list ----------------------------------------------------------------
+    def test_task_answer_lists_runs_in_order(self):
+        runs = self.parts(self.task_answer())['runs']
+        self.assertEqual([r['number'] for r in runs], [1, 2, 3])
+        self.assertEqual([r['run'] for r in runs], [self.first['run'], self.second, self.third['run']])
+        self.assertEqual([[p['part'] for p in r['parts']] for r in runs], [['p1', 'p2'], ['p3'], ['p3']])
+        self.assertEqual((runs[1]['state'], runs[1]['recovered']), ('interrupted', True))
+        self.assertNotEqual(runs[1]['parts'][0]['state'], 'done')
+        self.assertEqual(runs[0]['check']['state'], 'passed')
+        self.assertIn(runs[1]['check']['state'], ('none', 'stopped'))
+        self.assertEqual(runs[2]['check']['state'], 'passed')
+        self.assertEqual([json.loads(p['brief'])['tag'] for p in runs[0]['parts']], ['GIAO-P1', 'GIAO-P2'])
+        self.assertTrue(all(p['task_id'] for r in runs for p in r['parts']), 'each part names its child task')
+
+    def test_task_answer_counts_ai_sessions_and_money(self):
+        parts = self.parts(self.task_answer())
+        self.assertEqual(parts['agents'], 3)
+        self.assertEqual(parts['passed_runs'], [1, 3])
+        recorded = sum(p['spent'] for _, p in self.world.events('P1', 'parts.part_finished') if p['spent'] is not None)
+        self.assertEqual({s['unit']: s['total'] for s in parts['spent']}['credits'], recorded)
+        self.assertGreater(parts['seconds'], 0)
+
+    def test_task_page_head_answers_at_a_glance(self):
+        page = self.detail_page(self.task_answer())
+        self.assertIn('id="back">‹ Công việc</button>', page)
+        head = self.text(self.block(page, 'data-dau-trang'))
+        for word in (GOAL, '3 phiên AI', 'p1', 'p2', 'p3', 'lượt 1', 'lượt 3', 'Đạt'):
+            with self.subTest(word=word):
+                self.assertIn(word, head)
+        # the page is first drawn from the light answer (?part=head): it carries the runs too
+        light = json.loads(self.get(f'/api/task?plan=P1&project_id={self.world.ledger.project_id}&part=head'))
+        self.assertIn('3 phiên AI', self.text(self.block(self.detail_page(light), 'data-dau-trang')))
+
+    def test_task_page_shows_who_gave_work_to_whom(self):
+        tree = self.block(self.detail_page(self.task_answer()), 'data-cay')
+        links = re.findall(r'href="(/sessions\?[^"]*)"', tree)
+        for part in ('p1', 'p2', 'p3'):
+            with self.subTest(part=part):
+                self.assertIn(part, self.text(tree))
+                self.assertEqual(len([x for x in links if x.endswith(f'&amp;part={part}')]), 1, links)
+
+    def test_task_page_runs_table(self):
+        table = self.block(self.detail_page(self.task_answer()), 'data-luot')
+        words = self.text(table)
+        self.assertIn('Lượt là một lần điều phối giao một đợt phần', words)
+        for number in (1, 2, 3):
+            self.assertIn(f'Lượt {number} ·', words)
+        self.assertIn('Kiểm của lượt', words)
+        self.assertIn('Tổng', words)
+        self.assertIn('bị dừng', self.text(self.block(table, 'data-o="p3:2"')))
+        for cell in ('p1:2', 'p1:3'):
+            self.assertEqual(self.text(self.block(table, f'data-o="{cell}"')), 'không giao', 'a part that did not run in a run: an empty cell')
+
+    def test_work_list_groups_children_by_run(self):
+        overview = json.loads(self.get('/api/overview'))
+        drawn = self.script('(last=DATA,paintJobs(),box.innerHTML)', 'DATA', overview)
+        self.assertEqual(re.findall(r'data-nhom-luot="(\d+)"', drawn), ['1', '2', '3'], drawn[:600])
+        groups = {n: self.text(self.block(drawn, f'data-nhom-luot="{n}"')) for n in (1, 2, 3)}
+        self.assertTrue(all(w in groups[1] for w in ('Lượt 1 ·', 'p1', 'p2')), groups[1])
+        self.assertTrue('p3' in groups[2] and 'p3' in groups[3] and 'p1 ·' not in groups[2] + groups[3], groups)
+
+    def test_new_page_words_have_english(self):
+        from onecrew.v2 import tracking_text, tracking_web
+        self.assertIn('var RW={', tracking_web.PAGE, 'the page has no words of its own for runs')
+        table = tracking_web.PAGE[tracking_web.PAGE.index('var RW={'):tracking_web.PAGE.index('function runCause')]
+        words = re.findall(r"\b(\w+):'([^']*)'", table)
+        self.assertGreater(len(words), 50)
+        self.assertEqual([w for w in words if f"{w[0]}:'{w[1]}'" not in tracking_text.PAGE], [])
+
     # ---- controls ----------------------------------------------------------------------------------------------------------
+    def test_task_without_runs_is_unchanged(self):
+        answer = self.task_answer('P2')      # proposed only, never run
+        self.assertNotIn('parts', answer)
+        html = self.detail_page(answer)
+        self.assertNotIn('data-dau-trang', html)
+        self.assertNotIn('data-luot', html)
+        self.assertIn('id="back">‹ Quay lại</button>', html)
+
     def test_parts_without_title_keep_their_records(self):
         started = self.only(self.world.events('P1', 'parts.started'), run=self.first['run'])
         self.assertEqual([sorted(p) for p in started['parts']], [['files', 'id'], ['files', 'id']])

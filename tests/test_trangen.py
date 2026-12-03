@@ -39,10 +39,10 @@ WORDS = {
            'impact': 'Phần lưu trữ chờ câu trả lời.', 'a': 'Bảy ngày', 'b': 'Ba mươi ngày', 'job': 'Kiểm nhật ký máy bơm', 'quote': 'Hãy đọc đồng hồ'},
 }
 # taken on the base 5320fe6 by running these cases there (a pass on the base proves them), on the machine empty_machine() gives them
-BASE_VI = ('310e7fbc01c4a9c3 90ef06fd59e0d118 002a40e74a3842c0 f2a45ed16ed12ae3 ed5068951f4af349 de5b239d2edd9cfd 6b43d3661b85ffc5 '
+BASE_VI = ('ad1c30b231ffd4b2 90ef06fd59e0d118 002a40e74a3842c0 f2a45ed16ed12ae3 ed5068951f4af349 de5b239d2edd9cfd 6b43d3661b85ffc5 '
            'df0dc17273b1acec 6f865978457952ef f3a10a0a974aefba')
 BASE_CLI = 'c39fb005d3055704 d8b0deedf755a1c4 6b43d3661b85ffc5'
-BASE_PAGE = 'fda2a3a2af3c59802fd2ceca208f63049a048056fb762451210c62bb52fe2b54'
+BASE_PAGE = '94013871597f1ce994fb46e41cc51305a44c3fad486143fe48f938776d0b123b'
 
 
 def vi_spots(text):

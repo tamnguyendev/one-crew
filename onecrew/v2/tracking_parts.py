@@ -1,0 +1,117 @@
+"""TRANGTHAT P1: the runs of one plan, read from what its ledger already holds. Read-only: nothing here writes.
+
+A run is one `parts run`; runs are numbered in the order of their `parts.started` rows. Everything comes from the plan's anchor task (the parts.*
+rows, the hand-overs and replies of the parts, the token rows of the sessions bound to the plan) and from the ids of its child tasks. What the
+ledger does not hold stays None: the page says it is not recorded. Tokens are never turned into money and never added to what was spent.
+"""
+import datetime as dt
+import json
+import re
+
+CHILD = re.compile(r'wf:(.+):parts-(r[0-9a-f]{8})-([a-z][a-z0-9-]*):g1$')     # the request key of the task of one part (or of the check) of one run
+KINDS = ('parts.started', 'parts.part_finished', 'parts.merged', 'parts.checked', 'parts.finished', 'parts.recovered', 'parts.exchange',
+         'hook.exchange', 'hook.usage')
+# what the runner records of a part -> what the page tells apart
+STATES = {'done': 'done', 'failed': 'failed', 'unknown': 'unknown', 'outside_scope': 'outside_scope', 'no_change': 'no_change',
+          'stopped': 'interrupted', 'not_started': 'failed'}
+
+
+def _part(ident, title, model):
+    return {'part': ident, 'task_id': None, 'attempt': None, 'state': 'unknown', 'seconds': None, 'spent': None, 'unit': None, 'model': model,
+            'brief': None, 'answered': False, 'title': title, 'reason': None, 'tokens': None}
+
+
+def _span(start, end):
+    try: return round((dt.datetime.fromisoformat(end) - dt.datetime.fromisoformat(start)).total_seconds(), 3)
+    except (TypeError, ValueError): return None
+
+
+def child_of(request_key):
+    """(root task id, run, part or 'check') of the task of a part, or None for any other task."""
+    found = CHILD.match(request_key or '')
+    return found.groups() if found else None
+
+
+def numbers(conn, root):
+    """run -> (its number, when it started), for the runs of one plan."""
+    rows = conn.execute("SELECT payload FROM events WHERE task_id=? AND kind='parts.started' ORDER BY seq", (root,))
+    return {p['run']: (n, p.get('at')) for n, p in enumerate((json.loads(r[0]) for r in rows), 1)}
+
+
+def view(conn, root, project_id):
+    """The runs of the plan whose anchor task is `root`, or None when no run was ever started on it."""
+    marks = ','.join('?' for _ in KINDS)
+    events = [(r[0], json.loads(r[1])) for r in conn.execute(f'SELECT kind, payload FROM events WHERE task_id=? AND kind IN ({marks}) ORDER BY seq',
+                                                              (root, *KINDS))]
+    if not any(kind == 'parts.started' for kind, _ in events): return None
+    runs, sessions, totals = {}, {}, {}
+    for kind, p in events:
+        if kind == 'parts.started':
+            runs[p['run']] = {'number': len(runs) + 1, 'run': p['run'], 'started_at': p.get('at'), 'finished_at': None, 'state': 'running',
+                              'recovered': False, 'cause': None, 'check': {'state': 'none', 'seconds': None},
+                              'parts': {i['id']: _part(i['id'], i.get('title'), p.get('model')) for i in p['parts']}}
+            continue
+        if kind == 'hook.usage':
+            sessions[p.get('session')] = {'session': p.get('session'), 'model': p.get('model'), 'tokens': p.get('tokens')}     # the latest row wins
+            continue
+        if kind == 'hook.exchange':
+            run = runs.get(p.get('session'))
+            if run is None: continue            # a message between sessions, not a hand-over or reply of a part
+            told = p.get('direction') == 'delegate'
+            part = run['parts'].get(((p.get('to') if told else p.get('from')) or {}).get('id'))
+            if part is None: continue
+            if told: part['brief'] = p.get('text')
+            elif p.get('label') != 'stderr': part['answered'] = True      # what a failed part left on stderr is not its reply
+            part['attempt'] = part['attempt'] or (p.get('host') or {}).get('attempt')
+            continue
+        run = runs.get(p.get('run'))
+        if run is None: continue
+        if kind == 'parts.exchange':          # a run of an older release
+            part = run['parts'].get(p.get('part'))
+            if part is None: continue
+            if p.get('direction') == 'to_part': part['brief'] = p.get('text')
+            else: part['answered'] = True
+            part['attempt'] = part['attempt'] or p.get('attempt')
+        elif kind == 'parts.part_finished':
+            part = run['parts'].get(p.get('part'))
+            if part is None: continue
+            part.update(state=STATES.get(p.get('state'), 'unknown'), attempt=p.get('attempt') or part['attempt'], seconds=p.get('seconds'),
+                        spent=p.get('spent'), unit=p.get('unit'), reason=p.get('reason'), tokens=p.get('tokens'))
+            if type(p.get('spent')) in (int, float): totals[p.get('unit')] = totals.get(p.get('unit'), 0) + p['spent']
+        elif kind == 'parts.merged':
+            for ident in p.get('conflicts') or []:
+                if ident in run['parts']: run['parts'][ident].update(state='failed', reason='merge_conflict')
+        elif kind == 'parts.checked':
+            run['check'] = {'state': p.get('state') or 'unknown', 'seconds': p.get('seconds')}
+        elif kind == 'parts.finished':
+            state = p.get('state')
+            run.update(finished_at=p.get('at'), state=state if state in ('done', 'interrupted') else 'failed', cause=p.get('cause') or run['cause'])
+        elif kind == 'parts.recovered':
+            run.update(recovered=True, cause=p.get('cause') or run['cause'])
+            for entry in p.get('parts') or []:
+                settled = entry.get('state') == 'settled'      # else recovery could not prove the tree stopped: the part stays unknown
+                if entry.get('id') == 'check':
+                    if run['check']['state'] in ('none', 'unknown'): run['check'] = {'state': 'stopped' if settled else 'unknown', 'seconds': None}
+                    continue
+                part = run['parts'].get(entry.get('id'))
+                if part is None: continue
+                part['attempt'] = part['attempt'] or entry.get('attempt')
+                if entry.get('tokens'): part['tokens'] = entry['tokens']
+                if settled and part['state'] == 'unknown': part.update(state='interrupted', reason=part['reason'] or 'stopped_by_recovery')
+    for ident, key in conn.execute('SELECT id, request_key FROM tasks WHERE project_id=? AND request_key LIKE ?', (project_id, f'wf:{root}:parts-%')):
+        found = child_of(key)
+        part = runs.get(found[1], {}).get('parts', {}).get(found[2]) if found else None
+        if part is not None: part['task_id'] = ident
+        elif found and found[2] == 'check' and found[1] in runs: runs[found[1]]['check_task_id'] = ident
+    from .tracking_sessions import _key          # the name the Sessions page gives a session: a run is one there
+    ordered = sorted(runs.values(), key=lambda r: r['number'])
+    for run in ordered:
+        run['parts'] = list(run['parts'].values())
+        run['key'] = _key(run['run'])
+    ended = [r['finished_at'] for r in ordered if r['finished_at']]
+    return {'agents': len({p['part'] for r in ordered for p in r['parts'] if p['attempt']}),     # AI sessions: parts that had one; not the check
+            'runs': ordered,
+            'spent': [{'unit': unit, 'total': round(total, 10)} for unit, total in totals.items()],
+            'seconds': _span(ordered[0]['started_at'], max(ended)) if ended else None,
+            'passed_runs': [r['number'] for r in ordered if r['check']['state'] == 'passed'],
+            'sessions': list(sessions.values())}
