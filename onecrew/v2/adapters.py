@@ -9,6 +9,8 @@ format of a vendor's session log is read only here. Attaching another vendor lat
 import json
 import os
 import re
+import threading
+import time
 from pathlib import Path
 
 from ..ledger import LedgerError
@@ -18,33 +20,63 @@ TOOLS = 'Read,Glob,Grep,Edit,Write,Bash'
 LOG_LIMIT = 50 * 1024 * 1024       # the most of a session log that is read; a longer one gives no figure, never a total of its beginning
 TOKENS = {'input': 'input_tokens', 'output': 'output_tokens', 'cache_write': 'cache_creation_input_tokens', 'cache_read': 'cache_read_input_tokens'}
 LOG_NAME = 200      # a longer encoded folder name is cut there by the CLI, which then adds a dash and a short hash
+READ_SECONDS = 2.0      # D6: the Stop hook and the runner never wait longer than this for a session log
+READ_BLOCK = 1 << 20
+
+
+def _in_time(work):
+    """`work(deadline)` in a daemon thread -> its result, or None when it fails or is not done within READ_SECONDS. D6: the caller (the Stop
+    hook, the runner) never waits longer than that, also when the system blocks in a listing, an open or a read; a thread left behind gives
+    nothing to anyone and ends with the process."""
+    found = []
+    deadline = time.monotonic() + READ_SECONDS
+
+    def read():
+        try: found.append(work(deadline))
+        except Exception: pass
+
+    try:
+        thread = threading.Thread(target=read, daemon=True)
+        thread.start()
+        thread.join(READ_SECONDS)
+        return found[0] if found else None
+    except Exception:
+        return None
+
+
+def _log_usage(path, deadline):
+    """read_usage without the bound on the wait: read in blocks, given up past LOG_LIMIT or past `deadline`."""
+    data = bytearray()
+    with open(path, 'rb') as stream:
+        while len(data) <= LOG_LIMIT:
+            if time.monotonic() > deadline: return None
+            block = stream.read(min(READ_BLOCK, LOG_LIMIT + 1 - len(data)))
+            if not block: break
+            data += block
+    if len(data) > LOG_LIMIT: return None
+    seen, model = {}, None
+    for number, line in enumerate(data.split(b'\n')):
+        if b'"usage"' not in line: continue
+        if time.monotonic() > deadline: return None      # never a total of the beginning
+        try: row = json.loads(line)
+        except (ValueError, RecursionError): continue      # a session that was stopped may leave half a line
+        message = row.get('message') if isinstance(row, dict) and row.get('type') == 'assistant' else None
+        usage = message.get('usage') if isinstance(message, dict) else None
+        if not isinstance(usage, dict): continue
+        counts = {name: usage.get(key) for name, key in TOKENS.items()}
+        counts = {name: n if type(n) is int and 0 <= n <= 10**15 else 0 for name, n in counts.items()}
+        seen[message['id'] if isinstance(message.get('id'), str) else number] = counts
+        named = message.get('model')
+        if isinstance(named, str) and named and not named.startswith('<'): model = named
+    total = {name: sum(counts[name] for counts in seen.values()) for name in TOKENS}
+    return {'tokens': total, 'model': model} if any(total.values()) else None
 
 
 def read_usage(path):
     """The tokens a session log (.jsonl) records -> {'tokens': {input, output, cache_write, cache_read}, 'model': str or None}: the usage of its
-    assistant rows, each message.id once (its last row). None when the file cannot be read, is longer than LOG_LIMIT or records no usage.
-    It never raises."""
-    try:
-        with open(path, 'rb') as stream:
-            data = stream.read(LOG_LIMIT + 1)
-        if len(data) > LOG_LIMIT: return None
-        seen, model = {}, None
-        for number, line in enumerate(data.split(b'\n')):
-            if b'"usage"' not in line: continue
-            try: row = json.loads(line)
-            except (ValueError, RecursionError): continue      # a session that was stopped may leave half a line
-            message = row.get('message') if isinstance(row, dict) and row.get('type') == 'assistant' else None
-            usage = message.get('usage') if isinstance(message, dict) else None
-            if not isinstance(usage, dict): continue
-            counts = {name: usage.get(key) for name, key in TOKENS.items()}
-            counts = {name: n if type(n) is int and 0 <= n <= 10**15 else 0 for name, n in counts.items()}
-            seen[message['id'] if isinstance(message.get('id'), str) else number] = counts
-            named = message.get('model')
-            if isinstance(named, str) and named and not named.startswith('<'): model = named
-        total = {name: sum(counts[name] for counts in seen.values()) for name in TOKENS}
-        return {'tokens': total, 'model': model} if any(total.values()) else None
-    except Exception:
-        return None
+    assistant rows, each message.id once (its last row). None when the file cannot be read, is longer than LOG_LIMIT, records no usage or is
+    not read within READ_SECONDS. It never raises and never waits longer."""
+    return _in_time(lambda deadline: _log_usage(path, deadline))
 
 
 def log_folder(workdir):
@@ -58,13 +90,13 @@ def log_folder(workdir):
 
 def partial_usage(workdir):
     """The tokens of the newest session log of `workdir`, also of a session that was stopped before it printed its result; None when there is
-    no log or it cannot be read. It never raises."""
-    try:
+    no log, it cannot be read or is not found and read within READ_SECONDS. It never raises and never waits longer."""
+    def work(deadline):
         newest = max(log_folder(workdir).glob('*.jsonl'), key=lambda p: p.stat().st_mtime_ns)
-        found = read_usage(newest)
+        found = _log_usage(newest, deadline)
         return found['tokens'] if found else None
-    except Exception:
-        return None
+
+    return _in_time(work)
 
 
 def parse_result(text):

@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -258,6 +259,38 @@ class TestTrangThat(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT count(*) FROM tasks WHERE request_key LIKE 'wf:%'").fetchone()[0], 0)
         doc['parts'][0]['title'] = ' ' + 'y' * 60 + ' '
         self.assertEqual(runner.check_doc(doc)['parts'][0]['title'], 'y' * 60)
+
+    def test_slow_log_does_not_hold_the_hook_or_the_runner(self):
+        """D6: a log that blocks in the system is given up after READ_SECONDS; the hook goes on and records no tokens."""
+        world = self.own_world()
+        world.plan('T5')
+        base = world.ledger.state_root.parent
+        log = base / 'config' / 'projects' / re.sub(r'[^A-Za-z0-9]', '-', os.path.abspath(base / 'part')) / 'slow.jsonl'
+        log.parent.mkdir(parents=True)
+        log.write_text(json.dumps({'type': 'assistant', 'message': {'id': 'm', 'usage': {'input_tokens': 5}}}) + '\n', encoding='utf-8')
+        state = world.state('T5')
+        target = {'project': world.ledger.project_path, 'state_root': os.path.normcase(str(world.ledger.state_root.resolve())),
+                  'plan': state['name'], 'anchor': state['anchor'], 'task': state['task_id'], 'revision': 1}
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def stuck(*args, **kwargs):
+            release.wait(20)
+            return open(*args, **kwargs)
+
+        with patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(base / 'config')}), patch.object(adapters, 'open', stuck, create=True), \
+                patch.object(adapters, 'READ_SECONDS', 0.2, create=True):
+            with patch.object(session_observe, 'accepted', session_observe.key_id), \
+                    patch.object(session_observe, '_binding', lambda event, session: target), contextlib.redirect_stderr(io.StringIO()):
+                began = time.monotonic()
+                session_observe.observe({'hook_event_name': 'Stop', 'session_id': 'sess-slow', 'cwd': os.getcwd(), 'transcript_path': str(log)}, KEY)
+                took = time.monotonic() - began
+            self.assertLess(took, 10, 'the hook waited for the log')
+            began = time.monotonic()
+            self.assertIsNone(adapters.partial_usage(str(base / 'part')))
+            self.assertLess(time.monotonic() - began, 10, 'the runner waited for the log')
+        self.assertTrue(world.events('T5', 'hook.observed'), 'the hook recorded nothing at all')
+        self.assertEqual(world.events('T5', 'hook.usage'), [])
 
     def test_stopped_part_tokens_are_recorded(self):
         run = self.second
