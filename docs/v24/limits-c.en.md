@@ -1,0 +1,8 @@
+- **2.4-C, step 0 is enough to do and how to run the node:** step 0 tag is the read-only view of `plan proposal check`; capability `execution-mode` writes the running mode and reason (instruction: `docs/HUONG-DAN-BUOC-0.vi.md`).
+- **Fixture proves laws and records,** does not prove the proposed real model is correct or runs faster; has not measured on the real provider.
+- **`size` and `in_authority` are still declared by AI;** the card does not consider it "smallest" proof. The estimate on the card never becomes a running or budget ceiling.
+- **label `resources` is exclusive to one root;** two different roots do not see each other's labels.
+- **Old fixtures and scenarios using `list(namespaces.CAPABILITIES)`** now enable `execution-mode`; paths without capability (all real roots today) are preserved by dedicated 2.3 tests.
+- Handover cost is model (preparation rate × observed context of the worker first), not directly measure the node part after receiving; if not measured, it is `unknown`, not 0.
+- Capacity is based on the root state (max. 2 attempts); do not consider CPU/RAM. Pipeline as dependency is 2.5-B. No adapter keeps model session (`session.reuse: false`).
+- The checker (step V25) runs two independent nodes in two slots using a managed executor and a worker that is the local process (not calling the model), through `engine.run_batch` of the installation; `engine measure` is called through CLI of the installation.

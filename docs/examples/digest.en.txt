@@ -1,0 +1,5 @@
+TASK SUMMARY (14 plans) — ledger: D:\OneCrewRuns\state-v2-real
+job11a-mechanical                      proposed     milestones 0/2   your action: approve revision 2
+demo-job9-release-decision             proposed     milestones 0/1   your action: approve revision 1
+demo-job9-no-origin                    proposed     milestones 0/1   your action: approve revision 1
+11 tasks closed: 8 accepted, 1 stopped, 2 failed
