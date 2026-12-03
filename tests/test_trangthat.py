@@ -534,6 +534,25 @@ class TestTrangThat(unittest.TestCase):
         self.assertGreater(len(words), 50)
         self.assertEqual([w for w in words if f"{w[0]}:'{w[1]}'" not in tracking_text.PAGE], [])
 
+    def test_runs_are_numbered_by_when_they_started(self):
+        """D3: the number follows the start time, not the order of the ledger rows; equal and missing times keep the row order."""
+        from onecrew.v2 import tracking_parts
+        world = self.own_world()
+        world.plan('T9')
+        root = world.state('T9')['task_id']
+        # in the order the rows are written: later, earlier, no time at all, the same time as the first
+        rows = (('r00000001', '10:05'), ('r00000002', '10:00'), ('r00000003', None), ('r00000004', '10:05'))
+        with world.ledger.transaction(write=True) as conn:
+            for run, at in rows:
+                payload = dict({'run': run, 'parts': [{'id': 'p1', 'files': ['a.txt']}]}, **({'at': f'2026-12-03T{at}:00+00:00'} if at else {}))
+                world.ledger._event(conn, root, 'parts.started', payload)
+        with world.ledger.transaction() as conn:
+            seen = tracking_parts.view(conn, root, world.ledger.project_id)
+            named = tracking_parts.numbers(conn, root)
+        expected = [(1, 'r00000002'), (2, 'r00000003'), (3, 'r00000001'), (4, 'r00000004')]
+        self.assertEqual([(r['number'], r['run']) for r in seen['runs']], expected)
+        self.assertEqual(sorted((n, run) for run, (n, _) in named.items()), expected)
+
     # ---- controls ----------------------------------------------------------------------------------------------------------
     def test_task_without_runs_is_unchanged(self):
         answer = self.task_answer('P2')      # proposed only, never run

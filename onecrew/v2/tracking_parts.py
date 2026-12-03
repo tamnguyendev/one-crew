@@ -1,6 +1,6 @@
 """TRANGTHAT P1: the runs of one plan, read from what its ledger already holds. Read-only: nothing here writes.
 
-A run is one `parts run`; runs are numbered in the order of their `parts.started` rows. Everything comes from the plan's anchor task (the parts.*
+A run is one `parts run`; runs are numbered by the time their `parts.started` rows say they started. Everything comes from the plan's anchor task (the parts.*
 rows, the hand-overs and replies of the parts, the token rows of the sessions bound to the plan) and from the ids of its child tasks. What the
 ledger does not hold stays None: the page says it is not recorded. Tokens are never turned into money and never added to what was spent.
 """
@@ -32,10 +32,21 @@ def child_of(request_key):
     return found.groups() if found else None
 
 
+def _in_start_order(started):
+    """The `parts.started` payloads, given in seq order, in the order of their numbers (D3): by the time each says the run started. Equal times
+    stay in seq order; a row without a readable time takes the time of the row before it, so it stays where seq put it."""
+    keyed, at = [], float('-inf')
+    for seq, payload in enumerate(started):
+        try: at = dt.datetime.fromisoformat(payload.get('at')).timestamp()
+        except (TypeError, ValueError, OverflowError, OSError): pass
+        keyed.append((at, seq, payload))
+    return [payload for _, _, payload in sorted(keyed, key=lambda k: k[:2])]
+
+
 def numbers(conn, root):
     """run -> (its number, when it started), for the runs of one plan."""
     rows = conn.execute("SELECT payload FROM events WHERE task_id=? AND kind='parts.started' ORDER BY seq", (root,))
-    return {p['run']: (n, p.get('at')) for n, p in enumerate((json.loads(r[0]) for r in rows), 1)}
+    return {p['run']: (n, p.get('at')) for n, p in enumerate(_in_start_order([json.loads(r[0]) for r in rows]), 1)}
 
 
 def view(conn, root, project_id):
@@ -43,11 +54,13 @@ def view(conn, root, project_id):
     marks = ','.join('?' for _ in KINDS)
     events = [(r[0], json.loads(r[1])) for r in conn.execute(f'SELECT kind, payload FROM events WHERE task_id=? AND kind IN ({marks}) ORDER BY seq',
                                                               (root, *KINDS))]
-    if not any(kind == 'parts.started' for kind, _ in events): return None
+    started = _in_start_order([p for kind, p in events if kind == 'parts.started'])
+    if not started: return None
+    number = {p['run']: n for n, p in enumerate(started, 1)}
     runs, sessions, totals = {}, {}, {}
     for kind, p in events:
         if kind == 'parts.started':
-            runs[p['run']] = {'number': len(runs) + 1, 'run': p['run'], 'started_at': p.get('at'), 'finished_at': None, 'state': 'running',
+            runs[p['run']] = {'number': number[p['run']], 'run': p['run'], 'started_at': p.get('at'), 'finished_at': None, 'state': 'running',
                               'recovered': False, 'cause': None, 'check': {'state': 'none', 'seconds': None},
                               'parts': {i['id']: _part(i['id'], i.get('title'), p.get('model')) for i in p['parts']}}
             continue
