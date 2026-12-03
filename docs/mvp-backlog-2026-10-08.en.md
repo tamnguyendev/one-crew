@@ -4,6 +4,8 @@
 
 # MVP scope and acceptance criteria
 
+> Historical planning snapshot. See the [installed v2 architecture](README.en.md#current-architecture) and the [development roadmap](README.en.md#development-roadmap) for current status.
+
 Status: The proposed plan is still in the planning stage and has not been implemented yet. A comprehensive review was conducted on day 08/10/2026. The previous estimates have been adjusted accordingly. The old estimates will be re-evaluated until the integration with the host is confirmed.
 
 It has been done: [CLI Reviewing the local spec.](spec-review-cli.en.md) exists, and list/review/diff/approve/request-changes/history also exists. Verification is still in progress using [The current coverage situation](proposal-coverage.en.md). The following requirements regarding hosts, budgets, or worker rights have not yet been fulfilled.

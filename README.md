@@ -222,7 +222,7 @@ The [known-issues list](docs/obs2/user-guide/KNOWN-ISSUES.en.md) contains additi
 
 ## Documentation
 
-- [English documentation index](docs/README.en.md) — guides, specifications and historical release reports.
+- [Current architecture](docs/README.en.md#current-architecture) · [Development roadmap](docs/README.en.md#development-roadmap) · [Full documentation index](docs/README.en.md)
 - [Getting started](docs/GETTING-STARTED.en.md) — installation, first task, troubleshooting, upgrades, and removal.
 - [Changelog](docs/CHANGELOG.en.md) — release history.
 - [English first-task template](examples/hello-onecrew.template.json) — schema-v2 sample with a content check; fill its provenance before proposing it.

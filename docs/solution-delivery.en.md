@@ -2,6 +2,8 @@
 
 # Assigning a multi-stage delivery to OneCrew
 
+> Historical checkout workflow or design. See the [installed v2 architecture](README.en.md#current-architecture) and the [development roadmap](README.en.md#development-roadmap) for current status.
+
 V1 opt-in uses a TASK sum, mounts the SOL/revision approved. Runner keeps the plan, subtasks, budget, checkpoints and proof in ledger. Closing chat or switching from Claude to Codex does not lose the plan. No scheduler prompts chat or scheduler model.
 
 This is the new runtime, not the result of re - running Cloud Auth. The built - in tester uses the provider, Flutter and ADB emulator specified as fixture. The pilot on A54/server really needs a separate dispatch with baseline, serial, configuration and device specific permissions; no manual use of the device while another entry is testing.

@@ -2,17 +2,63 @@
 
 Start with [Getting started with OneCrew](GETTING-STARTED.en.md) to install OneCrew and run a first task. The [project README](../README.md) describes current features and limitations. [Releases](https://github.com/tamnguyendev/one-crew/releases) lists the published artifacts.
 
-[Architecture](architecture.en.md) · [Work contracts](generic-execution.en.md) · [Evaluation and evidence](evals.en.md) · [Interactive dashboard example](mockups/ui33/index.en.html)
+## Current architecture
 
-This index links to the English editions. Vietnamese source documents retain their original names. Historical handovers and release reports describe the versions named in their titles.
+**Release baseline:** 2.5.0.dev37, published 1 December 2026. The installed `onecrew` command enters the v2 router. The repository also contains an older router with `job`, `work`, `delivery` and `eval` workflows. Use the getting-started guide for commands available in the installed beta. [Package entry point](../pyproject.toml) · [Console](../onecrew/console.py) · [Installed command groups](../onecrew/v2/cli.py) · [Checkout router](../onecrew/cli.py)
 
-For troubleshooting, see [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md).
+| When you give OneCrew a task | Where responsibility sits |
+|---|---|
+| Define the work | The owner sets scope and acceptance criteria. An assistant prepares the plan. The ledger records the revision and approval. [First task](GETTING-STARTED.en.md) |
+| Carry it out | The assistant or configured worker performs authorized work. In connected Claude Code sessions, hooks inspect supported actions. Engine nodes run within the plan’s grant. [Engine](../onecrew/v2/engine.py) · [Hook coverage and limits](../README.md#current-limitations) |
+| Verify and accept | Verifiers record results for the artifact checked. The owner can inspect the evidence and accept the result. The dashboard displays recorded work, including worker and reviewer activity. [Verification and acceptance walkthrough](GETTING-STARTED.en.md#5-see-progress-and-accept-the-result) |
+| Reuse knowledge | The project wiki supplies sourced context. Incidents and lessons can inform later work. A recorded lesson alone grants no authority to change a plan or policy. [Working context](v24/CONTEXT-GUIDE.en.md) · [Lesson implementation](../onecrew/v2/lessons.py) |
+
+## Development roadmap
+
+Status checked on 3 December 2026. Use the roadmap index for prioritization and the release record for what shipped. The 1 December roadmap snapshot still calls dev37 planned; the published release and package version establish its delivery. [Roadmap index #54](https://github.com/tamnguyendev/one-crew/issues/54) · [dev37 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev37)
+
+| Area | Evidence and remaining work |
+|---|---|
+| Worker visibility and model grants | Dev37 includes the worker job page and the contract’s model list. A job displayed on the dashboard does not establish that OneCrew assigned and merged it autonomously. [Release and integration status](../README.md#release-and-integration-status) |
+| Milestone 2 | The lab pilot demonstrated Claude delegating, Kiro editing and Codex reviewing. The first product slice targets one repository, one file, one worker, one reviewer and a stable job link. Two parallel workers, merge and a QA recheck belong to the second slice. [Milestone #76](https://github.com/tamnguyendev/one-crew/issues/76) |
+| Dev38 candidates | The Kiro retry has code awaiting checks. The standing delegation command has a draft contract awaiting an owner decision. Both were moved out of dev37. [Retry #74](https://github.com/tamnguyendev/one-crew/issues/74) · [Delegation #75](https://github.com/tamnguyendev/one-crew/issues/75) |
+| Separate experiments | Multi-repository reading shipped on the separate dev28-mrr.4 line. The proposed trial of a third-party skill calls for a same-task, same-model comparison and still needs its own approved contract. [Experimental release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev28-mrr.4) · [Skill trial #78](https://github.com/tamnguyendev/one-crew/issues/78) |
+
+For troubleshooting, see the [known issues](obs2/user-guide/KNOWN-ISSUES.en.md).
 
 ## Architecture and operations
+
+### Installed beta guides
 
 - [Resuming work with OneCrew 2.5.0.dev31 after changing sessions, accounts or machines](RESUMING-WORK.en.md)
 - [CHANGELOG](CHANGELOG.en.md)
 - [Getting started with OneCrew](GETTING-STARTED.en.md)
+- [Keeping the plan export used by hooks in sync with the ledger](plan-export.en.md)
+- [Protecting existing tests from edits](protecting-existing-tests.en.md)
+- [Asking the owner to act when a decision is needed](owner-decision-prompts.en.md)
+- [Closing old tasks with `onecrew owner close`](closing-tasks.en.md)
+- [Versioned prompt templates](prompt-templates.en.md)
+- [Models made available by the owner](owner-provided-models.en.md)
+- [Role labels for subtasks in an internal plan](subtask-role-labels.en.md)
+- [The owner decision log for each repository](owner-decision-log.en.md)
+- [Reminders to start a separate session](separate-session-reminder.en.md)
+- [Using the tracking page in English and Vietnamese](tracking-language.en.md)
+- [Viewing all ledgers on a machine from one tracking page](multi-ledger-dashboard.en.md)
+
+### V2 architecture and implementation history
+
+- [Request sources, decisions and advice in v2 (job 9)](v2-advisor.en.md)
+- [The v2 core and installation package (OneCrew 2.2, step G1)](v2-core.en.md)
+- [v2 L2 enforcement hooks for Claude Code](v2-l2-hooks.en.md)
+- [Recording findings outside the v2 L1 scope for later action](v2-parking-lot.en.md)
+- [One-page reports from the ledger in v2 task 4 (`plan report`, `plan digest`)](v2-report.en.md)
+- [Reviewer-verified milestones in v2 (the `reviewer` verifier)](v2-reviewer.en.md)
+- [Step 0 of the v2 contract (L3)](v2-step0.en.md)
+- [Reducing verification cost while preserving six invariants in v2 (2.2.0.dev3)](v2-verify-cost.en.md)
+- [What changed between OneCrew v1 and v2](v2-vs-v1.en.md)
+
+### Checkout workflows, earlier proposals and handovers
+
 - [Claude handover guide for OneCrew parent delivery tasks](HANDOVER-solution-delivery-v1.en.md)
 - [Historical README through OneCrew 2.5.0.dev28](HISTORY.en.md)
 - [Sol4 handover for fixes F1–F11, 5 November 2026](SOL4-CLAUDE-HANDOFF.en.md)
@@ -28,12 +74,9 @@ For troubleshooting, see [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md).
 - [Autonomous local execution (SPEC-004)](autonomous-runtime.en.md)
 - [Assigning background work and waiting for decisions, 9 October 2026](background-handoff.en.md)
 - [The Windows background controller](background-runner.en.md)
-- [Keeping the plan export used by hooks in sync with the ledger](plan-export.en.md)
 - [Continuing independent work while a branch waits](branch-inbox.en.md)
 - [Extending a task budget](budget-extension.en.md)
 - [Budgets for new tasks and lessons after execution](budget-learning-policy.en.md)
-- [Protecting existing tests from edits](protecting-existing-tests.en.md)
-- [Asking the owner to act when a decision is needed](owner-decision-prompts.en.md)
 - [OneCrew fixes made through Claude in the linh-thuoc entry, 10–12 October 2026](claude-entry-fixes-2026-10-11.en.md)
 - [Evidence and proposed lessons from the Cloud Auth audit](cloud-auth-trial-lessons.en.md)
 - [Verifying compatibility across repositories](commit-vector.en.md)
@@ -42,7 +85,6 @@ For troubleshooting, see [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md).
 - [Planning and acceptance for OneCrew delivery autopilot](delivery-autopilot.en.md)
 - [The OneCrew results window on Windows](desktop-notifications.en.md)
 - [Discussion routing, DR01–DR06, revision 9](discussion-routing.en.md)
-- [Closing old tasks with `onecrew owner close`](closing-tasks.en.md)
 - [P1a durable tasks and inbox](durable-ledger.en.md)
 - [Switching chat tools while retaining OneCrew context](entry-context.en.md)
 - [Entry MCP local — revision 5](entry-mcp.en.md)
@@ -54,14 +96,11 @@ For troubleshooting, see [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md).
 - [Responding when OneCrew encounters a problem](inbox-triage.en.md)
 - [OneCrew incremental runtime — SPEC-005](incremental-autonomy.en.md)
 - [Connecting JEV to OneCrew](jev-connection.en.md)
-- [Versioned prompt templates](prompt-templates.en.md)
-- [Models made available by the owner](owner-provided-models.en.md)
 - [MVP scope and acceptance criteria](mvp-backlog-2026-10-08.en.md)
 - [OneCrew implementation plan, revision 9, 9 October 2026](mvp-backlog.en.md)
 - [Native agent audit trials, NA01–NA04](native-audit-trial.en.md)
 - [Native Flutter change — NC01–NC04](native-change.en.md)
 - [Continuing a Claude session after a timeout, 10 October 2026](native-timeout-continuation.en.md)
-- [Role labels for subtasks in an internal plan](subtask-role-labels.en.md)
 - [The native_change recipe for Node and TypeScript](node-change.en.md)
 - [Notifications throughout a OneCrew task](notification-watch.en.md)
 - [OneCrew ownership of the execution loop, 9 October 2026](owned-execution.en.md)
@@ -69,7 +108,6 @@ For troubleshooting, see [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md).
 - [Sol6 — close Sol5 review S5-1…S5-8 and N1…N7](proposal-coverage.en.md)
 - [Codex, Kiro and Claude workers](providers.en.md)
 - [Reading Codex quota information](quota-feed.en.md)
-- [The owner decision log for each repository](owner-decision-log.en.md)
 - [Amending requirements and reusing completed work](requirement-amendment.en.md)
 - [Handing off a Git branch for review](review-branch.en.md)
 - [Reviewing work in stages and requesting corrections](review-corrections.en.md)
@@ -83,20 +121,8 @@ For troubleshooting, see [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md).
 - [Assigning a multi-stage delivery to OneCrew](solution-delivery.en.md)
 - [The first OneCrew specification review CLI](spec-review-cli.en.md)
 - [Signing in with a subscription before dispatch](subscription-auth.en.md)
-- [Reminders to start a separate session](separate-session-reminder.en.md)
 - [Integrating results into the target Git branch](target-integration.en.md)
 - [Monitoring OneCrew in the terminal](terminal-monitor.en.md)
-- [Using the tracking page in English and Vietnamese](tracking-language.en.md)
-- [Viewing all ledgers on a machine from one tracking page](multi-ledger-dashboard.en.md)
-- [Request sources, decisions and advice in v2 (job 9)](v2-advisor.en.md)
-- [The v2 core and installation package (OneCrew 2.2, step G1)](v2-core.en.md)
-- [v2 L2 enforcement hooks for Claude Code](v2-l2-hooks.en.md)
-- [Recording findings outside the v2 L1 scope for later action](v2-parking-lot.en.md)
-- [One-page reports from the ledger in v2 task 4 (`plan report`, `plan digest`)](v2-report.en.md)
-- [Reviewer-verified milestones in v2 (the `reviewer` verifier)](v2-reviewer.en.md)
-- [Step 0 of the v2 contract (L3)](v2-step0.en.md)
-- [Reducing verification cost while preserving six invariants in v2 (2.2.0.dev3)](v2-verify-cost.en.md)
-- [What changed between OneCrew v1 and v2](v2-vs-v1.en.md)
 - [How workers use tools through OneCrew](worker-tools.en.md)
 
 ## Examples
@@ -107,6 +133,8 @@ For troubleshooting, see [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md).
 
 ## Evaluation results
 
+These October runs measure the revisions and environments named in each report. Use the observed-task records for claims about real execution.
+
 - [OneCrew evaluation results, 12 October 2026](eval-results/2026-10-12/REPORT.en.md)
 - [OneCrew runtime evaluation — before and after](eval-results/2026-10-12/historical-comparison.en.md)
 - [OneCrew evidence from real tasks](eval-results/2026-10-12/observed.en.md)
@@ -116,6 +144,8 @@ For troubleshooting, see [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md).
 - [Delivery autopilot evidence, 12 October 2026 (updated after Codex’s P1 review)](eval-results/2026-10-12-autopilot/REPORT.en.md)
 
 ## Workflow program
+
+Use the task specification to understand intended behavior, the test cases for acceptance criteria, and Feature Scope for the recorded development evidence. A specified case can still be partial or blocked.
 
 - [R10 report — closing 2.2 findings from Codex review round 10, 26 October 2026](wf/REPORT-R10-2026-10-26.en.md)
 - [R12 report — local fixes after Codex review round 12 on 572fd18 (three P1s and one P2), 27 October 2026](wf/REPORT-R12-2026-10-27.en.md)
@@ -253,5 +283,7 @@ For troubleshooting, see [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md).
 - [Role template for the discussion session](../onecrew/templates/role-liaison.en.md)
 
 ## Interactive mockup
+
+The interactive example illustrates navigation. For the shipped dashboard, see the [release walkthrough](../README.md#see-it-in-action).
 
 - [Interactive task dashboard](mockups/ui33/index.en.html)

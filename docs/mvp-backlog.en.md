@@ -2,6 +2,8 @@
 
 # OneCrew Deployment Plan — 09/10/2026, revision 9
 
+> Historical planning snapshot. See the [installed v2 architecture](README.en.md#current-architecture) and the [development roadmap](README.en.md#development-roadmap) for current status.
+
 **Deployment updates 09/10/2026:** CLI/MCP conversation, solution gates, consultation runner and notification are available. Read [Instructions for Revision 9](revision9-implementation.en.md) and [Current coverage](proposal-coverage.en.md) before the design/baseline tables below. Two CLI Claude/Codex are already real durable ACK; Desktop callback and Kiro MCP live are not yet confirmed. JEV remain shadow.
 
 <a id="ưu-tiên-hiện-hành-conversation--solution--execution"></a>

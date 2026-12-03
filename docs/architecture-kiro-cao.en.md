@@ -2,6 +2,8 @@
 
 # OneCrew revision 5 — lessons from KiroCrew and CAO
 
+> Historical checkout workflow or design. See the [installed v2 architecture](README.en.md#current-architecture) and the [development roadmap](README.en.md#development-roadmap) for current status.
+
 Date: 09/10/2026, Asia/Saigon. **Status: Part of revision 5 has been implemented; [coverage](proposal-coverage.en.md) and [implementation](revision5-implementation.en.md) specify each gate and the remaining parts that need to be completed.** This is an additional feature that is effective for [The overall architecture](architecture.en.md). It’s not a product or roadmap for the second phase. Keep ID and OC/OE/BG/IN/LR as they are. Reading the source code from upstream doesn’t constitute evidence that OneCrew has been successfully implemented.
 
 <a id="1-quyết-định-và-bản-duyệt-nhanh"></a>
