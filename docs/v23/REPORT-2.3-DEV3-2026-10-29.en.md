@@ -2,13 +2,13 @@
 
 # OneCrew 2.3.0.dev3 handover after Codex review (A1, A2 and B)
 
-Writer: Claude (Opus 5.5), lead deployment 2.3, night 28–29/10/2026, according to night user directive 28/10 ("Continue to do OneCrew 2.3 until morning, prioritize correcting all finding Codex reviewed..."). This is an author's self-test plus independent review by agent, not Codex reviewed, not commissioned. Common roadmap not corrected; 2.3 not added to 92 beta tasks; not push/tag/publish. Pre-report (package `2.3.0.dev2`, Codex review milestone): [BAO-CAO-2.3-2026-10-28](BAO-CAO-2.3-2026-10-28.en.md).
+Writer: Claude (Opus 5.5), lead deployment 2.3, night 28–29/10/2026, according to night user directive 28/10 ("Continue to do OneCrew 2.3 until morning, prioritize correcting all finding Codex reviewed..."). This is an author's self-test plus independent review by agent, not Codex reviewed, not commissioned. Common roadmap not corrected; 2.3 not added to 92 beta tasks; not push/tag/publish. Pre-report (package `2.3.0.dev2`, Codex review milestone): [BAO-CAO-2.3-2026-10-28](REPORT-2.3-2026-10-28.en.md).
 
 **Correction 29/10 (after reviewing the Codex for this package):** The following two statements are longer than the actual behavior of the package `2.3.0.dev3`.
 - §2, row P2-01 (“uses the same decision as the knowledge package”) applies only to the knowledge of project/root. `context retrieve`. It refers to the general record, which is used together during the lifecycle, without considering the conditions under which it can be applied. The general record `verified` still has the condition `platform: linux`. This condition still causes `verified` to appear on Windows, while `wiki show --plan` marks it as `not_applicable`. The code is reflected through CLI of wheel dev3, which has been installed (`D:\OneCrewRuns\codex-v23-dev3-review-20261029\installed-general-condition-*.json`). Therefore, P2-01 is not fully completed in this package.
 - §1 and §8 (“Only the owner of U1 remains”) are incorrect. There are still errors in those sections.
 
-The revised version, U1, and the replacement package `2.3.0.dev5` (the dev4 package is not delivered): [BAO-CAO-2.3-DEV5-2026-10-29](BAO-CAO-2.3-DEV5-2026-10-29.en.md). The details below remain unchanged from when dev3 was delivered.
+The revised version, U1, and the replacement package `2.3.0.dev5` (the dev4 package is not delivered): [BAO-CAO-2.3-DEV5-2026-10-29](REPORT-2.3-DEV5-2026-10-29.en.md). The details below remain unchanged from when dev3 was delivered.
 
 **Version:** The version in `docs/` of the package represents the version at the time of package creation. The results of the package verification from the artifact, rehearsals, and gates (§5) are only available in the checkout version. After verification, the package does not self-certify itself.
 
@@ -39,7 +39,7 @@ Scope of the test: A1 (reading wiki content, selecting/giving context with appro
 
 ## 2. How the three Codex findings were resolved
 
-Complete traceability: [HOP-DONG-2.3](HOP-DONG-2.3.en.md) §7.
+Complete traceability: [HOP-DONG-2.3](CONTRACT-2.3.en.md) §7.
 
 | Finding | How was it fixed? | Failed before the fix | Passed after the fix |
 |---|---|---|---|
@@ -53,7 +53,7 @@ Independent Review of revision (agent Opus 5.5, probe recorded as test, run cont
 
 ## 3. A1/A2/B Are there any other requirements that haven’t been met yet?
 
-There are no more requirements related to A1, A2, or B that haven’t been met within the scope of the contract ([HOP-DONG-2.3](HOP-DONG-2.3.en.md) §4, §7). The limits have been clearly defined in §9 of the dev2 report, and also in `README.md` of the package. This is a change compared to the dev2 version.
+There are no more requirements related to A1, A2, or B that haven’t been met within the scope of the contract ([HOP-DONG-2.3](CONTRACT-2.3.en.md) §4, §7). The limits have been clearly defined in §9 of the dev2 report, and also in `README.md` of the package. This is a change compared to the dev2 version.
 
 - **A1-R3** (no silent constraint removal): dev2 build wrong on page limit (P2-02) — now passes, even for broken/encoded/derived/copy pages (3 review rounds).
 - **A1-R4, A2-R5, A2-R6, A2-R8** on the **continuation** path: dev2 was incorrect (P2-01) — now passing.

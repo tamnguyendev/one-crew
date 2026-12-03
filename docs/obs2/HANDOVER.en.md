@@ -19,10 +19,10 @@ It’s not stable yet 2.5. It’s not even part of the entire path 2.5. It hasn�
 | Evidence | `D:/OneCrewRuns/obs2-release-dev10`: `release/` (receiving check/tag/push/verify, draft, publishing, reloading, quarantine). `assets-final/`, various training laboratories. `tools/` |
 
 Two points for guidance:
-- [Start using](su-dung/BAT-DAU-SU-DUNG.en.md), for a new repository.
-- [Repo in use OneCrew](su-dung/REPO-DANG-DUNG-ONECREW.en.md) – to select only UI or [Increasing the runtime](su-dung/NANG-RUNTIME.en.md).
+- [Start using](user-guide/GETTING-STARTED.en.md), for a new repository.
+- [Repo in use OneCrew](user-guide/EXISTING-ONECREW-REPOSITORIES.en.md) – to select only UI or [Increasing the runtime](user-guide/UPGRADING-THE-RUNTIME.en.md).
 
-Release notes: [RELEASE-NOTES-2.5.0.dev10.vi.md](su-dung/RELEASE-NOTES-2.5.0.dev10.en.md).
+Release notes: [RELEASE-NOTES-2.5.0.dev10.en.md](user-guide/RELEASE-NOTES-2.5.0.dev10.en.md).
 
 <a id="đã-kiểm-khi-phát-hành"></a>
 

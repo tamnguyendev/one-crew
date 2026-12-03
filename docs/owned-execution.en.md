@@ -95,7 +95,7 @@ Worker has `git_log` (first-parent, paging, message literal filtering) and `git_
 
 ## General Work Contract (`--mode work`, 13/10/2026)
 
-From 13/10/2026, the new uses a generic mode instead of a separate mode/recipe; see [generic-execution.vi.md](generic-execution.en.md).
+From 13/10/2026, the new uses a generic mode instead of a separate mode/recipe; see [generic-execution.en.md](generic-execution.en.md).
 
 The contract states the objectives, scope, things to be kept unchanged, output criteria and rights. Core:
 - Pin HEAD, checkout, uncommitted status, stash, and repo refs before the first worker call;

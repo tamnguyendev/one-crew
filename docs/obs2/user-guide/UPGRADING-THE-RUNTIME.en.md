@@ -2,7 +2,7 @@
 
 # Upgrading a repository’s OneCrew runtime to 2.5.0.dev10
 
-**No need to read this page to use the new UI.** Viewing only UI will do item A of [Repo in use OneCrew](REPO-DANG-DUNG-ONECREW.en.md), which will not change the repo.
+**No need to read this page to use the new UI.** Viewing only UI will do item A of [Repo in use OneCrew](EXISTING-ONECREW-REPOSITORIES.en.md), which will not change the repo.
 
 This page is for the case that you want the hook and worker of the repo to run 2.5.0.dev10 version. This version is a prerelease beta, so the lifting is the decision of the repo owner.
 
@@ -43,7 +43,7 @@ Old proof of open plan must be checked (from 2.5.0.dev22, master approval 10/11)
 
 ## C1. Pre-check (read only)
 
-Set variables of item A0 in [Repo in use OneCrew](REPO-DANG-DUNG-ONECREW.en.md). Then do A1, A2 and A3: separate venv 2.5.0.dev10, status quo `$Truoc`, copy of ledger `$BanSao`.
+Set variables of item A0 in [Repo in use OneCrew](EXISTING-ONECREW-REPOSITORIES.en.md). Then do A1, A2 and A3: separate venv 2.5.0.dev10, status quo `$Truoc`, copy of ledger `$BanSao`.
 
 1. **The work is running and the contract is open.** See on copy:
 
@@ -105,7 +105,7 @@ Attach the new runtime to the repo, then check:
 & "$Venv\Scripts\onecrew.exe" --project "$Lab\repo" --state-root "$Lab\so" doctor
 ```
 
-Expected: `doctor` has a hook line PASS. A small job can be run on the backup repo, under section 6 of [Start using](BAT-DAU-SU-DUNG.en.md), for a head-to-end view.
+Expected: `doctor` has a hook line PASS. A small job can be run on the backup repo, under section 6 of [Start using](GETTING-STARTED.en.md), for a head-to-end view.
 
 The project log is in the path. So the backup repo (`$Lab\repo`) is a new project in the backup log; the old plans are still in the path of the real repo. The command `continue` above reads them in the same path, read only.
 
@@ -154,7 +154,7 @@ The project log is in the path. So the backup repo (`$Lab\repo`) is a new projec
 
 ## Rehearsed on release
 
-Rehearse 05/11/2026 date on a repo lab, not real repo, run runtime 2.3.0.dev11. This is the same turn 42/42 as recorded in [Repo in use OneCrew](REPO-DANG-DUNG-ONECREW.en.md). Path has whitespace, real registry remains unchanged.
+Rehearse 05/11/2026 date on a repo lab, not real repo, run runtime 2.3.0.dev11. This is the same turn 42/42 as recorded in [Repo in use OneCrew](EXISTING-ONECREW-REPOSITORIES.en.md). Path has whitespace, real registry remains unchanged.
 
 - **C1:** `track list --all-projects` on the copy of the plan; read the lab register.
 - **C2:** runs in a separate window, with `LOCALAPPDATA` and `APPDATA` pointing to the lab.

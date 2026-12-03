@@ -33,4 +33,4 @@ Check only integrity, delivery and instructions; do not rerun the regression bec
 
 No runtime lifting, no changing of hooks, registers or real registers; no SignSDK or MEP hitting. Registry, hook and config SignSDK keep the right hash. Packages `final3`, `final4` match their `SHA256SUMS`.
 
-Unique entry point for user: [Start using](BAT-DAU-SU-DUNG.en.md).
+Unique entry point for user: [Start using](GETTING-STARTED.en.md).

@@ -2,7 +2,7 @@
 
 # OneCrew 2.5.0.dev10+sol6.4 — beta test with monitoring
 
-**This is a prerelease for monitoring testing, not stable.** Starts at [Start using](BAT-DAU-SU-DUNG.en.md): a page for downloading, checking, installing, testing, upgrading, returning and submitting comments.
+**This is a prerelease for monitoring testing, not stable.** Starts at [Start using](GETTING-STARTED.en.md): a page for downloading, checking, installing, testing, upgrading, returning and submitting comments.
 
 | Item | Value |
 |---|---|
@@ -80,4 +80,4 @@ No real repo was raised during this release: runtime, hook, registry and real lo
 
 ## Feedback
 
-See section 8 of [Start using](BAT-DAU-SU-DUNG.en.md#8-gửi-góp-ý).
+See section 8 of [Start using](GETTING-STARTED.en.md#8-gửi-góp-ý).

@@ -4,6 +4,8 @@
 
 # OneCrew architecture
 
+> Historical checkout workflow or design. See the [installed v2 architecture](architecture/README.en.md) and the [development roadmap](roadmap/README.en.md) for current status.
+
 ## Runtime implementation update — SPEC-004
 
 The local CV profile now has one Python controller as the dispatch/budget authority, Codex JSON-only workers, deterministic task/risk routing, sealed host HTTP gates and bounded review/repair. Native Windows sandbox and Node guards support local tests; Docker remains an alternative requiring a working engine. Models do not own scope, tests or acceptance.

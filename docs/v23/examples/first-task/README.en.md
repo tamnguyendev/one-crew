@@ -4,7 +4,7 @@
 
 Objective: an engine node writes `a.txt` according to the conventions specified in the project wiki; checks `M1` of the node checking the results; the receipt of the run shows which knowledge packets have been assigned to the worker.
 
-Just handover package (directory with `README.md`, `wheel\`, `verify\`, `examples\`, `docs\`) and, on Windows, Python 3.10+, Git and Windows PowerShell. This file is in `<gói>\examples\first-task\`; all relative paths in this file are from that directory and in the package (wiki guide: [`../../docs/HUONG-DAN-WIKI.vi.md`](../../HUONG-DAN-WIKI.en.md); checker stream: [`../../verify/scenario_a1.py`](../../tools/scenario_a1.py); README of the package: `../../README.md` (`../../README.md`, historical reference)).
+Just handover package (directory with `README.md`, `wheel\`, `verify\`, `examples\`, `docs\`) and, on Windows, Python 3.10+, Git and Windows PowerShell. This file is in `<gói>\examples\first-task\`; all relative paths in this file are from that directory and in the package (wiki guide: [`../../docs/HUONG-DAN-WIKI.vi.md`](../../WIKI-GUIDE.en.md); checker stream: [`../../verify/scenario_a1.py`](../../tools/scenario_a1.py); README of the package: `../../README.md` (`../../README.md`, historical reference)).
 
 | Files in this folder | What is the |
 |---|---|

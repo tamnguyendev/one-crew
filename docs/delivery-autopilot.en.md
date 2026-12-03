@@ -2,6 +2,8 @@
 
 # Planning and acceptance for OneCrew delivery autopilot
 
+> Historical checkout workflow or design. See the [installed v2 architecture](architecture/README.en.md) and the [development roadmap](roadmap/README.en.md) for current status.
+
 Date: 12/10/2026 Scope: To increase the runtime so that OneCrew can plan, execute, and recover from technical errors within the granted rights and boundaries. This is done after the user has agreed on the requirements, scope, and budget with the entry. No resumption of TASK-5f472cdf is allowed. No use of A54, and no pushing of data is allowed.
 
 <a id="hiện-trạng-khảo-sát-356fb82"></a>

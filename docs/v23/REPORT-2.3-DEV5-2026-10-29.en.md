@@ -8,7 +8,7 @@
 > - **P2-C:** `.env.example` acts as a verifier for the documents related to the suspension process.
 > - P2-D: `[S1][S2]` is reported as a reference link that is missing.
 >
-> The four errors have been corrected in `2.3.0.dev6`. See [BAO-CAO-2.3-DEV6-2026-10-29](BAO-CAO-2.3-DEV6-2026-10-29.en.md) for more details. The rest of this report remains unchanged and will continue to serve as a reference document.
+> The four errors have been corrected in `2.3.0.dev6`. See [BAO-CAO-2.3-DEV6-2026-10-29](REPORT-2.3-DEV6-2026-10-29.en.md) for more details. The rest of this report remains unchanged and will continue to serve as a reference document.
 >
 > The owner of the device, Dev5 (5.3), kept it as evidence. Please note the exact details:
 > - The package verification has reached 12/12.
@@ -16,7 +16,7 @@
 >
 > `owner_step_mode=real` only proves that the command `onecrew owner approve` actually runs on the **mock database**. The worker remains `claude`, a dummy entity. In the iteration AI, there are 23 required steps. This is because the polling step is replaced by three check/fixture steps. None of these iterations involve any actual provider operations, evaluations, or polling on the real database.
 
-Writer: Claude (Opus) 5.5), Implementation Points 2.3, 29/10/2026According to user instructions 29/10 “Continuing to improve.” OneCrew 2.3 The results from Codex review dev3… This is the author’s own review. It isn’t yet a final review by Codex. The overall roadmap and the 92 beta tasks haven’t been changed. push/tag/publishThis time, no actual provider was called. Previous reports: [BAO-CAO-2.3-DEV3-2026-10-29](BAO-CAO-2.3-DEV3-2026-10-29.en.md) (Added corrections at the beginning.) Package `2.3.0.dev4` It has been built and tested, but it has not been handed over yet. It’s still in the process of being reviewed and corrected for any errors that may exist. (§)2.2Its draft version: [BAO-CAO-2.3-DEV4-2026-10-29](BAO-CAO-2.3-DEV4-2026-10-29.en.md).
+Writer: Claude (Opus) 5.5), Implementation Points 2.3, 29/10/2026According to user instructions 29/10 “Continuing to improve.” OneCrew 2.3 The results from Codex review dev3… This is the author’s own review. It isn’t yet a final review by Codex. The overall roadmap and the 92 beta tasks haven’t been changed. push/tag/publishThis time, no actual provider was called. Previous reports: [BAO-CAO-2.3-DEV3-2026-10-29](REPORT-2.3-DEV3-2026-10-29.en.md) (Added corrections at the beginning.) Package `2.3.0.dev4` It has been built and tested, but it has not been handed over yet. It’s still in the process of being reviewed and corrected for any errors that may exist. (§)2.2Its draft version: [BAO-CAO-2.3-DEV4-2026-10-29](REPORT-2.3-DEV4-2026-10-29.en.md).
 
 Which version: The version in `docs/` of the package is the one at build time: §1, §5 and §7 (the "later") are only available in the version in checkout `D:\TamNT\Workspace\11.OneCrew\wf-v23\docs\v23\BAO-CAO-2.3-DEV5-2026-10-29.vi.md`, written after checkout. The package does not certify itself.
 

@@ -4,9 +4,9 @@
 
 # Getting started with OneCrew 2.5.0.dev10 (OBS-2 beta UI)
 
-Points for entering into repos that are not yet in use OneCrew. Repo has been used OneCrew Then, read it. [Repo in use OneCrew](REPO-DANG-DUNG-ONECREW.en.md)There, choose to open it only. UI Or, it can be used to improve the runtime performance.
+Points for entering into repos that are not yet in use OneCrew. Repo has been used OneCrew Then, read it. [Repo in use OneCrew](EXISTING-ONECREW-REPOSITORIES.en.md)There, choose to open it only. UI Or, it can be used to improve the runtime performance.
 
-This version is a **pre-release beta version**. It is not yet a stable version 2.5. Release note: [RELEASE-NOTES-2.5.0.dev10.vi.md](RELEASE-NOTES-2.5.0.dev10.en.md).
+This version is a **pre-release beta version**. It is not yet a stable version 2.5. Release note: [RELEASE-NOTES-2.5.0.dev10.en.md](RELEASE-NOTES-2.5.0.dev10.en.md).
 
 OneCrew is a contract of employment with AI.
 - AI is only used within the plan that you have reviewed.
@@ -280,4 +280,4 @@ The `$So` record is yours to keep or delete as you see fit.
 
 ## Rehearsed on release
 
-See the last section of [Repo in use OneCrew](REPO-DANG-DUNG-ONECREW.en.md#đã-diễn-tập-khi-phát-hành): it’s a common table that applies to both directions.
+See the last section of [Repo in use OneCrew](EXISTING-ONECREW-REPOSITORIES.en.md#đã-diễn-tập-khi-phát-hành): it’s a common table that applies to both directions.

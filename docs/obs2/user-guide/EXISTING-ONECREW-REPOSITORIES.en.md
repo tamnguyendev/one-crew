@@ -5,9 +5,9 @@
 | You want to... | Follow |
 |---|---|
 | View repo jobs with new UI OBS-2, **remain** runtime, hooks, and running windows | **A** just below (recommended) |
-| For hook and worker of repo to run version 2.5.0.dev10 | [Raise runtime](NANG-RUNTIME.en.md): discretionary, try on the previous copy |
+| For hook and worker of repo to run version 2.5.0.dev10 | [Raise runtime](UPGRADING-THE-RUNTIME.en.md): discretionary, try on the previous copy |
 
-To view UI, there’s no need to increase the runtime. Version 2.5.0.dev10 is a pre-release beta version ([Release notes](RELEASE-NOTES-2.5.0.dev10.en.md)). If the repository doesn’t use OneCrew, then it’s better to read [Start using](BAT-DAU-SU-DUNG.en.md).
+To view UI, there’s no need to increase the runtime. Version 2.5.0.dev10 is a pre-release beta version ([Release notes](RELEASE-NOTES-2.5.0.dev10.en.md)). If the repository doesn’t use OneCrew, then it’s better to read [Start using](GETTING-STARTED.en.md).
 
 <a id="a-chỉ-mở-ui-mới"></a>
 
@@ -45,7 +45,7 @@ $Sau    = "$Goc\hien trang sau.json"
 
 ### A1. Download, inspect, install into separate venv
 
-Make item 2 and item 3 of [Start using](BAT-DAU-SU-DUNG.en.md), with `$Venv` above. Expect: `kiem-goi.ps1` print `DAT`, and `& "$Venv\Scripts\onecrew.exe" --version` print `onecrew 2.5.0.dev10`.
+Make item 2 and item 3 of [Start using](GETTING-STARTED.en.md), with `$Venv` above. Expect: `kiem-goi.ps1` print `DAT`, and `& "$Venv\Scripts\onecrew.exe" --version` print `onecrew 2.5.0.dev10`.
 
 <a id="a2-ghi-hiện-trạng-của-repo-chỉ-đọc"></a>
 
@@ -60,7 +60,7 @@ Expectation:
 - line `so (state root): …`;
 - `DAT: da ghi hien trang.`
 
-If exit 2 and report `khong co hook OneCrew`, this repo is not used OneCrew: read [Start using](BAT-DAU-SU-DUNG.en.md).
+If exit 2 and report `khong co hook OneCrew`, this repo is not used OneCrew: read [Start using](GETTING-STARTED.en.md).
 
 Get the ledger path from the recorded file:
 
@@ -175,7 +175,7 @@ Repo, hook, and runtime are running without any undoing, as they have not been c
 
 ## Rehearsed on release
 
-This table is used for [Start using](BAT-DAU-SU-DUNG.en.md), this page and [Raise runtime](NANG-RUNTIME.en.md).
+This table is used for [Start using](GETTING-STARTED.en.md), this page and [Raise runtime](UPGRADING-THE-RUNTIME.en.md).
 
 Day 05/11/2026 rehearsal in a lab on a package builder:
 - all paths have white space;
@@ -188,7 +188,7 @@ Results: **42/42 satisfactory.**
 |---|---|
 | Start using (new repo) | Three downloaded files match `SHA256SUMS-release.txt`. `kiem-goi.ps1` prints DAT (18 files, 2.5.0.dev10, `c4951f6`). Install offline, `onecrew 2.5.0.dev10`. `init` asks Y/N and records exactly the listed files. `doctor`: 0 FAIL, 0 WARN, 9 PASS. `plan lint` clean, `plan propose` sets proposed status. Page shows approve card with command pattern `owner approve`. Open and close the correct pinned session; second close exits with 2 |
 | Repo currently using OneCrew (A) | Lab repo runs runtime 2.3.0.dev11, same wheel as a real repo in use. `hien-trang.ps1` shows hook calling 2.3.0.dev11. `sao-chep-so.ps1` prints DAT, and refuses destination directory if already exists. Read page gets the copy (overview and detailed plan); approval card has no copy command and states reason. Stop DAT; current state unchanged. View lab repo ledger in read-only mode, marker set outside ledger: ledger directory is identical byte-for-byte before and after |
-| Raise runtime (C), on repo lab | View the last entry of [Raise runtime](NANG-RUNTIME.en.md) |
+| Raise runtime (C), on repo lab | View the last entry of [Raise runtime](UPGRADING-THE-RUNTIME.en.md) |
 | Reload from release page | Check after release; result in the notes of the `v2.5.0.dev10` release on the Releases page and in the handover records |
 
 **Not rehearsed**, for real owner or model:

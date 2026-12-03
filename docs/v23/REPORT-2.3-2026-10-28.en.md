@@ -4,7 +4,7 @@
 
 Author: Claude (Opus 5.5). The initial implementation was done by 2.3 and 28/10/2026. This is a **self-review by the author, along with independent reviews conducted by agents**. It has not yet been reviewed by Codex. The overall roadmap has not been changed. 2.3 was not added to task 92. Also, push/tag/publish. was not included.
 
-There’s already a subsequent version available: this package `2.3.0.dev2` marks the milestone of Codex review on day 28/10 (3 findings, P2). The revised version is in package `2.3.0.dev3`: [BAO-CAO-2.3-DEV3-2026-10-29](BAO-CAO-2.3-DEV3-2026-10-29.en.md). The content below remains unchanged as it was handed over to dev2.
+There’s already a subsequent version available: this package `2.3.0.dev2` marks the milestone of Codex review on day 28/10 (3 findings, P2). The revised version is in package `2.3.0.dev3`: [BAO-CAO-2.3-DEV3-2026-10-29](REPORT-2.3-DEV3-2026-10-29.en.md). The content below remains unchanged as it was handed over to dev2.
 
 **Version:** The version in `docs/` of the package represents the version at the time of package creation. The results of the package verification from the artifact and gate (§4.4, §4.5) are only available in the checkout state. After verification, the package does not self-certify itself.
 
@@ -30,7 +30,7 @@ Try the package (PowerShell, according to `README.md` of the package): §1: Hash
 
 ## 2. The status of each request
 
-Traceability requirements → Reuse → Tasks → Test cases → Evidence: [HOP-DONG-2.3.vi.md](HOP-DONG-2.3.en.md) §4. Details: [BAO-CAO-A1](BAO-CAO-A1-2026-10-28.en.md) §2 (Package A1, history), [BAO-CAO-A2](BAO-CAO-A2-2026-10-28.en.md) §2, [B-NOTES](B-NOTES.en.md) §2.
+Traceability requirements → Reuse → Tasks → Test cases → Evidence: [CONTRACT-2.3.en.md](CONTRACT-2.3.en.md) §4. Details: [BAO-CAO-A1](REPORT-A1-2026-10-28.en.md) §2 (Package A1, history), [BAO-CAO-A2](REPORT-A2-2026-10-28.en.md) §2, [B-NOTES](B-NOTES.en.md) §2.
 
 | Req | Status | The main evidence |
 |---|---|---|
@@ -112,7 +112,7 @@ KE-01 – same task, four conditions for wiki (`evidence/ke01-4182ee5.json`):
 
 Prompt text: No wiki entries for 715. There are wiki entries for 2,863–2,927 (knowledge packages: 2,135–2,169).
 
-KE-02 – The root A is self-documented; root B is reused. (`evidence/ke02-4182ee5.json`); details: [BAO-CAO-A2](BAO-CAO-A2-2026-10-28.en.md) §3. Claude is truly ×2 – the reused 2/2 is equivalent to root A. The source was changed: 2/2 is achieved; the source is read again. Retracted: the item doesn’t reach B. Fresh: 0/2 is achieved. Claude’s fake version in the “changed” category is tested using a double test. The limitations of this test are explained in BAO-CAO-A2 §3.
+KE-02 – The root A is self-documented; root B is reused. (`evidence/ke02-4182ee5.json`); details: [BAO-CAO-A2](REPORT-A2-2026-10-28.en.md) §3. Claude is truly ×2 – the reused 2/2 is equivalent to root A. The source was changed: 2/2 is achieved; the source is read again. Retracted: the item doesn’t reach B. Fresh: 0/2 is achieved. Claude’s fake version in the “changed” category is tested using a double test. The limitations of this test are explained in BAO-CAO-A2 §3.
 
 **How to interpret the results.** A correct wiki entry helped immediately. An incorrect entry consistently led the model astray, and only the node check caught the error. The `lead` label did not guarantee source verification. With stale KE-01 knowledge, 2/2 runs were misled in this measurement, compared with 0/2 in the A1 package and 1/2 in the uncommitted run. In the changed KE-02 case the model rechecked the source in 2/2 runs. One small task and a few runs provide no statistical basis for generalization. Across 2.3 there were 40 real `claude-haiku-5-5` calls via Claude Code CLI 2.1.286 using the machine’s signed-in subscription: 16 for A1, 8 for the first KE-02 run and 16 for the final measurement. The adapter removed the API key. No paid API was enabled and no task’s provider/model pin changed.
 

@@ -2,6 +2,8 @@
 
 # Evaluating OneCrew with execution evidence
 
+> Historical checkout workflow or design. See the [installed v2 architecture](architecture/README.en.md) and the [development roadmap](roadmap/README.en.md) for current status.
+
 The `eval` commands measure behavior independently. They do not modify tasks, answer requests, increase budgets, switch models, start workers, install APKs or redisplay notifications. They run without a scheduler.
 
 <a id="hai-lớp-đo"></a>
