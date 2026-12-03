@@ -612,6 +612,10 @@ class TestTrangThat(unittest.TestCase):
     def test_sessions_all_runs_and_part_marks(self):
         page = self.every_run()
         self.assertEqual(re.findall(r'data-nhom-luot="(\d+)"', page), ['1', '2', '3'])
+        first = self.block(page, 'data-moi-luot')
+        self.assertIn('Cả 3 lượt của P1', first)
+        self.assertRegex(first, r'<a href="/sessions\?plan=P1&amp;project_id=[^"&]+">Tất cả</a>')
+        self.assertIn('All 3 runs of P1', self.every_run('&lang=en'))
         self.assertNotIn('data-phan=', page)
         items = self.exchanged(self.every_run('&part=p3'))
         for tag, marked in (('GIAO-P3', True), ('TRA-P3', True), ('GIAO-P1', False), ('TRA-P2', False)):
@@ -681,6 +685,13 @@ class TestTrangThat(unittest.TestCase):
         self.assertIn('Việc kẹt · xem lỗi', named)
 
     # ---- controls ----------------------------------------------------------------------------------------------------------
+    def test_bare_page_shows_no_brief_or_reply(self):
+        """D8: without session= and without a runs= naming this task, no hand-over or reply of any run is on the page, in either language."""
+        for query in ('', '&part=p1', '&runs=', '&runs=TASK-other', '&lang=en'):
+            with self.subTest(query=query):
+                page = self.sessions_page(query)
+                self.assertEqual(re.findall(r'(?:GIAO|TRA)-\w+|data-chieu|data-moi-luot', page), [])
+
     def test_all_sessions_view_still_shows_no_content(self):
         page = self.sessions_page()
         self.assertTrue('GIAO-P1' not in page and 'TRA-P1' not in page and 'data-chieu' not in page)

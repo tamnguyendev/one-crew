@@ -1058,6 +1058,7 @@ PY = {
     'chưa quan sát được': 'not observed',
     # TRANGTHAT: runs on the Sessions page, and what the reader is asked to do
     'Lượt {n}': 'Run {n}',
+    'Cả {n} lượt của {name}': 'All {n} runs of {name}',
     'Đạt##run': 'passed',
     'không đạt##run': 'did not pass',
     'bị dừng##run': 'stopped',
