@@ -261,7 +261,8 @@ class TestTrangThat(unittest.TestCase):
         self.assertEqual(runner.check_doc(doc)['parts'][0]['title'], 'y' * 60)
 
     def test_slow_log_does_not_hold_the_hook_or_the_runner(self):
-        """D6: a log that blocks in the system is given up after READ_SECONDS; the hook goes on and records no tokens."""
+        """D6: the hook and the runner wait at most 2 s for a log that blocks in the system, then record none."""
+        self.assertEqual(adapters.READ_SECONDS, 2.0)
         world = self.own_world()
         world.plan('T5')
         base = world.ledger.state_root.parent
@@ -278,17 +279,16 @@ class TestTrangThat(unittest.TestCase):
             release.wait(20)
             return open(*args, **kwargs)
 
-        with patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(base / 'config')}), patch.object(adapters, 'open', stuck, create=True), \
-                patch.object(adapters, 'READ_SECONDS', 0.2, create=True):
+        with patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(base / 'config')}), patch.object(adapters, 'open', stuck, create=True):
             with patch.object(session_observe, 'accepted', session_observe.key_id), \
                     patch.object(session_observe, '_binding', lambda event, session: target), contextlib.redirect_stderr(io.StringIO()):
                 began = time.monotonic()
                 session_observe.observe({'hook_event_name': 'Stop', 'session_id': 'sess-slow', 'cwd': os.getcwd(), 'transcript_path': str(log)}, KEY)
                 took = time.monotonic() - began
-            self.assertLess(took, 10, 'the hook waited for the log')
+            self.assertLess(took, 3.0, 'the hook waited for the log')
             began = time.monotonic()
             self.assertIsNone(adapters.partial_usage(str(base / 'part')))
-            self.assertLess(time.monotonic() - began, 10, 'the runner waited for the log')
+            self.assertLess(time.monotonic() - began, 3.0, 'the runner waited for the log')
         self.assertTrue(world.events('T5', 'hook.observed'), 'the hook recorded nothing at all')
         self.assertEqual(world.events('T5', 'hook.usage'), [])
 
