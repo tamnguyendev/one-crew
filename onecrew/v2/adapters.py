@@ -25,21 +25,27 @@ READ_BLOCK = 1 << 20
 
 
 def in_time(work):
-    """`work(deadline)` in a daemon thread -> its result, or None when it fails or is not done within READ_SECONDS. D6: the caller (the Stop
-    hook, the runner for every adapter's reader) never waits longer than that, also when the system blocks in a listing, an open or a read; a
-    thread left behind gives nothing to anyone and ends with the process."""
-    found = []
-    deadline = time.monotonic() + READ_SECONDS
-
-    def read():
-        try: found.append(work(deadline))
-        except Exception: pass
-
+    """`work(deadline)` in a daemon thread -> its result when it was done by the deadline, READ_SECONDS after this call; else None, also when
+    it fails or no thread can be started. It never raises. D6: the caller (the Stop hook, the runner for every adapter's reader) waits for
+    what is left until the deadline and no longer, also when the system blocks in a listing, an open or a read; a result that comes later is
+    not used, and a thread left behind ends with the process."""
     try:
+        deadline = time.monotonic() + READ_SECONDS
+        found = []
+
+        def read():
+            try:
+                value = work(deadline)
+                found.append((time.monotonic(), value))      # when it was done: a late result counts for nothing
+            except BaseException:
+                pass
+
         thread = threading.Thread(target=read, daemon=True)
         thread.start()
-        thread.join(READ_SECONDS)
-        return found[0] if found else None
+        thread.join(max(0.0, deadline - time.monotonic()))
+        if not found: return None
+        done, value = found[0]
+        return value if done <= deadline else None
     except Exception:
         return None
 

@@ -19,6 +19,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from onecrew import process_core
@@ -330,6 +331,62 @@ class TestTrangThat(unittest.TestCase):
                 self.assertNotIn('tokens', recorded)
                 self.assertEqual(len(took), 1)
                 self.assertLess(took[0], 3.0, 'the runner waited for the reader')
+
+    def test_only_a_reading_done_by_the_deadline_counts(self):
+        """D6: in_time waits for what is left until its deadline and takes only a result that was done by it."""
+        release = threading.Event()
+        self.addCleanup(release.set)
+        self.assertEqual(adapters.in_time(lambda deadline: 'figure'), 'figure')
+
+        def late(deadline):
+            time.sleep(2.1)
+            return 'figure'
+
+        class Oversleeping(threading.Thread):
+            def join(self, timeout=None): super().join()       # the caller wakes only when the late work is done
+
+        class SlowToStart(threading.Thread):
+            def start(self):
+                time.sleep(1.5)
+                super().start()
+
+        def no_thread(*args, **kwargs):
+            raise RuntimeError("can't start new thread")
+
+        for name, work, thread in (('late', late, threading.Thread), ('late but there when the caller wakes', late, Oversleeping),
+                                   ('slow to start', lambda deadline: release.wait(20), SlowToStart), ('no thread', late, no_thread)):
+            with self.subTest(name), patch.object(adapters, 'threading', SimpleNamespace(Thread=thread)):
+                began = time.monotonic()
+                self.assertIsNone(adapters.in_time(work))
+                self.assertLess(time.monotonic() - began, 3.0, 'the caller waited past the deadline')
+
+    def test_recover_waits_two_seconds_at_most_for_the_tokens(self):
+        """D6: also when the adapter blocks while it says how it opens the part, before there is a reader to call."""
+        release = threading.Event()
+        self.addCleanup(release.set)
+        world = self.own_world()
+        world.plan('T8')
+        run = world.killed_run('T8', 'p1', ['a.txt'])
+        _, session = fake_adapter()
+        plain = session.open_unattended
+
+        def stuck(spec):
+            release.wait(20)
+            return plain(spec)
+        session.open_unattended = stuck
+        real, took = runner._recovered_tokens, []
+
+        def timed(*args):
+            began = time.monotonic()
+            try: return real(*args)
+            finally: took.append(time.monotonic() - began)
+
+        with patch.dict(adapters.TABLE, {'fake-credits': session}), patch.object(runner, '_recovered_tokens', timed):
+            runner.recover(world.ledger, 'T8')
+        recorded = self.only(world.events('T8', 'parts.recovered'), run=run)
+        self.assertEqual([(p['id'], p.get('tokens')) for p in recorded['parts']], [('p1', None)])
+        self.assertEqual(len(took), 1)
+        self.assertLess(took[0], 3.0, 'recover waited for the adapter')
 
     def test_stopped_part_tokens_are_recorded(self):
         run = self.second

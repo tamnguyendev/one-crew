@@ -152,12 +152,13 @@ def used_tokens(partial, workdir):
     """The tokens an adapter's `partial` reads of a session that gave no result; None when it has no such function, finds nothing or fails.
     D6: whatever the adapter, the runner waits at most adapters.READ_SECONDS for it, then records none, and no error of it gets here."""
     if partial is None: return None
+    return adapters.in_time(lambda deadline: _tokens(partial, workdir))
 
-    def work(deadline):
-        found = partial(str(workdir))
-        return {name: found[name] for name in TOKEN_NAMES if type(found.get(name)) is int and found[name] >= 0} or None
 
-    return adapters.in_time(work)
+def _tokens(partial, workdir):
+    """What `partial` found, the token counts only. It runs inside adapters.in_time: it may block or raise."""
+    found = partial(str(workdir))
+    return {name: found[name] for name in TOKEN_NAMES if type(found.get(name)) is int and found[name] >= 0} or None
 
 
 def boot_time():
@@ -363,17 +364,20 @@ RUN_OF = re.compile(r'parts-(r[0-9a-f]{8})-([a-z][a-z0-9-]*):g1$')
 
 def _recovered_tokens(ledger, started, part, dispatcher):
     """The tokens a recovered part had used: the run's adapter is asked how it opens that part (nothing is opened) and its `partial` reads the
-    part's folder. None for the check, for a run without a record of its start, and whenever the adapter has nothing to say."""
+    part's folder. None for the check, for a run without a record of its start, and whenever the adapter has nothing to say. D6: asking how
+    it opens the part (it may look for its program) and reading have one wait of adapters.READ_SECONDS together."""
     if started is None or part == 'check': return None
-    try:
+
+    def work(deadline):
         files = next(p['files'] for p in started['parts'] if p['id'] == part)
         workdir = ledger.state_root / 'parts' / started['run'] / part
         launch = dispatcher.send(adapters.TABLE[started['adapter']], 'open_unattended', {
             'run': started['run'], 'part': part, 'workdir': str(workdir), 'brief': '', 'files': files, 'model': started.get('model'),
             'minutes': started.get('part_minutes')})
-    except Exception:
-        return None
-    return used_tokens(launch.get('partial'), workdir)
+        partial = launch.get('partial')
+        return _tokens(partial, workdir) if partial else None
+
+    return adapters.in_time(work)
 
 
 def recover(ledger, plan, *, dispatcher=None):
