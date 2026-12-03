@@ -24,10 +24,10 @@ READ_SECONDS = 2.0      # D6: the Stop hook and the runner never wait longer tha
 READ_BLOCK = 1 << 20
 
 
-def _in_time(work):
+def in_time(work):
     """`work(deadline)` in a daemon thread -> its result, or None when it fails or is not done within READ_SECONDS. D6: the caller (the Stop
-    hook, the runner) never waits longer than that, also when the system blocks in a listing, an open or a read; a thread left behind gives
-    nothing to anyone and ends with the process."""
+    hook, the runner for every adapter's reader) never waits longer than that, also when the system blocks in a listing, an open or a read; a
+    thread left behind gives nothing to anyone and ends with the process."""
     found = []
     deadline = time.monotonic() + READ_SECONDS
 
@@ -76,7 +76,7 @@ def read_usage(path):
     """The tokens a session log (.jsonl) records -> {'tokens': {input, output, cache_write, cache_read}, 'model': str or None}: the usage of its
     assistant rows, each message.id once (its last row). None when the file cannot be read, is longer than LOG_LIMIT, records no usage or is
     not read within READ_SECONDS. It never raises and never waits longer."""
-    return _in_time(lambda deadline: _log_usage(path, deadline))
+    return in_time(lambda deadline: _log_usage(path, deadline))
 
 
 def log_folder(workdir):
@@ -96,7 +96,7 @@ def partial_usage(workdir):
         found = _log_usage(newest, deadline)
         return found['tokens'] if found else None
 
-    return _in_time(work)
+    return in_time(work)
 
 
 def parse_result(text):

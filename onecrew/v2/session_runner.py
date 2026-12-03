@@ -149,12 +149,15 @@ def close_execution(ledger, task, ok):
 
 
 def used_tokens(partial, workdir):
-    """The tokens an adapter's `partial` reads of a session that gave no result; None when it has no such function, finds nothing or fails."""
-    try:
+    """The tokens an adapter's `partial` reads of a session that gave no result; None when it has no such function, finds nothing or fails.
+    D6: whatever the adapter, the runner waits at most adapters.READ_SECONDS for it, then records none, and no error of it gets here."""
+    if partial is None: return None
+
+    def work(deadline):
         found = partial(str(workdir))
         return {name: found[name] for name in TOKEN_NAMES if type(found.get(name)) is int and found[name] >= 0} or None
-    except Exception:
-        return None
+
+    return adapters.in_time(work)
 
 
 def boot_time():

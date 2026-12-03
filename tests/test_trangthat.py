@@ -292,6 +292,45 @@ class TestTrangThat(unittest.TestCase):
         self.assertTrue(world.events('T5', 'hook.observed'), 'the hook recorded nothing at all')
         self.assertEqual(world.events('T5', 'hook.usage'), [])
 
+    def test_runner_waits_two_seconds_at_most_for_any_adapter(self):
+        """D6: the runner itself bounds every adapter's `partial`: a stuck one and a raising one leave no tokens and no error."""
+        self.assertEqual(adapters.READ_SECONDS, 2.0)
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def stuck(workdir):
+            release.wait(20)
+            return dict(USED)
+
+        def broken(workdir):
+            raise RuntimeError('the reader of this adapter broke')
+
+        def unreadable(text):
+            raise ValueError('not an answer')
+
+        real, took = runner.used_tokens, []
+
+        def timed(*args):
+            began = time.monotonic()
+            try: return real(*args)
+            finally: took.append(time.monotonic() - began)
+
+        for name, partial in (('T6', stuck), ('T7', broken)):
+            with self.subTest(partial=partial.__name__):
+                world = self.own_world()
+                world.plan(name)
+                _, session = fake_adapter()
+                plain = session.open_unattended
+                session.open_unattended = lambda spec, plain=plain, partial=partial: dict(plain(spec), parse=unreadable, partial=partial)
+                del took[:]
+                with patch.dict(adapters.TABLE, {'fake-credits': session}), patch.object(runner, 'used_tokens', timed):
+                    result = runner.run(world.ledger, name, world.doc(('p1', ['a.txt'], order('P1'))))
+                recorded = self.only(world.events(name, 'parts.part_finished'))
+                self.assertEqual((result['parts'][0]['state'], recorded['state']), ('unknown', 'unknown'))
+                self.assertNotIn('tokens', recorded)
+                self.assertEqual(len(took), 1)
+                self.assertLess(took[0], 3.0, 'the runner waited for the reader')
+
     def test_stopped_part_tokens_are_recorded(self):
         run = self.second
         recovered = self.only(self.world.events('P1', 'parts.recovered'), run=run)
