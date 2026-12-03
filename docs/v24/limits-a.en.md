@@ -1,0 +1,9 @@
+- **2.4-A, worker reads source manually by permission:** node declaring `sources` asks `list`/`search`/`read`/`page` on pinned tree, in `authority.read` of root (instruction: `docs/HUONG-DAN-SOURCE.vi.md`).
+- **A read is a CLI run by a worker.** There is no tool loop in an attempt; the worker should gather requests (up to 8 per read). Each read is a new attempt, which counts towards the overall root budget.
+- The tree is pinned once for the whole string. To see the new source, the node needs a new generation (revise plan); the old cursor is rejected. The node is kept and then restarted, or replaced after the controller dies, starting a new string like 2.3 (the unfinished one is dropped), but the counter and iterator remain with the node.
+- **Revert to 2.3 on a ledger with a root declaring `authority.read`:** wheel 2.3 rejects that contract (`authority: unknown fields read`); revert requires a root without this key.
+- Restore "dead between request and result" is to re-run the same attempt as it was; the engine has not re-run a native attempt that is still in `reserved` state (limited to 2.3).
+- The progress tracker sees the file unchanged reads as "no changes"; the engine only considers it at the end.
+- Source adapter currently only has Git tree; log or off- repo data later. Projects that are not Git trees `source_tools` are `unavailable` and nodes that run as 2.3.
+- **Source content is data, not rights;** confidential filtering by name and content is by template, not warranty.
+- All tests at this point use dummy worker (step V23 uses dummy `claude` read-on-demand and a scripted worker); no real model is proven to be good at protocol.

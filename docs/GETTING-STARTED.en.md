@@ -235,7 +235,7 @@ Details:
 | Dashboard is empty | Confirm project/state binding and that a plan exists. Untracked chats do not appear automatically. |
 | A plan is waiting | Read the reason: approval, a required answer, a check, and a dependency need different actions. |
 
-For diagnostics, start with `& $OneCrew support --help`. Inspect bundles before sharing them. See the [known issues](obs2/su-dung/LOI-DA-BIET.vi.md) for further caveats.
+For diagnostics, start with `& $OneCrew support --help`. Inspect bundles before sharing them. See the [known issues](obs2/su-dung/LOI-DA-BIET.en.md) for further caveats.
 
 ## Upgrading an existing project
 
@@ -256,7 +256,7 @@ powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -RepoRoots C:\cod
 - Under `-RepoRoots` (four levels deep), hooks in `.claude\settings.json` and `settings.local.json` that run **the same `onecrew.exe` as your user hook** move too. Hooks that run another program are listed and left alone.
 - Every changed file is backed up under `<InstallRoot>\backups`; `-Rollback -Apply` puts the last upgrade back.
 
-It does not read or upgrade any ledger. Before upgrading, still look at the release's compatibility notes, record the active work, and back up your state directories consistently (copying only an open SQLite database file can omit WAL data). Do not close plans just to pass an upgrade check, or assume an old runtime can safely read state written by a newer one. The [existing-project guide](obs2/su-dung/REPO-DANG-DUNG-ONECREW.vi.md) is an older, version-specific Vietnamese reference.
+It does not read or upgrade any ledger. Before upgrading, still look at the release's compatibility notes, record the active work, and back up your state directories consistently (copying only an open SQLite database file can omit WAL data). Do not close plans just to pass an upgrade check, or assume an old runtime can safely read state written by a newer one. The [existing-project guide](obs2/su-dung/REPO-DANG-DUNG-ONECREW.en.md) covers an earlier version.
 
 ## Removing a demo
 
