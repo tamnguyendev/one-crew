@@ -30,7 +30,7 @@ The machine sets itself code (`SQD-1`, `SQD-2`, ...) and date. Missing range, ti
 
 When the writing is done, run `decision show SQD-n` to compare the verbatim text. Windows PowerShell 5.1 may lose the quotes inside the parameter when calling the program.
 
-## Xem
+## View recorded decisions
 
 ```powershell
 onecrew --project <repo> --state-root <thư mục sổ> decision list
@@ -81,7 +81,7 @@ With the plan on permanently enabled task assignment prompt (`onecrew init --rem
 - The records are located outside of the repository. Nothing is recorded in the project’s repository at all.
 - Use `--state-root` as the repo plan is, otherwise the session will not see the decision. If `--state-root` is not given, use the window directory in `.onecrew/config.json`, then the default directory.
 - The ledger is attached to the git folder location of the repo. Moving the repo elsewhere leaves the old ledger on disk, but the new repo does not automatically recognize it.
-- The broken lines are ignored (the command to check for warnings is not executed). If the log files cannot be read, then nothing is done with them.
+- Read commands skip malformed lines and issue a warning. If the ledger is unreadable, the hook stays silent.
 
 <a id="những-gì-sổ-không-làm"></a>
 

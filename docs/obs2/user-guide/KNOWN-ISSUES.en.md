@@ -2,7 +2,7 @@
 
 # Known issues in OneCrew 2.5
 
-The list of known errors that the project owner has decided not to fix yet, is shown in 2.5. According to the rules for stopping the review process on day 10/11, the remaining P2 items are listed here. P1, on the other hand, must be fixed before it can be released.
+This register records findings for the builds named in each row. Check the [changelog](../../CHANGELOG.en.md) and the [release limitations](../../../README.md#current-limitations) before applying a historical workaround to dev37. According to the rules for stopping the review process on day 10/11, the remaining P2 items are listed here. P1, on the other hand, must be fixed before it can be released.
 
 | From the reviews | Level | Error | When to encounter them? | Ways to avoid it |
 |---|---|---|---|---|

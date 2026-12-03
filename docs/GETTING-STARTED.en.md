@@ -10,7 +10,7 @@ Terms used here: a **plan** is the agreed scope and checks; a **milestone** is a
 
 ## 1. Download and install
 
-One script, [`scripts/upgrade-onecrew.ps1`](../scripts/upgrade-onecrew.ps1), does both a new install and an upgrade. It is attached to every release from `2.5.0.dev37` on, next to the wheel and `SHA256SUMS`; download it from the release page (or take it from this repository with GitHub's **Raw / Download raw file** control). The [English first-task template](../examples/hello-onecrew.template.json) is attached the same way: save it as `hello-onecrew.template.json` beside the script. Download the file contents, not the HTML page.
+The [dev37 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev37) includes `upgrade-onecrew.ps1`, the wheel, `SHA256SUMS` and `hello-onecrew.template.json`. Download the script and template into the same folder. The [installer source](../scripts/upgrade-onecrew.ps1) is also available in the repository.
 
 Open **your own** PowerShell terminal in that folder (not one inside an AI session: the script refuses to change your hooks there). First a trial, which changes nothing and says what it would do:
 
@@ -24,7 +24,7 @@ Then do it:
 powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -Apply
 ```
 
-With `-Apply` it downloads the wheel of [release v2.5.0.dev37](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev37) (`-Version` picks another), checks it against that release's `SHA256SUMS`, creates `%LOCALAPPDATA%\OneCrewRuntime\runtime-<version>` (`-InstallRoot` moves it), backs up every file it changes, runs `hook user install` of the new runtime, checks the result, and puts everything back by itself when a check fails. To undo later:
+With `-Apply` it downloads the wheel of [release v2.5.0.dev37](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev37) (`-Version` picks another), checks it against that release's `SHA256SUMS`, creates `%LOCALAPPDATA%\OneCrewRuntime\runtime-<version>` (`-InstallRoot` moves it), backs up affected settings, installs the new runtime’s user hook and checks the result. On a failed final check it attempts to restore the settings. If restoration fails, the script names the affected files and the backup folder. The newly installed runtime directory is kept. To undo later:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -Rollback -Apply
@@ -122,13 +122,13 @@ After approval, do the task and run M1. Report evidence and failures honestly.
 
 The template is only for this greeting task. The assistant must fill its provenance before proposing it. It must not weaken the check to make a failure pass. Keep the template and adapted contract outside the project so they do not become extra project outputs.
 
-The assistant runs `plan lint` and `plan propose` with its actual model ID. Read the proposed plan:
+The assistant runs `plan lint` and `plan propose` with its actual model ID. Lint and precheck can succeed with the untouched template placeholders. Verify the actual request text and timestamp in the proposed plan before approval:
 
 ```powershell
 & $OneCrew --project $Project --state-root $State plan show hello-onecrew
 ```
 
-Check the editable path, output, milestone command, and budget before approving. The verifier must test the output, not just print a success message.
+Check the editable path, output, verifier command and budget before approving. The verifier must inspect the file contents. OneCrew meters calls it executes. In a hook-driven interactive session, `max_calls` does not count or cap the assistant’s own tool calls.
 
 ## 4. Approve, work, and check
 

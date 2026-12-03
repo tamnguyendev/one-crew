@@ -2,9 +2,9 @@
 
 # Role label for subtasks of an internal plan
 
-Each task in the internal plan can be assigned a short **role label**, such as `backend`, `frontend`, or `lead`. The progress bar shows this label under the task name, along with a status indicator in the right corner. This label is used to indicate whether the task is being executed, monitored, or otherwise handled. It doesn’t change how the task is carried out.
+A subtask may carry a role label such as `backend`, `frontend` or `lead`. The dashboard displays it under the task name. Status is shown separately. The label has no effect on dispatch, execution or verification.
 
-It’s also possible for a child to have a **short name** for that person (e.g., `"title"`). The Task List section also has a **summary line** at the beginning. See the items below for more details.
+The optional `title` gives people a short name for the task. The task list also displays a summary.
 
 <a id="khai-nhãn-vai-cho-một-việc-con"></a>
 
@@ -28,13 +28,13 @@ Add the field `"role"` to the children in the internal plan file.
 
 ## A short name for people: the “title” field.
 
-`"goal"` represents the task assigned to AI. It usually consists of several hundred characters. The tracking page requires a name that can be easily read. Therefore, it’s possible to add `"title"` as well: a short name for the person who’s assigned the task.
+The goal is the instruction sent to the worker. Use `"title"` for the shorter task name shown on the dashboard.
 
 ```json
 {"id": "K02", "goal": "Cụm 2 review vn-sign-sdk @bef6476 (node độc lập): đọc các tệp ...", "title": "Rà soát Signature.Domain (26 tệp)", "role": "review", "...": "các trường khác"}
 ```
 
-- `"title"` is not required. It’s a string of characters, with a length of 1 to 80 characters. There are no spaces or spaces between the characters.
+- An optional `"title"` must be a single line of 1–80 characters with at least one non-whitespace character. Spaces within a title are valid.
 - If the length exceeds 80 characters, or if it’s left empty, then the plan will be rejected. The error message is `title`.
 - Like the role label, `"title"` is used only for display:
   - It doesn’t change the way it communicates, runs, or manages its tasks.

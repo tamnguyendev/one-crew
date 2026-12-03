@@ -13,7 +13,7 @@ It’s a file that’s included in the commit HEAD of the project. It satisfies 
 - It lies under a folder named `test`, `tests`, or `__tests__`. It can be at any level of the directory structure.
 - It can have names in the format `test_*`, `*_test`, or `*_tests`. The extension can be whatever it wants.
 
-The test files that aren’t already in HEAD are new tests. New tests can always be written and modified.
+Tests absent from the frozen baseline can be edited within the authorized scope. All other hook and contract restrictions still apply.
 
 <a id="cảnh-báo-của-plan-lint-owned_covers_existing_tests"></a>
 
@@ -55,9 +55,9 @@ Which contracts actually need to be tested for compliance with existing regulati
 
 ## Hook up and fix the old tests: rule `existing_test`
 
-When the plan is sent to the hook (during the server-side processing, `owner enforce`, `hook export`), the file `active-plan.json` adds `frozen_tests`: a list of available tests, with `scope.owned` being the winner.
+When approval, enforcement or explicit export writes `active-plan.json`, `frozen_tests` lists baseline test paths covered by `scope.owned`.
 
-- The list of commits from HEAD is displayed when the commit is first committed. The output is recorded as `frozen_tests_state`. When the status is `ok` (readable), or `no_commit` (no commits yet), then the same list is maintained during subsequent commits, including the new commits made using the “Stop” hook. This ensures that a new test that is written and committed remains a new test, and it can still be modified. In other cases (see “When git cannot read HEAD”), HEAD is always read during each commit.
+- OneCrew snapshots protected paths from HEAD when it first exports the approved revision. An intact snapshot with state `ok` or `no_commit` survives subsequent exports of that revision, including Stop-hook refresh. A test created and committed later stays new for that revision. An unreadable baseline is retried.
 - When a new version is reviewed, the list is taken from HEAD at that time.
 - If the contract has been granted `edit_tests`, then the list is empty.
 
@@ -77,19 +77,14 @@ OneCrew Distinguish the four states when reading the file list of HEAD.
 
 | Status | Meaning | Behavior |
 |---|---|---|
-| Can be read. | git returns the list of names | As mentioned in the above items. |
-| In addition to git… | Git cannot respond to requests (it refuses to process the request, or there’s nothing available). There are no directories in the project directory or above it. There’s no entry for `.git` (a broken link is also considered to be present). The layout of the bare directory is complete: both `objects/` and `refs/` are present, along with file `HEAD`. The maximum size is 4096 bytes. There’s also an entry for `ref: refs/…`, or a commit message. | Silence: no flags, no warnings, the list is empty. |
-| No commits have been made yet. | Certainly, there cannot be any commits. There are no objects to commit. Git lists all the files that are currently available. There’s no file named `*.pack`. There are no borrowed objects (`alternates`). There aren’t any references either. All the related directories are readable. The new repository is `git init`. Even after `git add`, it still falls into this category. | It’s quiet as above. |
-| read error | has git repo but cannot read: git fails, timeout, or returns error | see below |
+| Readable | Git lists the tracked paths in HEAD. | Freeze the matching paths covered by the grant. |
+| Outside Git | Git cannot answer and no repository marker or recognizable bare repository is found in the project or its ancestors. | Return an empty list without a warning. Recheck on the next export. |
+| No commit yet | Git can establish that there are no commit objects or refs. A newly initialized repository may already have staged files. | Keep the empty baseline for this approved revision. |
+| Read error | A repository is present but HEAD cannot be read reliably. | Record the unknown state and retry on export. |
 
-The lists of `ok` and `no_commit` are kept for each printing session. `no_repo`, errors in reading, and the printouts created by the old version of OneCrew (without `frozen_tests_state`) are read again during each printing session. Two consequences of this:
+A new approval takes a fresh snapshot. Re-exporting an existing approval reuses a known baseline. If the previous export was outside Git, failed to read HEAD, or predates the baseline-state field, the next export reads HEAD again. A project that has since become a Git repository may therefore acquire protected tests.
 
-- The contract is approved when the project is outside of the git repository. If, after that, the project becomes a git repository with commits, then all tests that are currently active in HEAD will be frozen. This includes both the tests that were written during the current session, as well as those that were committed to the repository.
-- After raising OneCrew midway through an operation: the next time it’s necessary to retrieve the list from HEAD at that moment.
-
-When git doesn’t respond, a directory that cannot be accessed is considered to have no tags. Such directories are usually not marked as having problems. In other words, if a directory really doesn’t have any tags, then it remains unchanged, rather than being marked as having problems. This result isn’t stored. When git does respond, indicating that there are tags available, then the problem still lies in the inability to read those tags.
-
-Limit: The repository has been cleaned up of all committed objects. The action of accepting the repository when git refuses to do so is merely a guess based on the files involved: a bare repository that is broken `HEAD`, a repository that has been lost `HEAD`, or a directory `refs/` that is considered to be outside of git’s control. During this time, the hook does not stop this process; as a result, this behavior is not recorded.
+Repository detection is best effort when Git itself cannot answer. The check distinguishes a missing repository marker from a known repository with an unreadable HEAD. A damaged bare repository may no longer be recognizable. The outside-Git result is retried on later exports.
 
 The error in reading no longer counts as “no test available”.
 
@@ -99,7 +94,7 @@ The error in reading no longer counts as “no test available”.
 - A copy within the project that omits this flag is considered a modified version.
 - If the contract has been issued for `edit_tests`, then there is no need to read the git files, no flags are required, and it doesn’t have any impact on the situation.
 
-Solution: Run `git -C <dự án> ls-tree -r HEAD` to identify the error. Then, fix the issue using git. Finally, rerun the plan (`onecrew hook export <plan>`) or open a new session.
+Solution: Run `git -C <dự án> ls-tree -r HEAD` to identify the error. Then, fix the issue using git. Then regenerate the hook export with `onecrew hook export <plan>` or open a new session.
 
 In a repository where there were commits, HEAD does not point to any commits at all. In such cases, the branch `git switch --orphan`, the deleted or corrupted branch, is considered an error in reading until HEAD can be read.
 

@@ -44,10 +44,10 @@ Top Filter Window: All, or each window. The window label is taken from the folde
 
 **Claude Session** (`#phien`):
 
-- Job Range: unrecognized and unclosed jobs of the currently viewed windows. Old-style jobs are not in this range (cannot be closed by a closing command); they remain in the Jobs tab.
+- The work strip lists tasks in the selected ledgers awaiting acceptance or closure. Legacy tasks remain visible in the Jobs tab.
 - Session Grid Card: each session observed, name, status (working: last step less than 2 minutes; free: less than 1 hour; remaining finished), last step, number of steps.
 - What Claude did: lanes and number ranges of the most recent observation session. Tokens and expenses are on the session's own page (click "open lanes, numbers, tokens"), as the log is only open for the session of your choice.
-- Job assignments: assignments and messages, last before last, divided by date. "job (guess)" is the name of the job found in the summary or first three lines of the message; it is guessing, not a log.
+- Delegations and messages appear newest first, grouped by day. A task name inferred from the summary or first three message lines is labeled as a guess.
 - Agent Self - Alert Step: lines `BƯỚC:`.
 - **Proposed waiting for you**: bullet points from the `de_xuat_tu` file.
 
@@ -55,7 +55,7 @@ Top Filter Window: All, or each window. The window label is taken from the folde
 
 ## Step Line
 
-Agent writes a separate line starting with `BƯỚC: <định làm gì>` before every major step. The page reads that line in the main session and sub-agent text, only in directories in `phien_claude_thu_muc`, and next to the command immediately after it, the self-declared, unverified agent label. This line is only for the purpose of seeing if it is not reached, completed or scheduled. Engine workers do not apply this rule (their products must be verbatim).
+A main session or subagent may write a separate `BƯỚC:` line before a major step. The dashboard reads it only from the configured transcript directories and displays it beside the following tool call as unverified self-report. It contributes no completion, progress or pass evidence. Engine workers are exempt.
 
 <a id="che-dữ-liệu"></a>
 

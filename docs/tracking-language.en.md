@@ -32,11 +32,11 @@ When address has `lang=vi` or `lang=en`, the page records cookies `onecrew-lang`
 
 ## Select when installing
 - `onecrew init --lang en|vi` save `"lang"` to `<state root>/tracking.json`, keep all other keys.
-- Run manually without `--lang` and without `--yes`: init ask (`1` or `en`: English; `2` or `vi`: Vietnamese; Enter or another: keep the old option, without the English one).
-- `--yes`, or no keyboard: no inquiries, no writes.
+- Interactive init without `--lang` or `--yes` prompts for English or Vietnamese. Enter keeps the previous choice. A ledger without a choice defaults to English.
+- Without an explicit language, unattended init skips the language prompt and leaves the saved preference alone. Other init operations still run.
 - If `tracking.json` is damaged, leave it in place. Initialization reports the problem.
 
-`tracking.json` contains only `"lang"` (or adds keys from the merged page) without setting a gate: gates as if no file exists.
+A language-only configuration does not set the dashboard port. The normal port selection still applies.
 
 <a id="không-đổi"></a>
 

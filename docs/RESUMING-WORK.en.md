@@ -4,9 +4,11 @@
 
 <a id="1-onecrew-là-gì"></a>
 
+This is a machine-specific dev31 handover updated over several releases. For dev37 installation paths and first-task commands, use the [dev37 walkthrough](GETTING-STARTED.en.md).
+
 ## 1. What is OneCrew?
 OneCrew gives the AI a work contract called a plan. The owner approves it, each milestone requires an independent verdict, and only a human can accept the result. Six invariants apply.
-1. Work starts only after contract approval. 2. OneCrew blocks out-of-scope work. 3. Work stops when the budget runs out. 4. A milestone requires a verdict to pass. 5. Authors cannot approve their own work. 6. Only a human can accept the final result.
+1. Work starts only after contract approval. 2. OneCrew blocks out-of-scope work. 3. OneCrew enforces budgets on work it meters. Interactive host tool calls are outside its call counter. 4. A milestone requires a verdict to pass. 5. Authors cannot approve their own work. 6. Only a human can accept the final result.
 
 For the features and limits of each release, see the [changelog](CHANGELOG.en.md) and [GitHub release notes](https://github.com/tamnguyendev/one-crew/releases). See [Known issues](obs2/user-guide/KNOWN-ISSUES.en.md) for limitations. For the design, see [Step 0](v2-step0.en.md), [reviewers](v2-reviewer.en.md), [advisors](v2-advisor.en.md), [hooks](v2-l2-hooks.en.md) and [reports](v2-report.en.md).
 
@@ -34,7 +36,7 @@ D:\OneCrewRuns\runtime-dev31\Scripts\onecrew.exe --project <repo> --state-root <
 <a id="4-quy-trình-một-việc"></a>
 
 ## 4. Workflow for a single task
-**Step 0** (ask once before drafting the contract. List all the points that are not clear and suggest possible solutions): (a) Does it meet the requirements? Should more or less than the agreed amount be paid to the owner? (b) What is the scope and scope of the file? (c) Is the testing environment realistic? (d) Where will the delivered product be located (within the repository; outside the repository, with a person responsible for coordination)? (e) What type of build is required during its lifecycle? (f) Can changes be made during the process? (Record it as `decisions`). (g) How does the owner evaluate the results?
+**Step 0.** Before drafting, collect open questions once and propose a default for each. Confirm the requested outcome, editable paths, verification environment, delivery location, build type, foreseeable changes and the owner’s acceptance steps.
 
 **Steps:** Step 0 → Write the contract JSON, which includes `origin` (the exact words of the owner), `decisions`, `items[].source`. The details are presented in plain language. → `plan lint --file <json> --author <model id>` → `plan propose <tên> --file <json> --author <model id>` → `plan advise <tên>`. When `decisions` is not empty, or when it’s of size M/L, then there’s a message saying “Please approve”. → The owner runs `owner approve` + `owner enforce` (the script `.ps1` is prepared by the coordinator). The document is then saved and encrypted. → Work continues under the hook. → `verdict run --plan <tên> --milestone <Mx>` → `plan report` / `plan digest`. There’s another message saying “Please submit the final approval”. → The owner runs `owner record` (a manual process) and `owner accept`.
 
@@ -58,7 +60,7 @@ The session is waiting for the results of `onecrew notifications follow-owner --
 
 Open the **Claude Session → Command Results** to view the events that have been recorded, sent, confirmed, and processed. The final step requires a tool that can start the session after confirmation, along with an appropriate event `PostToolUse` from the background hook or observation hook. When the session is idle or the host does not support this functionality, the results are stored in a queue.
 
-The **Minutes to Budget** field in `plan report` indicates the time span from the proposal stage until the final approval of the task. It also includes the number of minutes that are counted towards the budget after review. Any overlapping wait times are counted only once. Two tasks that run simultaneously can contribute to the total time of the task within the same minute.
+The time breakdown in `plan report` distinguishes calendar time since proposal, owner wait time, minutes charged after approval and measured command durations. Overlapping waits count once. Parallel command durations can add up to more than elapsed wall time.
 
 When it is necessary to pin the original text before the advisor reads version 1, the master type `onecrew plan goal-pin <tên> --words "<mục tiêu>"` while version 1 is pending approval. The master can pin only once. This command does not approve version 1. With the old contract only quoted by the editor, the original text is now “unknown".
 
