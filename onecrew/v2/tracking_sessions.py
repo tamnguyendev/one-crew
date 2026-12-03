@@ -12,7 +12,6 @@ import hashlib
 import json
 import re
 from collections import Counter, defaultdict
-from decimal import ROUND_HALF_UP, Decimal
 from html import escape
 from urllib.parse import urlencode
 
@@ -363,9 +362,8 @@ def _party_words(party, name=None):
 
 
 def _spent(spent, unit):
-    if unit == 'usd':       # four decimals, a half goes up, the comma the pages write money with
-        money = f'{Decimal(str(spent)).quantize(Decimal("0.0001"), ROUND_HALF_UP)}'.replace('.', ',') + ' USD'
-        return tracking_text.t('đã dùng {money}').format(money=money)
+    if unit == 'usd':
+        return tracking_text.t('đã dùng {money}').format(money=tracking_parts.usd(spent))
     return tracking_text.t('đã dùng {spent:g} {unit}').format(spent=spent, unit=_show(unit))
 
 

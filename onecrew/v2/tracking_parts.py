@@ -7,6 +7,7 @@ ledger does not hold stays None: the page says it is not recorded. Tokens are ne
 import datetime as dt
 import json
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 CHILD = re.compile(r'wf:(.+):parts-(r[0-9a-f]{8})-([a-z][a-z0-9-]*):g1$')     # the request key of the task of one part (or of the check) of one run
 KINDS = ('parts.started', 'parts.part_finished', 'parts.merged', 'parts.checked', 'parts.finished', 'parts.recovered', 'parts.exchange',
@@ -24,6 +25,12 @@ def _part(ident, title, model):
 def _span(start, end):
     try: return round((dt.datetime.fromisoformat(end) - dt.datetime.fromisoformat(start)).total_seconds(), 3)
     except (TypeError, ValueError): return None
+
+
+def usd(amount):
+    """'0,0035 USD': four decimals, a half goes up. The task page's script (runUsd) rounds by the same rule, so both pages write one amount
+    the same way: by the written digits of the number, after dropping what a float sum adds past ten decimals."""
+    return f'{Decimal(repr(round(float(amount), 10))).quantize(Decimal("0.0001"), ROUND_HALF_UP)}'.replace('.', ',') + ' USD'
 
 
 def child_of(request_key):

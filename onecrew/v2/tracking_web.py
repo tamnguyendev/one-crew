@@ -1771,7 +1771,9 @@ var RW={rwGoal:'Mục tiêu ghi trong sổ: ',rwAgents:' phiên AI',rwWorked:' l
 function runCause(c){var m={interrupted:RW.cInterrupted,error:RW.cError,machine_restarted:RW.cRestart,controller_ended:RW.cController,unknown:RW.cUnknown};return c?m[c]||c:''}
 function runReason(c){var m={timeout:RW.xTimeout,deadline:RW.xDeadline,cancelled:RW.xCancelled,paused:RW.xPaused,output_limit:RW.xOutput,stopped_by_recovery:RW.xRecovery,merge_conflict:RW.xMerge};return c?m[c]||c:''}
 function runTok(t){if(!t)return RW.rwNone;var a=t.input||0,b=t.output||0,c=t.cache_write||0,e=t.cache_read||0;return (a+b+c+e)+RW.rwTok+' ('+RW.rwTin+a+', '+RW.rwTout+b+', '+RW.rwTcw+c+', '+RW.rwTcr+e+')'}
-function runMoney(list){return list.length?list.map(function(m){return m.unit==='usd'?m.total.toFixed(4).replace('.',',')+' USD':(Math.round(m.total*1e6)/1e6)+' '+(m.unit||'')}).join(' + '):RW.rwNone}
+// TRANGTHAT: the rule of tracking_parts.usd (a test runs both on the same amounts): four decimals, a half goes up, not toFixed's binary rounding
+function runUsd(n){var p=String(Number(n.toFixed(10))).split('e');return (Math.round(Number(p[0]+'e'+((+p[1]||0)+4)))/10000).toFixed(4).replace('.',',')+' USD'}
+function runMoney(list){return list.length?list.map(function(m){return m.unit==='usd'?runUsd(m.total):(Math.round(m.total*1e6)/1e6)+' '+(m.unit||'')}).join(' + '):RW.rwNone}
 function runSpent(parts){var out=[];parts.forEach(function(x){if(typeof x.spent!=='number')return;var m=out.filter(function(o){return o.unit===x.unit})[0];if(!m)out.push(m={unit:x.unit,total:0});m.total+=x.spent});return out}
 function runDur(s){if(typeof s!=='number')return RW.rwNone;return s<10?String(Math.round(s*10)/10).replace('.',',')+RW.rwSec:s<60?Math.round(s)+RW.rwSec:hms(s)}
 function runList(items){return items.length>1?items.slice(0,-1).join(', ')+RW.rwAnd+items[items.length-1]:items.join('')}

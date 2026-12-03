@@ -638,6 +638,21 @@ class TestTrangThat(unittest.TestCase):
         self.assertEqual([r['to']['id'] for r, _ in tracking_sessions.exchange_items(rows, ['p1', 'p2'])], ['p1', 'p2'], 'one time: p1 first')
         self.assertEqual([r['to']['id'] for r, _ in tracking_sessions.exchange_items(rows)], ['p2', 'p1'], 'other sessions: by time as before')
 
+    def test_both_pages_write_one_amount_the_same_way(self):
+        """A half-way amount (0.00345) reads the same on the task page and on the Sessions page, and so does what a float sum makes of it."""
+        run = self.parts(self.task_answer())['runs'][2]
+        self.assertIn('đã dùng 0,0035 USD', self.sessions_page(f'&session={run["key"]}'))
+        answer = self.task_answer()
+        answer['parts']['runs'][2]['parts'][0].update(spent=0.00345, unit='usd')
+        answer['parts']['spent'] = [{'unit': 'usd', 'total': 0.00345}]
+        page = self.detail_page(answer)
+        self.assertIn('0,0035 USD', self.text(self.block(page, 'data-o="p3:3"')))
+        self.assertIn('0,0035 USD', self.text(self.block(page, 'data-dau-trang')))
+        from onecrew.v2 import tracking_parts
+        amounts = [0, 0.00345, 0.00135 + 0.0021, 0.00005, 0.000049999, 1.00005, 2.675, 0.1 + 0.2, 12345.67895, 1e-07, 3]
+        self.assertEqual(page_js.run(f'{json.dumps(amounts)}.map(runUsd)'), [tracking_parts.usd(x) for x in amounts])
+        self.assertEqual([tracking_parts.usd(x) for x in amounts[1:4]], ['0,0035 USD', '0,0035 USD', '0,0001 USD'])
+
     def test_needs_you_one_source_with_names(self):
         from onecrew.v2 import tracking_activity, tracking_dashboard
         world = self.own_world()
