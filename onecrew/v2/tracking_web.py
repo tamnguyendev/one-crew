@@ -376,7 +376,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                         if tracking_text.carried() != 'en':      # its search form names lang=en: not a choice of the reader
                             body = body.replace(b'<input type="hidden" name="lang" value="en">', b'', 1)
                     else:
-                        body = tracking_sessions.page(root, q['plan'], scope, q.get('session'), comparison=comparison)
+                        body = tracking_sessions.page(root, q['plan'], scope, q.get('session'), comparison=comparison, runs=q.get('runs'), part=q.get('part'))
                     if extra:                           # the links of these pages stay on the same ledger
                         for path in (b'/sessions?', b'/direction?'):
                             so = b'so=' + extra.encode('ascii') + b'&amp;'
@@ -1171,6 +1171,8 @@ main#main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:0
 #listpane .vhead h2{font-size:20px;font-weight:650;letter-spacing:-.01em;color:var(--ink);margin:0}
 .glance{display:flex;align-items:center;gap:10px;margin:2px 0 8px}
 .hero{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--ink2);min-width:0}.hero b{font-size:30px;line-height:1;color:var(--ink)}
+.need-names{list-style:none;margin:4px 0 0;padding:0;font-size:13.5px;color:var(--ink2);overflow-wrap:anywhere}.need-names b{color:var(--pen)}
+.run-at{padding:12px 18px 0}.run-talk{list-style:none;margin:0;padding:8px 18px}
 .hero.has-need,.hero.has-need b{color:var(--pen)}
 .badges{display:flex;gap:6px;margin-left:auto}
 details.badge{position:relative;margin:0;padding:0;border:0;background:transparent;border-radius:0}
@@ -1408,7 +1410,12 @@ function chipsHtml(){var kind=$('#kind').value,c=groupCounts();
   var onlyJobs=!(last&&last.list&&last.list.total)&&tasks().length===0&&activityJobs().length>0;
   return FCHIPS.map(function(f){var n=f[0]?c[f[2]]:c.all;return '<button type="button" class="fchip'+(f[0]==='need'&&n?' hot':'')+'" data-fchip="'+f[0]+'" aria-pressed="'+(kind===f[0])+'">'
     +(f[0]?'<span class="swatch sb-'+f[2]+'"></span>':ic('list','sm'))+esc(onlyJobs&&f[0]==='g_done'?'Đã chạy xong':f[1])+' <b>'+n+'</b></button>'}).join('')}
-function heroHtml(){var n=groupCounts().need;return '<div class="hero'+(n?' has-need':'')+'">'+ic(n?'need':'ok','lg',n?'need':'ok')+'<span><b>'+n+'</b> việc cần bạn trong sổ</span></div>'}
+// TRANGTHAT: under the count, each loaded task that needs the reader, by name, with what to do about it (the server's rule: tracking_parts.needs_you)
+function needWord(code){var m={approve:RW.nApprove,accept:RW.nAccept,request:RW.nRequest,stopped:RW.nStopped,owner_try:RW.nTry,stuck:RW.nStuck};return m[code]||RW.rwNeed}
+function needRows(){return tasks().filter(function(t){return (t.needs_user||[]).length}).map(function(t){return [fullName(t),needWord(t.needs_user[0].kind)]})
+  .concat(activityJobs().filter(function(t){return jobVisible(t,true)&&jobGroup(t)==='need'}).map(function(t){return [t.title||t.key||t.id,needWord(t.needs_owner?(t.acceptance==='pending'?'accept':'request'):'stuck')]}))}
+function heroHtml(){var n=groupCounts().need,rows=n?needRows():[];return '<div class="hero'+(n?' has-need':'')+'">'+ic(n?'need':'ok','lg',n?'need':'ok')+'<span><b>'+n+'</b> việc cần bạn trong sổ</span></div>'
+  +(rows.length?'<ul class="need-names" data-can-ban>'+rows.slice(0,8).map(function(r){return '<li>'+esc(r[0])+' · <b>'+esc(r[1])+'</b></li>'}).join('')+(rows.length>8?'<li>…</li>':'')+'</ul>':'')}
 function sbarHtml(){var c=groupCounts();return '<div class="sbar" role="img" aria-label="'+esc(FCHIPS.slice(0,5).map(function(f){return f[1]+' '+c[f[2]]}).join(', '))+'">'
   +FCHIPS.slice(0,5).filter(function(f){return c[f[2]]}).map(function(f){return '<button type="button" class="sb sb-'+f[2]+'" data-fchip="'+f[0]+'" style="flex-grow:'+c[f[2]]+'" title="'+esc(f[1]+': '+c[f[2]])+'" aria-label="'+esc(f[1]+': '+c[f[2]])+'"></button>'}).join('')+'</div>'}
 var headData=null,headFor=null,headToken=0,headSig=null,deepWanted=false;
@@ -1480,7 +1487,7 @@ function jobStatus(value){
 function activityJobs(){return ((last&&last.untracked||{}).other_tasks||[]).filter(function(t){return t.id&&t.project_id&&t.execution})}
 function jobGroup(t){if(t.needs_owner)return 'need';if(t.acceptance==='accepted'||t.execution==='completed')return 'done';
   var groups={running:'doing',recovering:'doing',paused:'doing',waiting:'doing',waiting_input:'doing',queued:'todo',created:'todo',pending:'todo',cancelled:'done',cancelling:'done'};   // every status has a chip
-  return Object.prototype.hasOwnProperty.call(groups,t.execution)?groups[t.execution]:'need'}   // failed, blocked and a status this page does not know: the owner looks
+  return Object.prototype.hasOwnProperty.call(groups,t.execution)?groups[t.execution]:t.need===null?'done':'need'}   // failed, blocked and a status this page does not know: the owner looks (TRANGTHAT: unless the server says a part of a run asks nothing: need null)
 function jobVisible(t,ignoreStage){
   var cur=$('#proj').value,q=($('#q').value||'').trim().toLowerCase(),kind=ignoreStage?'':$('#kind').value,src=$('#origin').value;
   if(window.gopSo&&(!t.so||t.so.id!==window.gopSo))return false;
@@ -1726,7 +1733,8 @@ function renderJobActivity(d){
     if(firstClause.length>=16&&firstClause.length<=86)title=firstClause;
   }
   var hasDispatch=items.some(function(e){return e.kind==='assignment'&&e.assignee});
-  var feed=items.filter(function(e){return !(hasDispatch&&e.kind==='assignment'&&e.actor==='OneCrew'&&e.worker)});
+  var part=d.run_part;      // TRANGTHAT: the task of a part of a run shows what the lead handed that part and what it answered, not the generic assignment
+  var feed=items.filter(function(e){return part?e.kind!=='assignment':!(hasDispatch&&e.kind==='assignment'&&e.actor==='OneCrew'&&e.worker)});
   var entries=feed.map(function(e){
     if(e.kind==='edit'&&e.id)edits.set(e.id,e);
     return activityEntry(e,edits);
@@ -1740,10 +1748,11 @@ function renderJobActivity(d){
     +'<div class="chain-actions">'+(chain&&chain.latest_verdict&&chain.commit?'<button type="button" class="qa-jump" data-k="latest-qa">Xem kết quả QA · '+esc(chain.commit.slice(0,7))+'</button>':'')+'<span id="handoff-action">'+esc(h.action||'Chưa xác định việc cần bạn xử lý.')+'</span></div></div>'
     +'<div class="act-mode" role="group" aria-label="Nội dung hoạt động">'+[['feed','Trao đổi công việc'],['log',chain?'Sự kiện của task gốc':'Sự kiện đã ghi']].map(function(x){return '<button type="button" data-handoff-view="'+x[0]+'" data-k="handoff:'+x[0]+'" aria-controls="handoff-'+x[0]+'" aria-pressed="'+(x[0]===handoffView)+'">'+x[1]+'</button>'}).join('')+'</div>';
   if(d.truncated||(chain&&chain.truncated))html+='<p class="act-basis act-empty">Đang hiện một phần lịch sử của công việc.</p>';
-  html+='<div id="handoff-feed"'+(handoffView==='feed'?'':' hidden')+'>'+(chain?chainFeed(chain):feed.length?'<ol class="act-feed">'+entries+'</ol>':'<p class="act-empty">Chưa có trao đổi được ghi nhận.</p>')+'</div>'
+  var generic=feed.length?'<ol class="act-feed">'+entries+'</ol>':'<p class="act-empty">Chưa có trao đổi được ghi nhận.</p>';
+  html+='<div id="handoff-feed"'+(handoffView==='feed'?'':' hidden')+'>'+(chain?chainFeed(chain):part?runTalk(d,part)+(feed.length?generic:''):generic)+'</div>'
     +'<div id="handoff-log" class="act-raw"'+(handoffView==='log'?'':' hidden')+'>'+(items.length?'<ol>'+items.map(activityLog).join('')+'</ol>':'Chưa có sự kiện.')+'</div>'
     +'<div class="act-facts"><span data-execution="'+esc(d.execution)+'">Worker · '+esc(jobStatus(d.execution))+'</span>'
-    +[d.verification&&'Kiểm chứng chính thức · '+jobStatus(d.verification),d.acceptance&&'Nghiệm thu · '+jobStatus(d.acceptance)].filter(Boolean).map(function(v){return '<span>'+esc(v)+'</span>'}).join('')+'</div>'+jobDeep(d)+'</section>';
+    +(part?[RW.rwCheck+' · '+runCheckWord(part.check)]:[d.verification&&'Kiểm chứng chính thức · '+jobStatus(d.verification),d.acceptance&&'Nghiệm thu · '+jobStatus(d.acceptance)]).filter(Boolean).map(function(v){return '<span>'+esc(v)+'</span>'}).join('')+'</div>'+jobDeep(d)+'</section>';
   $('#detail').innerHTML=html}
 // TRANGTHAT: a plan that was run as parts shows, in place of the four tiles, its head, who gave work to whom, and its runs (mockup, direction B).
 // Every word taken from the ledger goes through esc(); what the ledger does not hold is said as such.
@@ -1757,6 +1766,7 @@ var RW={rwGoal:'Mục tiêu ghi trong sổ: ',rwAgents:' phiên AI',rwWorked:' l
   rwDone:'Xong',rwFailed:'Có lỗi',rwOutside:'Sửa ngoài phạm vi',rwNoChange:'Không sửa gì',rwPartOpen:'Đang chạy',rwCut:'bị dừng giữa chừng',rwAnswered:'trả lời sau ',rwMoney:'tiền: ',rwWhy:'lý do dừng: ',rwTokens:'token: ',
   rwRecovered:'đã khôi phục',rwRunStopped:'bị dừng',rwRunFailed:'không đạt',rwRunOpen:'chưa xong',rwCheckStopped:', lượt bị dừng',
   cInterrupted:'bị ngắt',cError:'lỗi bộ chạy',cRestart:'máy khởi động lại',cController:'tiến trình điều phối đã dừng',cUnknown:'không rõ',
+  rwNoTalk:'Chưa ghi lời giao, lời trả của phần này trong sổ.',rwStderr:'lỗi phần việc ghi ra',nApprove:'duyệt',nAccept:'nghiệm thu',nRequest:'trả lời',nStopped:'quyết định sau khi dừng',nTry:'tự thử rồi ghi kết quả',nStuck:'xem lỗi',
   xTimeout:'hết giờ',xDeadline:'quá hạn',xCancelled:'bị hủy',xPaused:'tạm dừng',xOutput:'quá giới hạn đầu ra',xRecovery:'bị dừng khi khôi phục',xMerge:'gộp bị xung đột'};
 function runCause(c){var m={interrupted:RW.cInterrupted,error:RW.cError,machine_restarted:RW.cRestart,controller_ended:RW.cController,unknown:RW.cUnknown};return c?m[c]||c:''}
 function runReason(c){var m={timeout:RW.xTimeout,deadline:RW.xDeadline,cancelled:RW.xCancelled,paused:RW.xPaused,output_limit:RW.xOutput,stopped_by_recovery:RW.xRecovery,merge_conflict:RW.xMerge};return c?m[c]||c:''}
@@ -1771,6 +1781,14 @@ function runPartChip(x,run){
   if(x.state==='failed')return runChip('fail',RW.rwFailed);if(x.state==='outside_scope')return runChip('fail',RW.rwOutside);if(x.state==='no_change')return runChip('idle',RW.rwNoChange);
   return runChip('idle',run.state==='running'?RW.rwPartOpen:RW.rwUnknown)}
 function runCheckChip(c){return c.state==='passed'?runChip('ok',RW.rwPass):c.state==='failed'?runChip('fail',RW.rwFail):c.state==='stopped'?runChip('stop',RW.rwStop):runChip('idle',RW.rwUnknown)}
+function runCheckWord(c){return c.state==='passed'?RW.rwPass:c.state==='failed'?RW.rwFail:c.state==='stopped'?RW.rwStop:c.state==='none'?RW.rwNoCheck:RW.rwUnknown}
+// TRANGTHAT: the task of a part: its run, then what was handed to it and what it answered in that run
+function runTalk(d,r){
+  var q=urlOf({plan:r.selector,project:d.project_id,so:typeof selected!=='undefined'&&selected?selected.so:''});
+  var head='<p class="b-muc run-at">'+RW.rwRunCap+esc(r.number)+' · '+esc(clock(r.started_at))+' · '+esc(r.title?r.part+' · '+r.title:r.part)
+    +' · <a class="lnk" href="'+esc('/sessions'+q+'&session='+encodeURIComponent(r.key)+'&part='+encodeURIComponent(r.part))+'">'+ic('robot','sm')+esc(RW.rwSee)+'</a></p>';
+  var rows=r.talk.map(function(s){return '<li data-talk="'+(s.told?'giao':'tra')+'"><p class="b-muc">'+esc((s.told?RW.rwLeadName+' → '+r.part:r.part+' → '+RW.rwLeadName)+' · '+clock(s.at))+(s.stderr?' · '+RW.rwStderr:'')+'</p><div class="chain-message">'+esc(s.text||'')+'</div></li>'});
+  return head+(r.part==='check'?'':rows.length?'<ol class="run-talk">'+rows.join('')+'</ol>':'<p class="act-empty">'+RW.rwNoTalk+'</p>')}
 function runParts(p){var names={},ids=[];p.runs.forEach(function(r){r.parts.forEach(function(x){var k='$'+x.part;if(!(k in names)){names[k]={id:x.part,title:null,ran:false,all:[],state:null,run:null};ids.push(k)}
     var n=names[k];if(x.title)n.title=x.title;if(x.attempt)n.ran=true;n.all.push(x);n.state=x;n.run=r})});
   return ids.map(function(k){var n=names[k];n.label=n.title?n.id+' · '+n.title:n.id;return n})}

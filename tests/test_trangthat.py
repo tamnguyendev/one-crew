@@ -162,6 +162,7 @@ class TestTrangThat(unittest.TestCase):
         cls.third = world.run('P1', world.doc(('p3', ['c.txt'], order('P3', write={'c.txt': 'new\n'}))))
         if (cls.first['state'], cls.third['state']) != ('done', 'done'): raise AssertionError(f'set-up runs: {cls.first} {cls.third}')
         cls.feed_lead_session()
+        cls.feed_usd_reply()
         world.proposed('P2', 'Việc thử thứ hai, chờ duyệt')
         keep_vietnamese(world.ledger.state_root)
         cls.server = Served(world.ledger.state_root)
@@ -184,6 +185,13 @@ class TestTrangThat(unittest.TestCase):
         with patch.object(session_observe, 'accepted', session_observe.key_id), patch.object(session_observe, '_binding', lambda event, session: target), \
                 contextlib.redirect_stderr(io.StringIO()):
             session_observe.observe({'hook_event_name': 'Stop', 'session_id': 'sess-lead', 'cwd': os.getcwd(), 'transcript_path': str(log)}, KEY)
+
+    @classmethod
+    def feed_usd_reply(cls):
+        """One more reply of p3 in the third run, in USD, as an adapter that counts money records it: a copy of the real one with its own key."""
+        real = next(p for _, p in cls.world.events('P1', 'hook.exchange') if p.get('session') == cls.third['run'] and p.get('direction') == 'return')
+        with cls.world.ledger.transaction(write=True) as conn:
+            cls.world.ledger._event(conn, cls.world.state('P1')['task_id'], 'hook.exchange', dict(real, keys=['usd-reply'], spent=0.00345, unit='usd'))
 
     # ---- helpers -----------------------------------------------------------------------------------------------------------
     def own_world(self):
@@ -534,6 +542,13 @@ class TestTrangThat(unittest.TestCase):
         self.assertGreater(len(words), 50)
         self.assertEqual([w for w in words if f"{w[0]}:'{w[1]}'" not in tracking_text.PAGE], [])
 
+    def test_page_script_declares_no_function_twice(self):
+        """The page's script is put together from several modules: a second function of one name silently replaces the first."""
+        from onecrew.v2 import tracking_web
+        names = re.findall(r'(?m)^function (\w+)\(', tracking_web.PAGE)
+        self.assertGreater(len(names), 100)
+        self.assertEqual(sorted({n for n in names if names.count(n) > 1}), [])
+
     def test_runs_are_numbered_by_when_they_started(self):
         """D3: the number follows the start time, not the order of the ledger rows; equal and missing times keep the row order."""
         from onecrew.v2 import tracking_parts
@@ -553,7 +568,121 @@ class TestTrangThat(unittest.TestCase):
         self.assertEqual([(r['number'], r['run']) for r in seen['runs']], expected)
         self.assertEqual(sorted((n, run) for run, (n, _) in named.items()), expected)
 
+    # ---- P2: the task of a part, the Sessions page, one "needs you" --------------------------------------------------------
+    def child_activity(self, number, part):
+        run = self.parts(self.task_answer())['runs'][number - 1]
+        task = next(p for p in run['parts'] if p['part'] == part)['task_id']
+        return json.loads(self.get(f'/api/activity?task_id={task}&project_id={self.world.ledger.project_id}'))
+
+    def activity_page(self, answer):
+        return self.script('(renderJobActivity(DATA),box.innerHTML)', 'DATA', answer)
+
+    def sessions_page(self, query=''):
+        return self.get(f'/sessions?plan=P1&project_id={self.world.ledger.project_id}{query}')
+
+    def every_run(self, more=''):
+        return self.sessions_page(f'&runs={self.world.state("P1")["task_id"]}{more}')
+
+    def exchanged(self, html):
+        return re.findall(r'<li data-chieu=.*?</li>', html, re.S)
+
+    def test_child_task_shows_its_own_exchange(self):
+        answer = self.child_activity(1, 'p1')
+        talk = json.dumps(answer.get('run_part'), ensure_ascii=False)
+        self.assertTrue('GIAO-P1' in talk and 'TRA-P1' in talk, talk)
+        self.assertNotIn('GIAO-P2', talk)
+        page = self.activity_page(answer)
+        self.assertTrue('GIAO-P1' in page and 'TRA-P1' in page, page[:600])
+        self.assertNotIn('GIAO-P2', page)
+
+    def test_child_task_status_names_the_run_check(self):
+        page = self.text(self.activity_page(self.child_activity(1, 'p1')))
+        self.assertIn('Kiểm của lượt · Đạt', page)
+        self.assertNotIn('Kiểm chứng chính thức', page)
+        self.assertNotIn('Nghiệm thu', page)
+
+    def test_sessions_picker_names_runs(self):
+        picker = self.block(self.sessions_page(), 'class="picker"')
+        links = [self.text(x) for x in re.findall(r'<a [^>]*>(.*?)</a>', picker, re.S)]
+        for number, result in ((1, 'Đạt'), (2, 'bị dừng'), (3, 'Đạt')):
+            with self.subTest(run=number):
+                self.assertTrue(any(re.fullmatch(rf'Lượt {number} · \d\d:\d\d · {result}', x) for x in links), links)
+        self.assertEqual([x for x in links if re.search(r'r[0-9a-f]{8}', x)], [])
+
+    def test_sessions_all_runs_and_part_marks(self):
+        page = self.every_run()
+        self.assertEqual(re.findall(r'data-nhom-luot="(\d+)"', page), ['1', '2', '3'])
+        self.assertNotIn('data-phan=', page)
+        items = self.exchanged(self.every_run('&part=p3'))
+        for tag, marked in (('GIAO-P3', True), ('TRA-P3', True), ('GIAO-P1', False), ('TRA-P2', False)):
+            with self.subTest(tag=tag):
+                found = [x for x in items if tag in x]
+                self.assertTrue(found)
+                self.assertEqual({'data-phan="p3"' in x for x in found}, {marked})
+        # the exchange of one run marks the part too; a part the run does not have is never written back
+        one = self.parts(self.task_answer())['runs'][0]
+        self.assertEqual({'data-phan="p1"' in x for x in self.exchanged(self.sessions_page(f'&session={one["key"]}&part=p1')) if 'GIAO-P1' in x}, {True})
+        self.assertNotIn('data-phan=', self.every_run('&part=%3Cimg%3E'))
+        self.assertNotIn('data-nhom-luot', self.sessions_page('&runs=TASK-other'))
+        self.assertNotIn('GIAO-P1', self.sessions_page('&runs=TASK-other'))
+
+    def test_sessions_money_and_order(self):
+        page = self.every_run()
+        self.assertIn('đã dùng 0,0035 USD', page)
+        first = self.block(page, 'data-nhom-luot="1"')
+        self.assertLess(first.index('GIAO-P1'), first.index('GIAO-P2'))
+        from onecrew.v2 import tracking_sessions
+        rows = [{'direction': 'delegate', 'keys': [part], 'from': {'role': 'lead', 'id': None, 'name': None},
+                 'to': {'role': 'worker', 'id': part, 'name': None}, 'observed_at': f'2026-12-03T10:00:{second}+00:00'}
+                for part, second in (('p2', '01'), ('p1', '21'))]
+        self.assertEqual([r['to']['id'] for r, _ in tracking_sessions.exchange_items(rows, ['p1', 'p2'])], ['p1', 'p2'], 'one time: p1 first')
+        self.assertEqual([r['to']['id'] for r, _ in tracking_sessions.exchange_items(rows)], ['p2', 'p1'], 'other sessions: by time as before')
+
+    def test_needs_you_one_source_with_names(self):
+        from onecrew.v2 import tracking_activity, tracking_dashboard
+        world = self.own_world()
+        world.proposed('P2', 'Việc thử thứ hai, chờ duyệt')
+        ledger = world.ledger
+        with ledger.transaction(write=True) as conn:        # a plain job that sits failed
+            conn.execute('INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?)', ('TASK-stuck', ledger.project_id, ledger.project_path, 'job-stuck', '0' * 64,
+                                                                      json.dumps({'title': 'Việc kẹt'}), '2026-12-03T00:00:00+00:00', '2027-01-01T00:00:00+00:00'))
+            ledger._event(conn, 'TASK-stuck', 'task.submitted', {'request_key': 'job-stuck'})
+        keep_vietnamese(ledger.state_root)
+        real = tracking_activity.execution_state
+        with patch.object(tracking_activity, 'execution_state', lambda conn, task, checkpoint: 'failed' if task == 'TASK-stuck' else real(conn, task, checkpoint)):
+            with Served(ledger.state_root) as server:
+                overview = json.loads(self.get('/api/overview?list=1', server))      # as the Work page asks for it
+            board = tracking_dashboard.page(ledger.state_root).decode('utf-8')
+        listed = self.text(self.block(board, 'data-can-ban'))
+        self.assertIn('Việc kẹt · xem lỗi', listed)
+        self.assertRegex(listed, r'P2: [^·]*· duyệt')
+        # the Work page draws its count and its names from the same answer
+        hero = self.script('(last=DATA,[heroHtml(),groupCounts().need])', 'DATA', overview)
+        self.assertEqual(hero[1], 2)
+        self.assertIn('data-attn="need" data-count="2"', board)
+        self.assertEqual(overview['list']['groups']['need'], 1, 'the plan')
+        named = self.text(self.block(hero[0], 'data-can-ban'))
+        self.assertRegex(named, r'P2: [^·]*· duyệt')
+        self.assertIn('Việc kẹt · xem lỗi', named)
+
     # ---- controls ----------------------------------------------------------------------------------------------------------
+    def test_all_sessions_view_still_shows_no_content(self):
+        page = self.sessions_page()
+        self.assertTrue('GIAO-P1' not in page and 'TRA-P1' not in page and 'data-chieu' not in page)
+
+    def test_opening_pages_adds_no_ledger_rows(self):
+        def rows():
+            with self.world.ledger.transaction() as conn:
+                return conn.execute('SELECT count(*), max(seq) FROM events').fetchone()[:]
+        before = tuple(rows())
+        from onecrew.v2 import tracking_dashboard
+        self.every_run('&part=p1')
+        self.sessions_page()
+        self.child_activity(1, 'p1')
+        self.get('/api/overview')
+        tracking_dashboard.page(self.world.ledger.state_root)
+        self.assertEqual(tuple(rows()), before)
+
     def test_task_without_runs_is_unchanged(self):
         answer = self.task_answer('P2')      # proposed only, never run
         self.assertNotIn('parts', answer)

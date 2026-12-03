@@ -49,6 +49,45 @@ def numbers(conn, root):
     return {p['run']: (n, p.get('at')) for n, p in enumerate(_in_start_order([json.loads(r[0]) for r in rows]), 1)}
 
 
+MOVING = ('completed', 'running', 'recovering', 'paused', 'waiting', 'waiting_input', 'queued', 'created', 'pending', 'cancelled', 'cancelling')
+
+
+def needs_you(item):
+    """What the reader has to do about one row, or None when nothing: the ONE rule the Work page, the dashboard and the head of a task page
+    count with. A task of the plans: the kind of the first thing it needs (`needs_user`). A job: its open question or its waiting acceptance,
+    or 'stuck' for a status nobody moves on from without a look. A part of a run is never stuck for the reader: its run says what happened
+    to it, and the plan says what the reader does."""
+    needs = item.get('needs_user')
+    if needs is not None: return needs[0]['kind'] if needs else None
+    if item.get('needs_owner'): return 'accept' if item.get('acceptance') == 'pending' else 'request'
+    if item.get('run') or item.get('acceptance') == 'accepted': return None
+    return None if item.get('execution') in MOVING else 'stuck'
+
+
+def part_view(conn, request_key, project_id):
+    """For the task of a part (or of the check) of a run: the run's number, start, state and check, and what the lead handed THAT part and what
+    it answered in THAT run. None for any other task."""
+    found = child_of(request_key)
+    if not found: return None
+    root, run, part = found
+    anchor = conn.execute('SELECT request_key FROM tasks WHERE id=? AND project_id=?', (root, project_id)).fetchone()
+    entry = next((r for r in (view(conn, root, project_id) or {}).get('runs', []) if r['run'] == run), None) if anchor else None
+    if entry is None: return None
+    mine = next((p for p in entry['parts'] if p['part'] == part), None)
+    talk = []
+    for kind, payload in conn.execute("SELECT kind, payload FROM events WHERE task_id=? AND kind IN ('hook.exchange','parts.exchange') ORDER BY seq", (root,)):
+        row = json.loads(payload)
+        if kind == 'hook.exchange':
+            if row.get('session') != run or row.get('direction') not in ('delegate', 'return'): continue
+            told = row['direction'] == 'delegate'
+            if ((row.get('to') if told else row.get('from')) or {}).get('id') != part: continue
+            talk.append({'told': told, 'at': row.get('observed_at'), 'text': row.get('text'), 'stderr': row.get('label') == 'stderr'})
+        elif row.get('run') == run and row.get('part') == part:      # a run of an older release
+            talk.append({'told': row.get('direction') == 'to_part', 'at': row.get('at'), 'text': row.get('text'), 'stderr': False})
+    return {'run': run, 'number': entry['number'], 'started_at': entry['started_at'], 'state': entry['state'], 'check': entry['check'],
+            'part': part, 'title': (mine or {}).get('title'), 'talk': talk, 'root': root, 'selector': anchor[0], 'key': entry['key']}
+
+
 def view(conn, root, project_id):
     """The runs of the plan whose anchor task is `root`, or None when no run was ever started on it."""
     marks = ','.join('?' for _ in KINDS)

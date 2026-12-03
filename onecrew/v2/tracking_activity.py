@@ -173,7 +173,7 @@ def activity(state_root, task_id, *, project_id=None):
     """Own one scoped read transaction, even when a live UI poll overlaps a writer."""
     from .tracking_activity_reviews import review_items
     from .tracking_activity_handoff import owner_action, summarize
-    from . import tracking_activity_chain
+    from . import tracking_activity_chain, tracking_parts
 
     reader = report._Reader(state_root)
     with reader.transaction() as conn:
@@ -205,6 +205,9 @@ def activity(state_root, task_id, *, project_id=None):
         items = assignments + edits + timeouts + review_items(conn, task_id, task['project_id'])
         chain = tracking_activity_chain.project(conn, state_root, task_id, task['project_id'])
         contract_link = _contract_link(conn, task_id, task['project_id'])
+        run_part = tracking_parts.part_view(conn, task['request_key'], task['project_id'])      # TRANGTHAT: a part (or check) of a run
+    if run_part:
+        run_part['talk'] = [dict(said, text=_display(said['text'], 8000)) for said in run_part['talk']]
     unknown_time = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
     items.sort(key=lambda item: tracking._at(item['at']) or unknown_time)
     scope_path = task['scope_path']
@@ -231,4 +234,5 @@ def activity(state_root, task_id, *, project_id=None):
                              'execution': status, 'handoff': handoff, 'checkpoint': checkpoint.get('phase'), 'waiting_reason': checkpoint.get('waiting_reason'),
                              'verification': checkpoint.get('verification') or 'pending',
                              'acceptance': checkpoint.get('acceptance') or 'not_requested', 'updated_at': updated,
-                             'items': items, 'truncated': truncated, **({'chain': chain} if chain else {}), 'contract_link': contract_link})
+                             'items': items, 'truncated': truncated, **({'chain': chain} if chain else {}), 'contract_link': contract_link,
+                             **({'run_part': run_part} if run_part else {})})

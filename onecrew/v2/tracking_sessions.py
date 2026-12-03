@@ -12,11 +12,12 @@ import hashlib
 import json
 import re
 from collections import Counter, defaultdict
+from decimal import ROUND_HALF_UP, Decimal
 from html import escape
 from urllib.parse import urlencode
 
 from ..ledger import LedgerError
-from . import exchange, owner_results, report, session_transcript, tracking, tracking_dashboard, tracking_text
+from . import exchange, owner_results, report, session_transcript, tracking, tracking_dashboard, tracking_parts, tracking_text
 from .session_observe import SESSION_INPUT_LABELS, input_label
 from .tracking_dashboard import chip, icon
 
@@ -24,6 +25,8 @@ KINDS = ('hook.observed', 'hook.logged', 'hook.blocked', 'hook.stop_blocked')
 # TRAODOI: the directions of an exchange record that are shown -> (the page's data-chieu mark, its word); an 'internal' record only joins keys
 EXCHANGE_WORDS = {'delegate': ('giao', 'Giao việc'), 'return': ('tra', 'Trả về'), 'send': ('gui', 'Gửi'), 'receive': ('nhan', 'Nhận')}
 EXCHANGES_SHOWN = 200
+# TRANGTHAT: the word the session bar gives a run, by the state the ledger records for it
+RUN_RESULTS = {'done': 'Đạt', 'failed': 'không đạt', 'interrupted': 'bị dừng', 'running': 'chưa xong'}
 LABELS = {**SESSION_INPUT_LABELS, 'ai_question': 'Câu hỏi của Claude',
           'subagent_start': 'Agent bắt đầu', 'subagent_stop': 'Agent kết thúc', 'background_shell': 'Mở lệnh nền',
           'session_start': 'Mở phiên', 'session_end': 'Kết thúc phiên', 'turn_end': 'Kết thúc lượt',
@@ -135,7 +138,8 @@ def stats(rows):
     return {'steps': len(steps), 'commands': len(commands), 'edits': len(edits), 'agents': len(agents), 'errors': errors}
 
 
-def _read(state_root, selector, project_id, selected=None):
+def _read(state_root, selector, project_id, selected=None, every=None):
+    """`every` (TRANGTHAT): the id of this task, when the reader asked for every run of it (`runs=`)."""
     reader, source = tracking._source(state_root)
     if source['status'] != 'ok':
         raise LedgerError(tracking_text.t(source['detail']))
@@ -164,17 +168,19 @@ def _read(state_root, selector, project_id, selected=None):
                 raise LedgerError(tracking_text.t('Phiên chưa được ghi nhận cho việc này.'))
         records = conn.execute('SELECT kind, payload, created_at' + where + (" AND json_extract(payload,'$.session')=?" if session else '')
                                + ' ORDER BY seq', (*args, session) if session else args).fetchall()
-        # what was exchanged is read only for the ONE session the reader picked
+        # what was exchanged is read only for what the reader picked: ONE session, or with `runs=` every run of this task
+        view = tracking_parts.view(conn, task['id'], task['project_id'])
+        wanted = [session] if session else [r['run'] for r in view['runs']] if view and every == task['id'] else []
         exchanges = [json.loads(e['payload']) for e in conn.execute(
-            "SELECT payload FROM events WHERE task_id=? AND kind=? AND json_extract(payload,'$.session')=? ORDER BY seq",
-            (task['id'], exchange.KIND, session))] if session else []
+            "SELECT payload FROM events WHERE task_id=? AND kind=? AND json_extract(payload,'$.session') IN (" + ','.join('?' * len(wanted))
+            + ") ORDER BY seq", (task['id'], exchange.KIND, *wanted))] if wanted else []
     rows = sorted((_normal(e) for e in records), key=lambda r: r['time'])
-    return task, revision, sessions, session, rows, exchanges
+    return task, revision, sessions, session, rows, exchanges, view
 
 
 def observed(state_root, selector, project_id):
     """The ledger's view of a task's latest observed session (no transcript): rows, counts and time range (the overview's card)."""
-    task, _revision, sessions, _session, rows, _exchanges = _read(state_root, selector, project_id)
+    task, _revision, sessions, _session, rows, _exchanges, _view = _read(state_root, selector, project_id)
     sessions = [s for s in sessions if s['hooked']]
     if sessions:
         latest = sessions[0]['sid']
@@ -303,9 +309,20 @@ def by_kind_svg(rows):
 
 # ---- TRAODOI: what was exchanged in the picked session. Only the source-neutral fields of a record are read, never its `host` ---------------
 
-def exchange_items(records):
+def _part_of(r):
+    """The part of a run one of its records was handed to or answered by."""
+    return ((r.get('to') if r['direction'] == 'delegate' else r.get('from')) or {}).get('id')
+
+
+def _run_name(run):
+    return ' · '.join((tracking_text.t('Lượt {n}').format(n=run['number']), _hm(run['started_at']),
+                       tracking_text.t(RUN_RESULTS[run['state']], 'run')))
+
+
+def exchange_items(records, parts=None):
     """[(record, the name its exchange was handed over to)], oldest first, the newest EXCHANGES_SHOWN. Records that share a key (also through
-    a record that is not shown) are one exchange, and an exchange shows one reply, the first recorded. Order and time pair nothing."""
+    a record that is not shown) are one exchange, and an exchange shows one reply, the first recorded. Order and time pair nothing.
+    `parts` (TRANGTHAT): the part ids of a run in their order; what the page shows with one time (to the minute) follows that order."""
     parent = {}
 
     def top(key):
@@ -328,7 +345,11 @@ def exchange_items(records):
             if group in replied: continue
             replied.add(group)
         shown.append((r, handed.get(group)))
-    return sorted(shown, key=lambda pair: pair[0]['observed_at'])[-EXCHANGES_SHOWN:]
+    if parts is None:
+        return sorted(shown, key=lambda pair: pair[0]['observed_at'])[-EXCHANGES_SHOWN:]
+    place = {ident: n for n, ident in enumerate(parts)}
+    return sorted(shown, key=lambda pair: (pair[0]['observed_at'][:16], place.get(_part_of(pair[0]), len(place)),
+                                           pair[0]['observed_at']))[-EXCHANGES_SHOWN:]
 
 
 def _party_words(party, name=None):
@@ -341,7 +362,15 @@ def _party_words(party, name=None):
     return words + (' · ' + _show(name) if name else '')
 
 
-def _exchange_item(r, handed):
+def _spent(spent, unit):
+    if unit == 'usd':       # four decimals, a half goes up, the comma the pages write money with
+        money = f'{Decimal(str(spent)).quantize(Decimal("0.0001"), ROUND_HALF_UP)}'.replace('.', ',') + ' USD'
+        return tracking_text.t('đã dùng {money}').format(money=money)
+    return tracking_text.t('đã dùng {spent:g} {unit}').format(spent=spent, unit=_show(unit))
+
+
+def _exchange_item(r, handed, marked=None):
+    """`marked`: the part of a run the reader asked to see (`part=`); its items carry data-phan."""
     direction, sender, receiver, text = r['direction'], r['from'], r['to'], r['text']
     if direction != 'return':
         who = _party_words(sender)
@@ -356,24 +385,31 @@ def _exchange_item(r, handed):
     more = ''.join(' · ' + part for part in (
         _show(r.get('model')) if r.get('model') else '',
         tracking_text.t('mục {items}').format(items=_show(', '.join(r['items']))) if r.get('items') else '',
-        tracking_text.t('đã dùng {spent:g} {unit}').format(spent=r['spent'], unit=_show(r.get('unit'))) if direction == 'return' and isinstance(r.get('spent'), (int, float)) and not isinstance(r['spent'], bool) else '')
+        _spent(r['spent'], r.get('unit')) if direction == 'return' and isinstance(r.get('spent'), (int, float)) and not isinstance(r['spent'], bool) else '')
         if part)
-    return (f'<li data-chieu="{mark}"><span class="st1"><time title="{_clock(r["observed_at"])}">{_hm(r["observed_at"])}</time> '
+    own = f' data-phan="{escape(marked, quote=True)}" class="of-part"' if marked and _part_of(r) == marked else ''
+    return (f'<li data-chieu="{mark}"{own}><span class="st1"><time title="{_clock(r["observed_at"])}">{_hm(r["observed_at"])}</time> '
             f'<b>{tracking_text.t(word, "chieu")}</b> · {who} → {_party_words(receiver)}'
             + (' · ' + _show(label) if label else '') + more + f'</span><p>{escape(text)}</p>{cut}</li>')
 
 
-def exchange_panel(records):
+def exchange_panel(records, run=None, part=None, listed=False):
     """The panel of the exchanges, or nothing at all when the session has none (an older ledger looks as it did). One chip for each writer
-    whose records are shown."""
-    items = exchange_items(records)
-    if not items: return ''
+    whose records are shown. `run` (TRANGTHAT): the run these records are of; `part`: the part to mark in it; `listed`: this panel is one of
+    the runs of a task, so it names its run and says so when the ledger holds nothing."""
+    ids = [p['part'] for p in run['parts']] if run else None
+    items = exchange_items(records, ids)
+    if not items and not listed: return ''
     name = tracking_text.t('Trao đổi')
+    if listed: name += ' · ' + escape(_run_name(run))
     writers = dict.fromkeys(r['source'][:1].upper() + r['source'][1:] for r, _handed in items if isinstance(r.get('source'), str) and r['source'])
     chips = ''.join(chip(tracking_text.t('{nguon} ghi lại, chưa xác thực').format(nguon=who), 'wait') for who in writers)
-    return (f'<section class="panel" aria-label="{name}" style="margin-top:12px"><h3 class="ptitle">{icon("robot", "sm")}<span class="grow">{name}</span>'
-            f'{chips}</h3><div class="steps-box"><ol class="plain slist">'
-            + ''.join(_exchange_item(r, handed) for r, handed in items) + '</ol></div></section>')
+    marked = part if ids and part in ids else None          # only a part id the ledger recorded is ever written back
+    body = ('<div class="steps-box"><ol class="plain slist">' + ''.join(_exchange_item(r, handed, marked) for r, handed in items) + '</ol></div>'
+            if items else f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>{tracking_text.t("chưa ghi trong sổ")}</span></p>')
+    number = f' data-nhom-luot="{run["number"]}"' if listed else ''
+    return (f'<section class="panel"{number} aria-label="{name}" style="margin-top:12px"><h3 class="ptitle">{icon("robot", "sm")}<span class="grow">{name}</span>'
+            f'{chips}</h3>{body}</section>')
 
 
 STYLE = r'''
@@ -392,6 +428,7 @@ svg.lanes{display:block;width:100%;height:auto;user-select:none}svg.lanes text{f
 .slist li:last-child{border-bottom:0}.slist summary{cursor:pointer;list-style:none}.slist summary::-webkit-details-marker{display:none}
 .slist time{color:var(--ink2);font-size:12.5px;margin-right:4px}.slist .shape{vertical-align:-2px;margin-right:4px}.slist p{margin:4px 0 2px 46px;white-space:pre-wrap;color:var(--ink2)}
 .steps-box{max-height:420px;overflow:auto;margin-top:8px}
+.slist li.of-part{background:var(--idle-bg);border-left:3px solid var(--c-agent);padding-left:8px}
 .prow{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:12px;margin-top:12px;align-items:start}
 .steps{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}.steps li{display:flex;align-items:center;gap:8px;font-size:13.5px;min-width:0}
 .chart{display:block;width:100%;height:auto;margin:6px 0 8px}.chart text{fill:var(--ink2);font-size:11px;font-family:inherit}.chart .base{stroke:var(--rule)}
@@ -412,8 +449,12 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
 '''
 
 
-def page(state_root, selector, project_id, selected, *, comparison=True):
-    task, revision, sessions, session, rows, exchanges = _read(state_root, selector, project_id, selected)
+def page(state_root, selector, project_id, selected, *, comparison=True, runs=None, part=None):
+    """`runs` (TRANGTHAT): the id of this task, to show every run of it (a picked session comes first; any other value shows nothing more).
+    `part`: a part id of a run, to mark its items."""
+    task, revision, sessions, session, rows, exchanges, view = _read(state_root, selector, project_id, selected, runs)
+    by_run = {r['run']: r for r in view['runs']} if view else {}
+    every = view['runs'] if view and session is None and runs == task['id'] else []
     name = plan_name(task['request_key'])
     scope = dict(plan=selector, project_id=task['project_id'])
     reading = None
@@ -456,10 +497,10 @@ def page(state_root, selector, project_id, selected, *, comparison=True):
     picker = ''
     if sessions:
         links = ''.join(f'<a href="{_url("/sessions", **scope, session=_key(r["sid"]))}"' + (' aria-current="page"' if r['sid'] == session else '')
-                        + f'>{_show(r["sid"])}</a>' for r in sessions)
+                        + f'>{escape(_run_name(by_run[r["sid"]])) if r["sid"] in by_run else _show(r["sid"])}</a>' for r in sessions)
         picker = (f'<nav class="picker" aria-label="{say("Chọn phiên")}">{icon("eye", "sm")}<span class="mut">'
                   + say('{n} phiên', 'bar').format(n=len(sessions)) + ':</span><span class="segs">'
-                  f'<a href="{_url("/sessions", **scope)}"' + ('' if session else ' aria-current="page"') + f'>{say("Tất cả")}</a>{links}</span></nav>')
+                  f'<a href="{_url("/sessions", **scope)}"' + ('' if session or every else ' aria-current="page"') + f'>{say("Tất cả")}</a>{links}</span></nav>')
     if empty:
         did = (f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>'
                + say('Chưa quan sát: không có bước nào của Claude được ghi cho việc này, nên chưa có làn phiên chính, agent con hay lệnh chạy ngầm.')
@@ -507,8 +548,10 @@ def page(state_root, selector, project_id, selected, *, comparison=True):
                  + say('{n} tóm tắt suy luận trong nhật ký; phần suy luận gốc bị che.').format(n=len(reading.summaries)) + '</p>' if reading is not None else ''))
     measures = say('Token, loại bước, suy luận')
     charts_panel = (f'<section class="panel" aria-label="{say("Biểu đồ")}"><h3 class="ptitle">{icon("chart", "sm")}<span class="grow">{measures}</span></h3>{charts}</section>')
+    exchanged = (''.join(exchange_panel([x for x in exchanges if x.get('session') == r['run']], r, part, listed=True) for r in every) if every
+                 else exchange_panel(exchanges, by_run.get(session), part))
     body = (f'<div class="pc">{head}<div class="strip" aria-label="{say("Tóm tắt phiên")}">{strip}</div>{picker}<div class="pgrid">{timeline}{side}</div>'
-            f'{exchange_panel(exchanges)}<div class="prow">{tasks_panel}{charts_panel}</div></div>')
+            f'{exchanged}<div class="prow">{tasks_panel}{charts_panel}</div></div>')
     return tracking_dashboard.document('Phiên Claude', 'sessions', body, STYLE, scope=scope, script=SCRIPT)
 
 

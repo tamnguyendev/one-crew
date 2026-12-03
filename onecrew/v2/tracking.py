@@ -1785,7 +1785,9 @@ def _untracked(conn, rows, state_root, projects_seen, children=frozenset(), *, p
         if child:
             root, run, _ = child
             if root not in numbered: numbered[root] = tracking_parts.numbers(conn, root)
-            if run in numbered[root]: v1[-1]['run'] = {'root': root, 'number': numbered[root][run][0], 'at': numbered[root][run][1]}
+            if run in numbered[root]:
+                v1[-1]['run'] = {'root': root, 'number': numbered[root][run][0], 'at': numbered[root][run][1]}
+                v1[-1]['need'] = tracking_parts.needs_you(v1[-1])      # the page follows this for a part of a run
     if not comparison:
         return {'statement': tracking_text.t(STATEMENT), 'other_tasks': v1, 'registry_projects_without_plan': [], 'registry': None, 'hook_sessions': []}
     registry = []

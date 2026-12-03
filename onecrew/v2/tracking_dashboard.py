@@ -14,7 +14,7 @@ from pathlib import Path, PureWindowsPath
 from urllib.parse import urlencode
 
 from ..ledger import LedgerError
-from . import tracking, tracking_host_web, tracking_list, tracking_text
+from . import tracking, tracking_host_web, tracking_list, tracking_parts, tracking_text
 
 # ---- shell shared by the four pages ----------------------------------------------------------------------------------------------------
 
@@ -603,6 +603,22 @@ main{padding:12px 16px 24px}.dash{max-width:1120px;margin:0 auto}
 '''
 
 
+# TRANGTHAT: what the reader is asked to do, by the code tracking_parts.needs_you gives
+NEED_WORDS = {'approve': 'duyệt', 'accept': 'nghiệm thu', 'request': 'trả lời', 'stopped': 'quyết định sau khi dừng',
+              'owner_try': 'tự thử rồi ghi kết quả', 'stuck': 'xem lỗi'}
+
+
+def _need_row(name, code):
+    word = tracking_text.t(NEED_WORDS[code], 'need') if code in NEED_WORDS else tracking_text.t('Cần bạn')
+    return f'{icon("need", "sm", "need")}<span>{escape(name)}</span><span class="mut">· {escape(word)}</span>'
+
+
+def _plan_name(task):
+    """A plan as the Work page names it: the plan name first, then its title."""
+    plan, name = task.get('plan') or '', task.get('row_title') or task.get('plan') or ''
+    return name if not plan or name.startswith(plan) else f'{plan}: {name}'
+
+
 def page(state_root, project_id=None, *, comparison=True, ledger_id=None):
     value = tracking._overview(state_root, project_id=project_id, reuse_seconds=tracking.REUSE_SECONDS, rhythm=True, comparison=comparison)
     # Git metadata and the host/lease stores are read only after the ledger transaction has closed.
@@ -637,21 +653,25 @@ def page(state_root, project_id=None, *, comparison=True, ledger_id=None):
             chips += (f'<a href="{escape(tracking_text.href("/direction" + task_query))}" data-chat="{key}" data-count="{count}" class="{"hot" if count else "zero"}"'
                       f' title="{title}">{icon(name, "", tone if count else "idle")}<b>{count}</b><span>{label}</span>{chip("chat")}</a>')
         other_tasks = (value.get('untracked') or {}).get('other_tasks') or []
-        worker_requests = [t for t in other_tasks if t.get('needs_owner')]
+        # TRANGTHAT: the same rule as the Work page: a job that waits for an answer or an acceptance, or sits failed
+        job_needs = [(t, code) for t in other_tasks if t.get('id') and t.get('project_id') and t.get('execution')
+                     for code in [tracking_parts.needs_you(t)] if code]
         for stage, label, name, tone in ATTENTION:
             count = sum(tracking_list._stage_ok(t, stage, now) for t in tasks)
             if stage == 'need':
-                count += len(worker_requests)
+                count += len(job_needs)
             label = tracking_text.t(label)
             title = tracking_text.t('{label} (trong sổ): {count}').format(label=label, count=count)
             chips += (f'<a href="{escape(href(stage=stage, **list_scope))}" data-attn="{stage}" data-count="{count}" class="{"hot" if count and stage == "need" else "" if count else "zero"}"'
                       f' title="{title}">{icon(name, "", tone if count else "idle")}<b>{count}</b><span>{label}</span>{chip(tracking_text.t("sổ"))}</a>')
         attention = tracking_text.t('Cần chú ý')
         body = head + f'<section class="dsec" id="dash-attn"><h3 class="sec">{attention}</h3><nav class="attn" aria-label="{attention}">{chips}</nav>'
-        owners = [t for t in tasks if t.get('needs_user')]
+        owners = [f'<a href="{escape(href(plan=t["selector"], project_id=t["project_id"]))}">'
+                  + _need_row(_plan_name(t), tracking_parts.needs_you(t)) + '</a>' for t in tasks if t.get('needs_user')]
+        owners += [link(_need_row(t.get('title') or t.get('key') or t['id'], code), task_id=t['id'], project_id=t['project_id'],
+                        **({'so': ledger_id} if ledger_id else {})) for t, code in job_needs]
         if owners:
-            body += '<ul class="owners">' + ''.join(f'<li><a href="{escape(href(plan=t["selector"], project_id=t["project_id"]))}">{icon("need", "sm", "need")}'
-                                                    f'<span>{escape(t.get("row_title") or t["plan"])}</span></a></li>' for t in owners) + '</ul>'
+            body += '<ul class="owners" data-can-ban>' + ''.join(f'<li>{row}</li>' for row in owners) + '</ul>'
         unseen = sum((t.get('validity') or {}).get('kind') == 'not_compared' for t in tasks)
         if unseen:
             body += (f'<p class="empty-st small">{icon("eye", "sm", "idle")}<span>'
