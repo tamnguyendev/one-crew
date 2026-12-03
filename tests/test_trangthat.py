@@ -1,0 +1,340 @@
+"""TRANGTHAT (owner 3/12/2026): the tracking page shows one piece of work done by several sessions as the accepted mockup does, and the ledger
+records four things more: a part's short title, the tokens of a stopped part and of the sessions bound to the plan, why a run stopped, and (already
+written by the hook) the messages between the lead and the writing session.
+
+Set-up: temporary git projects and state roots only. The helpers and the fake adapter are those of tests/test_bonoi.py (the adapter runs a Python
+program instead of a model; the plan's approval is the plan.approved row written straight into the temporary ledger). No provider is called, no
+owner verb is called. The shared data is built with what the base already has (no `title`; `boot_time` is patched with create=True; the base does
+not read the `partial` key of a launch), so a case of the new behaviour is red there BY ASSERTION. JSON comes from the real server on the
+temporary ledger; HTML of the work page is what the page's own script draws under Node (a case fails, never skips, without Node).
+"""
+import contextlib
+import io
+import json
+import os
+import re
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from onecrew import process_core
+from onecrew.ledger import Ledger
+from onecrew.v2 import adapters, executors, plan as plans, session_observe, session_runner as runner
+from tests import dev31_page_js as page_js
+from tests import test_bonoi as bonoi       # the module, not its test class: a class imported by name would be run again here
+from tests.ngonngu_vi import keep_vietnamese
+from tests.test_ui33_task_first import Served
+
+KEY = 'trangthat-test-key-' + 'k' * 24
+GOAL = 'Gộp ba tệp thử a, b, c'
+USED = {'input': 100, 'output': 200, 'cache_write': 300, 'cache_read': 40}      # what the fake adapter's `partial` counts: 640 in all
+FINISHED_WHY = 'the run stopped before it finished; recovered'
+BOX = ("var box={hidden:false,innerHTML:'',value:'',options:[],style:{},setAttribute:function(){},querySelector:function(){return box}};"
+       "$=function(s){return s==='#activityjobs'||s==='#detail'?box:{value:'',options:[],setAttribute:function(){}}};")
+
+
+def order(tag, **more):
+    """The brief of one part for the fake program: what it is told (GIAO-…) and what it answers (TRA-…)."""
+    return dict({'answer': f'TRA-{tag} xong', 'tag': f'GIAO-{tag}'}, **more)
+
+
+def fake_adapter():
+    """BONOI's fake adapter; its launch also says what a part that gave no result had used (the base ignores the key)."""
+    declaration, session = bonoi.BoNoi.fake(None)
+    plain = session.open_unattended
+    session.open_unattended = lambda spec: dict(plain(spec), partial=lambda workdir: dict(USED))
+    return declaration, session
+
+
+class World:
+    """One temporary git project and state root. git, propose, approved and doc are BONOI's helpers, borrowed by name."""
+    git, propose, approved, doc, attempts = bonoi.BoNoi.git, bonoi.BoNoi.propose, bonoi.BoNoi.approved, bonoi.BoNoi.doc, bonoi.BoNoi.attempts
+
+    def __init__(self, base):
+        self.base, self.goal = Path(base), GOAL
+        self.root = self.base / 'project'
+        self.root.mkdir(parents=True)
+        for args in (('init', '-q'), ('config', 'user.name', 'T'), ('config', 'user.email', 't@localhost')):
+            self.git(*args)
+        (self.root / 'a.txt').write_text('one\n')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'base')
+        self.ledger = Ledger(self.root, self.base / 'state')
+
+    def fail(self, message):
+        raise AssertionError(message)
+
+    def raw(self, block=None):
+        value = bonoi.BoNoi.raw(self, block)
+        value['title'] = value['understanding']['restated_goal'] = self.goal
+        return value
+
+    def plan(self, name, goal=GOAL):
+        """An approved parallel plan on the fake adapter."""
+        self.goal = goal
+        with patch.dict(adapters.TABLE, {'fake-credits': fake_adapter()[1]}):
+            self.approved(bonoi.execution(workers='fake-credits'), name)
+
+    def state(self, name):
+        with self.ledger.transaction() as conn:
+            return plans.derive(self.ledger, conn, name)
+
+    def run(self, name, doc):
+        with patch.dict(adapters.TABLE, {'fake-credits': fake_adapter()[1]}):
+            return runner.run(self.ledger, name, doc)
+
+    def killed_run(self, name, part, files):
+        """A run whose controller process is killed while its only part works (the pattern of test_gop38): returns the run id."""
+        before = {p['run'] for kind, p in self.events(name, 'parts.started')}
+        pid_file = self.base / f'{name}-{len(before)}-grandchild.pid'
+        doc = self.doc((part, files, order(part.upper(), child_pid_file=str(pid_file), sleep=600)), minutes=5)
+        script = self.base / f'{name}-{len(before)}-controller.py'
+        script.write_text(
+            'import json, sys\n'
+            f'sys.path.insert(0, {str(Path(executors.__file__).resolve().parents[2])!r})\n'
+            'from onecrew.ledger import Ledger\n'
+            'from onecrew import process_core\n'
+            'from onecrew.v2 import adapters, executors, session_runner\n'
+            f'FAKE = {bonoi.FAKE!r}\n'
+            "declaration = executors.Declaration('fake-credits', 'session', ('open_unattended',), (), features=('unattended', 'observe_events', 'token_report'), token_unit='credits')\n"
+            'class FakeSession(executors.Executor):\n'
+            '    def __init__(self): self.declaration = declaration\n'
+            "    def open_unattended(self, spec): return {'argv': [process_core.native_python(), '-c', FAKE], 'parse': json.loads}\n"
+            "adapters.TABLE['fake-credits'] = FakeSession()\n"
+            f'session_runner.run(Ledger({str(self.root)!r}, {str(self.ledger.state_root)!r}), {name!r}, {doc!r})\n', encoding='utf-8')
+        controller = subprocess.Popen([process_core.native_python(), '-B', str(script)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(600):
+                if pid_file.exists() and pid_file.read_text().strip(): break
+                if controller.poll() is not None: self.fail('the controller ended before its part started')
+                time.sleep(0.1)
+            grandchild = int(pid_file.read_text())
+        finally:
+            controller.kill()
+            controller.wait(timeout=30)
+        for _ in range(100):
+            if process_core.exists(grandchild) == 'dead': break
+            time.sleep(0.1)
+        return next(p['run'] for kind, p in self.events(name, 'parts.started') if p['run'] not in before)
+
+    def recover(self, name, booted):
+        """`parts recover`, with the machine's start `booted` seconds from now (negative: before the run)."""
+        with patch.dict(adapters.TABLE, {'fake-credits': fake_adapter()[1]}), patch.object(runner, 'boot_time', lambda: time.time() + booted, create=True):
+            return runner.recover(self.ledger, name)
+
+    def events(self, name, kind):
+        task = self.state(name)['task_id']
+        with self.ledger.transaction() as conn:
+            return [(r['kind'], json.loads(r['payload'])) for r in
+                    conn.execute('SELECT kind, payload FROM events WHERE task_id=? AND kind=? ORDER BY seq', (task, kind))]
+
+
+class TestTrangThat(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(temp.cleanup)
+        cls.base = Path(temp.name)
+        env = patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(cls.base / 'profile'), 'LOCALAPPDATA': str(cls.base / 'local'),
+                                      'APPDATA': str(cls.base / 'roaming')})
+        env.start()
+        cls.addClassCleanup(env.stop)
+        cls.world = world = World(cls.base / 'shared')
+        # plan P1, three runs: p1 and p2 done and checked; p3 killed and recovered; p3 done and checked
+        world.plan('P1')
+        cls.first = world.run('P1', world.doc(('p1', ['a.txt'], order('P1', write={'a.txt': 'two\n'})),
+                                              ('p2', ['b.txt'], order('P2', write={'b.txt': 'new\n'}))))
+        cls.second = world.killed_run('P1', 'p3', ['c.txt'])
+        world.recover('P1', -3600)
+        cls.third = world.run('P1', world.doc(('p3', ['c.txt'], order('P3', write={'c.txt': 'new\n'}))))
+        if (cls.first['state'], cls.third['state']) != ('done', 'done'): raise AssertionError(f'set-up runs: {cls.first} {cls.third}')
+        cls.feed_lead_session()
+        keep_vietnamese(world.ledger.state_root)
+        cls.server = Served(world.ledger.state_root)
+        cls.server.__enter__()
+        cls.addClassCleanup(cls.server.__exit__, None, None, None)
+
+    @classmethod
+    def feed_lead_session(cls):
+        """The end of a turn of the lead session of P1, through the observe hook; its log has msg_a twice and msg_b once."""
+        def row(ident, *counts):
+            usage = dict(zip(('input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'), counts))
+            return {'type': 'assistant', 'message': {'id': ident, 'role': 'assistant', 'model': 'claude-opus-5-5', 'content': [], 'usage': usage}}
+        log = cls.base / 'lead.jsonl'
+        rows = [{'type': 'user', 'message': {'role': 'user', 'content': 'hi'}}, row('msg_a', 10, 20, 30, 40), row('msg_a', 10, 20, 30, 40),
+                row('msg_b', 1, 2, 3, 4)]
+        log.write_text(''.join(json.dumps(r) + '\n' for r in rows), encoding='utf-8')
+        state, ledger = cls.world.state('P1'), cls.world.ledger
+        target = {'project': ledger.project_path, 'state_root': os.path.normcase(str(ledger.state_root.resolve())), 'plan': state['name'],
+                  'anchor': state['anchor'], 'task': state['task_id'], 'revision': 1}
+        with patch.object(session_observe, 'accepted', session_observe.key_id), patch.object(session_observe, '_binding', lambda event, session: target), \
+                contextlib.redirect_stderr(io.StringIO()):
+            session_observe.observe({'hook_event_name': 'Stop', 'session_id': 'sess-lead', 'cwd': os.getcwd(), 'transcript_path': str(log)}, KEY)
+
+    # ---- helpers -----------------------------------------------------------------------------------------------------------
+    def own_world(self):
+        temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(temp.cleanup)
+        return World(temp.name)
+
+    def get(self, path, server=None):
+        status, body = (server or self.server).get(path)
+        self.assertEqual(status, 200, f'{path}: {body[:300]}')
+        return body.decode('utf-8')
+
+    def task_answer(self, name='P1', world=None, server=None):
+        world = world or self.world
+        return json.loads(self.get(f'/api/task?plan={name}&project_id={world.ledger.project_id}', server))
+
+    def answer_of_own(self, world, name):
+        keep_vietnamese(world.ledger.state_root)
+        with Served(world.ledger.state_root) as server:
+            return self.task_answer(name, world, server)
+
+    def parts(self, answer):
+        self.assertIn('parts', answer, '/api/task of a plan with runs has no "parts" key')
+        return answer['parts']
+
+    def script(self, expression, name, value):
+        """What the page's own script draws: `expression` after `var <name>=<value>`."""
+        self.assertIsNotNone(page_js.node(), 'Node is needed to run the page script')
+        return page_js.run(expression, BOX + f'var {name}={json.dumps(value)};')
+
+    def detail_page(self, answer):
+        return self.script('(renderDetail(DATA),box.innerHTML)', 'DATA', answer)
+
+    def block(self, html, attribute):
+        """The element that carries `attribute`, whole."""
+        found = re.search(rf'<(\w+)\b[^>]*\s{attribute}(?=[\s=>/])[^>]*>', html)
+        self.assertIsNotNone(found, f'the page has no {attribute} block')
+        depth = 0
+        for tag in re.finditer(rf'<(/?){found[1]}\b[^>]*>', html[found.start():]):
+            depth += -1 if tag[1] else 1
+            if not depth: return html[found.start():found.start() + tag.end()]
+        self.fail(f'the {attribute} block is not closed')
+
+    def text(self, markup):
+        return ' '.join(re.sub(r'<[^>]+>', ' ', markup).split())
+
+    def only(self, rows, **wanted):
+        found = [p for _, p in rows if all(p.get(k) == v for k, v in wanted.items())]
+        self.assertEqual(len(found), 1, f'{wanted}: {len(found)} records')
+        return found[0]
+
+    # ---- P0: what the ledger records ---------------------------------------------------------------------------------------
+    def test_part_title_is_recorded_and_shown(self):
+        world = self.own_world()
+        world.plan('T1')
+        doc = world.doc(('p1', ['a.txt'], order('P1', write={'a.txt': 'title\n'})), ('p2', ['b.txt'], order('P2', write={'b.txt': 'title\n'})))
+        doc['parts'][0]['title'] = '  Thêm tệp a  '
+        try:
+            world.run('T1', doc)
+        except runner.RunRefused as error:
+            self.fail(f'a parts file with a title is refused: {error}')
+        first, second = self.only(world.events('T1', 'parts.started'))['parts']
+        self.assertEqual(first, {'id': 'p1', 'files': ['a.txt'], 'title': 'Thêm tệp a'})
+        self.assertEqual(second, {'id': 'p2', 'files': ['b.txt']})
+        answer = self.answer_of_own(world, 'T1')
+        self.assertEqual([p['title'] for p in self.parts(answer)['runs'][0]['parts']], ['Thêm tệp a', None])
+        self.assertIn('Thêm tệp a', self.block(self.detail_page(answer), 'data-dau-trang'))
+
+    def test_bad_part_title_is_refused(self):
+        world = self.own_world()
+        world.plan('T2')
+        for title in ('x' * 61, 'hai\ndòng', '   ', 7):
+            doc = world.doc(('p1', ['a.txt'], order('P1')))
+            doc['parts'][0]['title'] = title
+            with self.subTest(title=title):
+                with self.assertRaises(runner.RunRefused) as caught:
+                    world.run('T2', doc)
+                self.assertIn('parts_bad_input', str(caught.exception))
+                self.assertIn('title', str(caught.exception))
+        self.assertEqual(world.events('T2', 'parts.started'), [])
+        self.assertEqual(world.attempts(), [], 'no child task was run')
+        with world.ledger.transaction() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM tasks WHERE request_key LIKE 'wf:%'").fetchone()[0], 0)
+        doc['parts'][0]['title'] = ' ' + 'y' * 60 + ' '
+        self.assertEqual(runner.check_doc(doc)['parts'][0]['title'], 'y' * 60)
+
+    def test_stopped_part_tokens_are_recorded(self):
+        run = self.second
+        recovered = self.only(self.world.events('P1', 'parts.recovered'), run=run)
+        self.assertEqual([(p['id'], p.get('tokens')) for p in recovered['parts']], [('p3', USED)])
+        answer = self.task_answer()
+        self.assertEqual(self.parts(answer)['runs'][1]['parts'][0]['tokens'], USED)
+        cell = self.block(self.block(self.detail_page(answer), 'data-luot'), 'data-o="p3:2"')
+        self.assertIn('640 token', self.text(cell))
+
+    def test_run_stop_cause_is_recorded(self):
+        recovered = self.only(self.world.events('P1', 'parts.recovered'), run=self.second)
+        finished = self.only(self.world.events('P1', 'parts.finished'), run=self.second)
+        self.assertEqual((recovered.get('cause'), finished.get('cause')), ('controller_ended', 'controller_ended'))
+        self.assertEqual(finished['why'], FINISHED_WHY)
+        self.assertIn('tiến trình điều phối đã dừng', self.text(self.block(self.detail_page(self.task_answer()), 'data-luot')))
+        world = self.own_world()
+        world.plan('T3')
+        run = world.killed_run('T3', 'p1', ['a.txt'])
+        world.recover('T3', 3600)                              # the machine started after the run did
+        self.assertEqual(self.only(world.events('T3', 'parts.recovered'), run=run).get('cause'), 'machine_restarted')
+        self.assertEqual(self.only(world.events('T3', 'parts.finished'), run=run).get('cause'), 'machine_restarted')
+
+    def test_runner_interrupt_cause_is_recorded(self):
+        world = self.own_world()
+        world.plan('T4')
+        _, session = fake_adapter()
+
+        def interrupted(spec):
+            raise KeyboardInterrupt
+        session.open_unattended = interrupted
+        with patch.dict(adapters.TABLE, {'fake-credits': session}), self.assertRaises(KeyboardInterrupt):
+            runner.run(world.ledger, 'T4', world.doc(('p1', ['a.txt'], order('P1'))))
+        finished = self.only(world.events('T4', 'parts.finished'))
+        self.assertEqual((finished.get('cause'), finished['why']), ('interrupted', 'the runner stopped on an error'))
+
+    def test_session_tokens_are_recorded_on_stop(self):
+        used = {'input': 11, 'output': 22, 'cache_write': 33, 'cache_read': 44}      # msg_a once and msg_b: 110 in all
+        record = self.only(self.world.events('P1', 'hook.usage'))
+        self.assertEqual((record['tokens'], record['unit'], record['model']), (used, 'tokens', 'claude-opus-5-5'))
+        self.assertTrue(record['session'])
+        answer = self.task_answer()
+        self.assertEqual(self.parts(answer)['sessions'], [{'session': record['session'], 'model': 'claude-opus-5-5', 'tokens': used}])
+        self.assertIn('110 token', self.text(self.block(self.detail_page(answer), 'data-dau-trang')))
+
+    def test_log_reader_takes_the_newest_log_and_never_raises(self):
+        launch_partial = getattr(adapters, 'partial_usage', None)
+        self.assertIsNotNone(launch_partial, 'the adapter table has no reader of a session log')
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        base = Path(temp.name)
+        workdir = base / 'state.dir' / 'parts' / 'r_1' / 'p1'
+        with patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(base / 'config')}):
+            self.assertIsNone(launch_partial(str(workdir)), 'no log at all')
+            folder = base / 'config' / 'projects' / re.sub(r'[^A-Za-z0-9]', '-', os.path.abspath(workdir))
+            folder.mkdir(parents=True)
+            row = lambda n: json.dumps({'type': 'assistant', 'message': {'id': 'm', 'usage': {'input_tokens': n, 'output_tokens': 1}}}) + '\n'
+            for name, count, age in (('old.jsonl', 900, 100), ('new.jsonl', 5, 0)):
+                (folder / name).write_text('{"usage": broken\n' + row(count) + '{"type": "assistant", "message": {"usage"', encoding='utf-8')
+                os.utime(folder / name, (time.time() - age, time.time() - age))
+            self.assertEqual(launch_partial(str(workdir)), {'input': 5, 'output': 1, 'cache_write': 0, 'cache_read': 0})
+            with patch.object(adapters, 'LOG_LIMIT', 20):
+                self.assertIsNone(launch_partial(str(workdir)), 'a log over the limit gives no figure')
+            self.assertIsNone(adapters.read_usage(base / 'nowhere.jsonl'))
+            self.assertIsNone(adapters.read_usage(base))
+            with patch.object(adapters.claude_cli, 'cli_argv', return_value=['stand-in']):
+                launch = executors.Dispatcher().send(adapters.TABLE['claude-code'], 'open_unattended', {'model': 'm'})
+            self.assertIs(launch['partial'], launch_partial)
+
+    # ---- controls ----------------------------------------------------------------------------------------------------------
+    def test_parts_without_title_keep_their_records(self):
+        started = self.only(self.world.events('P1', 'parts.started'), run=self.first['run'])
+        self.assertEqual([sorted(p) for p in started['parts']], [['files', 'id'], ['files', 'id']])
+        done = [p for _, p in self.world.events('P1', 'parts.part_finished') if p['state'] == 'done']
+        self.assertEqual(len(done), 3)
+        self.assertEqual([k for p in done for k in ('tokens', 'cause') if k in p], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

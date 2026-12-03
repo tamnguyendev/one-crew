@@ -436,6 +436,28 @@ def _exchanges(event, session, target):
                  anchor=target['anchor'], task=target['task'])]
 
 
+# ---- TRANGTHAT: the tokens of the session ---------------------------------------------------------------------------------------------------
+USAGE = 'usage'                  # the observation of an outbox line that flush() writes as USAGE_KIND, never as hook.observed
+USAGE_KIND = 'hook.usage'
+
+
+def _usage(event, session, target):
+    """The outbox row of the tokens the session's log holds so far (a total, not a difference); none when there is no log, it cannot be read
+    or records no usage. The adapter table reads the log; nothing else of it is kept. The hook is never stopped by it."""
+    path = event.get('transcript_path')
+    if not isinstance(path, str) or not path: return []
+    try:
+        from . import adapters
+        found = adapters.read_usage(path)
+        if not found: return []
+        return [{'observation': USAGE, 'session': session, 'model': _short(found['model'], 120) if found['model'] else None,
+                 'tokens': found['tokens'], 'unit': 'tokens', 'recorded_at': dt.datetime.now(dt.timezone.utc).isoformat(),
+                 'spool_id': uuid.uuid4().hex, 'project': target['project'], 'plan': target['plan'], 'revision': target['revision'],
+                 'anchor': target['anchor'], 'task': target['task']}]
+    except Exception:
+        return []
+
+
 def _outbox(project, state_root):
     return Path(state_root) / 'claude-observations' / _digest(os.path.normcase(str(Path(project).resolve())))
 
@@ -453,6 +475,7 @@ def observe(event, key=None):
         from . import owner_results
         owner_results.hook(dict(target, anchor_task=target['task']), target['project'], event)
     rows = list(_rows(event, session, target)) + _exchanges(event, session, target)
+    if event['hook_event_name'] in ('Stop', 'SessionEnd'): rows += _usage(event, session, target)
     if not rows: return
     folder = _outbox(target['project'], target['state_root'])
     folder.mkdir(parents=True, exist_ok=True)
@@ -535,6 +558,9 @@ def flush(ledger, key=None):
                                 except exchange.Refused:
                                     damaged = True
                                 continue
+                            if r.get('observation') == USAGE:      # TRANGTHAT: its own kind, without the target it was bound by
+                                kind = USAGE_KIND
+                                for field in ('observation', *TARGET_FIELDS): r.pop(field, None)
                             if conn.execute('SELECT 1 FROM events WHERE task_id=? AND kind=? AND json_extract(payload,\'$.spool_id\')=?',
                                             (anchor['id'], kind, spool_id)).fetchone(): continue
                             plan.emit(ledger, conn, anchor['id'], kind, r)

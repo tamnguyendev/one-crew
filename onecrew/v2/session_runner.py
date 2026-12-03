@@ -11,8 +11,10 @@ import re
 import subprocess
 import threading
 import time
+import unicodedata
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 from .. import control_core, process_core, task_intake
@@ -22,6 +24,8 @@ from . import adapters, authority, exchange, executors, managed_executor, owners
 PART_ID = re.compile(r'[a-z][a-z0-9-]{0,19}')
 DOC_KEYS = ('parts', 'check', 'part_minutes', 'check_minutes')
 MAX_MINUTES, MAX_BRIEF, MACHINE_CAP = 240, 8000, 2        # the old machine runs two attempts at once (control_core.py)
+MAX_TITLE = 60
+TOKEN_NAMES = ('input', 'output', 'cache_write', 'cache_read')      # what an adapter's `partial` counts
 OPEN = ('reserved', 'running', 'unknown')
 IDENTITY = ('-c', 'user.name=onecrew', '-c', 'user.email=onecrew@localhost')
 
@@ -57,7 +61,7 @@ def check_doc(doc):
     if not isinstance(parts, list) or not parts: refuse('parts_bad_input', 'parts: a non-empty list.')
     clean = []
     for part in parts:
-        if not isinstance(part, dict) or set(part) != {'id', 'files', 'brief'}: refuse('parts_bad_input', 'each part takes id, files, brief.')
+        if not isinstance(part, dict) or set(part) - {'title'} != {'id', 'files', 'brief'}: refuse('parts_bad_input', 'each part takes id, files, brief and, if wanted, title.')
         if not isinstance(part['id'], str) or not PART_ID.fullmatch(part['id']) or part['id'] in seen: refuse('parts_bad_input', f'part id {part["id"]!r}: a different short id such as p1.')
         seen.add(part['id'])
         if not isinstance(part['brief'], str) or not part['brief'].strip() or len(part['brief']) > MAX_BRIEF: refuse('parts_bad_input', f'{part["id"]}.brief: text up to {MAX_BRIEF} characters.')
@@ -67,6 +71,12 @@ def check_doc(doc):
         except LedgerError as error:
             refuse('parts_bad_input', f'{part["id"]}.files: {error}')
         clean.append({'id': part['id'], 'files': files, 'brief': part['brief']})
+        if 'title' in part:
+            title = part['title']
+            if (not isinstance(title, str) or any(unicodedata.category(c) in ('Cc', 'Cs', 'Zl', 'Zp') for c in title)
+                    or not 0 < len(title.strip()) <= MAX_TITLE):
+                refuse('parts_bad_input', f'{part["id"]}.title: one line of 1 to {MAX_TITLE} characters, without control characters.')
+            clean[-1]['title'] = title.strip()
     check = doc['check']
     if (not isinstance(check, list) or not check or not all(isinstance(a, str) and a for a in check) or not os.path.isabs(check[0])
             or not check[0].lower().endswith('.exe')): refuse('parts_bad_input', 'check: an argv whose first word is the absolute path of an .exe.')
@@ -136,6 +146,36 @@ def close_execution(ledger, task, ok):
     with ledger.transaction(write=True) as conn:
         conn.execute("UPDATE executions SET status=? WHERE task_id=? AND cancel_requested=0 AND status IN ('queued','completed','failed')",
                      ('completed' if ok else 'failed', task))
+
+
+def used_tokens(partial, workdir):
+    """The tokens an adapter's `partial` reads of a session that gave no result; None when it has no such function, finds nothing or fails."""
+    try:
+        found = partial(str(workdir))
+        return {name: found[name] for name in TOKEN_NAMES if type(found.get(name)) is int and found[name] >= 0} or None
+    except Exception:
+        return None
+
+
+def boot_time():
+    """When this machine started, in seconds since the epoch; None when it cannot be read."""
+    try:
+        import ctypes
+        ticks = ctypes.windll.kernel32.GetTickCount64
+        ticks.restype = ctypes.c_ulonglong
+        return time.time() - ticks() / 1000
+    except Exception:
+        return None
+
+
+def stop_cause(started_at):
+    """Why a run that nobody finished stopped: the machine started again after the run did, or only the lead's process ended."""
+    try:
+        boot = boot_time()
+        if boot is None: return 'unknown'
+        return 'machine_restarted' if boot > datetime.fromisoformat(started_at).timestamp() else 'controller_ended'
+    except Exception:
+        return 'unknown'
 
 
 class Run:
@@ -217,9 +257,9 @@ class Run:
             result = process_core.Supervisor(self.control).run(attempt, launch['argv'], cwd=str(workdir), stdin=part['brief'], timeout=minutes * 60,
                                                                env=child_environment())
         except Exception as error:      # the stop of the tree could not be confirmed: the attempt is unknown, and nothing runs again
-            return self.finished(out, state='unknown', reason=str(error)[:200])
+            return self.finished(out, state='unknown', reason=str(error)[:200], partial=launch.get('partial'))
         out.update(exit_code=result['exit_code'], reason=result['reason'], seconds=result['seconds'])
-        if result['reason']: return self.finished(out, state='stopped')
+        if result['reason']: return self.finished(out, state='stopped', partial=launch.get('partial'))
         text = Path(result['stdout']).read_text(encoding='utf-8', errors='replace')
         if result['exit_code']:
             self.exchange(part['id'], attempt['id'], 'return', Path(result['stderr']).read_text(encoding='utf-8', errors='replace')[-2000:], label='stderr')
@@ -227,7 +267,7 @@ class Run:
         try:
             answer = launch['parse'](text)
         except Exception as error:
-            return self.finished(out, state='unknown', reason='the answer could not be read: ' + str(error)[:150])
+            return self.finished(out, state='unknown', reason='the answer could not be read: ' + str(error)[:150], partial=launch.get('partial'))
         out['spent'] = answer['spent']
         self.exchange(part['id'], attempt['id'], 'return', answer['text'][:MAX_BRIEF], spent=answer['spent'], unit=self.declaration.token_unit, label='declared')
         out['changed'] = _changed(workdir, self.base)
@@ -238,10 +278,13 @@ class Run:
         out['commit'] = git(workdir, 'rev-parse', 'HEAD')
         return self.finished(out, state='done')
 
-    def finished(self, out, state=None, reason=None):
+    def finished(self, out, state=None, reason=None, partial=None):
+        """`partial`: the adapter's reader, given for a part that was opened and ended `stopped` or `unknown`: it has no spent amount, only tokens."""
         out.update(state=state or out['state'], reason=reason or out['reason'])
+        tokens = used_tokens(partial, self.folder / out['id'])
+        if tokens: out['tokens'] = tokens
         self.emit('parts.part_finished', part=out['id'], **{k: out[k] for k in ('attempt', 'state', 'exit_code', 'reason', 'seconds', 'changed', 'outside', 'spent', 'commit')},
-                  unit=out['unit'], **({'exchange_refused': self.refused[out['id']]} if self.refused.get(out['id']) else {}))
+                  unit=out['unit'], **({'exchange_refused': self.refused[out['id']]} if self.refused.get(out['id']) else {}), **({'tokens': tokens} if tokens else {}))
         if out['state'] != 'unknown': self.close(out['id'], out['state'] == 'done')
         return out
 
@@ -288,7 +331,7 @@ def run(ledger, plan, doc, *, dispatcher=None):
     try:
         for part in doc['parts']: git(ledger.project, 'worktree', 'add', '-b', go.branch(part['id']), str(go.folder / part['id']), go.base)
         go.emit('parts.started', plan=go.name, revision=state['latest'], sha=sha, base=go.base, adapter=go.adapter, model=block['workers']['model'],
-                parts=[{'id': p['id'], 'files': p['files']} for p in doc['parts']], max_parallel=go.slots, part_minutes=doc['part_minutes'])
+                parts=[{k: p[k] for k in ('id', 'files', 'title') if k in p} for p in doc['parts']], max_parallel=go.slots, part_minutes=doc['part_minutes'])
         with ThreadPoolExecutor(max_workers=go.slots) as pool:
             result['parts'] = list(pool.map(go.part, doc['parts']))
         done = [p for p in result['parts'] if p['state'] == 'done']
@@ -305,8 +348,9 @@ def run(ledger, plan, doc, *, dispatcher=None):
         result['state'] = 'done' if result['advanced'] else 'partial' if result['merged'] else 'failed'
         go.emit('parts.finished', state=result['state'], advanced=result['advanced'], branch=result['branch'], why=result['why'])
         return result
-    except BaseException:
-        try: go.emit('parts.finished', state='failed', advanced=False, branch=result['branch'], why='the runner stopped on an error')
+    except BaseException as stopped:
+        cause = {'cause': 'interrupted'} if isinstance(stopped, KeyboardInterrupt) else {'cause': 'error', 'error': type(stopped).__name__}
+        try: go.emit('parts.finished', state='failed', advanced=False, branch=result['branch'], why='the runner stopped on an error', **cause)
         except Exception: pass
         raise
 
@@ -314,13 +358,30 @@ def run(ledger, plan, doc, *, dispatcher=None):
 RUN_OF = re.compile(r'parts-(r[0-9a-f]{8})-([a-z][a-z0-9-]*):g1$')
 
 
-def recover(ledger, plan):
+def _recovered_tokens(ledger, started, part, dispatcher):
+    """The tokens a recovered part had used: the run's adapter is asked how it opens that part (nothing is opened) and its `partial` reads the
+    part's folder. None for the check, for a run without a record of its start, and whenever the adapter has nothing to say."""
+    if started is None or part == 'check': return None
+    try:
+        files = next(p['files'] for p in started['parts'] if p['id'] == part)
+        workdir = ledger.state_root / 'parts' / started['run'] / part
+        launch = dispatcher.send(adapters.TABLE[started['adapter']], 'open_unattended', {
+            'run': started['run'], 'part': part, 'workdir': str(workdir), 'brief': '', 'files': files, 'model': started.get('model'),
+            'minutes': started.get('part_minutes')})
+    except Exception:
+        return None
+    return used_tokens(launch.get('partial'), workdir)
+
+
+def recover(ledger, plan, *, dispatcher=None):
     """Settle what a controller that died left: each open attempt of the parts goes through the old machine's own recovery. Never runs anything again."""
     state = _plan(ledger, plan)
     root = state['task_id']
     open_ones = [a for a in attempts_of(ledger, root) if a['status'] in OPEN]
     if not open_ones: return {'plan': state['name'], 'runs': [], 'open': 0}
     control = control_core.Control(ledger)
+    started = {p['run']: p for kind, p in events_of(ledger, root) if kind == 'parts.started'}
+    dispatcher = dispatcher or executors.Dispatcher()
     by_run = {}
     for attempt in open_ones:
         run_id, part = RUN_OF.search(attempt['key']).groups()
@@ -329,14 +390,18 @@ def recover(ledger, plan):
         # open_ones come from attempts_of(root): only attempts of the part and check tasks that a Run created (request_key wf:<root>:parts-<run>-<part>:g1).
         # Each was still open, so its part never reported a result: once the attempt is settled, its task is failed.
         if after == 'settled': close_execution(ledger, control.attempt(attempt['id'])['task_id'], False)
-        by_run.setdefault(run_id, []).append({'id': part, 'attempt': attempt['id'], 'before': attempt['status'], 'state': after, 'cleanup': recovered.get('cleanup')})
+        entry = {'id': part, 'attempt': attempt['id'], 'before': attempt['status'], 'state': after, 'cleanup': recovered.get('cleanup')}
+        tokens = _recovered_tokens(ledger, started.get(run_id), part, dispatcher) if after == 'settled' else None
+        if tokens: entry['tokens'] = tokens
+        by_run.setdefault(run_id, []).append(entry)
     ended = {p['run'] for kind, p in events_of(ledger, root) if kind == 'parts.finished'}
     for run_id, parts in by_run.items():
+        cause = stop_cause(started.get(run_id, {}).get('at'))
         with ledger.transaction(write=True) as conn:
-            plans.emit(ledger, conn, root, 'parts.recovered', {'run': run_id, 'parts': parts})
+            plans.emit(ledger, conn, root, 'parts.recovered', {'run': run_id, 'parts': parts, 'cause': cause})
             if run_id not in ended and all(p['state'] == 'settled' for p in parts):
                 plans.emit(ledger, conn, root, 'parts.finished', {'run': run_id, 'state': 'interrupted', 'advanced': False, 'branch': None,
-                                                                   'why': 'the run stopped before it finished; recovered'})
+                                                                   'why': 'the run stopped before it finished; recovered', 'cause': cause})
     still = [a for a in attempts_of(ledger, root) if a['status'] in OPEN]
     return {'plan': state['name'], 'runs': [{'run': r, 'parts': p} for r, p in by_run.items()], 'open': len(still)}
 

@@ -2,16 +2,69 @@
 
 `TABLE = {name: Executor}`. The core asks an adapter's declaration (features, capabilities, token_unit, provider) through
 `executors.declaration_of`, and sends it commands only through `Dispatcher.send`. The only command is `open_unattended`: the adapter RETURNS how to
-open a session (the argv, and a function that reads the result); it opens nothing. Running, stopping the whole tree and recovering a session is the
-old run machine's (process_core.Supervisor), the same for every vendor. Attaching another vendor later is one more row here.
+open a session (the argv, a function that reads the result, and one that reads the tokens a session without a result had used); it opens nothing.
+Running, stopping the whole tree and recovering a session is the old run machine's (process_core.Supervisor), the same for every vendor. The
+format of a vendor's session log is read only here. Attaching another vendor later is one more row here.
 """
 import json
 import os
+import re
+from pathlib import Path
 
 from ..ledger import LedgerError
 from . import claude_cli, executors
 
 TOOLS = 'Read,Glob,Grep,Edit,Write,Bash'
+LOG_LIMIT = 50 * 1024 * 1024       # the most of a session log that is read; a longer one gives no figure, never a total of its beginning
+TOKENS = {'input': 'input_tokens', 'output': 'output_tokens', 'cache_write': 'cache_creation_input_tokens', 'cache_read': 'cache_read_input_tokens'}
+LOG_NAME = 200      # a longer encoded folder name is cut there by the CLI, which then adds a dash and a short hash
+
+
+def read_usage(path):
+    """The tokens a session log (.jsonl) records -> {'tokens': {input, output, cache_write, cache_read}, 'model': str or None}: the usage of its
+    assistant rows, each message.id once (its last row). None when the file cannot be read, is longer than LOG_LIMIT or records no usage.
+    It never raises."""
+    try:
+        with open(path, 'rb') as stream:
+            data = stream.read(LOG_LIMIT + 1)
+        if len(data) > LOG_LIMIT: return None
+        seen, model = {}, None
+        for number, line in enumerate(data.split(b'\n')):
+            if b'"usage"' not in line: continue
+            try: row = json.loads(line)
+            except (ValueError, RecursionError): continue      # a session that was stopped may leave half a line
+            message = row.get('message') if isinstance(row, dict) and row.get('type') == 'assistant' else None
+            usage = message.get('usage') if isinstance(message, dict) else None
+            if not isinstance(usage, dict): continue
+            counts = {name: usage.get(key) for name, key in TOKENS.items()}
+            counts = {name: n if type(n) is int and 0 <= n <= 10**15 else 0 for name, n in counts.items()}
+            seen[message['id'] if isinstance(message.get('id'), str) else number] = counts
+            named = message.get('model')
+            if isinstance(named, str) and named and not named.startswith('<'): model = named
+        total = {name: sum(counts[name] for counts in seen.values()) for name in TOKENS}
+        return {'tokens': total, 'model': model} if any(total.values()) else None
+    except Exception:
+        return None
+
+
+def log_folder(workdir):
+    """Where the CLI keeps the logs of the sessions of one working folder: <config>/projects/<the path, every other character a dash>."""
+    projects = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / 'projects'
+    name = re.sub(r'[^A-Za-z0-9]', '-', os.path.abspath(workdir))
+    if len(name) <= LOG_NAME: return projects / name
+    found = list(projects.glob(name[:LOG_NAME] + '-*'))
+    return found[0] if len(found) == 1 else None      # two folders share the cut name: neither is taken
+
+
+def partial_usage(workdir):
+    """The tokens of the newest session log of `workdir`, also of a session that was stopped before it printed its result; None when there is
+    no log or it cannot be read. It never raises."""
+    try:
+        newest = max(log_folder(workdir).glob('*.jsonl'), key=lambda p: p.stat().st_mtime_ns)
+        found = read_usage(newest)
+        return found['tokens'] if found else None
+    except Exception:
+        return None
 
 
 def parse_result(text):
@@ -34,7 +87,7 @@ class ClaudeCodeSession(executors.Executor):
         """spec = {run, part, workdir, brief, files, model, minutes}. The brief goes through stdin, never the command line."""
         argv = [*claude_cli.cli_argv(dict(os.environ)), '-p', '--output-format', 'json', '--model', spec['model'],
                 '--permission-mode', 'acceptEdits', '--allowedTools', TOOLS]
-        return {'argv': argv, 'parse': parse_result}
+        return {'argv': argv, 'parse': parse_result, 'partial': partial_usage}
 
 
 TABLE = {a.declaration.name: a for a in (ClaudeCodeSession(),)}
