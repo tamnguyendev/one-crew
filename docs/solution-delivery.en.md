@@ -2,7 +2,7 @@
 
 # Assigning a multi-stage delivery to OneCrew
 
-> Historical checkout workflow or design. See the [installed v2 architecture](README.en.md#current-architecture) and the [development roadmap](README.en.md#development-roadmap) for current status.
+> Historical checkout workflow or design. See the [installed v2 architecture](architecture/README.en.md) and the [development roadmap](roadmap/README.en.md) for current status.
 
 V1 opt-in uses a TASK sum, mounts the SOL/revision approved. Runner keeps the plan, subtasks, budget, checkpoints and proof in ledger. Closing chat or switching from Claude to Codex does not lose the plan. No scheduler prompts chat or scheduler model.
 

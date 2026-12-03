@@ -4,7 +4,7 @@
 
 # MVP scope and acceptance criteria
 
-> Historical planning snapshot. See the [installed v2 architecture](README.en.md#current-architecture) and the [development roadmap](README.en.md#development-roadmap) for current status.
+> Historical planning snapshot. See the [installed v2 architecture](architecture/README.en.md) and the [development roadmap](roadmap/README.en.md) for current status.
 
 Status: The proposed plan is still in the planning stage and has not been implemented yet. A comprehensive review was conducted on day 08/10/2026. The previous estimates have been adjusted accordingly. The old estimates will be re-evaluated until the integration with the host is confirmed.
 

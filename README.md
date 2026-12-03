@@ -193,7 +193,7 @@ Details: [docs/multi-ledger-dashboard.en.md](docs/multi-ledger-dashboard.en.md).
 
 ### Three roles: owner, exchange session, coordinator
 
-The "3 vai" model separates talking with the owner from coordinating the work. Under a standing plan, words the owner types straight into the coordinator session get a reminder to log them and tell the exchange session; it never blocks, and its `reminded` line (rule `owner_prompt`) does not contain the typed words. The reminder comes from the `hook prompt` entry that `onecrew init` already writes (no `--remind on` needed). Text that starts with an app wrapper (another session's message, a system notice) is not reminded. Edit the reminder text in `<state-root>/plans/mau-loi-chu.md`; an empty file turns it off. The older budget keyword reminder (`prompt_keywords`) now follows the same source rule on every plan, standing or not. See the [English role templates](docs/README.en.md#session-roles) or the [project templates](docs/vai3/); details in [docs/GETTING-STARTED.en.md](docs/GETTING-STARTED.en.md) and section 9 of [docs/RESUMING-WORK.en.md](docs/RESUMING-WORK.en.md).
+The "3 vai" model separates talking with the owner from coordinating the work. Under a standing plan, words the owner types straight into the coordinator session get a reminder to log them and tell the exchange session; it never blocks, and its `reminded` line (rule `owner_prompt`) does not contain the typed words. The reminder comes from the `hook prompt` entry that `onecrew init` already writes (no `--remind on` needed). Text that starts with an app wrapper (another session's message, a system notice) is not reminded. Edit the reminder text in `<state-root>/plans/mau-loi-chu.md`; an empty file turns it off. The older budget keyword reminder (`prompt_keywords`) now follows the same source rule on every plan, standing or not. See the [English role templates](docs/guides/README.en.md#session-roles) or the [project templates](docs/vai3/); details in [docs/GETTING-STARTED.en.md](docs/GETTING-STARTED.en.md) and section 9 of [docs/RESUMING-WORK.en.md](docs/RESUMING-WORK.en.md).
 
 ### Role labels and short names for sub-tasks
 
@@ -222,7 +222,7 @@ The [known-issues list](docs/obs2/user-guide/KNOWN-ISSUES.en.md) contains additi
 
 ## Documentation
 
-- [Current architecture](docs/README.en.md#current-architecture) · [Development roadmap](docs/README.en.md#development-roadmap) · [Full documentation index](docs/README.en.md)
+- [Current architecture](docs/architecture/README.en.md) · [Development roadmap](docs/roadmap/README.en.md) · [Full documentation index](docs/README.md)
 - [Getting started](docs/GETTING-STARTED.en.md) — installation, first task, troubleshooting, upgrades, and removal.
 - [Changelog](docs/CHANGELOG.en.md) — release history.
 - [English first-task template](examples/hello-onecrew.template.json) — schema-v2 sample with a content check; fill its provenance before proposing it.

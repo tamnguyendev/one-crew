@@ -2,7 +2,7 @@
 
 # Common execution environment: work contract (`job --mode work`) — 13/10/2026
 
-> Historical checkout workflow or design. See the [installed v2 architecture](README.en.md#current-architecture) and the [development roadmap](README.en.md#development-roadmap) for current status.
+> Historical checkout workflow or design. See the [installed v2 architecture](architecture/README.en.md) and the [development roadmap](roadmap/README.en.md) for current status.
 
 Users define **goals, scope, things that must be kept intact, output criteria, budget, and the rights to apply the results**. OneCrew conducts self-assessment, planning, tool selection, implementation, technical issue resolution, verification, and delivery. This is a common approach, rather than having each task follow a separate mode or recipe. The old modes (audit/change/delivery/branch) and delivery autopilot remain unchanged.
 

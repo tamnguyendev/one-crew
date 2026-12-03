@@ -2,7 +2,7 @@
 
 # OneCrew Architecture — baseline 09/10/2026, revision 9
 
-> Historical checkout workflow or design. See the [installed v2 architecture](README.en.md#current-architecture) and the [development roadmap](README.en.md#development-roadmap) for current status.
+> Historical checkout workflow or design. See the [installed v2 architecture](architecture/README.en.md) and the [development roadmap](roadmap/README.en.md) for current status.
 
 <a id="tổng-thể-hiện-hành"></a>
 
