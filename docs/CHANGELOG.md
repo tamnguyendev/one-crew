@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## v2.5.0.dev38: agent exchange records, one shared gate for exchange records, advisor and approved revisions, multi-session runs, tracking pages for multi-session work, README pictures
+
+- **Agent exchange records:**
+  - With session observation on, the hook records what agents say to each other in the ledger, masked and cut to a bounded length; the Sessions page shows an Exchanges panel.
+- **One shared gate for exchange records:**
+  - Every writer, the hook and the parts runner included, checks, masks, cuts and records exchange records through one shared gate.
+- **Advisor and approved revisions:**
+  - Owner-approved and machine-recorded revisions have a known source, so the advisor no longer reports missing owner words for a revision the owner approved; it compares with the last owner-approved revision.
+- **Multi-session runs, first step:**
+  - A contract can record how the work is carried out; an adapter declares what it supports and is refused anything it did not declare; `onecrew parts run|show|recover` runs the parts of an approved plan as parallel Claude sessions under one lead and settles a run whose controller crashed.
+- **Tracking pages for multi-session work:**
+  - The task page shows the runs of a plan and each part's exchange, the work list groups part tasks by run, the overview has a card for plans with runs, and a plan under contract shows its parties and a screen for each review, in English too. The ledger records part titles, tokens, and why a run stopped.
+- **README pictures:**
+  - The README shows the tracking page with pictures and short animations from an invented sample ledger, and says that automatic assigning and merging is still being built.
+- **Known limit:**
+  - The parts runner starts each Claude session (`claude -p`) under your account with file edits and Bash allowed without prompts; there is no sandbox yet.
+- **Packaging:** added `onecrew.v2.adapters`, `onecrew.v2.execution`, `onecrew.v2.session_runner`, `onecrew.v2.exchange` and `onecrew.v2.tracking_parts`.
+
 ## v2.5.0.dev37: English and Vietnamese tracking pages (#65), approval only for real decisions (#66), temp-folder test ledger (#67), owner-granted model list (#68), worker job page (#69), unregistered-worktree session recording (#70), sessions and sub-agents (#71), approved vs machine-recorded revision (#72), English default and language switch (#73)
 
 - **English and Vietnamese tracking pages (#65):**

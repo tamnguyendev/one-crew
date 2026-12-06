@@ -6,7 +6,7 @@ OneCrew is a local workflow tool for people who delegate work to AI assistants. 
 
 [Get started](docs/GETTING-STARTED.en.md) · [Releases](https://github.com/tamnguyendev/one-crew/releases) · [Report an issue](https://github.com/tamnguyendev/one-crew/issues) · [Limitations](#current-limitations)
 
-> **Beta:** this README describes **`2.5.0.dev37`**, tested on Windows. The [getting-started guide](docs/GETTING-STARTED.en.md) installs the published `2.5.0.dev37` release. The separate `2.5.0.dev28+mrr.4` release adds experimental multi-repository reading; it does **not** include the later changes (the dev28 tracking list, the dev30 user-level hook, the dev31 background tracking and shared-resource leases, the dev33 session observation and new tracking page, or the [dev34 changes below](#whats-new-in-250dev34)). Choose a release explicitly rather than installing from `main`.
+> **Beta:** this README describes **`2.5.0.dev38`**, tested on Windows. The [getting-started guide](docs/GETTING-STARTED.en.md) installs the published `2.5.0.dev38` release. The separate `2.5.0.dev28+mrr.4` release adds experimental multi-repository reading; it does **not** include the later changes (the dev28 tracking list, the dev30 user-level hook, the dev31 background tracking and shared-resource leases, the dev33 session observation and new tracking page, or the [dev34 changes below](#whats-new-in-250dev34)). Choose a release explicitly rather than installing from `main`.
 
 ## See it in action
 
@@ -39,7 +39,7 @@ Use it when a task needs explicit scope, checkable outputs, or a handoff you can
 
 ## What you can do
 
-These capabilities are included in dev37. Their availability does not mean every host, provider, or workflow has been tested end to end.
+These capabilities are included in dev38. Their availability does not mean every host, provider, or workflow has been tested end to end.
 
 | Capability | What it gives you |
 |---|---|
@@ -78,7 +78,7 @@ This workflow also fits documentation and source-analysis tasks: define the expe
 
 The [English getting-started guide](docs/GETTING-STARTED.en.md) walks through downloading a verified wheel, installing it into a separate venv, connecting a disposable project, completing a first task, and opening the dashboard.
 
-**Follow that guide from step 1** for a first trial. It is written for the `2.5.0.dev37` release and installs that wheel, including the changes listed under [What's new in 2.5.0.dev37](#whats-new-in-250dev37). At the end, you will have a greeting file checked by a command, a recorded result, and a task visible in the dashboard. The demo does not claim to validate a real-model reviewer or every hook path.
+**Follow that guide from step 1** for a first trial. It is written for the `2.5.0.dev38` release and installs that wheel, including the changes listed under [What's new in 2.5.0.dev38](#whats-new-in-250dev38). At the end, you will have a greeting file checked by a command, a recorded result, and a task visible in the dashboard. The demo does not claim to validate a real-model reviewer or every hook path.
 
 **Already using OneCrew?** Do not replace a shared runtime while tasks are active. Read [upgrading an existing project](docs/GETTING-STARTED.en.md#upgrading-an-existing-project) first. Successful installation does not prove existing plans and consumers can safely switch runtimes.
 
@@ -116,7 +116,7 @@ The ledger and dashboard are local. Model-backed work still uses the provider an
 
 | Area | Status |
 |---|---|
-| Contracts, wiki/context, verification, findings, diagnostics, and tracking UI | Included in the **dev37 beta** described here. |
+| Contracts, wiki/context, verification, findings, diagnostics, and tracking UI | Included in the **dev38 beta** described here. |
 | Standing plans and delegation reminders, three roles, session hand-over summaries, a fixed address for the tracking page, sub-task role labels and short names | **Included since 2.5.0.dev34.** See [What's new in 2.5.0.dev34](#whats-new-in-250dev34), the [changelog](docs/CHANGELOG.md) and [current limitations](#current-limitations). |
 | Reading multiple repositories in one task (MR-R) | **Separate experimental release:** [dev28-mrr.4](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev28-mrr.4). Read-only source use, not arbitrary multi-repo editing; its release notes report no real-model trial. |
 | Claude Code plugin (CP-1) | Separate from the Python wheel. Do not assume installing this release installs a marketplace plugin. |
@@ -125,6 +125,16 @@ The ledger and dashboard are local. Model-backed work still uses the provider an
 | Other assistant hosts and providers | Support depends on the adapter and workflow. Claude Code hook behavior is not a guarantee of equivalent protection in another host. |
 
 For version-specific evidence and limitations, use the [release notes](https://github.com/tamnguyendev/one-crew/releases), not a feature name or passing test count alone.
+
+## What's new in 2.5.0.dev38
+
+- **Agent exchange records:** with session observation on, the hook records what agents say to each other (hand-overs, replies, messages) in the ledger, with secrets masked and each text cut to a bounded length; the Sessions page shows them in an Exchanges panel.
+- **One shared gate for exchange records:** every writer, the hook and the parts runner alike, checks, masks, cuts and records exchange records through the same gate.
+- **Advisor and approved revisions:** the advisor no longer reports a missing source for your words on a revision you approved, and it compares a new revision with the last one you approved.
+- **Multi-session runs, first step:** a contract can record how the work is carried out; an adapter declares what it supports and is refused anything it did not declare; `onecrew parts run|show|recover` runs the parts of an approved plan as parallel Claude sessions under one lead, and settles a run whose controller crashed.
+- **Tracking pages for multi-session work:** the task page shows the runs of a plan and each part's own exchange, the work list groups part tasks by run, the overview has a card for plans with runs, and a plan under contract shows its parties (who gave work to whom) and a screen for each review, in English too; the ledger records each part's title, its tokens, and why a run stopped.
+- **README pictures:** the README shows the tracking page with pictures and short animations captured from an invented sample ledger, and says plainly that automatic assigning and merging of work is still being built.
+- **Known limit:** the parts runner starts each Claude session (`claude -p`) under your account with file edits and Bash allowed without prompts, and there is no sandbox yet; run it only on a project you are ready to let it change.
 
 ## What's new in 2.5.0.dev37
 
