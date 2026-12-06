@@ -1,5 +1,7 @@
 # Nghiên cứu OneCrew trong lab Mac
 
+[Chạy lại bốn script kiểm tra từ một bản clone mới](../tools/README.md)
+
 Tải nhánh về, mở thư mục [demos](demos/) rồi mở tệp HTML bằng trình duyệt. Các demo đọc được tại máy. Phiên kiểm tra đã mở từng tệp và bấm một điều khiển trên cả Chrome và WebKit.
 
 | Demo | Nội dung |
