@@ -2528,7 +2528,7 @@
     "dc0add3db326778158b7d65f4f48283cdad85589c5d8353635fb0837b6c45089"
   ],
   "multi-agent/onecrew-docker-lab/.local/product-docker-runner/README.md": [
-    "README.md",
+    "research/mac-lab/checkouts/runner/README.md",
     "bcc4447ee92c5f0f25e5100027729f5d6db5f42c740a0d54592f3f3e08be1550"
   ],
   "multi-agent/onecrew-docker-lab/.local/product-docker-runner/docs/BAT-DAU-LAI.vi.md": [
@@ -10960,7 +10960,7 @@
     "dc0add3db326778158b7d65f4f48283cdad85589c5d8353635fb0837b6c45089"
   ],
   "multi-agent/onecrew-docker-lab/onecrew-plan/result-first/eval-checkout/README.md": [
-    "README.md",
+    "research/mac-lab/checkouts/runner/README.md",
     "bcc4447ee92c5f0f25e5100027729f5d6db5f42c740a0d54592f3f3e08be1550"
   ],
   "multi-agent/onecrew-docker-lab/onecrew-plan/result-first/eval-checkout/docs/BAT-DAU-LAI.vi.md": [

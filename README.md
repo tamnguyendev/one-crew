@@ -1,5 +1,20 @@
 # OneCrew
 
+## Đọc và tự kiểm tra nghiên cứu OneCrew
+
+Sau khi clone nhánh `codex/claude-cli-ui-research`, bạn có thể làm cả ba bước trên máy của mình.
+
+1. **Đọc nghiên cứu.** Bắt đầu từ [báo cáo đánh giá giao diện Claude CLI](research/claude-cli-ui/doi-chieu-ui/bao-cao-ban-8.md). Để tra cứu bằng chứng, xem [bộ tài liệu 220 trang và các bàn giao](research/claude-cli-ui/README.md) hoặc [hồ sơ thử nghiệm OneCrew](research/mac-lab/README.md).
+2. **Mở 11 demo.** Trên máy của bạn, vào thư mục [research/mac-lab/demos](research/mac-lab/demos/), rồi mở một tệp `.html` bằng trình duyệt. Có thể bắt đầu với `onecrew-terminal.html`. Cả 11 demo đều dùng được ngoại tuyến.
+3. **Kiểm tra kết quả công khai.** Từ thư mục gốc của bản clone, chạy hai lệnh sau với Git và Python 3.10 trở lên.
+
+```sh
+python3 research/tools/collect.py
+python3 research/tools/verify-extra.py
+```
+
+Lệnh đầu kiểm SHA-256 của 4.616 mục trong bảng kiểm kê. Lệnh sau đối chiếu 56 biên nhận với bằng chứng công khai. Nếu muốn tự động mở và bấm thử cả 11 demo, xem [hướng dẫn chạy kiểm tra giao diện](research/tools/README.md#mở-và-thử-11-demo).
+
 **Give AI a clear scope. Track the work. Check the result before accepting it.**
 
 OneCrew is a local workflow tool for people who delegate work to AI assistants. It adds work contracts, verification records, project knowledge, and a progress dashboard to Claude Code, so you can see what was agreed, what was checked, and what needs your decision.
