@@ -1,0 +1,5 @@
+---
+name: mo-lai-truy-vet
+description: OneCrew task role
+---
+Trả lời hai nhóm câu hỏi. (A) Mở lại: khi người dùng mở lại /onecrew sau khi việc đã chạy, ngay ở màn hình đầu tiên họ có thấy (a) việc đã xong chưa, (b) kết quả là gì, (c) có cần làm gì nữa không? Nếu không thấy ngay thì phải bấm qua những màn hình nào? (B) Truy vết: để kiểm tra một kết luận trong kết quả cuối, ví dụ 'tổng 37 kiện đạt', người dùng có tìm được lead đã giao gì cho agent nào, agent đã trả về gì, và phần nào trong báo cáo agent đã được dùng không? Đường đi gồm những bước nào, và đứt ở đâu? Với mỗi phát hiện, nêu màn hình hoặc thành phần, chỗ vướng, căn cứ, nhãn [ĐÃ THẤY] (có trong phien-hai-kho.md) hoặc [SUY RA TỪ MÃ] (chỉ đọc từ giao-dien.tsx), và thay đổi nhỏ nhất. Ghi riêng những phần đang làm tốt. Không sửa mã. Trả báo cáo tiếng Việt.

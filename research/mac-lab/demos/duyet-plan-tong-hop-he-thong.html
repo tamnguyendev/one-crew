@@ -1,0 +1,76 @@
+<section id="oc-plan-review" lang="vi" aria-label="Duyệt thử plan tong-hop-he-thong">
+  <header><strong>› /onecrew plan</strong><span>isx-ai / tong-hop-he-thong</span></header>
+  <main>
+    <small id="oc-plan-status" role="status">Mô phỏng · Chờ duyệt</small>
+    <h2>Tổng hợp tài liệu sau năm đợt đọc</h2>
+    <p>Phương án A · Claude viết bản tổng quan và chương đính chính. Bạn nghiệm thu bản cuối.</p>
+    <section class="oc-block"><h3>Bạn duyệt</h3>
+      <dl>
+        <dt>Bản giao</dt><dd><code>00_TONG_QUAN.md</code> giữ 8 mục, tối đa 180 dòng, ghi ngày cập nhật 25/11/2026. <code>16_dinh_chinh.md</code> có một hàng cho mỗi mục trong 55 mục cần đối chiếu.</dd>
+        <dt>Nguồn</dt><dd>Chỉ dùng dữ kiện tới 08:48 ngày 25/11/2026. Giữ nguyên byte của chương 01–15 và bản đồ nguồn 99. Các ý ở mục 2, 3, 5, 6 của tổng quan phải dẫn mã lô hoặc chương và dòng.</dd>
+        <dt>Nghiệm thu</dt><dd>M1 kiểm tài liệu và nguồn. M2 cần Codex <code>gpt-6.2-sol</code> review nghiệp vụ độc lập, chỉ đọc, ghi “KHÔNG CHẶN” trên đúng SHA của hai tài liệu cuối. Tối đa 3 vòng review.</dd>
+        <dt>Ngân sách chung</dt><dd>60 lượt gọi / 600 phút cho cả task. Lead phân bổ giữa các lượt đọc, viết và review.</dd>
+        <dt>Phạm vi tác động</dt><dd>Runner ghim bản nguồn và tạo sandbox cho task. Lead sửa hai tài liệu giao, lưu review và tạo tệp trung gian. Merge vào main, push và sửa mã/test nằm ngoài quyền đã cấp.</dd>
+      </dl>
+    </section>
+    <section class="oc-grants">
+      <div><h3>Lead được tự quyết</h3><p>Gộp hoặc tách lượt đọc, giao thêm Sonnet tra một mâu thuẫn, đổi tên tệp nháp, sửa trích dẫn và kiểm lại trong trần đã duyệt.</p></div>
+      <div><h3>Cần bạn quyết</h3><p>Đổi model đã chốt, mở rộng mốc dữ liệu, sửa chương nguồn, giảm tiêu chí, tăng ngân sách hoặc xin vòng review thứ tư. Nếu nguồn còn mâu thuẫn, plan đã cho phép ghi “chưa phân xử”.</p></div>
+    </section>
+    <details><summary>CLAUDE.md <small>· chỉ dẫn cho lead</small></summary>
+      <pre># tong-hop-he-thong
+
+Làm việc trên bản nguồn đã ghim trong sandbox. Main (Claude) chịu trách nhiệm viết hai tài liệu và báo lại cho phiên trao đổi.
+
+## Chia việc
+Dùng Sonnet cho lượt đọc lớn. Có thể chia lại chương, thêm người đối chiếu chỉ đọc và tạo tệp nháp trong sandbox. Giữ nguyên quyền, model, ngân sách và giới hạn review đã duyệt.
+Giao cho mỗi lượt một câu hỏi, phạm vi nguồn và đầu ra. Runner lưu lời giao, lời trả và bản tệp đã bàn giao theo đúng task, attempt và lượt gọi.
+
+## Tổng hợp
+Viết docs/he_thong/00_TONG_QUAN.md và docs/he_thong/16_dinh_chinh.md. Dùng mốc 25/11/2026 08:48. Giữ chương 01–15 và 99 nguyên byte. Với 55 mục, ghi một trong bốn trạng thái: đã gộp / giữ ở chương cũ / đã lỗi thời / chưa phân xử.
+Gắn ý đã dùng với tệp nguồn và mục đích ở bản cuối. Nếu nguồn xung đột, ghi “chưa phân xử”; chuyển ý cần chủ dự án quyết sang mục 6.
+
+## Kiểm và bàn giao
+Chạy bộ kiểm M1. Giao M2 cho Codex gpt-6.2-sol chỉ đọc; lưu nguyên văn review ở docs/tong_hop/review. Sửa theo finding trong phạm vi. Nếu hai tài liệu thay đổi sau review, xác nhận lại trên bản cuối trong số vòng còn lại.
+Nếu vòng 3 vẫn CHẶN, ngân sách hết hoặc bộ kiểm có dấu hiệu sai, dừng phần liên quan và báo bằng chứng. Không sửa bộ kiểm để vượt mốc.
+Trả diff, SHA bản giao, kết quả M1/M2, mục chưa phân xử và lịch sử trao đổi. Chủ dự án quyết định nghiệm thu.</pre>
+    </details>
+    <details><summary>Danh sách agent ban đầu <small>· 4 lượt đọc, 1 vai review</small></summary>
+      <p>Main là lead của phiên. Bốn lượt đọc dùng chung một định nghĩa. Reviewer chạy qua bộ nối Codex độc lập.</p>
+      <ul><li>Đọc chương 12 → <code>trich_12.md</code></li><li>Đọc chương 13 → <code>trich_13.md</code></li><li>Đối chiếu chương 14–15 → <code>trich_14_15.md</code></li><li>Kiểm nguồn các ý ở tổng quan cũ → <code>nguon_tong_quan_cu.md</code></li><li>Review bản viết cuối → kết luận nghiệp vụ và finding dẫn nguồn.</li></ul>
+      <details><summary>reader.md · mẫu dùng lại</summary><pre>Vai trò: Trích và đối chiếu dữ kiện
+Model: Sonnet
+Đầu vào: câu hỏi của lead, chương được giao, mốc thời gian.
+Quyền: đọc nguồn; chỉ ghi tệp bàn giao trong thư mục của lượt này.
+Đầu ra: từng ý có dẫn chương:dòng hoặc mã lô; ghi rõ phần chưa đọc, chỗ lệch và mâu thuẫn. Gửi lại tên tệp cùng giới hạn của kết quả.</pre></details>
+      <details><summary>reviewer.md · chỉ dẫn cho bộ nối Codex</summary><pre>Vai trò: Review nghiệp vụ độc lập
+Provider/model: Codex / gpt-6.2-sol
+Quyền: chỉ đọc bản ứng viên và nguồn.
+Kiểm: người đọc có hiểu sai hiện trạng hoặc bị dẫn sai nguồn không? Đối chiếu các finding với đúng bản tài liệu.
+Trả: CHẶN hoặc KHÔNG CHẶN, lý do và vị trí. Runner lưu báo cáo cùng SHA được review. Lead sửa tài liệu nếu cần.</pre></details>
+    </details>
+    <details><summary>Nếu phát sinh việc khi đang chạy?</summary>
+      <p><b>Chương 12 cần thêm người tra nguồn.</b> Lead giao thêm một lượt Sonnet nếu còn ngân sách, ghi lý do trong lịch sử và tiếp tục.</p>
+      <p><b>Reviewer muốn sửa luôn chương 12.</b> Lead có thể ghi vấn đề vào chương đính chính. Muốn sửa chương 12 thì phải trình thay đổi phạm vi cho bạn.</p>
+      <p><b>Gói đã duyệt.</b> Plan, CLAUDE.md và định nghĩa vai trò cùng thuộc một revision. Lead thay đổi các lượt giao thực tế trong quyền đã cấp; thay đổi điều kiện đã duyệt cần revision mới.</p>
+    </details>
+    <footer><button id="oc-try-approve" type="button">Duyệt thử phương án A</button><span>Mô phỏng tại chỗ · không khởi chạy worker</span></footer>
+  </main>
+</section>
+<style>
+#oc-plan-review{color-scheme:light dark;--oc-bg:light-dark(#f8faf7,#151b19);--oc-fg:light-dark(#1c2a21,#e4ece4);--oc-line:light-dark(#cbd6ca,#38463c);--oc-accent:light-dark(#165e40,#9adbab);--oc-soft:light-dark(#4b6050,#adbbaf);background:var(--oc-bg);color:var(--oc-fg);font:14px/1.5 system-ui,sans-serif;border:1px solid var(--oc-line);border-radius:12px;overflow-wrap:anywhere}
+#oc-plan-review header,#oc-plan-review small,#oc-plan-review code,#oc-plan-review summary,#oc-plan-review pre{font-family:ui-monospace,Menlo,monospace}
+#oc-plan-review header{padding:13px 18px;display:flex;flex-wrap:wrap;gap:2px 18px;border-bottom:1px solid var(--oc-line)}#oc-plan-review header strong,#oc-plan-review #oc-plan-status{color:var(--oc-accent)}#oc-plan-review main{padding:18px}#oc-plan-review h2{margin:4px 0;font-size:22px}#oc-plan-review h3{font-size:15px;margin:0 0 6px}#oc-plan-review p{margin:5px 0}#oc-plan-review small,#oc-plan-review footer span{font-size:12px;color:var(--oc-soft)}
+#oc-plan-review .oc-block{margin-top:18px}#oc-plan-review dl{display:grid;grid-template-columns:minmax(105px,145px) 1fr;gap:8px 15px;margin:8px 0 0}#oc-plan-review dt{color:var(--oc-soft)}#oc-plan-review dd{margin:0}#oc-plan-review .oc-grants{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:16px 0;margin-top:15px;border-top:1px solid var(--oc-line)}
+#oc-plan-review details,#oc-plan-review footer{border-top:1px solid var(--oc-line);padding:10px 0}#oc-plan-review summary{cursor:pointer;font-weight:600}#oc-plan-review pre{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;background:transparent;color:inherit;padding:0}#oc-plan-review footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-bottom:0}#oc-plan-review button{cursor:pointer;border:1px solid var(--oc-accent);padding:7px 12px;color:var(--oc-accent);background:transparent;font:inherit;border-radius:5px}
+@media(max-width:540px){#oc-plan-review .oc-grants,#oc-plan-review dl{grid-template-columns:1fr}#oc-plan-review dl{gap:2px}#oc-plan-review dd{margin-bottom:6px}#oc-plan-review main{padding:12px}}
+</style>
+<script>
+(()=>{const root=document.getElementById('oc-plan-review'),btn=root.querySelector('button'),status=root.querySelector('#oc-plan-status');
+let approved=false;
+function show(value){approved=value;status.textContent=value?'Mô phỏng · Đã duyệt gói · Chờ runner':'Mô phỏng · Chờ duyệt';btn.textContent=value?'Xem lại bước duyệt':'Duyệt thử phương án A'}
+function restore(s){const v=s?.modelContent||s;if(v?.view==='oc-plan-synthesis')show(v.approved===true)}
+btn.onclick=()=>{show(!approved);window.openai?.setWidgetState?.({modelContent:{view:'oc-plan-synthesis',approved},privateContent:null})?.catch(()=>{})};
+restore(window.openai?.widgetState);window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
+})();
+</script>

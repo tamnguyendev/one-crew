@@ -1,0 +1,19 @@
+{
+  "brief": "Nâng cấp bản sao runner và plugin trong lab Mac để OneCrew thực thi plan A bản 1 của tong-hop-he-thong bằng Docker rồi đọc được hồ sơ của chính lượt đã xóa container.",
+  "detail": "Hai quyền riêng. Plan này cấp quyền phát triển và kiểm thử trong bản sao OneCrew của lab. Lượt dùng nguồn ISX-AI thuộc plan-ns:tong-hop-he-thong-docker rev 1, SHA 8f72dd98322f4d4be348689b7a1f720788cb50b77ac7d79d404d5b3b68e849d6, biên nhận REPLY-57f41ec348584da3a6f39346d8fd6413. Chỉ khởi chạy một attempt thật khi có sự kiện owner approve của đúng bản trong sổ và các kiểm tra runner đạt. Nguồn ISX-AI cố định ở 87dcc6c2d0e9fe54e47091df0aa38eb35d44923f. Bảo toàn pilot cũ trong bản lab trên nền fcbe7a274a7b66011f6f7530e13b28b01e2b9f47 và năm thay đổi hiện có (SHA256 git diff HEAD --binary 3f98b812fb91de63ed3701cc20e6e31ced6525cefab2ca5aa9d47b5f7e89fd1d). Đề xuất trần xây runner 20 lượt/180 phút sau duyệt, tách khỏi 60 lượt/600 phút của bài. Phạm vi chỉnh sửa là phần runtime, kiểm thử và bản sao plugin /onecrew trong lab. Dùng đăng nhập thuê bao đã có, kiểm tra khả năng chạy đúng model trước khi tiêu lượt bài. Dừng nếu thiếu quyền, model ghim, hoặc không xác định được lần chạy đã khởi động. Không tự chuyển sang API tính phí.",
+  "acceptance": [
+    "OneCrew ràng buộc đúng plan, revision, commit, task, attempt, phiên và container. Mỗi lượt dùng bản sao ghi được, checkout Mac giữ nguyên. Sai revision, thiếu quyền, hoặc 2 lần khởi chạy cùng attempt phải bị từ chối.",
+    "Bốn lượt Sonnet đọc chương 12–15 trả bốn tệp riêng; Claude tổng hợp, Codex gpt-6.2-sol chỉ đọc review tối đa ba vòng. Lưu lời giao và lời trả công khai nguyên văn kể cả SubagentHandback, vai, model quan sát được, mã gọi, đường dẫn và SHA-256 từng tệp. Đánh dấu thiếu nếu chỉ nhận thông báo chuyển tiếp.",
+    "Giữ bộ kiểm nguồn tools/kiem_tong_hop.py nguyên vẹn; lưu đầu ra m1 và m2, báo cáo NV.md và từng vòng. Phán quyết KHÔNG CHẶN của reviewer thật phải khớp SHA ghép do m2 tính trên đúng 00_TONG_QUAN.md và 16_dinh_chinh.md cuối. Nếu lead sửa sau review, kết luận cũ hết hiệu lực.",
+    "Trước khi xóa, ghi bền trên Mac và đọc kiểm lại bốn tệp, hai tài liệu cuối, trao đổi, review và manifest. Thiếu tệp hoặc SHA sai thì giữ bằng chứng và báo lỗi. Chỉ xóa đúng container của attempt, ghi biên nhận và xác minh container đó không còn.",
+    "Sau khi xóa, mở /onecrew trong Claude Code CLI, chọn đúng task, attempt, phiên và lượt chương 12; mở lời giao, lời trả, trich_12.md và review bản cuối. Kiểm thất bại khi đưa chứng cứ attempt khác hoặc bản tài liệu cũ. Giữ hành vi pilot chỉ đọc cũ; kết quả thử bằng mẫu và bằng chứng của lượt thật được ghi riêng."
+  ],
+  "non_goals": [
+    "Sửa checkout ISX-AI trên Mac, OneCrew chính hoặc plugin đang dùng ngoài lab; merge, push, deploy hoặc cài dịch vụ thường trực.",
+    "Đổi nội dung, model, ngân sách hoặc bộ kiểm của plan nghiệp vụ. Dùng dữ liệu cũ hoặc màn hình mô phỏng để nghiệm thu lượt mới."
+  ],
+  "assumptions": [
+    "Container và kết nối thuê bao Claude/Codex phải dùng được tại thời điểm chạy. Nếu một model không khả dụng thì ghi lý do và dừng trước bước phụ thuộc."
+  ],
+  "questions": []
+}

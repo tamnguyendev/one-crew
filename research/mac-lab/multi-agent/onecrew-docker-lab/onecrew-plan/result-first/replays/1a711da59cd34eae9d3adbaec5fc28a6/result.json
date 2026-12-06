@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "1a711da59cd34eae9d3adbaec5fc28a6",
+  "created_at": "2026-12-04T09:05:37.983894+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "subagent-handback-reopen",
+        "title": "All public reports of the same agent survive replay and reopen",
+        "fix": "7565832e63bc5b7c649a6bd32af4145fa1429302",
+        "before": "7565832e63bc5b7c649a6bd32af4145fa1429302^",
+        "tests": [
+          "tests.test_handback_view.HandbackView.test_reviewer_reports_survive_refresh_and_reopen"
+        ],
+        "support": "Issue 97. The lab prototype overwrote the first structured report. Synthetic journal follows observed SDK shapes; no model execution.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "8a45d7c6e11369a3c4f716d59e7b67797a1f172a02ee972e91d457fc19da806a",
+  "harness_revision": "131ff27dd8409ec797ea6ec074d2e9f7154e071e",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "subagent-handback-reopen": "97aab3a2667f3bd42f4dfb7a8fc517142641c883"
+  },
+  "results": [
+    {
+      "case": "subagent-handback-reopen",
+      "trial": 0,
+      "revision": "97aab3a2667f3bd42f4dfb7a8fc517142641c883",
+      "status": "assertion_failed",
+      "probes": [
+        {
+          "selector": "tests.test_handback_view.HandbackView.test_reviewer_reports_survive_refresh_and_reopen",
+          "tests": 1,
+          "status": "assertion_failed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 1.658058,
+          "diagnostic": "test_reviewer_reports_survive_refresh_and_reopen (tests.test_handback_view.HandbackView.test_reviewer_reports_survive_refresh_and_reopen) ... FAIL\n\n======================================================================\nFAIL: test_reviewer_reports_survive_refresh_and_reopen (tests.test_handback_view.HandbackView.test_reviewer_reports_survive_refresh_and_reopen)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/result-first/replays/e-nlu0pywk/harness/tests/test_handback_view.py\", line 17, in test_reviewer_reports_survive_refresh_and_reopen\n    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 1 != 0 : Reader SHA-256: 628208efb10769ac7c605b90ce5ff7aed6fde48380ffda690112a21d6dc67fdf\n\nPASS | First report received | 2/2 expected timeline entries\n  main → reviewer  Review the empty input and the single-row input. Report each result separately.\n  reviewer → main  Empty input produced zero output rows.\n\nFAIL | Second report received | 2/3 expected timeline entries\n  main → reviewer  Review the empty input and the single-row input. Report each result separately.\n  reviewer → main  A single input row produced one output row.\n\nFAIL | Fresh plugin instance, fixture reopened | 2/3 expected timeline entries\n  main → reviewer  Review the empty input and the single-row input. Report each result separately.\n  reviewer → main  A single input row produced one output row.\n\nFAIL | Duplicated delivery and forwarding receipt | 2/3 expected timeline entries\n  main → reviewer  Review the empty input and the single-row input. Report each result separately.\n  reviewer → main  A single input row produced one output row.\n\n\n----------------------------------------------------------------------\nRan 1 test in 1.650s\n\nFAILED (failures=1)\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "5e23b98b198781b829575841b2ec2c08e4bca3447c7c9509ead42c52946278c4",
+  "grader_hash": "63a34c171e0c832aa20ca7e1e6315b49619181e4a0b5d47b231a285da40bfe3c",
+  "counts": {
+    "assertion_failed": 1
+  },
+  "completed": true,
+  "digest": "a2f12eeec52b0d04faa9c8b87d05edff466113be79f4959dcdcb0dbb6dc820a3"
+}

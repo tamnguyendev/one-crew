@@ -1,0 +1,23 @@
+✕
+Kết quả cuối
+Kết quả: tổng 37 kiện đạt và 10 kiện cần kiểm lại.
+Số liệu từng kho
+- Kho A: 13 đạt, 4 cần kiểm lại. Căn cứ trong kho-a.txt: "Phiếu kho Bắc. 13 kiện đạt, 4 kiện
+cần kiểm lại."
+- Kho B: 24 đạt, 6 cần kiểm lại. Căn cứ trong kho-b.txt: "Phiếu kho Nam. 24 kiện đạt, 6 kiện
+cần kiểm lại."
+Giải thích phép cộng
+Tổng kiện đạt là 13 + 24 = 37, và tổng kiện cần kiểm lại là 4 + 6 = 10, mỗi tổng cộng từ số
+liệu ghi trực tiếp trong phiếu của từng kho. Các con số này khớp với nội dung hai phiếu
+trong inputs, và không có số nào được suy ra ngoài phiếu.
+Giới hạn ảnh hưởng tới kết quả: cả hai phiếu ghi "kho Bắc" và "kho Nam" thay vì "kho A" và
+"kho B". Tôi gán theo tên tệp (kho-a.txt, kho-b.txt), nhưng phiếu không xác nhận sự tương
+ứng này.
+Nguồn đóng góp: doc-kho-a cho số liệu kho A, doc-kho-b cho số liệu kho B. Đối chiếu với văn
+bản trong inputs cho thấy cả hai báo cáo đúng.
+Chờ bạn duyệt kết quả
+[ Chấp nhận kết quả ]
+[ Sửa lời văn ]
+[ Sửa kế hoạch ]
+h: Xem các bước đã chạy
+[ Xem ai được giao gì và trả lời gì ]

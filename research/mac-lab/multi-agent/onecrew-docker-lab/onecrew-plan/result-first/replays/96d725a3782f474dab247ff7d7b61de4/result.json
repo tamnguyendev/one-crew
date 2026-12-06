@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "96d725a3782f474dab247ff7d7b61de4",
+  "created_at": "2026-12-04T09:05:41.432605+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "subagent-handback-reopen",
+        "title": "All public reports of the same agent survive replay and reopen",
+        "fix": "7565832e63bc5b7c649a6bd32af4145fa1429302",
+        "before": "7565832e63bc5b7c649a6bd32af4145fa1429302^",
+        "tests": [
+          "tests.test_handback_view.HandbackView.test_reviewer_reports_survive_refresh_and_reopen"
+        ],
+        "support": "Issue 97. The lab prototype overwrote the first structured report. Synthetic journal follows observed SDK shapes; no model execution.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "8a45d7c6e11369a3c4f716d59e7b67797a1f172a02ee972e91d457fc19da806a",
+  "harness_revision": "131ff27dd8409ec797ea6ec074d2e9f7154e071e",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "subagent-handback-reopen": "7565832e63bc5b7c649a6bd32af4145fa1429302"
+  },
+  "results": [
+    {
+      "case": "subagent-handback-reopen",
+      "trial": 0,
+      "revision": "7565832e63bc5b7c649a6bd32af4145fa1429302",
+      "status": "passed",
+      "probes": [
+        {
+          "selector": "tests.test_handback_view.HandbackView.test_reviewer_reports_survive_refresh_and_reopen",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 1.668739,
+          "diagnostic": "test_reviewer_reports_survive_refresh_and_reopen (tests.test_handback_view.HandbackView.test_reviewer_reports_survive_refresh_and_reopen) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 1.645s\n\nOK\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "5e23b98b198781b829575841b2ec2c08e4bca3447c7c9509ead42c52946278c4",
+  "grader_hash": "63a34c171e0c832aa20ca7e1e6315b49619181e4a0b5d47b231a285da40bfe3c",
+  "counts": {
+    "passed": 1
+  },
+  "completed": true,
+  "digest": "e1e89b454f3d63b6e67381fcb033e38b93a17d2cd10c750eb36e87a8b7229932"
+}

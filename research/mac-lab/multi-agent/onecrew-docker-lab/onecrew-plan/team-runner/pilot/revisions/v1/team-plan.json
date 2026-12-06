@@ -1,0 +1,16 @@
+{
+  "selector": "thu-giao-nhan",
+  "revision": 1,
+  "roles": [
+    "nguoi-kiem-dem",
+    "nguoi-soat"
+  ],
+  "files": {
+    "sources.json": "f8a90a4df82ccbb537b72da81f09e7961c9408c1ba28004c14b4c8fa0468f4ca",
+    "CLAUDE.md": "582dbf5c4673dd7b19368acbac4cc5cc6a9a3eb3b6a9db18540d3ba3c1ea9d70",
+    ".claude/agents/nguoi-kiem-dem.md": "1f46fbf9daad2f093fe1cdddb2a2b03591d834b08051e275b6656cc11d3ce980",
+    ".claude/agents/nguoi-soat.md": "aec0a8bbc12ad3476a0042fbadfff4907c6c2b1ec7d870405f7d24c2de2fcd4b",
+    "onecrew-context.md": "2f3f937618db4df0474b927ed706535c5453dfeb83b7078e075a8280ba3b4e0b",
+    "batches.json": "a405fd878721f823575ed99a1e0b26c7af7c88df42ebf99b95a74077fd523f0f"
+  }
+}

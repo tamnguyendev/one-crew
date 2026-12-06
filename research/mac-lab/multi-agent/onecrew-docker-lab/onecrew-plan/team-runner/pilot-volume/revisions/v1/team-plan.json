@@ -1,0 +1,16 @@
+{
+  "selector": "thu-nhieu-lo",
+  "revision": 1,
+  "roles": [
+    "kiem-dem",
+    "soat-ket-qua"
+  ],
+  "files": {
+    "sources.json": "6c2204efda6ad789c31174c567779f1aa1947e5cc1be211e5e2475553faac9e6",
+    "CLAUDE.md": "9a14b4c3161279867ab9eabb27ee3b1846def87aa7884cfce78eff3f4027483b",
+    ".claude/agents/kiem-dem.md": "c1d18b13403d6e64191a8b0710396c9dbf1ce92732eab699c1f8efa139ae1d74",
+    ".claude/agents/soat-ket-qua.md": "639c1bf55f9995a86844d93cdf99004be8a4718863d07413c32d32440fe742c7",
+    "onecrew-context.md": "c399347b46cbf6ea4de3b16126656442d2430cd6f2d311e1b68265e772801fda",
+    "batches.json": "19eff8a81a8879ef495275e675c74b48fda3f2366c4fc2d87d9ca431556e3e42"
+  }
+}

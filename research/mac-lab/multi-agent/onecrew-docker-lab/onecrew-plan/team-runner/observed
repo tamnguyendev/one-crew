@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "type": "task_observation",
+  "created_at": "2026-12-04T10:19:23.477354+00:00",
+  "ledger_identity": "301b71023b5c0a81dadcf1d6b67dba2e19f1a0564fb159368865cf675579c75e",
+  "tasks": [
+    {
+      "task": "TASK-05a1709e233c47ee9859947deaa4a556",
+      "project_id": "f039cac07212264d64dcd75e2fbc0ce6935bea98a28bf1f0ecf180dd7bcb1ae0",
+      "phase": "unknown",
+      "snapshot": null,
+      "verification": "unknown",
+      "acceptance": "unknown",
+      "gates": {
+        "tests": "unverified",
+        "review": "unverified",
+        "apply": "unverified",
+        "build": "unverified",
+        "apk_audit": "unverified",
+        "device": "unverified",
+        "handover": "unverified",
+        "notification": "unverified"
+      },
+      "metrics": {
+        "test_receipts": 0,
+        "test_cases_passed": null,
+        "test_cases_skipped": null,
+        "skip_coverage": "unknown",
+        "timeout_checkpoints": 0,
+        "worker_repair_rounds": null,
+        "parent_repairs": null,
+        "parent_repair_events": null,
+        "automatic_recoveries": null,
+        "failure_classes": null,
+        "escalations": null,
+        "plan_provenance": null,
+        "build_variant": null,
+        "apk_sha256": null,
+        "managed_calls": null,
+        "wall_seconds": null,
+        "outcome_current": false,
+        "entry_repairs": 0,
+        "runtime_revisions": null,
+        "coordinator_restarts": null,
+        "coordinator_restarts_by_initiator": null,
+        "child_starts_by_initiator": null,
+        "interventions": null,
+        "decisions_answered": 0,
+        "decisions_by_source": {
+          "user": 0,
+          "relayed": 0,
+          "entry": 0,
+          "unknown": 0
+        },
+        "pending_escalations": null
+      },
+      "assistance": "unknown",
+      "assistance_kinds": [],
+      "members": [
+        "TASK-05a1709e233c47ee9859947deaa4a556"
+      ],
+      "recorded_interventions": [],
+      "entry_events": {},
+      "pending_requests": [],
+      "phase_episodes": [],
+      "delivery": null,
+      "evidence": [],
+      "windows": null,
+      "gaps": [
+        "tests",
+        "review",
+        "apply",
+        "build",
+        "apk_audit",
+        "device",
+        "handover",
+        "notification"
+      ],
+      "required_next_evidence": [
+        "tests",
+        "review",
+        "apply",
+        "build",
+        "apk_audit",
+        "device",
+        "handover",
+        "notification",
+        "test_case_counts_and_skips",
+        "prospective_intervention_trace"
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "unassisted_completion_verified": 0,
+  "limits": [
+    "Recorded evidence only; no tests/build/device rerun and no artifact revalidation.",
+    "Explicit task sample, not a random population; no causal before/after inference.",
+    "Unknown assistance is not zero. Missing/skipped test counts cannot imply full coverage.",
+    "Entry device/server evidence is assistance, not autonomous worker E2E.",
+    "No report text/credentials exported. Windows shown is not user attention.",
+    "Recovery/restart/intervention metrics exist only where the runtime recorded them; null is unknown, not zero.",
+    "No prospective held-out eval enrollment: unassisted rate remains null."
+  ],
+  "ledger_max_seq": 298,
+  "counts": {
+    "tasks": 1,
+    "recorded_completed": 0,
+    "with_recorded_assistance": 0,
+    "assistance_unknown": 1
+  },
+  "digest": "7ff38f8aea9a3520345ab98133cdf2701b96996f6e636e9d7c53eb6b288c1d54"
+}

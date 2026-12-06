@@ -1,0 +1,1 @@
+Đây là phép thử đọc phiếu giao nhận cho chủ kho.

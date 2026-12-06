@@ -1,0 +1,28 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 254B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/onecrew-local-lab:claude-2.1.331
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/2] FROM docker.io/library/onecrew-local-lab:claude-2.1.331
+#4 DONE 0.0s
+
+#5 [2/2] RUN npm install --global --no-audit --no-fund @openai/codex@0.174.0  && codex --version  && npm cache clean --force
+#5 69.19 
+#5 69.19 added 2 packages in 1m
+#5 69.26 codex-cli 0.174.0
+#5 69.31 npm warn using --force Recommended protections disabled.
+#5 DONE 69.6s
+
+#6 exporting to image
+#6 exporting layers
+#6 exporting layers 0.6s done
+#6 writing image sha256:ab5ef4c1e6afb8210ae16483c4fb35842211df745184e6ae4b068096592a0622 done
+#6 DONE 0.6s

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "question": "Bạn duyệt phương án A của bản 1 để chạy lại tong-hop-he-thong trên nguồn đã ghim trong Docker khi runner đáp ứng đủ điều kiện, hay muốn sửa plan?",
+  "reason": "Đây là một lượt mới trên nguồn ISX-AI thật. Chủ dự án duyệt mục tiêu và giới hạn trước khi chạy.",
+  "impact": "Tối đa 60 lượt gọi trong 600 phút; Claude viết, Sonnet đọc, Codex gpt-6.2-sol review chỉ đọc tối đa 3 vòng. Chỉ sửa bản sao sandbox. Duyệt không cấp quyền phát triển runner hoặc tự thay model.",
+  "options": [
+    {
+      "id": "approve_A",
+      "label": "Duyệt phương án A của bản 1"
+    },
+    {
+      "id": "revise",
+      "label": "Yêu cầu sửa plan"
+    }
+  ],
+  "recommendation": "approve_A",
+  "action": {
+    "type": "plan.owner_review",
+    "parameters": {
+      "selector": "plan-ns:tong-hop-he-thong-docker",
+      "plan_revision": 1,
+      "plan_sha": "8f72dd98322f4d4be348689b7a1f720788cb50b77ac7d79d404d5b3b68e849d6"
+    }
+  }
+}

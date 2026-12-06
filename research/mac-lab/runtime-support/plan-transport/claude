@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+case "${1:-}" in
+  --version|-v) ;;
+  -p)
+    seen_tools=0
+    previous=''
+    for argument do
+      if [ "$previous" = '--tools' ] && [ -z "$argument" ]; then seen_tools=1; fi
+      previous=$argument
+    done
+    [ "$seen_tools" -eq 1 ] || { echo 'The planning transport requires an empty tool list.' >&2; exit 2; }
+    ;;
+  *) echo 'This Claude transport is for tools-free OneCrew plan advice only.' >&2; exit 2 ;;
+esac
+exec docker run --rm --pull=never -i --label onecrew.lab=planning-only --read-only --cap-drop=ALL \
+  --security-opt=no-new-privileges:true --tmpfs /tmp:mode=1777 \
+  --mount type=volume,source=onecrew-readonly-lab-claude-home,target=/home/node \
+  --tmpfs /home/node/.claude/projects:uid=1000,gid=1000,mode=0700 -w /tmp \
+  onecrew-local-lab:claude-2.1.331 sh -c '
+    claude auth status --json | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get(\"loggedIn\") and d.get(\"authMethod\")==\"claude.ai\" else 1)" || exit 2
+    exec claude "$@"
+  ' onecrew-advisor "$@"

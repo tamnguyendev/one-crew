@@ -1,0 +1,16 @@
+{
+  "id": "REPLY-b3beb2a5c65449e6a879a8dd50f76012",
+  "request_id": "REQ-3fe80a2a38d14f4781b6bf6f97c52904",
+  "revision": "77e5b64fa87f5dc25dbdd7a06b7b36d9a3fafbaa622a6ff6bd619277a2e2419d",
+  "choice": "continue_120m_6",
+  "recorded_at": "2026-12-04T01:51:43.287531+00:00",
+  "provenance": {
+    "actor": "tamnt",
+    "source": "Codex chat",
+    "reference": "Chủ sở hữu trả lời nguyên văn: duyệt 120 phút, 6 lượt",
+    "trust": "local_attribution_only",
+    "by": "codex",
+    "decided_by": "user"
+  },
+  "action_applied": false
+}

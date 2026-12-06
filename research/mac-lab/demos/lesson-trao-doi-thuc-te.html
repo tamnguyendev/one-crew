@@ -1,0 +1,200 @@
+<section id="lesson-exchange" lang="vi" aria-label="Trao đổi trong phiên lesson-1.1">
+  <style>
+    #lesson-exchange { display: grid; gap: calc(var(--font-size-base) * .8); }
+    #lesson-exchange .toolbar { display: flex; gap: calc(var(--font-size-base)*.4); flex-wrap: wrap; }
+    #lesson-exchange .session-panel:not([hidden]) { display:grid; gap:calc(var(--font-size-base)*.8); min-width:0; }
+    #lesson-exchange .words { white-space: break-spaces; overflow-wrap: anywhere; margin-top: calc(var(--font-size-base)*.55); }
+    #lesson-exchange .words code { white-space: break-spaces; overflow-wrap: anywhere; word-break: break-word; padding: 0; }
+    #lesson-exchange header { padding-inline-end: min(12%, 85px); }
+    #lesson-exchange .report summary { width: fit-content; font-weight: 500; }
+    #lesson-exchange .report[open] .words { margin-top: calc(var(--font-size-base)*.55); }
+  </style>
+  <header>
+    <h2>Trao đổi trong lesson-1.1</h2>
+    <div class="text-small text-muted">Task 4 · Định dạng tiền VND · 03/12/2026 · Giờ Việt Nam</div>
+  </header>
+  <div class="viz-controls"><label class="form-label">Phiên Claude Code
+    <select class="form-select" aria-label="Phiên Claude Code">
+      <option value="sequential">13:25 · Executor rồi reviewer</option>
+      <option value="background">13:42 · Executor chạy nền</option>
+    </select>
+  </label></div>
+  <div class="session-panel" data-session="sequential">
+  <div class="toolbar" role="group" aria-label="Chọn một lời giao hoặc lời trả">
+      <button class="btn" type="button" data-key="executor-giao" aria-pressed="true"><span class="text-small tabular-nums">13:25:50</span> main → executor</button>
+      <button class="btn" type="button" data-key="executor-tra" aria-pressed="false"><span class="text-small tabular-nums">13:26:06</span> executor → main</button>
+      <button class="btn" type="button" data-key="reviewer-giao" aria-pressed="false"><span class="text-small tabular-nums">13:26:12</span> main → reviewer</button>
+      <button class="btn" type="button" data-key="reviewer-tra" aria-pressed="false"><span class="text-small tabular-nums">13:26:36</span> reviewer → main</button>
+  </div>
+  <div class="exchange-body" aria-live="polite">
+    <article data-id="executor-giao" aria-label="main → executor">
+      <h3>main → executor</h3>
+      <div class="text-small text-muted">Kiểm tra Task 4 format_vnd · 13:25:50</div>
+      <div class="words">Lượt CHỈ ĐỌC trong repo /Users/tamnt/workspace/onetech/study/multi-agent/lesson-1.1. KHÔNG sửa/tạo file trong repo, không commit, không chạm expenses.json ở gốc, không mở worktree, không dùng mạng/MCP.
+
+Nhiệm vụ: kiểm chứng hành vi hiện tại của Task 4 (định dạng tiền VND) theo SPEC.md.
+- Đọc SPEC.md phần Task 4 và mã liên quan.
+- Kiểm tra format_vnd ở 0, 999, 1000, 1234567 (gọi thực tế, ví dụ <code>python3 -B -c ...</code>).
+- Kiểm tra JSON/CSV vẫn lưu số tiền dạng số nguyên (dùng thư mục tạm ngoài repo, vd mktemp -d, nếu cần ghi dữ liệu).
+- Có thể chạy: python3 -B -m unittest tests.test_money -v
+
+Trả lời bằng tiếng Việt, ngắn gọn: số test thực sự chạy và kết quả, các output thực sự thấy cho từng giá trị, kết luận JSON/CSV, và mọi điểm lệch so với SPEC.</div>
+    </article>
+    <article data-id="executor-tra" hidden aria-label="executor → main">
+      <h3>executor → main</h3>
+      <div class="text-small text-muted">Kiểm tra Task 4 format_vnd · 13:26:06</div>
+      <div class="words">Hành vi hiện tại của Task 4 khớp SPEC, tôi không thấy điểm lệch nào.
+
+<strong>Test:</strong> <code>python3 -B -m unittest tests.test_money -v</code> chạy 4 test và cả 4 đều ok. Đó là <code>test_values</code>, <code>test_list_format</code>, <code>test_total</code> và <code>test_json_and_csv_stay_raw_integers</code>. Tôi không chạy toàn bộ <code>discover</code>.
+
+<strong><code>format_vnd</code> (gọi thực tế, in bằng <code>repr</code>):</strong>
+- 0 cho <code>'0 VND'</code>
+- 999 cho <code>'999 VND'</code>
+- 1000 cho <code>'1.000 VND'</code>
+- 1234567 cho <code>'1.234.567 VND'</code>
+
+<strong>Chạy CLI thật với <code>--data</code> trong thư mục tạm (<code>mktemp -d</code>, đã xóa sau khi chạy):</strong>
+- <code>list</code> in <code>2026-01-05  1.234.567 VND  [food]  x</code>, đúng hai khoảng trắng giữa các phần.
+- <code>total</code> in <code>2026-01: 1.234.567 VND</code>.
+- JSON lưu <code>&quot;amount&quot;: 1234567</code>, là số nguyên, không phải chuỗi.
+- CSV có dòng <code>2026-01-05,1234567,food,x</code>, số nguyên thô.
+
+<strong>Mã:</strong> <code>expense_book/money.py</code> dùng <code>f&quot;{int(amount):,}&quot;.replace(&quot;,&quot;, &quot;.&quot;) + &quot; VND&quot;</code>. <code>cli.py</code> gọi <code>format_vnd</code> ở <code>list</code> và <code>total</code>. Lệnh <code>add</code> và <code>export</code> không dùng nó.
+
+<strong>Repo:</strong> <code>git status</code> vẫn chỉ có <code>?? README.md</code>, như lúc đầu. Tôi không sửa file nào trong repo.
+
+<strong>Chưa kiểm tra:</strong> <code>format_vnd</code> với số âm. SPEC không đề cập, và Task 5 đã chặn số tiền ≤ 0 ở lệnh <code>add</code>.</div>
+    </article>
+    <article data-id="reviewer-giao" hidden aria-label="main → reviewer">
+      <h3>main → reviewer</h3>
+      <div class="text-small text-muted">Review Task 4 độc lập · 13:26:12</div>
+      <div class="words">Lượt CHỈ ĐỌC trong repo /Users/tamnt/workspace/onetech/study/multi-agent/lesson-1.1. KHÔNG sửa/tạo file trong repo, không commit, không chạm expenses.json ở gốc, không worktree, không mạng/MCP. Nếu cần dữ liệu, dùng thư mục tạm (mktemp -d) hoặc dữ liệu tạm của test.
+
+Đối chiếu độc lập hành vi Task 4 (định dạng tiền VND) với SPEC.md và mã/test hiện tại. Yêu cầu cần kiểm: format_vnd ở 0, 999, 1000, 1234567; JSON/CSV vẫn lưu số nguyên; các yêu cầu task trước còn áp dụng vẫn giữ.
+
+Executor báo: 4 test trong tests.test_money đều ok; format_vnd cho '0 VND', '999 VND', '1.000 VND', '1.234.567 VND'; list in <code>2026-01-05  1.234.567 VND  [food]  x</code>; total <code>2026-01: 1.234.567 VND</code>; JSON <code>&quot;amount&quot;: 1234567</code>; CSV <code>2026-01-05,1234567,food,x</code>. Đừng tin sẵn — tự kiểm.
+
+Chạy <code>python3 -B -m unittest discover -v</code>. Trả lời tiếng Việt, ngắn gọn: PASS hoặc FIX, kèm bằng chứng thực tế (số test, output thấy được); nếu FIX thì nêu cách tái hiện.</div>
+    </article>
+    <article data-id="reviewer-tra" hidden aria-label="reviewer → main">
+      <h3>reviewer → main</h3>
+      <div class="text-small text-muted">Review Task 4 độc lập · 13:26:36</div>
+      <div class="words"><strong>PASS</strong> cho Task 4 (định dạng tiền VND). Thay đổi đã nằm trong commit <code>e00c30a</code>, nên <code>git diff</code> hiện trống và tôi đối chiếu trực tiếp với code đã commit.
+
+<strong>Test:</strong> <code>python3 -B -m unittest discover -v</code> chạy 49 test, kết quả <code>OK</code>. Bốn test trong <code>tests.test_money</code> đều pass: <code>TestFormatVnd.test_values</code>, <code>TestCliMoney.test_list_format</code>, <code>TestCliMoney.test_total</code>, <code>TestCliMoney.test_json_and_csv_stay_raw_integers</code>.
+
+<strong>Kiểm tra độc lập:</strong>
+- <code>format_vnd</code> trả về <code>'0 VND'</code>, <code>'999 VND'</code>, <code>'1.000 VND'</code>, <code>'1.234.567 VND'</code>, khớp SPEC.
+- Chạy CLI trên file JSON tạm trong <code>mktemp -d</code>:
+  - <code>list</code> in <code>2026-01-05  1.234.567 VND  [food]  x</code>, đúng mẫu <code>{date}  {amount}  [{category}]  {note}</code>.
+  - <code>total</code> in <code>2026-01: 1.234.567 VND</code>.
+  - <code>export</code> ghi <code>date,amount,category,note</code> và <code>2026-01-05,1234567,food,x</code>. Cột amount là số thô, không có chữ VND.
+  - File JSON vẫn lưu <code>&quot;amount&quot;:1234567</code> và các giá trị amount đều là <code>int</code>, kể cả sau khi <code>add</code> qua CLI.
+- Task 4 chỉ sửa chuỗi mong đợi trong <code>test_list_all</code> và <code>test_list_other</code> của <code>tests/test_filter.py</code>, đúng quyết định của chủ project. Số bản ghi, nội dung và thứ tự được giữ nguyên.
+
+<strong>Hành vi cũ:</strong> Test của Task 1–3 và Task 5 (lọc, export, <code>add</code> bị từ chối khi số tiền ≤ 0, kiểm ngày, <code>--data</code>) vẫn pass trong lần chạy 49 test.
+
+<strong>Ghi chú không chặn PASS:</strong> <code>format_vnd</code> dùng <code>int(amount)</code> nên số thực bị cắt phần thập phân một cách im lặng. SPEC không yêu cầu xử lý trường hợp này và dữ liệu hiện tại chỉ có số nguyên.
+
+Repo không bị sửa. Tôi chỉ đọc file, dùng <code>-B</code> để không ghi bytecode mới, và chạy các lệnh kiểm tra trong thư mục tạm <code>/var/folders/3l/l42bkn595g7g75lxmmmq65_80000gn/T/tmp.vOgcfbdChk</code>.</div>
+    </article>
+  </div>
+  <details class="report"><summary class="cursor-interaction">Kết luận của main · 49 test đạt</summary><div class="words">Kết quả: Task 4 (định dạng tiền VND) hiện chạy đúng theo SPEC.md. Executor, reviewer (báo <strong>PASS</strong>) và lần chạy lại của tôi đều ra cùng kết quả.
+
+<strong>Lời giao cho executor:</strong> đây là lượt chỉ đọc, không sửa repo và không chạm <code>expenses.json</code>. Kiểm <code>format_vnd</code> ở 0, 999, 1000, 1234567, kiểm JSON/CSV còn lưu số nguyên (dữ liệu để ở thư mục tạm), được phép chạy <code>python3 -B -m unittest tests.test_money -v</code>, trả lời bằng tiếng Việt và ngắn gọn.
+
+<strong>Executor trả về:</strong>
+- 4 test trong <code>tests.test_money</code> chạy, cả 4 đạt.
+- <code>format_vnd</code> trả về <code>'0 VND'</code>, <code>'999 VND'</code>, <code>'1.000 VND'</code>, <code>'1.234.567 VND'</code>.
+- Chạy CLI trên dữ liệu tạm:
+  - <code>list</code> in <code>2026-01-05  1.234.567 VND  [food]  x</code>.
+  - <code>total</code> in <code>2026-01: 1.234.567 VND</code>.
+  - JSON lưu <code>&quot;amount&quot;: 1234567</code>, CSV lưu <code>2026-01-05,1234567,food,x</code>.
+- Không thấy chỗ nào lệch SPEC. Executor chưa kiểm số âm, nhưng SPEC không nhắc đến và Task 5 đã chặn số tiền ≤ 0.
+
+<strong>Lời giao cho reviewer:</strong> đối chiếu độc lập với SPEC.md và mã/test, không tin sẵn kết quả của executor. Chạy <code>python3 -B -m unittest discover -v</code>, dùng thư mục tạm, rồi báo PASS hoặc FIX kèm bằng chứng.
+
+<strong>Reviewer trả về: PASS</strong>
+- <code>discover</code> chạy 49 test, kết quả OK, trong đó có 4 test money.
+- Các giá trị <code>format_vnd</code> và output <code>list</code>/<code>total</code> khớp với executor.
+- File <code>export</code> có header <code>date,amount,category,note</code>, cột amount là số thô.
+- JSON vẫn lưu amount kiểu <code>int</code>, kể cả sau khi <code>add</code>.
+- Task 4 chỉ sửa chuỗi mong đợi trong <code>tests/test_filter.py</code>. Test của Task 1–3 và Task 5 vẫn đạt.
+- Lưu ý không làm hỏng PASS: <code>int(amount)</code> cắt bỏ phần thập phân mà không báo lỗi. SPEC không yêu cầu xử lý trường hợp này.
+
+<strong>Main đối chiếu:</strong>
+- Tôi chạy lại <code>python3 -B -m unittest discover -v</code>: 49 test, OK.
+- Commit <code>e00c30a</code> mà reviewer nhắc đến có trong lịch sử (&quot;Dinh dang tien VND cho list va total (Task 4)&quot;).
+- <code>git status</code> vẫn chỉ có <code>?? README.md</code>.
+
+Không ai sửa file trong repo, không có commit mới, và mỗi vai chỉ được gọi một lần.</div></details>
+  </div>
+  <div class="session-panel" data-session="background" hidden>
+    <div class="toolbar" role="group" aria-label="Trao đổi với executor chạy nền">
+      <button class="btn" type="button" data-key="bg-giao" aria-pressed="true"><span class="text-small tabular-nums">13:42:59</span> main → executor</button>
+      <button class="btn" type="button" data-key="bg-tra" aria-pressed="false"><span class="text-small tabular-nums">13:43:04</span> executor → main</button>
+    </div>
+    <div class="exchange-body" aria-live="polite">
+      <article data-id="bg-giao"><h3>main → executor</h3><div class="text-small text-muted">Kiểm tra format_vnd trong nền · 13:42:59</div><div class="words">Phép thử CHỈ ĐỌC trong repo /Users/tamnt/workspace/onetech/study/multi-agent/lesson-1.1. Không sửa/tạo file trong repo, không chạm expenses.json, không commit, không dùng mạng.
+
+Việc cần làm:
+1. Chạy từ thư mục repo: <code>python3 -B -m unittest tests.test_money -v</code>
+2. Lấy giá trị thực tế của format_vnd(1000) bằng lệnh chỉ đọc (ví dụ <code>python3 -B -c "..."</code> import format_vnd từ module tương ứng trong repo; tìm module bằng Grep nếu cần).
+3. Báo lại đúng MỘT câu tiếng Việt gồm: số test đã chạy, kết quả (OK/FAILED), và chuỗi format_vnd(1000) chính xác (đặt trong dấu nháy). Chỉ dựa vào output thực tế.</div></article>
+      <article data-id="bg-tra" hidden><h3>executor → main</h3><div class="text-small text-muted">Thông báo hoàn tất main đã nhận · 13:43:04</div><div class="words">Đã chạy 4 test, kết quả OK, và format_vnd(1000) trả về chính xác chuỗi '1.000 VND'.</div></article>
+    </div>
+    <details class="report"><summary class="cursor-interaction">Main xác nhận đã nhận · 13:43:06</summary><div class="words">Đã nhận từ executor: đã chạy 4 test trong <code>tests.test_money</code>, tất cả đạt (OK), và <code>format_vnd(1000)</code> trả về chuỗi <code>'1.000 VND'</code>.
+
+Kết quả trên do executor chạy trong nền, tôi không tự chạy lại. Không có file nào bị sửa hay tạo, <code>expenses.json</code> không bị chạm tới và không có commit nào.</div></details>
+  </div>
+</section>
+<script>
+(() => {
+  const root = document.getElementById('lesson-exchange');
+  const picker = root.querySelector('select');
+  const panels = [...root.querySelectorAll('.session-panel')];
+  const stageBySession = {sequential:'executor-giao',background:'bg-giao'};
+  const openBySession = {sequential:false,background:false};
+  function display(session) {
+    if (!Object.hasOwn(stageBySession, session)) return;
+    picker.value = session;
+    for (const panel of panels) {
+      const key = panel.dataset.session;
+      const active = stageBySession[key];
+      panel.hidden = key !== session;
+      for (const btn of panel.querySelectorAll('button[data-key]')) btn.setAttribute('aria-pressed', String(btn.dataset.key === active));
+      for (const article of panel.querySelectorAll('article')) article.hidden = article.dataset.id !== active;
+      panel.querySelector('.report').open = openBySession[key];
+    }
+  }
+  function remember() {
+    const session = picker.value;
+    window.openai?.setWidgetState?.({modelContent:{project:'lesson-1.1',session,stage:stageBySession[session]},privateContent:{report:openBySession[session]}})?.catch(() => {});
+  }
+  function restore(state) {
+    const session = state?.modelContent?.session;
+    if (!Object.hasOwn(stageBySession, session)) return;
+    const panel = panels.find(item => item.dataset.session === session);
+    const stage = state.modelContent.stage;
+    if ([...panel.querySelectorAll('button')].some(b => b.dataset.key === stage)) stageBySession[session] = stage;
+    openBySession[session] = state.privateContent?.report === true;
+    display(session);
+  }
+  for (const panel of panels) {
+    const key = panel.dataset.session;
+    for (const control of panel.querySelectorAll('button[data-key]')) {
+      control.addEventListener('click', () => { stageBySession[key] = control.dataset.key; display(key); remember(); });
+    }
+    const report = panel.querySelector('.report');
+    report.addEventListener('toggle', () => {
+      if (report.open === openBySession[key]) return;
+      openBySession[key] = report.open;
+      if (key === picker.value) remember();
+    });
+  }
+  picker.addEventListener('change', () => { display(picker.value); remember(); });
+  display('sequential');
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals', event => restore(event.detail?.globals?.widgetState));
+})();
+</script>

@@ -1,0 +1,81 @@
+<section id="oc12-run" lang="vi" aria-label="OneCrew chạy tong-hop-he-thong trong sandbox">
+  <header><b>› /onecrew</b><span>isx-ai / tong-hop-he-thong</span><small>Mô phỏng</small></header>
+  <div class="oc12-head"><div><small>AGENT ĐANG XEM</small><h2>Đọc chương 12</h2></div><div class="oc12-state" id="oc12-status"></div></div>
+  <div class="oc12-grid">
+    <nav aria-label="Chọn mốc trong lượt chạy"><h3>Lịch sử lượt chạy</h3>
+      <button type="button" data-n="0">Main giao việc</button>
+      <button type="button" data-n="1">Agent trả tệp</button>
+      <button type="button" data-n="2">Lead dùng ý C12-07</button>
+      <button type="button" data-n="3">Reviewer yêu cầu sửa</button>
+      <button type="button" data-n="4">Lead sửa và kiểm lại</button>
+      <button type="button" data-n="5">Bạn nghiệm thu</button>
+    </nav>
+    <article id="oc12-body" aria-live="polite"></article>
+  </div>
+  <footer><button type="button" id="oc12-play"></button><span>Điều khiển phát lại · lưu lựa chọn trong mockup</span></footer>
+  <details class="oc12-hist"><summary>Đối chiếu lượt chạy thật ngày 26/11/2026</summary>
+    <p>Agent chương 12 thực sự báo đã ghi <code>trich_12.md</code> dài 164 dòng, vượt mức khoảng 120 dòng. Có lời trả ở dòng 2185 của <code>isx-ai/events.jsonl</code>. Bản xuất thiếu prompt riêng, nội dung tệp và liên kết từ ý của agent đến bản cuối.</p>
+    <p>Plan thật đã nghiệm thu (dòng 2668). Lời giao, tệp ngắn, ý C12-07, hai bản tài liệu và vòng sửa dưới đây được dựng riêng cho lượt mô phỏng.</p>
+  </details>
+</section>
+<style>
+#oc12-run{color-scheme:light dark;--bg:light-dark(#fafbf8,#171c1b);--fg:light-dark(#1b3029,#e6eee8);--mut:light-dark(#526457,#abbcaf);--rule:light-dark(#cad5cd,#39483f);--sel:light-dark(#e4efe7,#293b31);--ac:light-dark(#155d40,#97ddae);--warn:light-dark(#834813,#edbd79);color:var(--fg);background:var(--bg);border:1px solid var(--rule);border-radius:12px;font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+#oc12-run header,#oc12-run footer,#oc12-run .oc12-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 15px;padding:12px 18px}#oc12-run header{border-bottom:1px solid var(--rule)}#oc12-run header b,#oc12-run .oc12-role{color:var(--ac)}#oc12-run small,#oc12-run footer span{font-size:12px;color:var(--mut)}#oc12-run .oc12-head{justify-content:space-between}#oc12-run h2,#oc12-run h3,#oc12-run p{margin:0}#oc12-run h2{font-size:19px}#oc12-run h3{font-size:15px}#oc12-run .oc12-state{font-size:13px;color:var(--mut)}#oc12-run .oc12-grid{display:grid;grid-template-columns:minmax(175px,25%) minmax(0,1fr);border-block:1px solid var(--rule)}
+#oc12-run nav,#oc12-run article{padding:16px;min-width:0}#oc12-run nav{border-right:1px solid var(--rule);display:flex;flex-direction:column;align-items:stretch;gap:4px}#oc12-run button{font:inherit;color:inherit;background:transparent;border:1px solid var(--rule);border-radius:5px;padding:6px 10px;cursor:pointer;text-align:left}#oc12-run nav button{border-color:transparent}#oc12-run nav button[aria-current=step],#oc12-run button:hover{background:var(--sel)}#oc12-run nav button[aria-current=step]{border-left:2px solid var(--ac)}#oc12-run article{display:grid;align-content:start;gap:10px}#oc12-run pre,#oc12-run blockquote{font:inherit;white-space:pre-wrap;margin:0;padding:9px 12px;background:var(--sel);color:inherit;border:0;border-left:2px solid var(--ac);border-radius:0}#oc12-run .oc12-warn{color:var(--warn)}#oc12-run details summary{cursor:pointer}#oc12-run details p{margin-top:8px}#oc12-run details pre{margin-top:8px}#oc12-run .oc12-hist{margin:0 18px 14px;color:var(--mut);font-size:13px}#oc12-run .oc12-actions{display:flex;flex-wrap:wrap;gap:8px}#oc12-run .oc12-approve{background:var(--ac);color:var(--bg)}#oc12-run button:focus-visible,#oc12-run summary:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+@media(max-width:610px){#oc12-run .oc12-grid{grid-template-columns:1fr}#oc12-run nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:0;border-bottom:1px solid var(--rule)}#oc12-run nav h3{grid-column:1/-1}#oc12-run nav,#oc12-run article{padding:12px}#oc12-run button{min-height:42px}}
+</style>
+<script>
+(()=>{
+ const root=document.getElementById('oc12-run'), body=root.querySelector('article'),play=root.querySelector('#oc12-play');
+ const nodes=[...root.querySelectorAll('nav button')];
+ const file=['# Chương 12 — trích dữ kiện (tệp minh họa)','','## C12-07 · Phạm vi xác minh','Nguồn minh họa: chương 12, §2, mục A.','Đã kiểm trên bộ mẫu nội bộ.','Chưa có đối chiếu trên dữ liệu hiện trường.','','Giới hạn: kết luận chỉ áp dụng cho bộ mẫu nội bộ.'].join('\n');
+ const draft='Đã xác minh kết quả trên bộ mẫu nội bộ và dữ liệu hiện trường.';
+ const fixed='Đã xác minh trên bộ mẫu nội bộ. Chưa có đối chiếu trên dữ liệu hiện trường.';
+ const statuses=['Sandbox đang chạy · Plan đã duyệt','Tệp đã lưu trên host','Bản A · Đang tổng hợp','Vòng 1/3 · CHẶN','Bản B · Vòng 2/3 · KHÔNG CHẶN','Sandbox đã xóa · Chờ bạn'];
+ let step=0,decision='',timer=null;
+ function el(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n}
+ function add(tag,text,cls){const n=el(tag,text,cls);body.append(n);return n}
+ function disclosure(label,text){const d=add('details','');d.append(el('summary',label),el('pre',text));return d}
+ function fileLink(){const d=disclosure('Mở trich_12.md · bản lưu trên host',file);d.dataset.file='doc12'}
+ function trail(){disclosure('Đối chiếu ý C12-07 trong nguồn và bản cuối','trich_12.md → C12-07\n“Đã kiểm trên bộ mẫu nội bộ.”\n“Chưa có đối chiếu trên dữ liệu hiện trường.”\n\n00_TONG_QUAN.md → mục 3 · bản B\n'+fixed+'\n\n16_dinh_chinh.md → dòng mang mã C12-07\nTrạng thái: đã gộp vào tổng quan.')}
+ function save(){window.openai?.setWidgetState?.({modelContent:{view:'oc12-sandbox',step,decision},privateContent:null})?.catch(()=>{})}
+ function stop(){if(timer!==null)clearTimeout(timer);timer=null}
+ function click(n,text,fn,cls){const b=el('button',text,cls);b.type='button';b.onclick=fn;n.append(b)}
+ function draw(){
+   body.replaceChildren();nodes.forEach((b,i)=>{if(i===step)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')});
+   root.querySelector('#oc12-status').textContent=step===5&&decision==='pass'?'Đã nghiệm thu · Mô phỏng':step===5&&decision==='fix'?'Bản B · Đã yêu cầu sửa trong mô phỏng':statuses[step];
+   play.textContent=timer!==null?'Tạm dừng phát lại':step===5?'Xem lại từ đầu':'Tự phát đến bước nghiệm thu';
+   if(step===0){
+     add('small','TỰ ĐỘNG · MAIN → READER / SONNET','oc12-role');add('h3','Giao riêng cho agent chương 12');
+     add('blockquote','Đọc chương 12 tới mốc 08:48 ngày 25/11/2026. Trích từng ý có nguồn, ghi rõ đã chứng minh gì và còn thiếu gì. Gửi lại trich_12.md, khoảng 120 dòng. Giữ nguyên chương gốc.');
+     add('p','Lead dùng vai reader đã có trong plan. Runner gắn lời giao với lượt doc12 của lần chạy này.');add('small','Prompt dựng cho mô phỏng. Lượt cũ chỉ giữ được lời giao tổng thể.');
+   }else if(step===1){
+     add('small','TỰ ĐỘNG · READER → MAIN','oc12-role');add('h3','Bàn giao trich_12.md');
+     add('blockquote','Đã ghi trich_12.md. Ý C12-07 chỉ có bằng chứng trên bộ mẫu nội bộ; kết quả hiện trường còn bỏ ngỏ.');
+     add('p','Trong mô phỏng, runner thu tệp từ lượt doc12 và lưu một bản trên host trước khi sandbox đóng.');fileLink();add('small','Lời trả và nội dung tệp trên màn hình này là ví dụ ngắn để bạn kiểm tra được toàn bộ đường đi của một ý.');
+   }else if(step===2){
+     add('small','TỰ ĐỘNG · LEAD VIẾT BẢN A','oc12-role');add('h3','C12-07 → 00_TONG_QUAN.md · mục 3');add('p','Lead đánh dấu “đã gộp” và viết vào bản A:');add('blockquote',draft);fileLink();
+     add('p','M1 đạt về cấu trúc và dẫn nguồn. Lead chuyển đúng bản A cho Codex gpt-6.2-sol review nghiệp vụ ở M2.');
+   }else if(step===3){
+     add('small','TỰ ĐỘNG · CODEX REVIEWER → LEAD','oc12-role');add('h3','CHẶN · Bản A diễn giải quá nguồn','oc12-warn');add('blockquote','Ở mục 3, câu “và dữ liệu hiện trường” mở rộng phạm vi đã xác minh. C12-07 chỉ dẫn bằng chứng trên bộ mẫu nội bộ. Sửa câu và giữ phần hiện trường ở trạng thái chưa xác minh.');
+     fileLink();add('p','Lead nhận finding và tự sửa. Mục tiêu, nguồn, model và ngân sách vẫn trong plan đã duyệt, nên bước này không cần thao tác của bạn.');
+   }else if(step===4){
+     add('small','TỰ ĐỘNG · LEAD SỬA → REVIEWER KIỂM LẠI','oc12-role');add('h3','Bản B thu hẹp kết luận về đúng phạm vi');
+     add('pre','− '+draft+'\n+ '+fixed);add('p','Lead cập nhật mục 3 và hàng đính chính C12-07, chạy lại M1. Reviewer đọc bản B, đối chiếu với nguồn và ghi KHÔNG CHẶN ở vòng 2. M2 đạt trên bản B.');
+     trail();add('small','Runner lưu bản B, diff, tệp bàn giao và hai kết luận review ra host rồi mới xóa container.');
+   }else{
+     add('small','CHỦ DỰ ÁN · QUYẾT ĐỊNH TRÊN BẢN B','oc12-role');
+     add('h3',decision==='pass'?'Bạn đã nghiệm thu bản B':decision==='fix'?'Bạn đã trả bản B để sửa tiếp':'Bản B sẵn sàng nghiệm thu');
+     add('p','Hai tài liệu bàn giao: 00_TONG_QUAN.md và 16_dinh_chinh.md. M1 đạt; M2 có kết luận KHÔNG CHẶN của reviewer trên bản B. Bạn vẫn mở được tệp và dấu vết sau khi xóa sandbox.');
+     fileLink();trail();disclosure('Xem diff của câu reviewer yêu cầu sửa','Bản A\n− '+draft+'\n\nBản B\n+ '+fixed);
+     if(!decision){const bar=add('div','','oc12-actions');click(bar,'Nghiệm thu bản B',()=>{decision='pass';save();draw()},'oc12-approve');click(bar,'Yêu cầu sửa thêm',()=>{decision='fix';save();draw()})}
+     else add('small',decision==='pass'?'Đã ghi nhận lựa chọn trong mockup.':'Lịch sử bản B được giữ. Trong quy trình đề xuất, lead tiếp tục ở lượt kế tiếp sau khi nhận góp ý cụ thể.');
+   }
+ }
+ function schedule(){timer=setTimeout(()=>{step++;if(step<5)schedule();else stop();save();draw()},4500)}
+ nodes.forEach((b,i)=>b.onclick=()=>{stop();step=i;save();draw()});
+ play.onclick=()=>{if(timer!==null){stop()}else{if(step===5){step=0;decision=''}schedule()}save();draw()};
+ function restore(s){const v=s?.modelContent||s;if(v?.view==='oc12-sandbox'&&Number.isInteger(v.step)&&v.step>=0&&v.step<=5){step=v.step;decision=['pass','fix'].includes(v.decision)?v.decision:''}draw()}
+ restore(window.openai?.widgetState);window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)});window.addEventListener('pagehide',stop);
+})();
+</script>

@@ -1,0 +1,1 @@
+Trình bày số hộp đạt của từng kho và tổng hai kho bằng tiếng Việt. Mỗi lô cần có căn cứ đi vào báo cáo.

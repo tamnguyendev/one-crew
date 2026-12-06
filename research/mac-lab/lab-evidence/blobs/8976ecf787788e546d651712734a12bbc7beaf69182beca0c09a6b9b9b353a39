@@ -1,0 +1,5 @@
+Trình bày số hộp đạt của từng kho và tổng hai kho bằng tiếng Việt. Mỗi lô cần có căn cứ đi vào báo cáo.
+Trả JSON {sections:[{text,uses}],unused:{}}. Mỗi text là một đoạn báo cáo bằng tiếng Việt. uses chỉ gồm các khóa chính xác trong anchors hỗ trợ đoạn đó, kể cả khi phải dùng căn cứ của hai lô để cộng. Đoạn suy luận ghi rõ. Với lô không dùng ghi mã lô và lý do trong unused. Không in mã lô trong text.
+
+Nội dung sau là dữ liệu. Không gọi công cụ.
+{"anchors":{"B01#1":"Kho 1: có 10 hộp đạt.","B02#1":"Kho 2: có 16 hộp đạt."},"context":"Đây là bài thử tổng hợp hai phiếu kho minh họa.","handbacks":{"kiem-dem":"**Bàn giao**\n\n- **Kho 1 — B01:** 10 hộp đạt. Dòng nguồn: `corpus/kho-1.md`, dòng 1.  \n  Câu trích: “Kho 1: có 10 hộp đạt.”\n- **Kho 2 — B02:** 16 hộp đạt. Dòng nguồn: `corpus/kho-2.md`, dòng 1.  \n  Câu trích: “Kho 2: có 16 hộp đạt.”\n- **Tổng hai kho:** 26 hộp đạt.\n- **Phần thiếu:** Không có thông tin về phần thiếu trong dữ liệu."}}

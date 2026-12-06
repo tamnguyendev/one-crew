@@ -1,0 +1,41 @@
+{
+  "id": "REQ-3fe80a2a38d14f4781b6bf6f97c52904",
+  "task_id": "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+  "revision": "77e5b64fa87f5dc25dbdd7a06b7b36d9a3fafbaa622a6ff6bd619277a2e2419d",
+  "previous_revision": null,
+  "version": 1,
+  "state": "pending",
+  "created_at": "2026-12-04T01:50:48.004344+00:00",
+  "updated_at": "2026-12-04T01:50:48.004344+00:00",
+  "question": {
+    "action": {
+      "parameters": {
+        "carry_prior_receipts": true,
+        "max_calls": 6,
+        "max_minutes": 120,
+        "predecessor_task": "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+        "revision": 5,
+        "selector": "plan-ns:local-docker-runner",
+        "sha": "eb15624bb008fd4b62c4878df1d021d4324d47a4b958e0d65d7656746ec2c255"
+      },
+      "type": "lab.successor_window"
+    },
+    "impact": "Cho phép trình và dùng một root kế tiếp có liên kết với root cũ, giữ 5 đường dẫn và bằng chứng bản 4. Tối đa 6 lượt gọi mới cho tư vấn/soát runner, trần cộng dồn phần phát triển vẫn là 90. Quyền chạy Task 4 thuộc plan bài học riêng; các bước duyệt owner gốc vẫn áp dụng.",
+    "options": [
+      {
+        "id": "continue_120m_6",
+        "label": "Cho phép cửa sổ 120 phút, tối đa 6 lượt gọi"
+      },
+      {
+        "id": "defer",
+        "label": "Giữ bản 5 ở trạng thái đề xuất"
+      }
+    ],
+    "question": "Cho phép mở cửa sổ tiếp tục trên Mac theo nội dung bản 5, tối đa 120 phút và 6 lượt gọi cho phần sửa và soát runner?",
+    "reason": "Root cũ đã hết hạn ngày 04/12 lúc 00:12 (UTC+7). Duyệt bản mới không gia hạn root-budget đã niêm phong. Lệnh làm tiếp đã được ghi làm quyết định trình bản sửa.",
+    "recommendation": "continue_120m_6",
+    "schema_version": 1
+  },
+  "answer": null,
+  "action_applied": false
+}

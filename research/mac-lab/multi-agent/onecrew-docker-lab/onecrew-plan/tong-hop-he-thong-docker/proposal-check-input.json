@@ -1,0 +1,72 @@
+{
+  "requirement": {
+    "acceptance": [
+      {
+        "id": "O1",
+        "text": "Trang tổng quan mới tám mục, <= 180 dòng, ghi cập nhật tới 25/11/2026, mọi ý trong mục kết quả / chưa chứng minh / lỗi còn mở / việc chờ chủ dự án dẫn nguồn đúng; chương đính chính có một hàng trạng thái cho mỗi điều chương 12–15 ghi là đã khác; chương 01–15 và bản đồ nguồn không đổi."
+      },
+      {
+        "id": "O2",
+        "text": "Codex review lens NV ghi KHÔNG CHẶN trên đúng sha của trang tổng quan và chương đính chính cuối."
+      },
+      {
+        "id": "O3",
+        "text": "Sau khi xóa container, mở đúng lượt ở /onecrew, đọc nguyên văn lời giao và trả, mở bốn tệp bàn giao gồm trich_12.md và báo cáo Codex có cùng SHA với hai tài liệu cuối."
+      }
+    ]
+  },
+  "proposal": {
+    "preferred": {
+      "id": "A",
+      "summary": "Viết lại trang tổng quan và lập chương đính chính; giữ nguyên chương 01–15.",
+      "before": "Chưa có kết quả từ lượt mới ở nguồn đã ghim.",
+      "after": "Khi đã xóa môi trường chạy, bạn vẫn đọc được lời giao, lời trả, mở tệp chương 12 và biết người soát đã kiểm đúng bản bạn đang xem.",
+      "rationale": "Trang tổng quan là chỗ mọi người đọc đầu tiên; chương đính chính giữ dấu vết từng thay đổi mà không phải viết lại 9 nghìn dòng lịch sử.",
+      "changes": [
+        {
+          "id": "C1",
+          "title": "Trang tổng quan mới tám mục, <= 180 dòng, ghi cập nhật tới 25/11/2026, mọi ý trong mục kết quả / chưa chứng minh / lỗi còn mở / vi",
+          "target": "docs/he_thong",
+          "kind": "modify",
+          "entries": [
+            "storage"
+          ],
+          "links": [
+            "O1"
+          ]
+        },
+        {
+          "id": "C2",
+          "title": "Codex review lens NV ghi KHÔNG CHẶN trên đúng sha của trang tổng quan và chương đính chính cuối.",
+          "target": "docs/tong_hop",
+          "kind": "modify",
+          "entries": [
+            "storage"
+          ],
+          "links": [
+            "O2"
+          ]
+        },
+        {
+          "id": "C3",
+          "title": "Sau khi xóa container, mở đúng lượt ở /onecrew, đọc nguyên văn lời giao và trả, mở bốn tệp bàn giao gồm trich_12.md và báo cáo Cod",
+          "target": "docs/tong_hop",
+          "kind": "modify",
+          "entries": [
+            "storage",
+            "menu"
+          ],
+          "links": [
+            "O3"
+          ]
+        }
+      ]
+    },
+    "covers": [
+      "O1",
+      "O2",
+      "O3"
+    ],
+    "in_authority": true
+  }
+}

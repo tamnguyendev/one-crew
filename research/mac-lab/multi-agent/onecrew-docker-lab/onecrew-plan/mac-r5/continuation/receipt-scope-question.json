@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "question": "Có cho phép trình sửa plan để thêm đúng một tệp onecrew/v2/findings.py trong bản sao lab, kèm test hồi quy trong tệp test đã được cấp quyền?",
+  "reason": "M1 chạy 25/25 nhưng bộ kiểm tính toàn vẹn đánh dấu thay đổi fixture là insufficient. Khi ghi finding, OneCrew bỏ mất căn cứ này và bác chính biên nhận của M1. Chạy lại luồng khôi phục biên nhận ab5cad3d66f0 cho cùng lỗi. Tệp gây lỗi nằm ngoài năm đường dẫn đã duyệt.",
+  "impact": "Giữ cửa sổ 120 phút, ngân sách hiện có, toàn bộ bằng chứng và quyền duyệt pilot riêng. Sửa đường ghi biên nhận để lưu đúng inconclusive và xử lý thay đổi fixture theo quy trình review. Không tự đổi M1 thành PASS.",
+  "options": [
+    {
+      "id": "propose_fix",
+      "label": "Trình sửa plan thêm findings.py trong bản sao lab"
+    },
+    {
+      "id": "hold",
+      "label": "Dừng ở bản hiện tại và giữ bằng chứng"
+    }
+  ],
+  "recommendation": "propose_fix",
+  "action": {
+    "type": "lab.solution_change",
+    "parameters": {
+      "selector": "plan-ns:local-docker-runner-r5-cont",
+      "approved_revision": 1,
+      "extra_path": "onecrew/v2/findings.py",
+      "run_id": "ab5cad3d66f0",
+      "receipt": "5bcff9556c581344344d29f65125d573f1c3d8ff750933f9eb9a39649787ae84"
+    }
+  }
+}

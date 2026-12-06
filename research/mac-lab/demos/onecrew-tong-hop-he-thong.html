@@ -1,0 +1,69 @@
+<section id="oc-trace" lang="vi" aria-label="Mockup lệnh /onecrew">
+  <header><strong>› /onecrew</strong><span>isx-ai / tong-hop-he-thong</span></header>
+  <div class="oc-status"><span>● Đã nghiệm thu</span> · Revision 1 · 26/11/2026</div>
+  <div class="oc-layout">
+    <nav aria-label="Chọn subagent"><h3>Subagent <small>4</small></h3><div id="oc-agents"></div><small>Tên hiển thị dựa trên lời trả.</small></nav>
+    <section class="oc-detail" aria-label="Trao đổi của agent">
+      <h3 id="oc-name"></h3><small id="oc-meta"></small>
+      <div id="oc-sections" role="group" aria-label="Nội dung cần xem">
+        <button type="button" data-page="give">Lời giao</button>
+        <button type="button" data-page="reply">Lời trả</button>
+        <button type="button" data-page="file">Tệp bàn giao</button>
+        <button type="button" data-page="use">Main sử dụng</button>
+      </div>
+      <div id="oc-view" aria-live="polite"></div>
+    </section>
+  </div>
+</section>
+<style>
+#oc-trace{color-scheme:light dark;--oc-bg:light-dark(#f8faf8,#171c1b);--oc-ink:light-dark(#1a2823,#e5eee7);--oc-soft:light-dark(#495c54,#a6b7ad);--oc-rule:light-dark(#c8d4cb,#38453e);--oc-focus:light-dark(#176349,#93dbac);--oc-sel:light-dark(#deede2,#293d31);--oc-note:light-dark(#785213,#e7bd73);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--oc-bg);color:var(--oc-ink);border:1px solid var(--oc-rule);border-radius:12px;overflow:hidden}
+#oc-trace header{padding:15px 18px 3px;display:flex;flex-wrap:wrap;gap:4px 18px}#oc-trace header strong{color:var(--oc-focus)} #oc-trace .oc-status{padding:0 18px 13px;color:var(--oc-soft);font-size:12px}#oc-trace .oc-status span{color:var(--oc-focus)}
+#oc-trace .oc-layout{display:grid;grid-template-columns:minmax(175px,24%) minmax(0,1fr);border-top:1px solid var(--oc-rule)}#oc-trace nav,#oc-trace .oc-detail{min-width:0;padding:17px}#oc-trace nav{border-right:1px solid var(--oc-rule)}#oc-trace h3,#oc-trace h4,#oc-trace p{margin:0}#oc-trace h3{font-weight:600;font-family:inherit;font-size:15px}#oc-trace h4{font-size:14px}#oc-trace small{font-size:12px;color:var(--oc-soft);overflow-wrap:anywhere}
+#oc-trace button,#oc-trace summary{font:inherit;color:inherit;cursor:pointer}#oc-trace button{border:1px solid transparent;background:none;text-align:left;border-radius:4px;padding:5px 8px}#oc-trace button:hover,#oc-trace button[aria-pressed=true]{background:var(--oc-sel)}#oc-trace button:focus-visible,#oc-trace summary:focus-visible{outline:2px solid var(--oc-focus);outline-offset:1px}
+#oc-trace #oc-agents{display:grid;gap:4px;margin:10px 0}#oc-agents button span,#oc-agents button small{display:block}#oc-agents button[aria-pressed=true]{border-left-color:var(--oc-focus)}#oc-trace #oc-sections{display:flex;gap:3px;flex-wrap:wrap;border-bottom:1px solid var(--oc-rule);padding:10px 0}#oc-trace #oc-sections button[aria-pressed=true]{color:var(--oc-focus)}
+#oc-view{display:grid;gap:10px;padding:15px 0 3px;overflow-wrap:anywhere}#oc-view pre{font:inherit;color:inherit;background:transparent;border:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}#oc-view .oc-gap{color:var(--oc-note)}#oc-view .oc-open{justify-self:start;color:var(--oc-focus);border:1px solid var(--oc-rule)}#oc-view details{border-top:1px solid var(--oc-rule);padding-top:8px}#oc-view details pre{margin-top:8px}
+@media(max-width:650px){#oc-trace .oc-layout{grid-template-columns:1fr}#oc-trace nav{border-right:0;border-bottom:1px solid var(--oc-rule)}#oc-trace #oc-agents{grid-template-columns:repeat(2,minmax(0,1fr))}#oc-trace nav,#oc-trace .oc-detail{padding:12px}#oc-trace button{min-height:42px}}
+</style>
+<script type="application/json" id="oc-trace-data">{"agents": [{"line": 2006, "id": "a7a9da0a1026c56ef", "time": "08:41:41", "name": "Chương 13", "file": "trich_13.md", "hint": "Agent báo đã trích chương 13 và để trống M7 vì không tìm được mục riêng.", "fileNote": "Agent mô tả tệp khoảng 115 dòng, nằm trong scratchpad.", "use": "Thiếu liên kết cho biết main đã xử lý mục M7 để trống ra sao trong trang tổng quan.", "reply": "Đã ghi tệp C:\\Users\\TamNT\\AppData\\Local\\Temp\\claude\\5d068433eddfc1f0\\11e8c9b9-0903-407b-8a04-47f8d52aa627\\scratchpad\\trich_13.md (khoảng 115 dòng). Số dòng dẫn nguồn lấy từ lượt Read dòng 1–240. Mục 8 «Chỉ mục 425 lô» (từ dòng 234) chỉ đọc qua các tiêu đề và đúng các mã lô đã dẫn, không đọc toàn bộ. Chương 13 không có mục riêng cho M4 và M7. Vì vậy phần M4 chỉ gom các dữ kiện liên quan từ chỗ khác, còn M7 để trống."}, {"line": 2013, "id": "ad2ec42684bd8f94e", "time": "08:41:50", "name": "Chương 14–15", "file": "trich_14_15.md", "hint": "Agent báo đã đọc chương 14–15, đối chiếu một phần chương 99 và gắn cờ những chỗ khác tổng quan cũ.", "fileNote": "Agent mô tả tệp khoảng 100 dòng, chia theo M1–M8 và có mục riêng cho chương 99.", "use": "Thiếu liên kết từ phát hiện “2/3 đề xuất qua bộ kiểm” hoặc những trần chi phí còn mâu thuẫn tới quyết định của main trong bản cuối.", "reply": "Đã ghi tệp C:\\Users\\TamNT\\AppData\\Local\\Temp\\claude\\5d068433eddfc1f0\\11e8c9b9-0903-407b-8a04-47f8d52aa627\\scratchpad\\trich_14_15.md, khoảng 100 dòng. Tệp chia theo M1–M8 và có thêm một mục riêng cho 99. Mỗi dữ kiện kèm số dòng của 14 hoặc 15, mã lô và cờ KHÁC TỔNG QUAN / MÂU THUẪN / SAU MỐC.\n\nNhững điều cần biết trước khi dùng:\n- **SAU MỐC:** không dữ kiện nào của 14 hoặc 15 nằm sau mốc 25/11/2026 08:48. Phần này chỉ có ở 99, dòng 676–678, nói tài liệu sau mốc chưa đọc.\n- **Chương 12/13:** tôi không đọc nên không đối chiếu được. Mục M7 ghi rõ điều đó.\n- **Mã lô WB, L, COV, ARCH, ROOT, HO, T2:** chỉ dòng 98 của trang tổng quan cũ giải nghĩa chúng. Trong 99, ARCH-A, L1, ROOT-A, WB01, T2-001, T3-001, T4-001, T5-001 nằm ở các dòng 11, 22, 26, 34, 53, 139, 103, 354. COV/COVS và HO-x không có trong phần 555–678, và tôi chưa tìm dòng của chúng trong 99.\n- **Mâu thuẫn chưa phân xử:** các trần chi phí. Chương 14 dòng 42 ghi nâng lên 45 USD cho demo. Chương 15 dòng 91 ghi nâng trần 24 giờ lên 25 USD, và dòng 36 ghi trần plan và chung 25 và 37 nâng lên 45. Có thể là các trần khác nhau, hai chương không nói rõ. Còn hai lệch nhỏ khác ở 15 dòng 122 và 124 (số tệp 3569/3599, giờ nghiệm thu 22:07 đứng sau dòng amend và duyệt).\n- **Lỗi thời theo 15:** 14 dòng 101 (không lấy gói 4b khi chưa qua review) và dòng 35 (chi 19,6/50 USD).\n- **Đổi so với trang tổng quan cũ:**\n  - Trang cũ ghi 4 lần chạy sau 16/11 không đề xuất nào được nhận; 14 dòng 90 ghi Demo C có 2/3 đề xuất qua bộ kiểm.\n  - Trang cũ ghi trần 6 lần thử là nguyên nhân chính; 14 dòng 91 ghi lần chạy chỉ dùng 3/6 và 4/6.\n  - Trang cũ ghi ngân sách 3 USD/ROI, 27 USD/job; 14 dòng 42 ghi ngân sách theo tiền.\n  - Trang cũ ghi ap-ban-3 còn M2–M4; 14 dòng 47 ghi đã nghiệm thu 19/11."}, {"line": 2185, "id": "a422d02bb4e2724a6", "time": "08:42:56", "name": "Chương 12", "file": "trich_12.md", "hint": "Trong lời trả, agent nhắc lại mức khoảng 120 dòng mà main đã nêu. Chưa biết phần còn lại của lời giao.", "fileNote": "Agent báo tệp dài 164 dòng. Bản xuất chỉ giữ thông điệp bàn giao và đường dẫn scratchpad.", "use": "Thiếu bằng chứng chỉ ra main đã chọn những ý nào từ 164 dòng trong trich_12.md.", "reply": "Đã ghi tệp C:\\Users\\TamNT\\AppData\\Local\\Temp\\claude\\5d068433eddfc1f0\\11e8c9b9-0903-407b-8a04-47f8d52aa627\\scratchpad\\trich_12.md, dài 164 dòng (vượt mức khoảng 120 dòng bạn nêu)."}, {"line": 2398, "id": "a6dcd4372fc05202a", "time": "08:53:28", "name": "Nguồn tổng quan cũ", "file": "nguon_tong_quan_cu.md", "hint": "Agent báo đã tìm nguồn cho các ý trên trang tổng quan cũ và ghi lại những chỗ chưa khớp.", "fileNote": "Agent báo có 43 ý tìm được nguồn và 8 ý thiếu nguồn hoặc ghi lệch.", "use": "Thiếu quyết định theo từng ý: chưa xác định được main đã sửa, giữ hay để mở những ý nào trong 8 ý lệch nguồn.", "reply": "Đã ghi tệp nguon_tong_quan_cu.md vào thư mục scratchpad theo đường dẫn bạn chỉ định: 43 ý đã tìm thấy nguồn trong chương, 8 ý KHÔNG THẤY hoặc chương ghi lệch (máy chủ GPU on-prem, mâu thuẫn tất định trên dev, 2.027/2.027, câu \"nghiệm thu không phải chất lượng\", RS-187 \"ra 1 ống do lỗi\", image build tay, \"12 run\" so với 11 run, 78/78 \"đề xuất\" so với \"cửa sổ\")."}], "check": "mục cần gộp từ chương 12–15: 55; 00_TONG_QUAN 137 dòng; 16_dinh_chinh 56 hàng bảng\r\nM1: đạt\r\nBản tài liệu: 263d8d782ebc11789edc0687847b498d20c92de1279023f4f29118d5901c9e78\r\nM2: đạt", "brief": "1. M1: viết lại `docs/he_thong/00_TONG_QUAN.md` (giữ tám mục, ≤180 dòng, có dòng «Cập nhật tới: 25/11/2026», mọi ý ở mục 2, 3, 5, 6 dẫn mã lô hoặc `[NN_tep.md:dòng]`) và thêm `docs/he_thong/16_dinh_chinh.md` (một hàng cho mỗi mục của 12 §2 bảng, 13 §2 danh sách, 13 §4 bảng, 14 §7 bảng, 15 §7 bảng — 55 mục — với trạng thái hợp lệ theo bộ kiểm). Chương 01–15 và 99 bị khoá sha: KHÔNG sửa. Mâu thuẫn chưa phân xử giữ «chưa phân xử» (D7), không tự chọn bên. Mốc là đóng băng đợt 5 (D5). Đọc hàng loạt chương 12–15 bằng subagent model Sonnet (đọc lớn phải dùng model nhỏ), bạn viết."}</script>
+<script>
+(()=>{
+ const root=document.getElementById('oc-trace'), q=s=>root.querySelector(s);
+ const data=JSON.parse(document.getElementById('oc-trace-data').textContent);
+ const pages=['give','reply','file','use']; let agent=0,page='reply';
+ const element=(tag,text,cls)=>{const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node};
+ function put(tag,text,cls){const n=element(tag,text,cls);q('#oc-view').append(n);return n}
+ function details(title,text){const d=put('details','');d.append(element('summary',title),element('pre',text))}
+ function go(i,p){agent=i;page=p;render();window.openai?.setWidgetState?.({modelContent:{task:'tong-hop-he-thong',agent:data.agents[i].id,page:p},privateContent:null})?.catch(()=>{})}
+ function switchButton(text,target){const b=put('button',text,'oc-open');b.type='button';b.onclick=()=>go(agent,target)}
+ for(const [i,a] of data.agents.entries()){
+   const b=element('button','');b.type='button';b.append(element('span',a.name),element('small',a.time+' · lời trả'));b.onclick=()=>go(i,page);q('#oc-agents').append(b);
+ }
+ for(const b of q('#oc-sections').children)b.onclick=()=>go(agent,b.dataset.page);
+ function render(){
+   const a=data.agents[agent];[...q('#oc-agents').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===agent)));
+   for(const b of q('#oc-sections').children)b.setAttribute('aria-pressed',String(b.dataset.page===page));
+   q('#oc-name').textContent=a.name;q('#oc-meta').textContent=a.id+' · general-purpose · giờ Việt Nam';
+   q('#oc-view').replaceChildren();
+   if(page==='give'){
+     put('h4','main → agent');put('p','Thiếu nguyên văn lời giao riêng.','oc-gap');
+     put('p',a.hint);put('small','Dấu vết từ lời trả · isx-ai/events.jsonl dòng '+a.line);
+     details('Đọc yêu cầu chung mà main nhận (trích nguyên văn)',data.brief);
+     put('small','Yêu cầu chung ở dòng 1909. Bốn lệnh Agent ở dòng 1922–1925 thiếu nội dung prompt và khóa nối tới từng agent. Model thực chạy chưa xác nhận.');
+   }else if(page==='reply'){
+     put('h4','agent → main · Nguyên văn');put('small','agent-message · isx-ai/events.jsonl dòng '+a.line+' · '+a.time);
+     put('pre',a.reply);switchButton('Mở '+a.file,'file');
+   }else if(page==='file'){
+     put('h4',a.file);put('p','Thiếu nội dung tệp trong bản xuất.','oc-gap');
+     put('p',a.fileNote);put('small','Nguồn tên tệp và mô tả: lời trả của agent, dòng '+a.line+'.');
+     switchButton('Đọc lời bàn giao nguyên văn','reply');
+   }else{
+     put('h4','Từ báo cáo tới bản cuối');put('p',a.use,'oc-gap');
+     put('p','Kết quả có bằng chứng ở cấp task: M1 và M2 đạt; chủ dự án đã nghiệm thu revision 1.');
+     details('Mở đầu ra của bộ kiểm trên bản cuối',data.check);
+     put('small','isx-ai/events.jsonl · kết quả M2 dòng 2602 · nghiệm thu dòng 2668');
+   }
+ }
+ function restore(s){const v=s?.modelContent||s;if(v?.task==='tong-hop-he-thong'){const i=data.agents.findIndex(a=>a.id===v.agent);if(i>=0)agent=i;if(pages.includes(v.page))page=v.page}render()}
+ restore(window.openai?.widgetState);window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)});
+})();
+</script>

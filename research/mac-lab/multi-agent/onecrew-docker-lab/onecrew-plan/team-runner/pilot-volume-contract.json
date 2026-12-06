@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "goal": "Tổng hợp hai phiếu kho minh họa và báo tổng số hộp đạt.",
+  "scope": {
+    "repository": ".",
+    "paths": [
+      "corpus",
+      "revisions"
+    ]
+  },
+  "acceptance": [
+    "Cho OneCrew thực thi bản phân công SHA-256 c0fe51a7a42357eb20b019da0de45720ea93c8c21cc9715f59ad1292cd6c5c36 trong phạm vi hợp đồng này.",
+    "Hai nguồn được dùng và chỉ soát một bản cuối."
+  ],
+  "preserve": [
+    "Giữ nguyên phiếu giao nhận."
+  ],
+  "authority": {
+    "edit": false,
+    "commands": false,
+    "local_branches": [],
+    "apply_to_project": false,
+    "edit_tests": false
+  },
+  "authorized_by": {
+    "source": "Codex lab pilot",
+    "reference": "Bài thử kỹ thuật theo REQ-ecef916ad6b34a13b5752244545dfbc2."
+  }
+}

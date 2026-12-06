@@ -1,0 +1,8 @@
+{
+  "brief":"Cho nhóm nghiên cứu chạy theo phân công mà chủ việc đã duyệt, rồi mở kết quả bằng /onecrew.",
+  "detail":"Trong bản lab trên Mac, OneCrew đọc hướng dẫn lead và từng vai từ bản phân công. Trước khi gọi model, bộ chạy đối chiếu quyền thực thi với đúng phiên bản, model, nguồn, ngân sách và thời hạn. Màn đầu hiển thị kết quả hoặc lý do chưa chạy. Từ một kết luận, người dùng có thể xem ai nhận việc gì, trả lời gì và đoạn nào được dùng.",
+  "acceptance":["Chạy thử một việc nhỏ với hai agent bằng OneCrew. Mở lại được kết quả, lời giao, lời trả và căn cứ sau khi phiên kết thúc.","Chặn trước lần gọi đầu nếu chỉ duyệt nội dung, bản phân công đã đổi hoặc không đủ điều kiện thực thi. Bằng chứng thiếu và lượt dở dang phải được hiển thị đúng.","Kiểm tra hồ sơ nghiên cứu bản 2 ở chế độ chỉ đọc. Chỉ khởi chạy nghiên cứu khi có quyền cho đúng bản và đủ điều kiện."],
+  "non_goals":["Triển khai lên máy khác, sửa kho chính, thay đổi quyền hoặc thời hạn của task nghiên cứu."],
+  "assumptions":["Codex trực tiếp viết và kiểm bộ chạy trong bản lab trên Mac nếu chủ việc đồng ý đổi người thực hiện. OneCrew chịu trách nhiệm chạy bài thử."],
+  "questions":[]
+}

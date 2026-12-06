@@ -1,0 +1,16 @@
+{
+  "id": "REPLY-71863c07a36b4ad0b8effa962b0222d4",
+  "request_id": "REQ-ecef916ad6b34a13b5752244545dfbc2",
+  "revision": "976c69170a24d4d2afc7f09c384fd91503ad4cae5c82cc2fb0700f4212c9aa73",
+  "choice": "codex_lab_bootstrap",
+  "recorded_at": "2026-12-04T09:57:57.419288+00:00",
+  "provenance": {
+    "actor": "tamnt",
+    "source": "Codex chat",
+    "reference": "Cho Codex sửa và kiểm trong lab Mac",
+    "trust": "local_attribution_only",
+    "by": "codex",
+    "decided_by": "user"
+  },
+  "action_applied": false
+}

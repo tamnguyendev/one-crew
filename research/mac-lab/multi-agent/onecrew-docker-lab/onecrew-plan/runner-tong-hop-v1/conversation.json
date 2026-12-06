@@ -1,0 +1,11 @@
+{
+  "id": "CONV-83d6f566f4054d96a1e5fbe0bd4c3153",
+  "project_id": "f770971b7238b47bf70b9b711208018b648a27bb79729941632595cc296e7a52",
+  "request_key": "runner-tong-hop-v1",
+  "initial_hash": "fb4d6081702a42416da3835e495ae271cdc5af717a041beb1b7a231c42253690",
+  "title": "Nâng cấp runner Docker cho tổng hợp tài liệu và xem lịch sử",
+  "status": "open",
+  "current_solution": null,
+  "summary": null,
+  "created_at": "2026-12-04T04:52:26.088658+00:00"
+}

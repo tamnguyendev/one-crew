@@ -1,0 +1,34 @@
+{
+  "id": "SOL-06785d54b7b14807827ea4f8ac1c6a5c",
+  "revision": "dc553b3c683110bc523e29ae6513808b7f3cd54560bd95208bc61869eb350bf0",
+  "selected": true,
+  "conflict": false,
+  "identity": {
+    "payload": {
+      "brief": "Codex viết phiên bản đầu của runner Docker trên Mac, trong bản sao OneCrew của lab. Khi runner sẵn sàng, OneCrew nhận task bài học, chạy hai subagent trong container chỉ đọc và xuất lịch sử theo mã task.",
+      "detail": "Phương án A về kiến trúc đã được duyệt. Thay đổi lần này là giao cho Codex quyền thực hiện phần phát triển ban đầu trên Mac, giới hạn ở năm đường dẫn đã duyệt. Codex chịu trách nhiệm về diff, kiểm thử và bằng chứng phát triển. Job trên Mac dừng ở bước bật worker được giữ làm bằng chứng của lần thử trước.\n\nBài nghiệm thu dùng runner mới qua lệnh của OneCrew với plan bài học, commit và quyền chỉ đọc được xác nhận trước khi chạy. OneCrew sở hữu task, lần khởi chạy, container, việc lưu lịch sử và dọn dẹp. Sau khi container được xóa và mở lại trình xem theo mã task, lịch sử phải hiển thị lời giao và lời trả nguyên văn, các lệnh kiểm thử và kết quả của chính lượt đó.\n\nNếu chạm giới hạn năm đường dẫn hoặc cần thêm quyền, thời gian hay hạn mức, dừng tại điểm đó và ghi rõ nguyên nhân. Quyết định phát triển lần đầu áp dụng riêng cho lab này.",
+      "acceptance": [
+        "Thiếu duyệt, duyệt cũ hoặc sai bản gốc: từ chối, không tạo container, không gọi model.",
+        "Bộ kiểm tự động chạy ít nhất một kiểm thử thật sự, không bị bỏ qua hết; kiểm thử cũ giữ nguyên. Kiểm thử giả không chứng minh đã chạy thật.",
+        "Lượt thật có biên nhận mới của người điều phối, người làm, người soát, kèm model quan sát được.",
+        "Xoá container xong vẫn mở lại được lịch sử theo mã việc.",
+        "Thiếu đăng nhập, bị ngắt hoặc dọn dẹp lỗi: ghi đúng, không báo đạt, không tự chạy lại.",
+        "Đối chiếu diff phát triển với đúng năm đường dẫn. Trên commit lesson đã ghim, executor chạy 4 test, reviewer và main mỗi bên chạy đủ 49. Gắn kết quả với đúng task và attempt. Một kết quả lệch được ghi là chưa đạt."
+      ],
+      "non_goals": [
+        "Không triển khai dịch vụ, không đẩy mã, không áp vào bản gốc.",
+        "Không cấp quyền thường trực, không tính phí qua API.",
+        "Không ghi mã nguồn trong container, không chạy song song."
+      ],
+      "assumptions": [
+        "Bài thử: Task 4, commit bài học 91dba681fb90e3cde4460030c6222bae93f64fe3.",
+        "Mốc kỳ vọng từ phòng thử trước: Sonnet 5.5 thấy format_vnd(1000) cho '1.000 VND', tests.test_money đạt 4/4; Haiku 5.5 và Opus 5.5 chạy riêng, đều đạt 49/49. Không chép mốc này làm kết quả mới.",
+        "Đề xuất dùng lại ảnh sha256:e5e23a29103a8fda7891b35ba1aa8b964ce011abccd04d2ae42518dcf6a9a3ed.",
+        "Đề xuất dùng lại đăng nhập gói Max (claude.ai) của Claude Code 2.1.331 trong vùng lưu Docker riêng; không chép thư mục nhà."
+      ],
+      "questions": []
+    },
+    "source": "Codex following user choice mac_proposal",
+    "expected_current": "SOL-fc2109c356564c2da7c18489aadfcdda"
+  }
+}

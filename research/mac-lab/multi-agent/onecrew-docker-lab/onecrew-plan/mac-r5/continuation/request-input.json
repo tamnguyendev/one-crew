@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "question": "Duyệt runner tiếp tục theo nội dung bản 5, trong đúng năm đường dẫn, để sửa R3 và soát độc lập trước khi chạy bài học?",
+  "reason": "Chủ sở hữu đã cấp cửa sổ bằng REPLY-b3beb2a5c65449e6a879a8dd50f76012. Đây là quyết định owner cho nội dung plan cụ thể của root kế tiếp.",
+  "impact": "1 lượt advisor và tối đa 5 lượt còn lại. 120 phút tối đa. Giữ biên nhận cũ. Bài học chỉ chạy sau M1, M2 đạt và sau khi có duyệt riêng.",
+  "options": [
+    {
+      "id": "approve_A",
+      "label": "Duyệt phương án A trong Terminal cá nhân"
+    },
+    {
+      "id": "revise",
+      "label": "Yêu cầu sửa kế hoạch trước khi triển khai"
+    }
+  ],
+  "recommendation": "approve_A",
+  "action": {
+    "type": "plan.owner_review",
+    "parameters": {
+      "selector": "plan-ns:local-docker-runner-r5-cont",
+      "plan_revision": 1,
+      "plan_sha": "1d50e91d4efff1cb1f3c5bb4bc0b77aba5fda66aff0b5631391fcd380ceed8f3",
+      "solution": {
+        "id": "SOL-425423c8df834992a3fae752b2a25153",
+        "revision": "fb686aa327226774bc545c202b742da4ae2ce57844f0493deb20bd7e2f70d96b"
+      },
+      "authority": "native owner approve",
+      "option": "A"
+    }
+  }
+}

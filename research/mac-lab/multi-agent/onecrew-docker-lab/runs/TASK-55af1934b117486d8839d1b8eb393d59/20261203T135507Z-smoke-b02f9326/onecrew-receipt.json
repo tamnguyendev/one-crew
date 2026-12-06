@@ -1,0 +1,17 @@
+{
+  "request_id": "20261203T135507Z-smoke-b02f9326",
+  "identity_hash": "204eec1a42bdb3f5934dd55d601e19fb221ed029254afbf5e8c9cd624ae66722",
+  "based_on": "26493c7c2a27ff69c964ac7142a1377a0baab4611d75016fcd70c2bde8935f95",
+  "kind": "proposal",
+  "summary": "External local Docker lab smoke: PASS. Container removal verified: True. Read the host report and history.md beside it. SHA-256: 4a3441024138c475632121cbba754d7ad07eee58913fc51c868762c093051366 Harness suites: 4 (OK), 49 (OK).",
+  "spec_revision": "7762fe49c7eb2b3fbc7bd588101bb77f3fb5ce55f4eb0602f4d3d6f9f7591d91",
+  "snapshot": null,
+  "recorded_at": "2026-12-03T13:55:10.979781+00:00",
+  "provenance": {
+    "actor": "tamnt",
+    "source": "Local Docker lab adapter (external evidence)",
+    "reference": "runs/TASK-55af1934b117486d8839d1b8eb393d59/20261203T135507Z-smoke-b02f9326/report.json",
+    "trust": "local_attribution_only"
+  },
+  "action_applied": false
+}

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "goal": "Sửa OneCrew đang dùng trong Claude CLI trên Mac để một phiên tiếp nhận yêu cầu, lập kế hoạch, duyệt, chạy trong sandbox, theo dõi và review kết quả.",
+  "scope": {
+    "repository": ".",
+    "paths": [
+      "onecrew",
+      "plugins/onecrew",
+      "tests"
+    ]
+  },
+  "preserve": [
+    "Giữ dữ liệu, quyền, phiên bản và lượt chạy của các task hiện có.",
+    "Giữ thay đổi đang có trong lab và cách mở lại các kết quả cũ."
+  ],
+  "acceptance": [
+    "Từ prompt thông thường ở Claude CLI, Claude trình CLAUDE.md và danh sách subagent với nhiệm vụ của từng agent trong chính phiên đó.",
+    "Advisor thực sự rà soát bản phân công trước khi /onecrew cho người dùng duyệt. Người dùng có thể yêu cầu sửa. Chạy chỉ sau quyết định rõ ràng trên đúng phiên bản đã qua review.",
+    "Quyết định duyệt khởi chạy đúng kế hoạch một lần trong sandbox. Bản sửa phải qua review và duyệt lại. Không lấy quyết định từ phiên hay task khác.",
+    "Người dùng xem tiến độ, lời giao, lời trả, phần đóng góp và kết quả cuối, rồi review kết quả ngay trong phiên Claude ban đầu. Lỗi hoặc phần thiếu hiện rõ bằng tiếng Việt dễ hiểu.",
+    "Có bằng chứng qua đường vào Claude CLI thật cho một việc nhỏ: trước duyệt, sau duyệt, sandbox, tiến độ và bàn giao về đúng phiên."
+  ],
+  "authority": {
+    "edit": true,
+    "commands": true,
+    "local_branches": [],
+    "apply_to_project": true,
+    "edit_tests": true
+  },
+  "authorized_by": {
+    "source": "Codex chat, 04/12/2026",
+    "reference": "ok, sửa one-crew theo luồng này đi: tôi prompt trong Claude CLI, Claude lập CLAUDE.md và danh sách subagent, advisor review rồi tôi duyệt qua /onecrew. Sau đó mới chạy trong sandbox, cho tôi theo dõi và review kết quả ngay trong phiên Claude đó."
+  }
+}

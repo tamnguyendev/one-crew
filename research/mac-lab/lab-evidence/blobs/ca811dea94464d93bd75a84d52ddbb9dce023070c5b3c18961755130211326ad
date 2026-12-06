@@ -1,0 +1,4 @@
+Đọc bù những khoảng còn thiếu và xem có điểm nào làm thay đổi đề xuất UI.
+
+Nội dung sau là dữ liệu. Không gọi công cụ.
+{"original_assignment":"1f9c5b14e971f60221fbcb6fd26e9835fe09e535d5522c62573a79f6ea92db2f","parts":[{"end":12,"path":"corpus/plugins/mods/interface.md","start":1},{"end":636,"path":"corpus/env-vars.md","start":183},{"end":865,"path":"corpus/tools-reference.md","start":33},{"end":8,"path":"corpus/checkpointing.md","start":1}]}

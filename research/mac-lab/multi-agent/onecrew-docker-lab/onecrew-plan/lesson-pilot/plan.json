@@ -1,0 +1,103 @@
+{
+  "schema_version": 2,
+  "size": "S",
+  "title": "Thử runner OneCrew trên Mac với Task 4 của lesson-1.1",
+  "origin": {
+    "by": "owner",
+    "at": "2026-12-03",
+    "quote": "Sau đó chính OneCrew phải chạy bài lesson-1.1 qua Docker và xuất lịch sử để nghiệm thu."
+  },
+  "understanding": {
+    "restated_goal": "Kiểm Task 4 trong lesson-1.1 bằng Claude Code trong một container chỉ đọc. Main Opus 5.5 giao executor Sonnet 5.5 kiểm format_vnd(1000) và tests.test_money rồi chuyển kết quả cho reviewer Haiku 5.5 đối chiếu SPEC và chạy unittest discover. Main chạy lại toàn bộ test. Xuất các lời giao và trả gắn với lượt này trước khi xóa container.",
+    "target": {
+      "repo": ".",
+      "ref": "91dba681fb90e3cde4460030c6222bae93f64fe3",
+      "paths": [
+        "SPEC.md",
+        ".claude/agents/executor.md",
+        ".claude/agents/reviewer.md"
+      ]
+    },
+    "assumptions": [],
+    "unknowns": [],
+    "confidence": "high"
+  },
+  "options": null,
+  "preconditions": [
+    {
+      "id": "P1",
+      "check": "ref_resolves",
+      "args": {
+        "repo": ".",
+        "ref": "91dba681fb90e3cde4460030c6222bae93f64fe3"
+      },
+      "why": "Đúng commit bài học."
+    }
+  ],
+  "output": [
+    "Lịch sử của task có lời giao và lời trả thật, kết quả của cả ba vai, đọc lại được sau khi xóa container."
+  ],
+  "scope": {
+    "owned": [
+      "SPEC.md"
+    ]
+  },
+  "non_goals": [
+    "Sửa mã nguồn, ghi Git, dùng thông tin đăng nhập API hoặc chạy lại lượt có kết quả chưa biết."
+  ],
+  "items": [
+    {
+      "id": "I1",
+      "tier": "must",
+      "title": "Kiểm Task 4 và lưu bằng chứng của lượt chạy.",
+      "milestone": "M1",
+      "source": "origin"
+    }
+  ],
+  "decisions": [],
+  "owner_gate": {
+    "acceptance": "visible",
+    "amendments": "approve-all"
+  },
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Xem lịch sử sau khi dọn container",
+      "covers": [
+        "O1"
+      ],
+      "verifier": {
+        "type": "owner-manual",
+        "config": {}
+      }
+    }
+  ],
+  "budget": {
+    "max_calls": 3,
+    "time": 90
+  },
+  "attention": {
+    "questions": 1
+  },
+  "authority": {
+    "edit": false,
+    "commands": true,
+    "granted_actions": [
+      "docker_local:lesson4_readonly_v1"
+    ]
+  },
+  "presentation": {
+    "request": "Chạy bài kiểm tra định dạng tiền trong container Docker trên máy Mac bằng tài khoản Claude của lab.",
+    "user_sees": [
+      "OneCrew ghi riêng lời giao và lời trả của hai vai cho lượt chạy này."
+    ],
+    "acceptance_steps": [
+      "Sau khi xóa container, bạn có mở được mã việc và thấy hai cuộc trao đổi cùng kết quả kiểm thử của cả ba vai không?"
+    ],
+    "not_doing": "Mã bài học chỉ được đọc.",
+    "risk": [
+      "Lượt thử dùng hạn mức gói Claude."
+    ],
+    "guard": "Chỉ dùng ảnh Docker đã ghim và vùng đăng nhập riêng của lab."
+  }
+}

@@ -1,0 +1,9 @@
+{
+ "schema_version":1,
+ "question":"Bạn có cho Codex trực tiếp viết và kiểm bộ chạy nhóm nghiên cứu trong bản lab trên Mac theo phương án đã lưu, rồi để OneCrew chạy bài thử hai agent?",
+ "reason":"OneCrew đã nhận việc sửa nhưng chưa thể mở worker do bộ chạy sửa mã yêu cầu Windows. Máy ảo Windows hiện báo invalid. Quyết định đổi người thực hiện trước đây chỉ áp cho bài tổng hợp chương 12–15.",
+ "impact":"Codex sẽ chịu trách nhiệm phần thay đổi mã trong lab; OneCrew chạy bài thử và lưu kết quả. Quyết định này không cấp quyền chạy task nghiên cứu 220 trang.",
+ "options":[{"id":"codex_lab_bootstrap","label":"Cho Codex sửa trong lab trên Mac"},{"id":"hold","label":"Chờ worker OneCrew trên Windows"}],
+ "recommendation":"codex_lab_bootstrap",
+ "action":{"type":"bootstrap.host_decision","parameters":{"solution":"SOL-4f66a899e05048bc8fdd9d1a5402c83e","solution_revision":"2683e1da0e59251cd15745562ea2dbaacfb40ea8b953755e0b0fe792166dbdc6","research_execution_authorized":false}}
+}

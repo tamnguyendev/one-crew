@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "goal": "Hiển thị gọn bước gửi kế hoạch OneCrew trong phiên Claude CLI trên Mac.",
+  "scope": {
+    "repository": ".",
+    "paths": [
+      "plugins/onecrew",
+      "tests"
+    ]
+  },
+  "preserve": [
+    "Giữ dữ liệu, quyền, phiên bản và lượt chạy của các task hiện có.",
+    "Giữ thay đổi đang có trong lab và cách mở lại các kết quả cũ."
+  ],
+  "acceptance": [
+    "Ở chế độ thường, bản 9 hiện một dòng cho biết số bản và hai agent.",
+    "Ctrl+O xem được kế hoạch đầy đủ. Trạng thái đang gửi, đã gửi và lỗi phải đúng với kết quả từng lượt.",
+    "Kiểm chứng tại phiên Claude CLI đang mở."
+  ],
+  "authority": {
+    "edit": true,
+    "commands": true,
+    "local_branches": [],
+    "apply_to_project": true,
+    "edit_tests": true
+  },
+  "authorized_by": {
+    "source": "Codex chat",
+    "reference": "ok, sửa bước gửi kế hoạch như vậy rồi test ngay trong phiên Claude CLI này nhé. Tôi muốn thấy bản 9 gọn một dòng, còn khi cần xem đầy đủ thì bấm Ctrl+O."
+  }
+}

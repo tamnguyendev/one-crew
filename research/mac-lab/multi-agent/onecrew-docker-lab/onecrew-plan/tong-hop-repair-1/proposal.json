@@ -1,0 +1,314 @@
+{
+  "plan": "tong-hop-repair-1",
+  "anchor": "plan-ns:tong-hop-repair-1",
+  "status": "proposed",
+  "revision": 1,
+  "latest_revision": 1,
+  "sha": "93a96329bea3c8322c212424a103446545aa80d131809afb5c859ef85a944e1b",
+  "approved_revision": null,
+  "approved_by_owner": false,
+  "owner_approved_revision": null,
+  "recorded_amendments": [],
+  "revisions": [
+    {
+      "revision": 1,
+      "sha": "93a96329bea3c8322c212424a103446545aa80d131809afb5c859ef85a944e1b",
+      "reason": null
+    }
+  ],
+  "contract": {
+    "attention": {
+      "questions": 1
+    },
+    "budget": {
+      "max_calls": 2,
+      "time": 120
+    },
+    "decisions": [],
+    "items": [
+      {
+        "id": "I1",
+        "milestone": "M1",
+        "source": "origin",
+        "tier": "must",
+        "title": "Xem được diff đúng ba lỗi, bốn tệp trích giữ nguyên.",
+        "runs": true
+      },
+      {
+        "id": "I2",
+        "milestone": "M2",
+        "source": "origin",
+        "tier": "must",
+        "title": "Một báo cáo soát đúng bản cuối đọc được sau khi xóa container.",
+        "runs": true
+      }
+    ],
+    "milestones": [
+      {
+        "covers": [
+          "O1"
+        ],
+        "id": "M1",
+        "max_repairs": 0,
+        "mode": "once",
+        "title": "Sửa ba lỗi và kiểm lại tài liệu",
+        "verifier": {
+          "config": {
+            "argv": [
+              "python3",
+              "-X",
+              "utf8",
+              "-B",
+              "tools/kiem_tong_hop.py",
+              "m1"
+            ],
+            "cwd": null,
+            "inputs": [
+              "tools/kiem_tong_hop.py",
+              "docs/he_thong",
+              "docs/tong_hop"
+            ],
+            "max_minutes": 5
+          },
+          "type": "command"
+        }
+      },
+      {
+        "covers": [
+          "O2"
+        ],
+        "id": "M2",
+        "max_repairs": 0,
+        "mode": "once",
+        "title": "Xem lại phần thay đổi và kết quả của đúng một lần soát",
+        "verifier": {
+          "config": {},
+          "type": "owner-manual"
+        }
+      }
+    ],
+    "non_goals": [
+      "Chạy lại người đọc chương",
+      "Sửa nội dung ngoài ba phát hiện",
+      "Thêm vòng soát",
+      "Merge hoặc push"
+    ],
+    "options": {
+      "items": [
+        {
+          "cost": "Một lần sửa và một lần soát trong hai giờ.",
+          "evidence": [
+            "tools/kiem_tong_hop.py:1"
+          ],
+          "id": "A",
+          "risk": "Kết quả soát có thể vẫn chặn.",
+          "strengths": [
+            "Dùng lại bốn tệp trích, sửa ba điểm, soát thêm đúng một lần."
+          ],
+          "summary": "Dùng lại bốn tệp trích, sửa ba điểm, soát thêm đúng một lần.",
+          "unknowns": [],
+          "weaknesses": [
+            "Kết quả soát có thể vẫn chặn."
+          ]
+        },
+        {
+          "cost": "Không gọi mô hình.",
+          "evidence": [
+            "docs/he_thong/00_TONG_QUAN.md:79"
+          ],
+          "id": "B",
+          "risk": "Ba vấn đề vẫn còn mở.",
+          "strengths": [
+            "Giữ nguyên bản bị chặn và hoãn lượt sửa."
+          ],
+          "summary": "Giữ nguyên bản bị chặn và hoãn lượt sửa.",
+          "unknowns": [],
+          "weaknesses": [
+            "Ba vấn đề vẫn còn mở."
+          ]
+        }
+      ],
+      "reason": "Đây là yêu cầu tiếp tục từ bản đã bị chặn mà chủ dự án vừa chọn.",
+      "recommended": "A"
+    },
+    "origin": {
+      "at": "2026-12-04",
+      "by": "owner",
+      "quote": "Dùng lại 4 tệp trích, cho lead sửa đúng 3 lỗi, review thêm 1 vòng rồi xóa container và mở /onecrew cho tôi xem diff và kết quả."
+    },
+    "output": [
+      "Xem được diff đúng ba lỗi, bốn tệp trích giữ nguyên.",
+      "Một báo cáo soát đúng bản cuối đọc được sau khi xóa container."
+    ],
+    "owner_gate": {
+      "acceptance": "visible",
+      "amendments": "approve-all"
+    },
+    "preconditions": [
+      {
+        "args": {
+          "ref": "87dcc6c2d0e9fe54e47091df0aa38eb35d44923f",
+          "repo": "."
+        },
+        "check": "ref_resolves",
+        "id": "P1",
+        "why": "Đúng commit đầu vào có hợp đồng, bộ kiểm và bản nguồn trước khi viết của lượt gốc."
+      }
+    ],
+    "presentation": {
+      "acceptance_steps": [
+        "Mở /onecrew và đọc được phần thay đổi và kết luận đúng bản vừa sửa hay không?"
+      ],
+      "not_doing": "Giữ nguyên bốn tệp trích, nguồn gốc, bộ kiểm và bản bị chặn. Chỉ gọi lead và người soát mỗi vai một lần.",
+      "request": "Tiếp tục từ hai tài liệu bị chặn ở lần soát thứ ba của bài tổng hợp.",
+      "user_sees": [
+        "Phần thay đổi của đúng ba lỗi so với bản bị chặn.",
+        "Kết luận của người soát trên bản sửa khi container đã xóa."
+      ]
+    },
+    "profile_version": null,
+    "schema_version": 2,
+    "scope": {
+      "owned": [
+        "docs/he_thong/00_TONG_QUAN.md",
+        "docs/he_thong/16_dinh_chinh.md",
+        "docs/tong_hop",
+        "tools/kiem_tong_hop.py",
+        "docs/tong_hop/hop_dong_tong_hop_he_thong.json"
+      ]
+    },
+    "size": "S",
+    "stop": {
+      "max_repairs_total": 8,
+      "max_stuck": 3
+    },
+    "title": "Sửa ba điểm trong bản tổng hợp đã soát và xem thay đổi sau khi xóa container",
+    "understanding": {
+      "assumptions": [
+        {
+          "evidence": "docs/tong_hop/hop_dong_tong_hop_he_thong.json:1",
+          "text": "Đã có đủ bốn tệp trích và bản bị chặn trong sổ trên Mac."
+        }
+      ],
+      "confidence": "medium",
+      "no_unknowns_because": "Lượt cha, dấu vân tay hai tài liệu, ba phát hiện và phạm vi thay đổi đều đã xác định trước khi giao việc.",
+      "restated_goal": "Dùng lại 4 tệp trích, cho lead sửa đúng 3 lỗi, review thêm 1 vòng rồi xóa container và mở /onecrew cho tôi xem diff và kết quả.",
+      "target": {
+        "paths": [
+          "docs/he_thong",
+          "docs/tong_hop",
+          "tools"
+        ],
+        "ref": "87dcc6c2d0e9fe54e47091df0aa38eb35d44923f",
+        "repo": "."
+      },
+      "unknowns": []
+    }
+  },
+  "step0": {
+    "closed": false,
+    "chosen": null,
+    "preconditions": null
+  },
+  "size": "S",
+  "origin": {
+    "at": "2026-12-04",
+    "by": "owner",
+    "quote": "Dùng lại 4 tệp trích, cho lead sửa đúng 3 lỗi, review thêm 1 vòng rồi xóa container và mở /onecrew cho tôi xem diff và kết quả."
+  },
+  "decisions": [],
+  "advice": null,
+  "stop": {
+    "max_stuck": 3,
+    "max_repairs_total": 8,
+    "repairs_used": 0
+  },
+  "attention": {
+    "questions_limit": 1,
+    "questions_used": 0,
+    "exceeded": 0
+  },
+  "questions": [],
+  "anchor_task": "TASK-a421554ee9e34d30b5573d333803a437",
+  "state_root": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger",
+  "goal_history": {
+    "original": {
+      "kind": "unknown",
+      "text": "Dùng lại 4 tệp trích, cho lead sửa đúng 3 lỗi, review thêm 1 vòng rồi xóa container và mở /onecrew cho tôi xem diff và kết quả."
+    },
+    "revision_one": {
+      "items": {
+        "I1": "Xem được diff đúng ba lỗi, bốn tệp trích giữ nguyên.",
+        "I2": "Một báo cáo soát đúng bản cuối đọc được sau khi xóa container."
+      },
+      "owned": [
+        "docs/he_thong/00_TONG_QUAN.md",
+        "docs/he_thong/16_dinh_chinh.md",
+        "docs/tong_hop",
+        "docs/tong_hop/hop_dong_tong_hop_he_thong.json",
+        "tools/kiem_tong_hop.py"
+      ],
+      "sha": "93a96329bea3c8322c212424a103446545aa80d131809afb5c859ef85a944e1b",
+      "output": [
+        "Xem được diff đúng ba lỗi, bốn tệp trích giữ nguyên.",
+        "Một báo cáo soát đúng bản cuối đọc được sau khi xóa container."
+      ],
+      "goal": "Dùng lại 4 tệp trích, cho lead sửa đúng 3 lỗi, review thêm 1 vòng rồi xóa container và mở /onecrew cho tôi xem diff và kết quả."
+    },
+    "sources": [],
+    "scope": {
+      "items": {
+        "I1": "Xem được diff đúng ba lỗi, bốn tệp trích giữ nguyên.",
+        "I2": "Một báo cáo soát đúng bản cuối đọc được sau khi xóa container."
+      },
+      "owned": [
+        "docs/he_thong/00_TONG_QUAN.md",
+        "docs/he_thong/16_dinh_chinh.md",
+        "docs/tong_hop",
+        "docs/tong_hop/hop_dong_tong_hop_he_thong.json",
+        "tools/kiem_tong_hop.py"
+      ]
+    },
+    "delta": {
+      "items": {
+        "added": [],
+        "removed": [],
+        "renamed": []
+      },
+      "owned": {
+        "added": [],
+        "removed": []
+      }
+    },
+    "unsourced_revisions": [],
+    "presentation_stale": false
+  },
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Sửa ba lỗi và kiểm lại tài liệu",
+      "mode": "once",
+      "verifier": "command",
+      "max_repairs": 0,
+      "state": "pending",
+      "runs": 0,
+      "failures": 0,
+      "repairs_left": 0,
+      "last_verdict": null,
+      "evidence_status": "missing",
+      "evidence_reason": "Chưa có biên nhận của mốc."
+    },
+    {
+      "id": "M2",
+      "title": "Xem lại phần thay đổi và kết quả của đúng một lần soát",
+      "mode": "once",
+      "verifier": "owner-manual",
+      "max_repairs": 0,
+      "state": "pending",
+      "runs": 0,
+      "failures": 0,
+      "repairs_left": 0,
+      "last_verdict": null
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+Trên nhánh tong-hop-he-thong (từ main): viết lại docs/he_thong/00_TONG_QUAN.md (tám mục như cũ, <= 180 dòng, «Cập nhật tới: 25/11/2026») gộp các điều chương 12–15 ghi là đã khác trang tổng quan; lập docs/he_thong/16_dinh_chinh.md có một hàng cho mỗi điều đó (55 mục: 12 §2, 13 §2, 13 §4, 14 §7, 15 §7) kèm trạng thái; mọi ý trong mục 2, 3, 5, 6 của trang tổng quan dẫn mã lô hoặc [chương:dòng]; chương 01–15 và 99 giữ nguyên byte; Codex review lens NV tới khi KHÔNG CHẶN. Chạy một lượt mới do OneCrew quản lý trên Mac, viết trên bản sao trong Docker và mở lại bằng chứng tại /onecrew sau khi xóa container.
+
+Trang tổng quan mới tám mục, <= 180 dòng, ghi cập nhật tới 25/11/2026, mọi ý trong mục kết quả / chưa chứng minh / lỗi còn mở / việc chờ chủ dự án dẫn nguồn đúng; chương đính chính có một hàng trạng thái cho mỗi điều chương 12–15 ghi là đã khác; chương 01–15 và bản đồ nguồn không đổi.
+Codex review lens NV ghi KHÔNG CHẶN trên đúng sha của trang tổng quan và chương đính chính cuối.
+Sau khi xóa container, mở đúng lượt ở /onecrew, đọc nguyên văn lời giao và trả, mở bốn tệp bàn giao gồm trich_12.md và báo cáo Codex có cùng SHA với hai tài liệu cuối.

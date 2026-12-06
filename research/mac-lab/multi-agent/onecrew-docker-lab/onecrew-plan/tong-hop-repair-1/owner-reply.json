@@ -1,0 +1,16 @@
+{
+  "id": "REPLY-d32f145e635141adb72e1003b41b77ba",
+  "request_id": "REQ-075eb490e63c431582b3b343d702227e",
+  "revision": "74f9371da58b7d8b91bddbb212b94136899cdee659c0e4ed90e38c4ee5110b01",
+  "choice": "approve_A",
+  "recorded_at": "2026-12-04T07:03:25.297868+00:00",
+  "provenance": {
+    "actor": "tamnt",
+    "source": "owner terminal",
+    "reference": "Chủ dự án nhập A trong Terminal cho REQ-075eb490e63c431582b3b343d702227e; sửa ba lỗi, một vòng soát.",
+    "trust": "local_attribution_only",
+    "by": "unknown",
+    "decided_by": "user"
+  },
+  "action_applied": false
+}

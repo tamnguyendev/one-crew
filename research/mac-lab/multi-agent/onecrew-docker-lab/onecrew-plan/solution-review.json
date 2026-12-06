@@ -1,0 +1,32 @@
+{
+  "id": "SOL-fc2109c356564c2da7c18489aadfcdda",
+  "conversation": "CONV-443c36c72b2449d7976b9bf883adbf16",
+  "revision": "cea0fa5ccbd25cec341ab9b54756513ad77b52cd41083159af777c444258d1bf",
+  "parent": null,
+  "payload": {
+    "acceptance": [
+      "Thiếu duyệt, duyệt cũ hoặc sai bản gốc: từ chối, không tạo container, không gọi model.",
+      "Bộ kiểm tự động chạy ít nhất một kiểm thử thật sự, không bị bỏ qua hết; kiểm thử cũ giữ nguyên. Kiểm thử giả không chứng minh đã chạy thật.",
+      "Lượt thật có biên nhận mới của người điều phối, người làm, người soát, kèm model quan sát được.",
+      "Xoá container xong vẫn mở lại được lịch sử theo mã việc.",
+      "Thiếu đăng nhập, bị ngắt hoặc dọn dẹp lỗi: ghi đúng, không báo đạt, không tự chạy lại."
+    ],
+    "assumptions": [
+      "Bài thử: Task 4, commit bài học 91dba681fb90e3cde4460030c6222bae93f64fe3.",
+      "Mốc kỳ vọng từ phòng thử trước: Sonnet 5.5 thấy format_vnd(1000) cho '1.000 VND', tests.test_money đạt 4/4; Haiku 5.5 và Opus 5.5 chạy riêng, đều đạt 49/49. Không chép mốc này làm kết quả mới.",
+      "Đề xuất dùng lại ảnh sha256:e5e23a29103a8fda7891b35ba1aa8b964ce011abccd04d2ae42518dcf6a9a3ed.",
+      "Đề xuất dùng lại đăng nhập gói Max (claude.ai) của Claude Code 2.1.331 trong vùng lưu Docker riêng; không chép thư mục nhà."
+    ],
+    "brief": "Đề xuất một chế độ tự chọn để OneCrew chạy việc chỉ đọc trong container Docker trên máy bạn, theo plan đã duyệt, rồi xoá container và giữ lịch sử. Chưa sửa, chưa chạy thử, chưa sẵn sàng dùng.",
+    "detail": "Mục tiêu theo lời bạn: dùng Docker cục bộ, OneCrew tạo plan rồi đưa việc vào container làm. Cách làm dưới đây là đề xuất của người soạn.\n\nA (khuyên dùng, chưa được chọn): bộ thực thi Docker riêng, chạy tiền cảnh qua đường nhận việc sẵn có, không dùng bộ chạy gốc Windows. Không cần chuyển bộ điều khiển chạy nền hay bộ giám sát sang Mac. Đổi lại, chưa có tự phục hồi.\n\nB: mở rộng bộ nối Windows sẵn có. Tái dùng được phần dừng và tiếp tục, nhưng đụng chế độ đang chạy. Nếu chuyển sang B, phải lập lại phạm vi, kiểm thử và trần chi phí trước khi làm.\n\nTrước mọi lệnh Docker hay lượt gọi model, kiểm bản plan mới nhất đã duyệt và đúng commit gốc. Mỗi việc cách ly riêng, một container mỗi lượt, mã nguồn và git chỉ đọc. Chỉ gắn vùng lưu đăng nhập Claude được phép. Trao đổi công khai gốc, mã vai, mã lượt chạy và bằng chứng phía máy chủ được lưu bền trước khi xoá.\n\nBộ điều khiển chạy nền hiện chỉ hỗ trợ Windows, nên đợt phát triển đầu phải chạy trên máy được hỗ trợ. Mã khoá cần thêm nhánh cho Mac. Nếu phát hiện phụ thuộc ngoài năm đường dẫn được phép, dừng, giữ bằng chứng và xin sửa plan.\n\nTrần đề xuất: 90 lượt gọi, 120 phút. Đây là phòng thử riêng một người dùng, không phải dịch vụ nhiều người thuê đã được gia cố.",
+    "non_goals": [
+      "Không triển khai dịch vụ, không đẩy mã, không áp vào bản gốc.",
+      "Không cấp quyền thường trực, không tính phí qua API.",
+      "Không ghi mã nguồn trong container, không chạy song song."
+    ],
+    "questions": []
+  },
+  "created_at": "2026-12-03T14:37:46.681948+00:00",
+  "decision": null,
+  "diff": "--- empty\n+++ SOL-fc2109c356564c2da7c18489aadfcdda\n@@ -0,0 +1,23 @@\n+{\n+  \"acceptance\": [\n+    \"Thiếu duyệt, duyệt cũ hoặc sai bản gốc: từ chối, không tạo container, không gọi model.\",\n+    \"Bộ kiểm tự động chạy ít nhất một kiểm thử thật sự, không bị bỏ qua hết; kiểm thử cũ giữ nguyên. Kiểm thử giả không chứng minh đã chạy thật.\",\n+    \"Lượt thật có biên nhận mới của người điều phối, người làm, người soát, kèm model quan sát được.\",\n+    \"Xoá container xong vẫn mở lại được lịch sử theo mã việc.\",\n+    \"Thiếu đăng nhập, bị ngắt hoặc dọn dẹp lỗi: ghi đúng, không báo đạt, không tự chạy lại.\"\n+  ],\n+  \"assumptions\": [\n+    \"Bài thử: Task 4, commit bài học 91dba681fb90e3cde4460030c6222bae93f64fe3.\",\n+    \"Mốc kỳ vọng từ phòng thử trước: Sonnet 5.5 thấy format_vnd(1000) cho '1.000 VND', tests.test_money đạt 4/4; Haiku 5.5 và Opus 5.5 chạy riêng, đều đạt 49/49. Không chép mốc này làm kết quả mới.\",\n+    \"Đề xuất dùng lại ảnh sha256:e5e23a29103a8fda7891b35ba1aa8b964ce011abccd04d2ae42518dcf6a9a3ed.\",\n+    \"Đề xuất dùng lại đăng nhập gói Max (claude.ai) của Claude Code 2.1.331 trong vùng lưu Docker riêng; không chép thư mục nhà.\"\n+  ],\n+  \"brief\": \"Đề xuất một chế độ tự chọn để OneCrew chạy việc chỉ đọc trong container Docker trên máy bạn, theo plan đã duyệt, rồi xoá container và giữ lịch sử. Chưa sửa, chưa chạy thử, chưa sẵn sàng dùng.\",\n+  \"detail\": \"Mục tiêu theo lời bạn: dùng Docker cục bộ, OneCrew tạo plan rồi đưa việc vào container làm. Cách làm dưới đây là đề xuất của người soạn.\\n\\nA (khuyên dùng, chưa được chọn): bộ thực thi Docker riêng, chạy tiền cảnh qua đường nhận việc sẵn có, không dùng bộ chạy gốc Windows. Không cần chuyển bộ điều khiển chạy nền hay bộ giám sát sang Mac. Đổi lại, chưa có tự phục hồi.\\n\\nB: mở rộng bộ nối Windows sẵn có. Tái dùng được phần dừng và tiếp tục, nhưng đụng chế độ đang chạy. Nếu chuyển sang B, phải lập lại phạm vi, kiểm thử và trần chi phí trước khi làm.\\n\\nTrước mọi lệnh Docker hay lượt gọi model, kiểm bản plan mới nhất đã duyệt và đúng commit gốc. Mỗi việc cách ly riêng, một container mỗi lượt, mã nguồn và git chỉ đọc. Chỉ gắn vùng lưu đăng nhập Claude được phép. Trao đổi công khai gốc, mã vai, mã lượt chạy và bằng chứng phía máy chủ được lưu bền trước khi xoá.\\n\\nBộ điều khiển chạy nền hiện chỉ hỗ trợ Windows, nên đợt phát triển đầu phải chạy trên máy được hỗ trợ. Mã khoá cần thêm nhánh cho Mac. Nếu phát hiện phụ thuộc ngoài năm đường dẫn được phép, dừng, giữ bằng chứng và xin sửa plan.\\n\\nTrần đề xuất: 90 lượt gọi, 120 phút. Đây là phòng thử riêng một người dùng, không phải dịch vụ nhiều người thuê đã được gia cố.\",\n+  \"non_goals\": [\n+    \"Không triển khai dịch vụ, không đẩy mã, không áp vào bản gốc.\",\n+    \"Không cấp quyền thường trực, không tính phí qua API.\",\n+    \"Không ghi mã nguồn trong container, không chạy song song.\"\n+  ],\n+  \"questions\": []\n+}"
+}

@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "07fa09184cd54a979b36f29274d7af44",
+  "created_at": "2026-12-04T15:01:40.554708+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "mac-claude-session-approval",
+        "title": "Only a reviewed session revision may start sandbox work and hand errors back",
+        "fix": "1ed98cdace3203874a8c404b6ed62c7d1a3d3073",
+        "before": "1ed98cdace3203874a8c404b6ed62c7d1a3d3073^",
+        "tests": [
+          "tests.test_claude_cli_session.ClaudeCliSession.test_revision_and_session_bound_approval_starts_exactly_once",
+          "tests.test_claude_cli_session.ClaudeCliSession.test_changed_input_fails_before_docker",
+          "tests.test_claude_cli_session.ClaudeCliSession.test_interrupted_launch_is_visible_and_never_replayed_from_show",
+          "tests.test_claude_cli_session.ClaudeCliSession.test_auth_recovery_requires_explicit_retry_and_preserves_review"
+        ],
+        "support": "Mac lab, 04/12: owner requested prompt-to-result in one CLI. Revision 2 of the warehouse pilot hit expired Docker OAuth after approval. Fixtures exercise revision binding and explicit recovery.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      },
+      {
+        "id": "subagent-handback-reopen",
+        "title": "All public reports of the same agent survive replay and reopen",
+        "fix": "7565832e63bc5b7c649a6bd32af4145fa1429302",
+        "before": "7565832e63bc5b7c649a6bd32af4145fa1429302^",
+        "tests": [
+          "tests.test_handback_view.HandbackView.test_reviewer_reports_survive_refresh_and_reopen"
+        ],
+        "support": "Issue 97. The lab prototype overwrote the first structured report. Synthetic journal follows observed SDK shapes; no model execution.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "309259f6886007db997eb736c61dfc1d2a0bed01235321afedf8469bae923ac2",
+  "harness_revision": "e357a77bb321443de6f09450d35403fd34294b2d",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "mac-claude-session-approval": "1ed98cdace3203874a8c404b6ed62c7d1a3d3073",
+    "subagent-handback-reopen": "1ed98cdace3203874a8c404b6ed62c7d1a3d3073"
+  },
+  "results": [
+    {
+      "case": "mac-claude-session-approval",
+      "trial": 0,
+      "revision": "1ed98cdace3203874a8c404b6ed62c7d1a3d3073",
+      "status": "passed",
+      "probes": [
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_revision_and_session_bound_approval_starts_exactly_once",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.119633,
+          "diagnostic": "test_revision_and_session_bound_approval_starts_exactly_once (tests.test_claude_cli_session.ClaudeCliSession.test_revision_and_session_bound_approval_starts_exactly_once) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.014s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_changed_input_fails_before_docker",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.050231,
+          "diagnostic": "test_changed_input_fails_before_docker (tests.test_claude_cli_session.ClaudeCliSession.test_changed_input_fails_before_docker) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.009s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_interrupted_launch_is_visible_and_never_replayed_from_show",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.046782,
+          "diagnostic": "test_interrupted_launch_is_visible_and_never_replayed_from_show (tests.test_claude_cli_session.ClaudeCliSession.test_interrupted_launch_is_visible_and_never_replayed_from_show) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.006s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_auth_recovery_requires_explicit_retry_and_preserves_review",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.050525,
+          "diagnostic": "test_auth_recovery_requires_explicit_retry_and_preserves_review (tests.test_claude_cli_session.ClaudeCliSession.test_auth_recovery_requires_explicit_retry_and_preserves_review) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.010s\n\nOK\n"
+        }
+      ]
+    },
+    {
+      "case": "subagent-handback-reopen",
+      "trial": 0,
+      "revision": "1ed98cdace3203874a8c404b6ed62c7d1a3d3073",
+      "status": "harness_error",
+      "probes": [
+        {
+          "selector": "tests.test_handback_view.HandbackView.test_reviewer_reports_survive_refresh_and_reopen",
+          "tests": 0,
+          "status": "harness_error",
+          "errors": [
+            {
+              "type": "ModuleNotFoundError",
+              "capability": false
+            }
+          ],
+          "elapsed_seconds": 0.001701,
+          "diagnostic": "Traceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-session-workflow/evals/e-pqvub2rx/harness/onecrew/eval_probe.py\", line 73, in main\n    module = importlib.import_module(mod)\n  File \"/opt/homebrew/Cellar/python@3.14/3.14.6/Frameworks/Python.framework/Versions/3.14/lib/python3.14/importlib/__init__.py\", line 88, in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen importlib._bootstrap>\", line 1406, in _gcd_import\n  File \"<frozen importlib._bootstrap>\", line 1371, in _find_and_load\n  File \"<frozen importlib._bootstrap>\", line 1335, in _find_and_load_unlocked\nModuleNotFoundError: No module named 'tests.test_handback_view'\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "e1edb6475a6abc37365d56dead923350272d8c8bf560edeb4ac9f44944c249e7",
+  "grader_hash": "10e22623e008493f728e248ee448facbf458204fdd3d9fb45ba55532a2cc5f0d",
+  "counts": {
+    "passed": 1,
+    "harness_error": 1
+  },
+  "completed": true,
+  "digest": "b3d60b86fbb608ae0b011f8d6fb8df03e3b23f82b04c8f76f835e4e3027a10cc"
+}

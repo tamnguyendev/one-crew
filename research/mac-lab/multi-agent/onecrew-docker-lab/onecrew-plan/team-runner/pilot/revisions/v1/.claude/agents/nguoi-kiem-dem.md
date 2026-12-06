@@ -1,0 +1,1 @@
+Đọc phiếu giao nhận. Báo số hộp nhận, số vỡ và số dùng được bằng một câu tiếng Việt.

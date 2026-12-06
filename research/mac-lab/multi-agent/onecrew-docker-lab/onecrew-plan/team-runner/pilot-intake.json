@@ -1,0 +1,30 @@
+{
+  "id": "TASK-ac965dbebb904a10ade708b45e479b9c",
+  "project_id": "632f722dfde9cd57389059b52f604d56623ec824d6c0a2cc947237ed9ed0b3e5",
+  "revision": "deb4fae9995f6eeabe060d77a2ebc8a883099495bfcb85207c70eefa54d12528",
+  "created_at": "2026-12-04T10:01:25.192601+00:00",
+  "deadline": "2026-12-04T12:01:25.192601+00:00",
+  "root_task_id": "TASK-ac965dbebb904a10ade708b45e479b9c",
+  "title": "Đọc phiếu giao nhận và báo chủ kho có bao nhiêu hộp dùng được.",
+  "spec_id": "GOAL",
+  "spec_revision": "04d4d8b2ac7720a09fe4f191d743df791352099eb3da3e833fcc9839d6a31fd8",
+  "grant_revision": "eff0179e6f422e82df9cf12fecec51d895f7eecae3c138cbf39129b5291841c6",
+  "execution": "queued",
+  "waiting_reason": null,
+  "verification": "pending",
+  "acceptance": "not_requested",
+  "pending_requests": 0,
+  "dispatch_enabled": false,
+  "grant_status": "unverified_local",
+  "budget": {
+    "limits": {
+      "max_calls": 100,
+      "max_seconds": 7200
+    },
+    "deadline": "2026-12-04T12:01:25.192601+00:00",
+    "revision": "c10dee1dd7dc47e354458aecbd848085e568f15cc589cdf2e4ba97562c271b61",
+    "used_calls": 0,
+    "reserved_calls": 0
+  },
+  "deadline_expired": false
+}

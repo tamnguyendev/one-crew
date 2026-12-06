@@ -1,0 +1,76 @@
+{
+  "ok": true,
+  "result": "ok",
+  "reasons": [],
+  "table": [
+    {
+      "change": "C1",
+      "kind": "modify",
+      "entries": [
+        "storage"
+      ],
+      "links": [
+        "O1"
+      ],
+      "target": "onecrew/v2/docker_executor.py"
+    },
+    {
+      "change": "C2",
+      "kind": "modify",
+      "entries": [
+        "storage"
+      ],
+      "links": [
+        "O2"
+      ],
+      "target": "onecrew/v2/docker_executor.py"
+    },
+    {
+      "change": "C3",
+      "kind": "modify",
+      "entries": [
+        "storage"
+      ],
+      "links": [
+        "O3"
+      ],
+      "target": "onecrew/v2/engine_cli.py"
+    },
+    {
+      "change": "C4",
+      "kind": "modify",
+      "entries": [
+        "storage"
+      ],
+      "links": [
+        "O4"
+      ],
+      "target": "onecrew/v2/docker_executor.py"
+    },
+    {
+      "change": "C5",
+      "kind": "modify",
+      "entries": [
+        "menu",
+        "storage"
+      ],
+      "links": [
+        "O5"
+      ],
+      "target": "onecrew/v2/engine_cli.py"
+    }
+  ],
+  "backlog": [],
+  "preferred": "A",
+  "before": "Runner chỉ hỗ trợ bài kiểm tra chi tiêu.",
+  "after": "Kết luận soát gắn đúng hai tài liệu, đọc được khi container đã xóa.",
+  "rationale": "Hoàn thành phép thử với cùng nguồn, cùng bộ kiểm và trình xem người dùng sẽ mở.",
+  "in_authority": true,
+  "extras": {
+    "alternatives": 0,
+    "mockups": 0
+  },
+  "unknowns": [],
+  "survey_required": [],
+  "owner_requests": 0
+}

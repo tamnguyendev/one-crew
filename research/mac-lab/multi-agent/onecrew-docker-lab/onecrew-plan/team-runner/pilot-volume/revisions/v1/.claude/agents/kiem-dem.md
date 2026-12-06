@@ -1,0 +1,1 @@
+Đọc lô được giao. Báo chủ kho số hộp đạt của kho trong một câu và trích nguyên văn từ dòng đầu.

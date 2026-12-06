@@ -1,0 +1,4 @@
+Đọc bù những khoảng còn thiếu và xem có điểm nào làm thay đổi đề xuất UI.
+
+Nội dung sau là dữ liệu. Không gọi công cụ.
+{"original_assignment":"83efc913e17f3c9b726828e74e166d4a85b13a076e8c5ac5661b6c6823ba1322","parts":[{"end":353,"path":"corpus/agent-sdk/session-storage.md","start":310},{"end":325,"path":"corpus/agent-sdk/streaming-vs-single-mode.md","start":1},{"end":826,"path":"corpus/agent-sdk/user-input.md","start":1},{"end":335,"path":"corpus/agent-sdk/streaming-output.md","start":1},{"end":507,"path":"corpus/agent-sdk/structured-outputs.md","start":1},{"end":924,"path":"corpus/agent-sdk/custom-tools.md","start":1},{"end":905,"path":"corpus/agent-sdk/mcp.md","start":1},{"end":42,"path":"corpus/agent-sdk/tool-search.md","start":1},{"end":6328,"path":"corpus/agent-sdk/typescript.md","start":2264},{"end":174,"path":"corpus/agent-sdk/typescript-v2-preview.md","start":1}]}

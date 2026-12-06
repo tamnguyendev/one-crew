@@ -1,0 +1,19 @@
+### Bàn giao gộp — nhóm Plugins / Reference
+
+**Trạng thái: MỘT PHẦN.** Đã nhận B41–B52. Các batch xác nhận độ phủ đủ cho những khoảng được liệt kê, ngoại trừ `plugins/mods/interface.md` ở B42 chỉ một phần và `env-vars.md` ở B48 một phần. Không có sổ batch đầy đủ để xác nhận các lô khác của nhóm hoặc toàn corpus đã được đọc. Các bàn giao đều nhấn mạnh rằng tài liệu mô tả Claude Code, không xác nhận tính năng tương ứng có trên OneCrew.
+
+### Tài liệu nói trực tiếp
+
+- Plugin Claude Code có thể đóng gói skills/commands, agents, hooks, MCP/LSP, monitors, themes và output styles. Skill của plugin có namespace; `/plugin` và `/reload-plugins` là các bề mặt để quản lý plugin trong những môi trường được hỗ trợ. Bề mặt, thành phần và lệnh khả dụng tùy nền tảng, phiên bản, chế độ chạy và chính sách. (B41, B46–B49, B52: `plugins/overview.md:29`, `plugins/install.md:79,149`, `plugins/components.md:122,134,234,385`, `plugins/cli-reference.md:873–877,907–941`, `interactive-mode.md:119–134`, `glossary.md:118,252`.)
+- Mods có thể đăng ký lệnh, vẽ giao diện và phản ứng với sự kiện trong Claude Code. Các pane và phần tử giao diện không được hỗ trợ đồng đều giữa terminal, Desktop và VS Code; `claude -p`/Agent SDK có thể chạy hooks nhưng không hiển thị giao diện mod. (B42–B44: `plugins/mods/overview.md:17–25,183–198`, `plugins/mods/api.md:19,37`, `plugins/mods/interface.md:216`, `plugins/mods/reference.md:104–127`.)
+- Hooks có thể nhận tên lệnh, đối số, dữ liệu tool và kết quả; ví dụ trường truy vết gồm `session_id`, `prompt_id`, `transcript_path`, `tool_input` và `tool_response`. Những trường và hành vi này tùy sự kiện; transcript có thể cập nhật trễ. Channel có thể đẩy sự kiện vào session nhưng không xác nhận Claude đã xử lý chúng. (B50–B52: `hooks.md:757–764,1611–1633,2378`, `channels-reference.md:227,256`.)
+- Claude Code có các cách chẩn đoán như `/plugin` Installed/Errors, `/mcp`, debug log, `claude plugin validate` và `claude plugin test`. Các công cụ kiểm tra không chứng minh giao diện hiển thị đúng trên từng ứng dụng; tài liệu yêu cầu xem layout trong session thật. (B41, B44–B46: `plugins/create.md:257–263`, `plugins/mods/test.md:13,343`, `plugins/mods/troubleshoot.md:13,307,341`.)
+- Có nhiều ngưỡng phiên bản riêng theo tính năng, cùng khác biệt về tương tác/không tương tác, cloud, WSL, VS Code, Desktop và thiết lập quản trị. Không có một ngưỡng phiên bản chung có thể áp cho mọi tính năng. (B41–B51; ví dụ `plugins/create.md:190`, `plugins/components.md:387,552`, `plugins/mods/interface.md:342,357`, `plugins/cli-reference.md:937`.)
+
+### Suy luận cho OneCrew
+
+Tài liệu cung cấp các mẫu khả dĩ để khảo sát: lệnh kiểu slash, pane hoặc hàng transcript, trạng thái lỗi, sự kiện và dữ liệu truy vết. **Đây là suy luận từ Claude Code, không phải mô tả OneCrew.** Không thể kết luận rằng OneCrew có `/onecrew`, dùng plugin/mod, cung cấp các bề mặt này, hay lưu các trường truy vết nêu trên.
+
+### Cần kiểm trên OneCrew thật
+
+Xác minh lệnh và thành phần giao diện thực tế; dữ liệu nào được lưu và cách liên kết kết luận với lời giao, lời trả và kết quả cuối; log, ID và tình trạng khi lỗi hoặc bị cắt; runtime, phiên bản, client, quyền và chính sách đang áp dụng. Bằng chứng hiện có về OneCrew chỉ là ảnh được người giao việc mô tả và trích đoạn mã đã nêu trong đề bài; các batch này không bổ sung bằng chứng chạy thực tế. Vì vậy chưa thể dùng tài liệu Plugins/Reference để khẳng định OneCrew đáp ứng các câu hỏi giao diện hay truy vết.

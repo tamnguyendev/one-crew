@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "674ea7a0f3404c35afe05c9a6850ffe0",
+  "created_at": "2026-12-05T07:53:43.193056+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "mac-research-auto-repair",
+        "title": "Recover damaged reader JSON and citations, keeping immutable replies and budget",
+        "fix": "9521b6592422cfc95189997150cabf3846e186ad",
+        "before": "9521b6592422cfc95189997150cabf3846e186ad^",
+        "tests": [
+          "tests.test_mac_research_team.ResearchTeam.test_only_repair_unescaped_whitespace_in_json",
+          "tests.test_mac_research_team.ResearchTeam.test_markdown_restore_never_invents_a_source_or_discards_negation",
+          "tests.test_mac_research_team.ResearchTeam.test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact"
+        ],
+        "support": "Research task ec3153b1, B14 contained literal newline in a JSON string and B15 lost Markdown characters. Also checks one charged follow-up and replay on controlled input.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "9a0ff90b077ff62b2fb3d95cec7253c7f59c807f074a739577b25ce07065db82",
+  "harness_revision": "9521b6592422cfc95189997150cabf3846e186ad",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "mac-research-auto-repair": "58cd2d409b71b19356857503fdc5a4ade13501c6"
+  },
+  "results": [
+    {
+      "case": "mac-research-auto-repair",
+      "trial": 0,
+      "revision": "58cd2d409b71b19356857503fdc5a4ade13501c6",
+      "status": "capability_unavailable",
+      "probes": [
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_only_repair_unescaped_whitespace_in_json",
+          "tests": 1,
+          "status": "capability_unavailable",
+          "errors": [
+            {
+              "type": "ModuleNotFoundError",
+              "capability": true
+            }
+          ],
+          "skipped": 0,
+          "elapsed_seconds": 0.477257,
+          "diagnostic": "test_only_repair_unescaped_whitespace_in_json (tests.test_mac_research_team.ResearchTeam.test_only_repair_unescaped_whitespace_in_json) ... ERROR\n\n======================================================================\nERROR: test_only_repair_unescaped_whitespace_in_json (tests.test_mac_research_team.ResearchTeam.test_only_repair_unescaped_whitespace_in_json)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-automatic-recovery/e-q2nnrape/harness/tests/test_mac_research_team.py\", line 111, in test_only_repair_unescaped_whitespace_in_json\n    from onecrew.v2.team_recovery import decode\nModuleNotFoundError: No module named 'onecrew.v2.team_recovery'\n\n----------------------------------------------------------------------\nRan 1 test in 0.367s\n\nFAILED (errors=1)\n"
+        },
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_markdown_restore_never_invents_a_source_or_discards_negation",
+          "tests": 1,
+          "status": "runtime_error",
+          "errors": [
+            {
+              "type": "LedgerError",
+              "capability": false
+            }
+          ],
+          "skipped": 0,
+          "elapsed_seconds": 0.346102,
+          "diagnostic": "test_markdown_restore_never_invents_a_source_or_discards_negation (tests.test_mac_research_team.ResearchTeam.test_markdown_restore_never_invents_a_source_or_discards_negation) ... ERROR\n\n======================================================================\nERROR: test_markdown_restore_never_invents_a_source_or_discards_negation (tests.test_mac_research_team.ResearchTeam.test_markdown_restore_never_invents_a_source_or_discards_negation)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-automatic-recovery/e-q2nnrape/harness/tests/test_mac_research_team.py\", line 121, in test_markdown_restore_never_invents_a_source_or_discards_negation\n    checked, changes = self.runtime.resolve_citations(lines, [['notes', 1, 1]], [['notes', 8, quote]])\n                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-automatic-recovery/e-q2nnrape/mac-research-auto-repair-0/runtime/onecrew/v2/team_runner.py\", line 123, in resolve_citations\n    require(len(matches) == 1,\n    ~~~~~~~^^^^^^^^^^^^^^^^^^^\n            f'{path}:{reported} có {len(matches)} dòng khớp nguyên văn trong phần được giao.')\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-automatic-recovery/e-q2nnrape/mac-research-auto-repair-0/runtime/onecrew/v2/research_packet.py\", line 13, in require\n    raise LedgerError(message)\nonecrew.ledger.LedgerError: notes:8 có 0 dòng khớp nguyên văn trong phần được giao.\n\n----------------------------------------------------------------------\nRan 1 test in 0.308s\n\nFAILED (errors=1)\n"
+        },
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact",
+          "tests": 1,
+          "status": "runtime_error",
+          "errors": [
+            {
+              "type": "JSONDecodeError",
+              "capability": false
+            }
+          ],
+          "skipped": 0,
+          "elapsed_seconds": 0.370992,
+          "diagnostic": "test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact (tests.test_mac_research_team.ResearchTeam.test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact) ... ERROR\n\n======================================================================\nERROR: test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact (tests.test_mac_research_team.ResearchTeam.test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-automatic-recovery/e-q2nnrape/harness/tests/test_mac_research_team.py\", line 163, in test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact\n    result = self.runtime.execute(self.ledger,task,'revisions/v2')\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-automatic-recovery/e-q2nnrape/mac-research-auto-repair-0/runtime/onecrew/v2/team_runner.py\", line 144, in execute\n    return _execute(ledger, task_id, directory)\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-automatic-recovery/e-q2nnrape/mac-research-auto-repair-0/runtime/onecrew/v2/team_runner.py\", line 233, in _execute\n    read = parsed(reply)\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-automatic-recovery/e-q2nnrape/mac-research-auto-repair-0/runtime/onecrew/v2/team_runner.py\", line 138, in parsed\n    return json.loads(text)\n           ~~~~~~~~~~^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.14/3.14.6/Frameworks/Python.framework/Versions/3.14/lib/python3.14/json/__init__.py\", line 352, in loads\n    return _default_decoder.decode(s)\n           ~~~~~~~~~~~~~~~~~~~~~~~^^^\n  File \"/opt/homebrew/Cellar/python@3.14/3.14.6/Frameworks/Python.framework/Versions/3.14/lib/python3.14/json/decoder.py\", line 345, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.14/3.14.6/Frameworks/Python.framework/Versions/3.14/lib/python3.14/json/decoder.py\", line 363, in raw_decode\n    raise JSONDecodeError(\"Expecting value\", s, err.value) from None\njson.decoder.JSONDecodeError: Expecting value: line 1 column 11 (char 10)\n\n----------------------------------------------------------------------\nRan 1 test in 0.332s\n\nFAILED (errors=1)\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "0359722e5db3010638b351584cb9b658ed5717c72a0056cc52be035711697326",
+  "grader_hash": "a1fe98ee2ff719cc4acb4de007074e222b6f67dcf14e5d6d4a0369b0aaf2e52f",
+  "digest": "de80bf8104f26cf58bb53a6c66c98ffdf62bab9f2b91a7bda408fd51187957c9"
+}

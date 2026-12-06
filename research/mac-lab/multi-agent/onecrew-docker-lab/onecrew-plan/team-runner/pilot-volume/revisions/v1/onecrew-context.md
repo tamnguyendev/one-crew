@@ -1,0 +1,1 @@
+Đây là bài thử tổng hợp hai phiếu kho minh họa.

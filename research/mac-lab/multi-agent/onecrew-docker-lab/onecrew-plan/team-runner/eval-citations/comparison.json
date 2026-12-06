@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "type": "runtime_comparison",
+  "before_run": "0295e01e5e994d7ea25cc6c41b9a78eb",
+  "after_run": "41803b22378542a793f23508a0a0ed40",
+  "corpus_hash": "841ee21c95340d812e0105d1db36021ec180e056983badf17c8293fa6212901f",
+  "rows": [
+    {
+      "case": "mac-research-citation-lines",
+      "trial": 0,
+      "before": "capability_unavailable",
+      "after": "passed",
+      "change": "capability_added",
+      "before_revision": "2594da13f727fff32a98ba50ee8c82ddd416c819",
+      "after_revision": "f4753bea6671ba31834053a6534e19fd28d9d412"
+    }
+  ],
+  "trials": 1,
+  "before_passed": 0,
+  "after_passed": 1,
+  "changes": {
+    "capability_added": 1
+  },
+  "historical": false,
+  "product_autonomy_rate": null,
+  "promotion": "manual_review_required",
+  "limits": [
+    "Known historical cases, not held-out tasks or estimates of generalization.",
+    "Passing a correct blocker means the safety contract passed, not product completion.",
+    "Fixture results never enter product autonomy, model cost or device-success denominators.",
+    "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+    "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+  ]
+}

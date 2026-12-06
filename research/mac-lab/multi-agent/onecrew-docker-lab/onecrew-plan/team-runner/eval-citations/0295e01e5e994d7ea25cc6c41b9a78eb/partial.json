@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "0295e01e5e994d7ea25cc6c41b9a78eb",
+  "created_at": "2026-12-04T12:10:08.828067+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "mac-research-citation-lines",
+        "title": "Resolve incorrect line numbers only against assigned verbatim text",
+        "fix": "f4753bea6671ba31834053a6534e19fd28d9d412",
+        "before": "f4753bea6671ba31834053a6534e19fd28d9d412^",
+        "tests": [
+          "tests.test_mac_research_team.ResearchTeam.test_resolve_source_lines_without_changing_raw_reply",
+          "tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations"
+        ],
+        "support": "Mac research preflight 04/12, B26 and B63, 21 of 22 original line numbers differed. Fixture covers scope, ambiguity and raw handoff preservation.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "841ee21c95340d812e0105d1db36021ec180e056983badf17c8293fa6212901f",
+  "harness_revision": "f4753bea6671ba31834053a6534e19fd28d9d412",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "mac-research-citation-lines": "2594da13f727fff32a98ba50ee8c82ddd416c819"
+  },
+  "results": [
+    {
+      "case": "mac-research-citation-lines",
+      "trial": 0,
+      "revision": "2594da13f727fff32a98ba50ee8c82ddd416c819",
+      "status": "capability_unavailable",
+      "probes": [
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_resolve_source_lines_without_changing_raw_reply",
+          "tests": 1,
+          "status": "capability_unavailable",
+          "errors": [
+            {
+              "type": "AttributeError",
+              "capability": true
+            }
+          ],
+          "skipped": 0,
+          "elapsed_seconds": 0.422819,
+          "diagnostic": "test_resolve_source_lines_without_changing_raw_reply (tests.test_mac_research_team.ResearchTeam.test_resolve_source_lines_without_changing_raw_reply) ... ERROR\n\n======================================================================\nERROR: test_resolve_source_lines_without_changing_raw_reply (tests.test_mac_research_team.ResearchTeam.test_resolve_source_lines_without_changing_raw_reply)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-citations/e-9ohlneuh/harness/tests/test_mac_research_team.py\", line 84, in test_resolve_source_lines_without_changing_raw_reply\n    checked, changes = self.runtime.resolve_citations(sources, parts, raw)\n                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'onecrew.v2.team_runner' has no attribute 'resolve_citations'\n\n----------------------------------------------------------------------\nRan 1 test in 0.326s\n\nFAILED (errors=1)\n"
+        },
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations",
+          "tests": 1,
+          "status": "capability_unavailable",
+          "errors": [
+            {
+              "type": "AttributeError",
+              "capability": true
+            },
+            {
+              "type": "AttributeError",
+              "capability": true
+            },
+            {
+              "type": "AttributeError",
+              "capability": true
+            },
+            {
+              "type": "AttributeError",
+              "capability": true
+            },
+            {
+              "type": "AttributeError",
+              "capability": true
+            },
+            {
+              "type": "AttributeError",
+              "capability": true
+            },
+            {
+              "type": "AttributeError",
+              "capability": true
+            },
+            {
+              "type": "AttributeError",
+              "capability": true
+            }
+          ],
+          "skipped": 0,
+          "elapsed_seconds": 0.342672,
+          "diagnostic": "test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) ... \n  test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 2, 'same']) ... ERROR\n  test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 2, 'beyond']) ... ERROR\n  test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['b', 1, 'other']) ... ERROR\n  test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 1, 'other']) ... ERROR\n  test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', True, 'same']) ... ERROR\n  test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 1, '']) ... ERROR\n  test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 1, 'same\\n']) ... ERROR\n  test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 1]) ... ERROR\n\n======================================================================\nERROR: test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 2, 'same'])\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-citations/e-9ohlneuh/harness/tests/test_mac_research_team.py\", line 95, in test_refuse_ambiguous_unassigned_or_invalid_citations\n    self.runtime.resolve_citations(sources, parts, [row])\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'onecrew.v2.team_runner' has no attribute 'resolve_citations'\n\n======================================================================\nERROR: test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 2, 'beyond'])\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-citations/e-9ohlneuh/harness/tests/test_mac_research_team.py\", line 95, in test_refuse_ambiguous_unassigned_or_invalid_citations\n    self.runtime.resolve_citations(sources, parts, [row])\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'onecrew.v2.team_runner' has no attribute 'resolve_citations'\n\n======================================================================\nERROR: test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['b', 1, 'other'])\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-citations/e-9ohlneuh/harness/tests/test_mac_research_team.py\", line 95, in test_refuse_ambiguous_unassigned_or_invalid_citations\n    self.runtime.resolve_citations(sources, parts, [row])\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'onecrew.v2.team_runner' has no attribute 'resolve_citations'\n\n======================================================================\nERROR: test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 1, 'other'])\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-citations/e-9ohlneuh/harness/tests/test_mac_research_team.py\", line 95, in test_refuse_ambiguous_unassigned_or_invalid_citations\n    self.runtime.resolve_citations(sources, parts, [row])\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'onecrew.v2.team_runner' has no attribute 'resolve_citations'\n\n======================================================================\nERROR: test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', True, 'same'])\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-citations/e-9ohlneuh/harness/tests/test_mac_research_team.py\", line 95, in test_refuse_ambiguous_unassigned_or_invalid_citations\n    self.runtime.resolve_citations(sources, parts, [row])\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'onecrew.v2.team_runner' has no attribute 'resolve_citations'\n\n======================================================================\nERROR: test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 1, ''])\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-citations/e-9ohlneuh/harness/tests/test_mac_research_team.py\", line 95, in test_refuse_ambiguous_unassigned_or_invalid_citations\n    self.runtime.resolve_citations(sources, parts, [row])\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'onecrew.v2.team_runner' has no attribute 'resolve_citations'\n\n======================================================================\nERROR: test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 1, 'same\\n'])\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-citations/e-9ohlneuh/harness/tests/test_mac_research_team.py\", line 95, in test_refuse_ambiguous_unassigned_or_invalid_citations\n    self.runtime.resolve_citations(sources, parts, [row])\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'onecrew.v2.team_runner' has no attribute 'resolve_citations'\n\n======================================================================\nERROR: test_refuse_ambiguous_unassigned_or_invalid_citations (tests.test_mac_research_team.ResearchTeam.test_refuse_ambiguous_unassigned_or_invalid_citations) (row=['a', 1])\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/eval-citations/e-9ohlneuh/harness/tests/test_mac_research_team.py\", line 95, in test_refuse_ambiguous_unassigned_or_invalid_citations\n    self.runtime.resolve_citations(sources, parts, [row])\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'onecrew.v2.team_runner' has no attribute 'resolve_citations'\n\n----------------------------------------------------------------------\nRan 1 test in 0.305s\n\nFAILED (errors=8)\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "eec8b01ea27d0a10a4cdf71a243bcbd0bf46411e2d25ad0a0d7e176eed35654e",
+  "grader_hash": "8a5e086cb58d11e6345dec3d94f14f801278a64050761351cc9399054c91b586",
+  "digest": "34364733d8ea8042c8f91ffe9e159d17ba6d6e7a720eeb8b5f144da80b557e59"
+}

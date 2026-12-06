@@ -1,0 +1,187 @@
+{
+  "id": "TASK-ea44145835b344078e9621677b41b5b8",
+  "project_id": "f770971b7238b47bf70b9b711208018b648a27bb79729941632595cc296e7a52",
+  "revision": "ae982439f6c788cea927d891aef90c8334afe5e7970f3f5bedc70f34f009a6e7",
+  "created_at": "2026-12-03T15:13:57.815971+00:00",
+  "deadline": "2026-12-03T17:12:28.454001+00:00",
+  "root_task_id": "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+  "title": "Mục tiêu của chủ sở hữu: dùng Docker cục bộ, OneCrew tạo plan rồi đưa việc vào container Docker làm. Đề xuất của người soạn: thí điểm chỉ đọc có giới hạn, bộ thực thi tự chọn, kiểm đúng plan đã duyệt ",
+  "spec_id": "GOAL",
+  "spec_revision": "ce8f007ffc95fefad172e0f5962ba41dd5b1f36e074e7cfed9347cbbcc918572",
+  "grant_revision": "baf1ffc129bad631f07362b3de1e0d5d4804d69a3cf495f78c79682336077c23",
+  "execution": "queued",
+  "waiting_reason": null,
+  "verification": "pending",
+  "acceptance": "not_requested",
+  "pending_requests": 0,
+  "dispatch_enabled": false,
+  "grant_status": "unverified_local",
+  "budget": {
+    "limits": {
+      "max_calls": 90,
+      "max_seconds": 7200
+    },
+    "deadline": "2026-12-03T17:12:28.454001+00:00",
+    "revision": "b04d2eb79be47ecc3ecc41afbccecd5c72988c6f340d26c9825ce608dee19060",
+    "local_revision": "66e0c3d03fa10f66c6f423953cd830858f0a368d11925d1c3562e1b9ca89180a",
+    "goal": {
+      "at": "2026-12-03T15:12:28.456883+00:00",
+      "authority": "approved-plan-root",
+      "automatic_dispatch": false,
+      "current_approval": {
+        "revision": 1,
+        "sha": "96d57f68f6a2043579f2e712a5ceb22677b5d22919d100fd6545acbb9b9dcb09"
+      },
+      "deadline": "2026-12-03T17:12:28.454001+00:00",
+      "max_calls": 90,
+      "members": [
+        {
+          "task_id": "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+        },
+        {
+          "task_id": "TASK-ea44145835b344078e9621677b41b5b8"
+        }
+      ],
+      "membership": "plan-bindings",
+      "owner_task_id": "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+      "project_id": "f770971b7238b47bf70b9b711208018b648a27bb79729941632595cc296e7a52",
+      "reason": "Budget of the owner-approved workflow root",
+      "revision": "4aab4c23d846e27e037563e6ad76d2c9dbebcf8fcaa39ceadccabc62d307667b",
+      "source_approval": {
+        "revision": 1,
+        "seq": 13,
+        "sha": "96d57f68f6a2043579f2e712a5ceb22677b5d22919d100fd6545acbb9b9dcb09"
+      },
+      "used_calls": 0,
+      "reserved_calls": 0,
+      "remaining_calls": 90,
+      "active_attempts": 0,
+      "unknown_attempts": 0
+    },
+    "used_calls": 0,
+    "reserved_calls": 0
+  },
+  "deadline_expired": false,
+  "handoff": {
+    "goal": "Mục tiêu của chủ sở hữu: dùng Docker cục bộ, OneCrew tạo plan rồi đưa việc vào container Docker làm. Đề xuất của người soạn: thí điểm chỉ đọc có giới hạn, bộ thực thi tự chọn, kiểm đúng plan đã duyệt và bản gốc, lưu bằng chứng theo việc và lượt chạy. Implement option A under approved plan-ns:local-docker-runner revision 1.",
+    "grant": {
+      "limits": {
+        "max_calls": 90,
+        "max_seconds": 7200
+      },
+      "permissions": [
+        "discover",
+        "report",
+        "workspace.edit",
+        "workspace.run"
+      ],
+      "schema_version": 1,
+      "source": "local operator: job submit"
+    },
+    "owned_execution": {
+      "branch": null,
+      "budget_advice": {
+        "automatic_application": false,
+        "classification": "insufficient_history",
+        "evidence": [],
+        "jev_used": false,
+        "limitations": [
+          "Exact goal match only; environment may differ.",
+          "Verification is not customer acceptance; wall time includes waits.",
+          "Observed history is not proof that the proposed budget is sufficient."
+        ],
+        "matching_tasks": 0,
+        "recommended": {
+          "max_calls": 100,
+          "max_seconds": 7200
+        },
+        "verified_tasks": 0,
+        "version": 1
+      },
+      "budget_policy": {
+        "automatic_extension": false,
+        "version": 2,
+        "warning_fraction": 0.7
+      },
+      "contract": {
+        "acceptance": [
+          "O1: Thiếu duyệt, duyệt cũ hoặc sai baseline bị từ chối trước Docker và model; mỗi attempt chỉ khởi chạy một lần; khoá chạy được trên Mac, giữ hành vi Windows.",
+          "O2: Executor Docker tự chọn, một container mỗi attempt, cách ly theo task, nguồn và git chỉ đọc, chỉ gắn đăng nhập Claude được phép, chỉ xoá container của đúng attempt.",
+          "O3: Trao đổi công khai gốc gồm SubagentHandback, kết quả công cụ, mã vai và lượt chạy, model quan sát được, phán quyết, dọn dẹp được lưu bền và đọc theo task ID.",
+          "O4: Lượt thật trên Task 4 có biên nhận mới, đối chiếu với mốc kỳ vọng; nguồn và git gốc không đổi.",
+          "Independent reviewer evidence and a separate read-only lesson pilot with fresh main, executor and reviewer receipts are needed before claiming pilot acceptance."
+        ],
+        "authority": {
+          "apply_to_project": false,
+          "branch_at": "pinned_head",
+          "commands": true,
+          "edit": true,
+          "edit_tests": false,
+          "local_branches": [],
+          "push": false,
+          "unconfined_commands": false
+        },
+        "authorized_by": {
+          "reference": "REPLY-0ea6405aaa3b4e74b0dc120376594a71 / plan-ns:local-docker-runner revision 1 / option A / 96d57f68f6a2043579f2e712a5ceb22677b5d22919d100fd6545acbb9b9dcb09",
+          "source": "Owner terminal, verified in the OneCrew ledger"
+        },
+        "checks": [
+          {
+            "argv": [
+              "python3",
+              "-B",
+              "-c",
+              "import sys,unittest; s=unittest.defaultTestLoader.discover('tests',pattern='test_v2_local_docker.py'); r=unittest.TextTestRunner(verbosity=2).run(s); print('tests_run',r.testsRun,'skipped',len(r.skipped)); sys.exit(0 if r.wasSuccessful() and r.testsRun>len(r.skipped) else 1)"
+            ],
+            "cwd": "",
+            "kind": "command"
+          }
+        ],
+        "goal": "Mục tiêu của chủ sở hữu: dùng Docker cục bộ, OneCrew tạo plan rồi đưa việc vào container Docker làm. Đề xuất của người soạn: thí điểm chỉ đọc có giới hạn, bộ thực thi tự chọn, kiểm đúng plan đã duyệt và bản gốc, lưu bằng chứng theo việc và lượt chạy. Implement option A under approved plan-ns:local-docker-runner revision 1.",
+        "preserve": [
+          "Triển khai dịch vụ, push, áp vào bản gốc",
+          "Quyền thường trực hoặc tính phí API",
+          "Ghi mã nguồn trong container, chạy song song",
+          "Tự chạy lại lượt mơ hồ hoặc tự phục hồi",
+          "Chuyển bộ điều khiển chạy nền hay bộ giám sát Windows",
+          "Dùng launcher bên ngoài hoặc command verifier đóng vai worker",
+          "Cam kết dịch vụ nhiều người thuê đã gia cố"
+        ],
+        "schema_version": 1,
+        "scope": {
+          "paths": [
+            "onecrew/v2/docker_executor.py",
+            "onecrew/v2/engine_cli.py",
+            "onecrew/v2/executors.py",
+            "onecrew/locking_core.py",
+            "tests/test_v2_local_docker.py"
+          ],
+          "repository": ""
+        }
+      },
+      "image": null,
+      "mode": "work",
+      "model": "gpt-6-luna",
+      "provider": "codex",
+      "remote": null
+    },
+    "plan_binding": {
+      "project_id": "f770971b7238b47bf70b9b711208018b648a27bb79729941632595cc296e7a52",
+      "revision": 1,
+      "root_task_id": "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+      "selector": "plan-ns:local-docker-runner",
+      "sha": "96d57f68f6a2043579f2e712a5ceb22677b5d22919d100fd6545acbb9b9dcb09"
+    },
+    "project_id": "f770971b7238b47bf70b9b711208018b648a27bb79729941632595cc296e7a52",
+    "project_path": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner",
+    "schema_version": 1,
+    "solution_id": "SOL-fc2109c356564c2da7c18489aadfcdda",
+    "solution_required": false,
+    "solution_revision": "cea0fa5ccbd25cec341ab9b54756513ad77b52cd41083159af777c444258d1bf",
+    "spec_id": "GOAL",
+    "spec_revision": "ce8f007ffc95fefad172e0f5962ba41dd5b1f36e074e7cfed9347cbbcc918572",
+    "spec_text": "Mục tiêu của chủ sở hữu: dùng Docker cục bộ, OneCrew tạo plan rồi đưa việc vào container Docker làm. Đề xuất của người soạn: thí điểm chỉ đọc có giới hạn, bộ thực thi tự chọn, kiểm đúng plan đã duyệt và bản gốc, lưu bằng chứng theo việc và lượt chạy. Implement option A under approved plan-ns:local-docker-runner revision 1.",
+    "title": "Mục tiêu của chủ sở hữu: dùng Docker cục bộ, OneCrew tạo plan rồi đưa việc vào container Docker làm. Đề xuất của người soạn: thí điểm chỉ đọc có giới hạn, bộ thực thi tự chọn, kiểm đúng plan đã duyệt "
+  },
+  "requests": []
+}

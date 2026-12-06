@@ -1,0 +1,175 @@
+{
+  "model": "claude-opus-5-5",
+  "result": "fail",
+  "artifact": "0402d4abf1f9543582dbb3ee63df4eade7a8c089",
+  "criteria": [
+    {
+      "evidence": [
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 596,
+          "note": "run_task calls validate_task under the task lock before any Docker work. validate_task checks the sealed plan binding and selector (285), the GRANT, the read-only authority and PIN (293-311), and the budget deadline (316-321)."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 597,
+          "note": "check_source requires HEAD == PIN and a clean tree, ignored files included, except the hook pointer (332-335). This runs before reserve and before any Docker command."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 400,
+          "note": "validate_task and check_source run again inside the write transaction (399-401). The same transaction then issues the first Docker call, volume inspect (402), and docker create (404). Approval cannot change between check and spend."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 343,
+          "note": "The snapshot copy is checked against PIN. The container's HEAD is checked again (485-487) before the model is called."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 494,
+          "note": "The task is revalidated immediately before control.launched and the model CLI call (503)."
+        },
+        {
+          "file": "tests/test_v2_local_docker.py",
+          "line": 162,
+          "note": "The unapproved, stale, wrong-commit and dirty tests (162-188) each assert that transport.commands is empty, so no Docker call happens on refusal."
+        }
+      ],
+      "id": "R1",
+      "verdict": "pass"
+    },
+    {
+      "evidence": [
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 429,
+          "note": "Only the per-attempt temporary snapshot is mounted, read-only. Its .git is inside that snapshot. The host project and its git are never mounted, only fetched from (341)."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 431,
+          "note": "The login volume is exposed only as the .credentials.json subpath, read-only."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 458,
+          "note": "Inspection rejects any mount other than /workspace, the login file, /home/node and /tmp. That excludes a Docker socket and the host home. The workspace must be a non-RW bind (459-460) and the login a non-RW mount of VOLUME (461-462)."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 413,
+          "note": "Read-only rootfs, user node, cap-drop ALL and no-new-privileges, all verified post-create (450-457). The only env var set is GIT_OPTIONAL_LOCKS (427)."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 491,
+          "note": "Requires authMethod == claude.ai (subscription), refusing API-key billing auth."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 409,
+          "note": "There is a per-attempt container name and label. The ownership label is verified (443), and a per-attempt temporary directory is used (396)."
+        }
+      ],
+      "id": "R2",
+      "verdict": "pass"
+    },
+    {
+      "evidence": [
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 548,
+          "note": "Positive: the report with its trace is saved before docker rm (559), and a save failure aborts before removal. Checkpoints save during the stream (499-501). Replay with no fresh reservation returns stored history rather than relaunching (611-612). Assignment and reply texts are stored verbatim (84, 158)."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 350,
+          "note": "history_by_task returns the latest docker.pilot event for the task id only. It never compares against the attempt returned by reserve (604-612), so a replay can return another attempt's report (borrowed evidence)."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 90,
+          "note": "When a row lacks a timestamp, the event 'at' is synthesized from host now(), not taken from the source."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 497,
+          "note": "Agents get unrestricted Bash under dontAsk (517). The container has writable tmpfs /home/node and /tmp (422-425). Test commands must be exactly 'python3 -B -m unittest ...' (247), without -I or -s, so a planted ~/.local usercustomize can fabricate the 'Ran N tests ... OK' evidence that assess trusts."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 199,
+          "note": "If consume or json.loads raises partway through a chunk (for example args['prompt'] KeyError at 122), rows already consumed in that chunk are never checkpointed. on_change at 201 is skipped, so that evidence is lost. On timeout, the trailing partial buffer (196) is also discarded."
+        },
+        {
+          "file": "onecrew/v2/docker_executor.py",
+          "line": 165,
+          "note": "trace() emits Bash evidence only for actors that have a recorded non-synthetic model. Commands from any other actor are dropped from the stored trace."
+        }
+      ],
+      "id": "R3",
+      "verdict": "fail"
+    },
+    {
+      "evidence": [
+        {
+          "file": "onecrew/v2/engine_cli.py",
+          "line": 58,
+          "note": "The Docker and docker-history branch returns (69) before the native-executor branch (70). The Docker path dispatches only DockerExecutor (docker_executor.py:613)."
+        },
+        {
+          "file": "onecrew/v2/engine_cli.py",
+          "line": 27,
+          "note": "--managed keeps the same flag and default and is only grouped as mutually exclusive with --docker-task."
+        },
+        {
+          "file": "onecrew/locking_core.py",
+          "line": 40,
+          "note": "The errno filter is guarded by os.name != 'nt'. Windows still uses the same msvcrt LK_NBLCK and LK_UNLCK calls (11-16) with retry-until-deadline semantics, so the prior finding about a Windows behavior change is resolved."
+        },
+        {
+          "file": "onecrew/v2/executors.py",
+          "line": 363,
+          "note": "The Docker row is appended only when local_docker is true (default False at 356; --local-docker opt-in at 339). Default listing output is unchanged, so the prior finding is resolved."
+        }
+      ],
+      "id": "R4",
+      "verdict": "pass"
+    },
+    {
+      "evidence": [
+        {
+          "file": "tests/test_v2_local_docker.py",
+          "line": 162,
+          "note": "Refusal tests: unapproved (162), stale (168), wrong commit (175), dirty (182) and missing subscription (249)."
+        },
+        {
+          "file": "tests/test_v2_local_docker.py",
+          "line": 221,
+          "note": "Ownership: another container's label is never started or removed. Cleanup failure: failed rm is held (230)."
+        },
+        {
+          "file": "tests/test_v2_local_docker.py",
+          "line": 238,
+          "note": "Interruption is covered at 238 and 334. Persistence is covered by history and replay (199) and by save failure preventing deletion (348). The cross-process lock is covered at 189."
+        },
+        {
+          "file": "tests/test_v2_local_docker.py",
+          "line": 117,
+          "note": "The new file has 16 tests, and no existing test file is modified in the diff. The total suite count and whether these tests run unskipped cannot be determined: there is no run output, and the Fixture base class (tests/v2_fixture) and its skip conditions are not in the diff."
+        }
+      ],
+      "id": "R5",
+      "verdict": "inconclusive"
+    }
+  ],
+  "outside_criteria": [
+    "docker_executor.py:482 copies the login into a writable home that agent Bash can read. Agent replies are stored verbatim, so the token could end up in the ledger.",
+    "Held or paused containers (556) keep the copied credential in tmpfs until someone cleans them up by hand.",
+    "The image's Config.Env is not inspected for API-key variables; only IMAGE_ID pinning and the auth status check guard against this.",
+    "--network bridge leaves general egress open to agents, despite the prompt saying no web use.",
+    "Timeout-path cleanup is not tested: collect_stream's LedgerError, pause failure and snapshot rmtree failure.",
+    "engine_cli docker-history returns 0 whatever the stored status is."
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "ok": true,
+  "result": "ok",
+  "reasons": [],
+  "table": [
+    {
+      "change": "C1",
+      "kind": "modify",
+      "entries": [
+        "storage"
+      ],
+      "links": [
+        "O1"
+      ],
+      "target": "docs/he_thong"
+    },
+    {
+      "change": "C2",
+      "kind": "modify",
+      "entries": [
+        "storage"
+      ],
+      "links": [
+        "O2"
+      ],
+      "target": "docs/tong_hop"
+    },
+    {
+      "change": "C3",
+      "kind": "modify",
+      "entries": [
+        "menu",
+        "storage"
+      ],
+      "links": [
+        "O3"
+      ],
+      "target": "docs/tong_hop"
+    }
+  ],
+  "backlog": [],
+  "preferred": "A",
+  "before": "Chưa có kết quả từ lượt mới ở nguồn đã ghim.",
+  "after": "Khi đã xóa môi trường chạy, bạn vẫn đọc được lời giao, lời trả, mở tệp chương 12 và biết người soát đã kiểm đúng bản bạn đang xem.",
+  "rationale": "Trang tổng quan là chỗ mọi người đọc đầu tiên; chương đính chính giữ dấu vết từng thay đổi mà không phải viết lại 9 nghìn dòng lịch sử.",
+  "in_authority": true,
+  "extras": {
+    "alternatives": 0,
+    "mockups": 0
+  },
+  "unknowns": [],
+  "survey_required": [],
+  "owner_requests": 0
+}

@@ -1,0 +1,1 @@
+Đối chiếu hai tài liệu cuối với hợp đồng, chương nguồn và kết quả kiểm máy. Bàn giao NV.md với phán quyết và SHA của đúng hai tài liệu.

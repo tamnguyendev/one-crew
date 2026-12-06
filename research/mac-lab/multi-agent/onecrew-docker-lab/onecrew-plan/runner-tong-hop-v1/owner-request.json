@@ -1,0 +1,43 @@
+{
+  "id": "REQ-38d29add829c4dcb936975866e821f9a",
+  "task_id": "TASK-e06c0937291446a587e4721581b4ae54",
+  "revision": "6d0881c5ba81580887fd70f72dfb2b4ee6fa8df1a3e1a4ba188bf2f653094204",
+  "previous_revision": null,
+  "version": 1,
+  "state": "pending",
+  "created_at": "2026-12-04T04:54:55.632863+00:00",
+  "updated_at": "2026-12-04T04:54:55.632863+00:00",
+  "question": {
+    "action": {
+      "parameters": {
+        "plan_revision": 2,
+        "plan_sha": "037b325c786aaf85ee7c301a4a2e418f6a3ac81dde2090a0dd9222b718c6df16",
+        "replay_reply": "REPLY-57f41ec348584da3a6f39346d8fd6413",
+        "replay_sha": "8f72dd98322f4d4be348689b7a1f720788cb50b77ac7d79d404d5b3b68e849d6",
+        "selector": "plan-ns:runner-tong-hop-v1",
+        "solution": {
+          "id": "SOL-572177ce01654a7aafb158e6d161de2f",
+          "revision": "a32b8a8516d05e74aa66a4bf80ca4bf1381163703a341f4716e6cb24251ea65d"
+        }
+      },
+      "type": "plan.owner_review"
+    },
+    "impact": "Xây runner tối đa 20 lượt/180 phút. Công việc tổng hợp giữ nguyên trần 60 lượt/600 phút, thuê bao đã có. Việc duyệt không tự khởi chạy Docker.",
+    "options": [
+      {
+        "id": "approve_A",
+        "label": "Duyệt nâng cấp và ghi hiệu lực hai plan đúng bản"
+      },
+      {
+        "id": "revise",
+        "label": "Yêu cầu sửa bản trình"
+      }
+    ],
+    "question": "Duyệt A bản 2 để xây runner trong lab và ghi hiệu lực lựa chọn A bản 1 đã trả lời cho bài tổng hợp?",
+    "reason": "Hai plan và hai ngân sách tách biệt. Chỉ chạy bài sau khi runner vượt kiểm thử.",
+    "recommendation": "approve_A",
+    "schema_version": 1
+  },
+  "answer": null,
+  "action_applied": false
+}

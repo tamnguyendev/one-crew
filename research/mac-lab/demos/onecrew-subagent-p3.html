@@ -1,0 +1,369 @@
+<div id="oc-agent-cli" lang="vi">
+  <style>
+    #oc-agent-cli {
+      color-scheme: light dark;
+      --paper: light-dark(#fafbf8, #171c1d);
+      --bar: light-dark(#ebeeeb, #22282a);
+      --text: light-dark(#172623, #eff4ed);
+      --dim: light-dark(#4d605b, #a6b5af);
+      --line: light-dark(#cdd6ce, #35423f);
+      --mark: light-dark(#075c56, #8bdfca);
+      --select: light-dark(#dfefe7, #233a33);
+      --good: light-dark(#25652e, #a3dca3);
+      --warn: light-dark(#924516, #f1b17d);
+      --raw: light-dark(#eff3ef, #1e2826);
+      --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      font: 14px/1.55 var(--mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      overflow-wrap: anywhere;
+    }
+    #oc-agent-cli * { box-sizing: border-box; }
+    #oc-agent-cli .oc-shell * { font-family: var(--mono); }
+    #oc-agent-cli [hidden] { display: none !important; }
+    #oc-agent-cli :is(h2,p,ul,ol,pre) { margin: 0; }
+    #oc-agent-cli :is(ul,ol) { list-style: none; padding: 0; }
+    #oc-agent-cli :is(button,code,kbd,time) { font: inherit; }
+    #oc-agent-cli button { color: inherit; }
+    #oc-agent-cli .oc-shell { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+    #oc-agent-cli .oc-chrome, #oc-agent-cli .oc-command, #oc-agent-cli .oc-footer {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px;
+      padding: 9px 20px;
+    }
+    #oc-agent-cli .oc-chrome { justify-content: space-between; padding-inline-end: 85px; border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; background: var(--bar); }
+    #oc-agent-cli .oc-terminal { color: var(--mark); font-weight: 650; margin-inline-end: 6px; }
+    #oc-agent-cli .oc-dim, #oc-agent-cli .oc-meta, #oc-agent-cli .oc-head, #oc-agent-cli .oc-note { color: var(--dim); }
+    #oc-agent-cli .oc-note, #oc-agent-cli .oc-meta, #oc-agent-cli .oc-head, #oc-agent-cli .oc-footer { font-size: 12px; }
+    #oc-agent-cli .oc-command { justify-content: space-between; padding-block: 15px 0; }
+    #oc-agent-cli .oc-command code { color: var(--mark); font-weight: 650; }
+    #oc-agent-cli .oc-output { padding: 15px 20px 22px; }
+    #oc-agent-cli h2 { color: var(--text); font: 600 21px/1.35 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+    #oc-agent-cli .oc-context { margin-top: 5px; color: var(--dim); }
+    #oc-agent-cli .oc-list { margin-top: 20px; }
+    #oc-agent-cli .oc-cols {
+      display: grid; grid-template-columns: 15px 46px minmax(165px, 0.96fr) minmax(190px, 1fr) 15px;
+      align-items: baseline; gap: 3px 12px; text-align: start; min-width: 0;
+    }
+    #oc-agent-cli .oc-head { padding: 0 10px 5px; border-bottom: 1px solid var(--line); }
+    #oc-agent-cli .oc-name { grid-column: 2; font-weight: 650; white-space: nowrap; }
+    #oc-agent-cli .oc-job { grid-column: 3; }
+    #oc-agent-cli .oc-trail { grid-column: 4; }
+    #oc-agent-cli .oc-row {
+      width: 100%; min-height: 46px; padding: 10px; background: transparent; border: 0;
+      border-bottom: 1px solid var(--line); border-radius: 0;
+    }
+    #oc-agent-cli .oc-row .oc-caret, #oc-agent-cli .oc-row .oc-open { visibility: hidden; color: var(--mark); }
+    #oc-agent-cli .oc-row .oc-caret { grid-column: 1; grid-row: 1; font-weight: 700; }
+    #oc-agent-cli .oc-row .oc-open { grid-column: 5; }
+    #oc-agent-cli .oc-row[data-hot="true"] { background: var(--select); }
+    #oc-agent-cli .oc-row[data-hot="true"] :is(.oc-caret,.oc-open) { visibility: visible; }
+    #oc-agent-cli .oc-row:hover { background: var(--bar); }
+    #oc-agent-cli .oc-row[data-hot="true"]:hover { background: var(--select); }
+    #oc-agent-cli .oc-trail { display: flex; flex-wrap: wrap; gap: 1px 8px; }
+    #oc-agent-cli .oc-good { color: var(--good); }
+    #oc-agent-cli .oc-warn { color: var(--warn); }
+    #oc-agent-cli .oc-back, #oc-agent-cli .oc-disclose {
+      display: inline-flex; align-items: center; gap: 7px; background: transparent; border: 0;
+      padding: 3px 0; color: var(--mark); text-align: start;
+    }
+    #oc-agent-cli .oc-back { margin-bottom: 8px; }
+    #oc-agent-cli .oc-back:hover, #oc-agent-cli .oc-disclose:hover { text-decoration: underline; }
+    #oc-agent-cli .oc-runbar { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 16px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+    #oc-agent-cli .oc-run { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; text-align: start; }
+    #oc-agent-cli .oc-run[aria-pressed="true"] { border-bottom-color: var(--mark); background: var(--select); }
+    #oc-agent-cli .oc-run[aria-pressed="true"] span:first-child { font-weight: 650; }
+    #oc-agent-cli .oc-run:hover { background: var(--bar); }
+    #oc-agent-cli .oc-event { display: grid; grid-template-columns: 8ch minmax(0,1fr); gap: 5px 17px; padding: 13px 0; }
+    #oc-agent-cli .oc-event + .oc-event { border-top: 1px dashed var(--line); }
+    #oc-agent-cli time { color: var(--dim); }
+    #oc-agent-cli .oc-content { min-width: 0; border-inline-start: 2px solid var(--line); padding-inline-start: 12px; }
+    #oc-agent-cli .oc-event[data-kind="stopped"] .oc-content { border-inline-start-color: var(--warn); }
+    #oc-agent-cli .oc-event[data-kind="reply"] .oc-content { border-inline-start-color: var(--good); }
+    #oc-agent-cli .oc-speaker { display: flex; align-items: baseline; gap: 2px 14px; flex-wrap: wrap; }
+    #oc-agent-cli .oc-text { margin-top: 4px; }
+    #oc-agent-cli .oc-event[data-kind="reply"] .oc-text { color: var(--good); white-space: pre-wrap; }
+    #oc-agent-cli .oc-disclose { margin-top: 3px; }
+    #oc-agent-cli .oc-raw { margin-top: 6px; background: var(--raw); border-inline-start: 2px solid var(--mark); padding: 9px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: var(--text); }
+    #oc-agent-cli .oc-id { color: var(--dim); font-size: 12px; }
+    #oc-agent-cli .oc-footer { border-top: 1px solid var(--line); justify-content: space-between; color: var(--dim); }
+    #oc-agent-cli .oc-mode { color: var(--warn); }
+    #oc-agent-cli .oc-keys { display: inline-flex; flex-wrap: wrap; gap: 3px 11px; }
+    #oc-agent-cli kbd { color: var(--text); font-weight: 600; }
+    #oc-agent-cli .oc-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media(max-width: 650px) {
+      #oc-agent-cli .oc-cols { grid-template-columns: 12px 37px minmax(0,1fr) 13px; gap: 2px 8px; }
+      #oc-agent-cli .oc-trail { grid-column: 3; grid-row: 2; }
+      #oc-agent-cli .oc-head .oc-trail { display: none; }
+      #oc-agent-cli .oc-row .oc-open { grid-column: 4; grid-row: 1; }
+      #oc-agent-cli .oc-head, #oc-agent-cli .oc-row { padding-inline: 6px; }
+    }
+    @media(max-width: 470px) {
+      #oc-agent-cli :is(.oc-output,.oc-chrome,.oc-footer,.oc-command) { padding-inline: 12px; }
+      #oc-agent-cli .oc-chrome { padding-inline-end: 65px; }
+      #oc-agent-cli .oc-event { grid-template-columns: minmax(0,1fr); }
+      #oc-agent-cli .oc-content { margin-inline-start: 2px; }
+      #oc-agent-cli .oc-run { padding-inline: 6px; }
+      #oc-agent-cli .oc-footer { justify-content: start; }
+    }
+    @media(pointer:coarse) { #oc-agent-cli :is(.oc-back,.oc-run,.oc-disclose) { min-height: 44px; align-items: center; } }
+  </style>
+  <section class="oc-shell" aria-label="Bản mẫu OneCrew trong Claude Code CLI">
+    <header class="oc-chrome"><span><span class="oc-terminal" aria-hidden="true">›_</span> Claude Code CLI</span><span class="oc-note">Bản mẫu</span></header>
+    <div class="oc-command"><code><span aria-hidden="true">❯ </span>/onecrew</code><span class="oc-meta">GOP38-M2 · 02/12/2026</span></div>
+    <section class="oc-output" id="oc-parts" aria-labelledby="oc-list-title">
+      <h2 id="oc-list-title">Subagent theo phần</h2>
+      <p class="oc-context">Thử bộ chạy nhiều phiên · 4 lần giao · 3 lời trả</p>
+      <div class="oc-list">
+        <div class="oc-head oc-cols" aria-hidden="true"><span class="oc-name">Phần</span><span class="oc-job">Việc được giao</span><span class="oc-trail">Lịch sử lượt chạy</span></div>
+        <ul aria-label="Các phần việc do OneCrew điều phối">
+          <li><button class="oc-row oc-cols cursor-interaction" type="button" data-row="p1">
+            <span class="oc-caret" aria-hidden="true">›</span><b class="oc-name">p1</b><span class="oc-job">Tạo cong.py và test</span>
+            <span class="oc-trail"><span class="oc-good">Lượt 1 · Xong</span></span><span class="oc-open" aria-hidden="true">↵</span>
+          </button></li>
+          <li><button class="oc-row oc-cols cursor-interaction" type="button" data-row="p2">
+            <span class="oc-caret" aria-hidden="true">›</span><b class="oc-name">p2</b><span class="oc-job">Tạo nhan.py và test</span>
+            <span class="oc-trail"><span class="oc-good">Lượt 1 · Xong</span></span><span class="oc-open" aria-hidden="true">↵</span>
+          </button></li>
+          <li><button class="oc-row oc-cols cursor-interaction" type="button" data-row="p3" data-hot="true">
+            <span class="oc-caret" aria-hidden="true">›</span><b class="oc-name">p3</b><span class="oc-job">Tạo tru.py và test</span>
+            <span class="oc-trail"><span class="oc-warn">Lượt 2 · Bị dừng</span><span class="oc-dim" aria-hidden="true">→</span><span class="oc-good">Lượt 3 · Xong</span></span><span class="oc-open" aria-hidden="true">↵</span>
+          </button></li>
+        </ul>
+      </div>
+    </section>
+    <section class="oc-output" id="oc-detail" aria-labelledby="oc-part-title" hidden>
+      <button class="oc-back cursor-interaction" type="button" id="oc-back"><span aria-hidden="true">‹</span> Danh sách subagent</button>
+      <h2 id="oc-part-title"></h2>
+      <div class="oc-runbar" role="group" aria-label="Chọn lượt chạy">
+        <button type="button" class="oc-run cursor-interaction" data-part="p1" data-number="1" aria-controls="oc-exchange" aria-pressed="false"><span>Lượt 1</span><span class="oc-good">Xong</span></button>
+        <button type="button" class="oc-run cursor-interaction" data-part="p2" data-number="1" aria-controls="oc-exchange" aria-pressed="false"><span>Lượt 1</span><span class="oc-good">Xong</span></button>
+        <button type="button" class="oc-run cursor-interaction" data-part="p3" data-number="2" aria-controls="oc-exchange" aria-pressed="false"><span>Lượt 2</span><span class="oc-warn">Bị dừng</span></button>
+        <button type="button" class="oc-run cursor-interaction" data-part="p3" data-number="3" aria-controls="oc-exchange" aria-pressed="false"><span>Lượt 3</span><span class="oc-good">Xong</span></button>
+      </div>
+      <div id="oc-exchange" role="region" aria-label="Lời giao và kết quả">
+        <ol>
+          <li class="oc-event">
+            <time id="oc-sent"></time>
+            <div class="oc-content">
+              <p class="oc-speaker"><strong id="oc-giver"></strong><span class="oc-meta">Lời giao · tóm tắt</span></p>
+              <p class="oc-text" id="oc-brief-summary"></p>
+              <button class="oc-disclose cursor-interaction" type="button" id="oc-disclose" aria-expanded="false" aria-controls="oc-verbatim"><span id="oc-chevron" aria-hidden="true">▸</span> Nguyên văn lời giao</button>
+              <pre class="oc-raw" id="oc-verbatim" lang="en" hidden></pre>
+            </div>
+          </li>
+          <li class="oc-event" id="oc-outcome">
+            <time id="oc-finished"></time>
+            <div class="oc-content">
+              <p class="oc-speaker"><strong id="oc-sender"></strong><span class="oc-meta" id="oc-message-kind"></span></p>
+              <p class="oc-text" id="oc-reply"></p>
+            </div>
+          </li>
+        </ol>
+        <p class="oc-id" id="oc-run-id"></p>
+      </div>
+    </section>
+    <footer class="oc-footer"><span class="oc-mode">auto mode on</span>
+      <span id="oc-list-keys" class="oc-keys"><span><kbd>↑ ↓</kbd> chọn phần</span><span><kbd>Enter</kbd> xem trao đổi</span></span>
+      <span id="oc-detail-keys" class="oc-keys" hidden><span id="oc-run-keys"><kbd>← →</kbd> đổi lượt</span><span><kbd>Esc</kbd> về danh sách</span></span>
+    </footer>
+    <span id="oc-announcer" class="oc-sr" aria-live="polite" aria-atomic="true"></span>
+  </section>
+  <template id="oc-brief-p1-1">This is a short automated trial run by OneCrew. Do not run any session-start routine, do not read files outside the current folder, and do not use git.
+In the current folder create exactly two files:
+1. cong.py with a function cong(a, b) that returns a + b.
+2. test_cong.py with a unittest TestCase that checks cong(2, 3) == 5 and cong(-1, 1) == 0.
+Do not change any other file. When done, reply with one line: XONG-P1.
+</template>
+  <template id="oc-brief-p2-1">This is a short automated trial run by OneCrew. Do not run any session-start routine, do not read files outside the current folder, and do not use git.
+In the current folder create exactly two files:
+1. nhan.py with a function nhan(a, b) that returns a * b.
+2. test_nhan.py with a unittest TestCase that checks nhan(2, 3) == 6 and nhan(0, 5) == 0.
+Do not change any other file. When done, reply with one line: XONG-P2.
+</template>
+  <template id="oc-brief-p3-2">This is a short automated trial run by OneCrew. Do not run any session-start routine, do not read files outside the current folder, and do not use git.
+First run the shell command `sleep 60` and wait until it ends. Then, in the current folder, create exactly two files:
+1. tru.py with a function tru(a, b) that returns a - b.
+2. test_tru.py with a unittest TestCase that checks tru(5, 3) == 2.
+Do not change any other file. When done, reply with one line: XONG-P3.
+</template>
+  <template id="oc-brief-p3-3">This is a short automated trial run by OneCrew. Do not run any session-start routine, do not read files outside the current folder, and do not use git.
+In the current folder create exactly two files:
+1. tru.py with a function tru(a, b) that returns a - b.
+2. test_tru.py with a unittest TestCase that checks tru(5, 3) == 2 and tru(0, 4) == -4.
+Do not change any other file. When done, reply with one line: XONG-P3.
+</template>
+  <script>
+    (() => {
+      const root = document.getElementById('oc-agent-cli');
+      const el = id => root.querySelector('#' + id);
+      const rows = Array.from(root.querySelectorAll('[data-row]'));
+      const choices = Array.from(root.querySelectorAll('[data-number]'));
+      const runs = [
+  {
+    "part": "p1",
+    "number": 1,
+    "id": "r215ccfcc",
+    "sent": "15:56:17",
+    "received": "15:56:26",
+    "reply": "XONG-P1",
+    "stopped": null,
+    "summary": "Tạo cong.py và test_cong.py. Kiểm tra phép cộng với hai cặp số."
+  },
+  {
+    "part": "p2",
+    "number": 1,
+    "id": "r215ccfcc",
+    "sent": "15:56:17",
+    "received": "15:56:26",
+    "reply": "XONG-P2",
+    "stopped": null,
+    "summary": "Tạo nhan.py và test_nhan.py. Kiểm tra phép nhân, gồm cả trường hợp nhân với 0."
+  },
+  {
+    "part": "p3",
+    "number": 2,
+    "id": "rfb2e6b5c",
+    "sent": "15:56:29",
+    "received": null,
+    "reply": null,
+    "stopped": "15:56:33",
+    "summary": "Chờ 60 giây rồi tạo tru.py và test_tru.py. Kiểm tra 5 − 3 = 2."
+  },
+  {
+    "part": "p3",
+    "number": 3,
+    "id": "rad3ef8ac",
+    "sent": "15:56:36",
+    "received": "15:56:45",
+    "reply": "XONG-P3",
+    "stopped": null,
+    "summary": "Tạo tru.py và test_tru.py. Kiểm tra cả 5 − 3 = 2 và 0 − 4 = −4."
+  }
+];
+      const files = { p1: 'cong.py', p2: 'nhan.py', p3: 'tru.py' };
+      const view = 'onecrew-subagent-exchanges';
+      const state = { part: 'p3', number: 2, detail: false, raw: false };
+
+      function activeRun() {
+        return runs.find(run => run.part === state.part && run.number === state.number);
+      }
+      function activeChoice() {
+        return choices.find(choice => choice.dataset.part === state.part && Number(choice.dataset.number) === state.number);
+      }
+      function currentRow() {
+        return rows.find(row => row.dataset.row === state.part);
+      }
+      function highlight() {
+        for (const row of rows) row.dataset.hot = String(row.dataset.row === state.part);
+      }
+      function render() {
+        el('oc-parts').hidden = state.detail;
+        el('oc-detail').hidden = !state.detail;
+        el('oc-list-keys').hidden = state.detail;
+        el('oc-detail-keys').hidden = !state.detail;
+        highlight();
+        if (!state.detail) return;
+
+        const run = activeRun();
+        el('oc-part-title').textContent = state.part + ' · ' + files[state.part];
+        for (const choice of choices) {
+          choice.hidden = choice.dataset.part !== state.part;
+          choice.setAttribute('aria-pressed', String(!choice.hidden && Number(choice.dataset.number) === run.number));
+        }
+        el('oc-run-keys').hidden = runs.filter(item => item.part === state.part).length < 2;
+        el('oc-sent').textContent = run.sent;
+        el('oc-giver').textContent = 'Điều phối → ' + state.part;
+        el('oc-brief-summary').textContent = run.summary;
+        el('oc-verbatim').textContent = el('oc-brief-' + run.part + '-' + run.number).content.textContent;
+        el('oc-verbatim').hidden = !state.raw;
+        el('oc-chevron').textContent = state.raw ? '▾' : '▸';
+        el('oc-disclose').setAttribute('aria-expanded', String(state.raw));
+
+        const hasReply = run.reply !== null;
+        el('oc-outcome').dataset.kind = hasReply ? 'reply' : 'stopped';
+        el('oc-finished').textContent = hasReply ? run.received : run.stopped;
+        el('oc-sender').textContent = hasReply ? state.part + ' → Điều phối' : 'Bộ chạy';
+        el('oc-message-kind').textContent = hasReply ? 'Lời trả · nguyên văn' : 'Sự kiện · bị dừng';
+        el('oc-reply').textContent = hasReply ? run.reply : 'Lượt bị dừng. Chưa ghi nhận lời trả từ ' + state.part + '.';
+        el('oc-run-id').textContent = 'Mã lượt · ' + run.id;
+      }
+      function save() {
+        const modelContent = { view, screen: state.detail ? 'exchange' : 'list', part: state.detail ? state.part : null, run: state.detail ? state.number : null };
+        window.openai?.setWidgetState?.({ modelContent, privateContent: { cursor: state.part, original: state.raw } })?.catch(() => {});
+      }
+      function restore(snapshot) {
+        const data = snapshot?.modelContent;
+        if (data?.view !== view) return;
+        const saved = runs.find(item => item.part === data.part && item.number === data.run);
+        state.detail = data.screen === 'exchange' && Boolean(saved);
+        const cursor = snapshot.privateContent?.cursor;
+        state.part = state.detail ? saved.part : rows.some(row => row.dataset.row === cursor) ? cursor : 'p3';
+        state.number = state.detail ? saved.number : runs.find(item => item.part === state.part).number;
+        state.raw = state.detail && snapshot.privateContent?.original === true;
+        render();
+      }
+      function openPart(part) {
+        state.part = part;
+        state.number = runs.find(run => run.part === part).number;
+        state.detail = true;
+        state.raw = false;
+        render(); save();
+        activeChoice().focus({ preventScroll: true });
+        el('oc-announcer').textContent = 'Trao đổi của ' + part + ', lượt ' + state.number + '.';
+      }
+      function choose(number) {
+        if (number === state.number) return;
+        state.number = number;
+        state.raw = false;
+        render(); save();
+        el('oc-announcer').textContent = 'Lượt ' + number + '. ' + el('oc-message-kind').textContent + '. ' + el('oc-reply').textContent;
+      }
+      function back() {
+        state.detail = false;
+        state.raw = false;
+        render(); save();
+        currentRow().focus({ preventScroll: true });
+        el('oc-announcer').textContent = 'Danh sách subagent theo phần.';
+      }
+      for (const row of rows) {
+        row.addEventListener('click', () => openPart(row.dataset.row));
+        row.addEventListener('focus', () => {
+          state.part = row.dataset.row;
+          highlight();
+        });
+      }
+      for (const choice of choices) {
+        choice.addEventListener('click', () => choose(Number(choice.dataset.number)));
+      }
+      el('oc-back').addEventListener('click', back);
+      el('oc-disclose').addEventListener('click', () => { state.raw = !state.raw; render(); save(); });
+      document.addEventListener('keydown', event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (!root.contains(event.target) && event.target !== document.body) return;
+        const key = event.key;
+        if (state.detail && key === 'Escape') {
+          event.preventDefault();
+          back();
+        } else if (state.detail && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+          const group = choices.filter(choice => !choice.hidden);
+          if (group.length < 2) return;
+          event.preventDefault();
+          const step = key === 'ArrowRight' ? 1 : -1;
+          const next = group[(group.indexOf(activeChoice()) + step + group.length) % group.length];
+          choose(Number(next.dataset.number));
+          next.focus({ preventScroll: true });
+        } else if (!state.detail && (key === 'ArrowUp' || key === 'ArrowDown')) {
+          event.preventDefault();
+          const step = key === 'ArrowDown' ? 1 : -1;
+          rows[(rows.indexOf(currentRow()) + step + rows.length) % rows.length].focus();
+        } else if (!state.detail && key === 'Enter' && event.target === document.body) {
+          event.preventDefault();
+          openPart(state.part);
+        }
+      });
+      render();
+      restore(window.openai?.widgetState);
+      window.addEventListener('openai:set_globals', event => restore(event.detail?.globals?.widgetState));
+    })();
+  </script>
+</div>

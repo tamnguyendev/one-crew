@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "plan": "tong-hop-repair-1",
+  "anchor": "plan-ns:tong-hop-repair-1",
+  "revision": 1,
+  "plan_sha": "93a96329bea3c8322c212424a103446545aa80d131809afb5c859ef85a944e1b",
+  "status": "approved",
+  "pending_revision": null,
+  "anchor_task": "TASK-a421554ee9e34d30b5573d333803a437",
+  "waiting": {
+    "receipt_without_verdict": [],
+    "open_questions": [
+      "REQ-075eb490e63c431582b3b343d702227e"
+    ],
+    "run_in_progress": []
+  },
+  "mode": "log",
+  "title": "Sửa ba điểm trong bản tổng hợp đã soát và xem thay đổi sau khi xóa container",
+  "output": [
+    "Xem được diff đúng ba lỗi, bốn tệp trích giữ nguyên.",
+    "Một báo cáo soát đúng bản cuối đọc được sau khi xóa container."
+  ],
+  "owned": [
+    "docs/he_thong/00_TONG_QUAN.md",
+    "docs/he_thong/16_dinh_chinh.md",
+    "docs/tong_hop",
+    "tools/kiem_tong_hop.py",
+    "docs/tong_hop/hop_dong_tong_hop_he_thong.json"
+  ],
+  "non_goals": [
+    "Chạy lại người đọc chương",
+    "Sửa nội dung ngoài ba phát hiện",
+    "Thêm vòng soát",
+    "Merge hoặc push"
+  ],
+  "frozen_tests": [],
+  "frozen_tests_state": "ok",
+  "bash_deny": [
+    "re:(?<![\\w-])git(?:\\.exe|\\.cmd)?(?:\\s+-\\S+(?:\\s+\\S+)?)*\\s+(?:push|send-pack|http-push)\\b",
+    "re:(?<![\\w-])git(?:\\.exe|\\.cmd)?\\s[^|;&]*?-c\\s*alias\\.[^\\s=]+=\\S*(?:push|send-pack|http-push)",
+    "re:\\s--config-env[ =]+\\S*alias\\.",
+    "re:GIT_CONFIG_(?:COUNT|KEY_\\d|PARAMETERS)",
+    "re:(?<![\\w-])git(?:\\.exe|\\.cmd)?(?:\\s+-\\S+(?:\\s+\\S+)?)*\\s+tag\\s+(?!-l\\b|--list\\b|-n\\b)\\S",
+    "re:(?<![\\w-])git(?:\\.exe|\\.cmd)?(?:\\s+-\\S+(?:\\s+\\S+)?)*\\s+config\\b.*\\balias\\.",
+    "rm -rf",
+    "Remove-Item -Recurse",
+    "pip install",
+    "re:\\bplan\\s+(approve|accept|enforce)\\b",
+    "re:\\bplan\\s+retention\\s+cleanup\\b",
+    "re:\\b(?:question|owner)\\s+answer\\b",
+    "re:(?s)\\bverdict\\s+record\\b.*--b(?:y)?[ =]+owner\\b",
+    "re:\\bhook\\s+mode\\b",
+    "re:\\bhook\\s+(?:observe|sync)\\b",
+    "re:\\bplan_cli\\b",
+    "re:(?s)\\bplan\\s+unknown\\s+close\\b.*--b(?:y)?[ =]+owner\\b",
+    "re:(?s)\\bplan\\s+poc\\s+record\\b.*--b(?:y)?[ =]+owner\\b",
+    "re:(?s)\\bonecrew\\.v2\\b.*\\b(?:approve|accept|set_enforced|set_mode|require_owner|close_unknown|poc_record)\\s*\\(",
+    "re:ONECREW_ACTOR|CLAUDECODE|CLAUDE_CODE_",
+    "re:\\b(git\\s+)?(reset\\s+--hard|clean\\s+-[a-z]*f)",
+    "re:(?:\\bri\\b|\\brd\\b|\\brmdir\\b|\\bdel\\b|remove-item|rmtree|os\\.(?:remove|unlink|rmdir)|shutil\\.move)[^|;&]*\\.?onecrew"
+  ],
+  "protected": [
+    ".onecrew/",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger/plans",
+    "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger",
+    "/Users/tamnt/.claude/CLAUDE.md",
+    "/Users/tamnt/.claude/agents",
+    "/Users/tamnt/.claude/commands",
+    "/Users/tamnt/.claude/skills",
+    "/Users/tamnt/.claude/hooks",
+    "/Users/tamnt/.claude/settings.json",
+    "/Users/tamnt/.claude/settings.local.json"
+  ],
+  "scratch": [
+    ".onecrew/scratch/",
+    "/var/folders/3l/l42bkn595g7g75lxmmmq65_80000gn/T",
+    "/Users/tamnt/.claude/projects/-Users-tamnt-workspace-onetech-study-multi-agent-onecrew-docker-lab-onecrew-plan-tong-hop-he-thong-docker-source/memory"
+  ],
+  "budget": {
+    "max_calls": 2,
+    "time": 120
+  },
+  "attention": {
+    "questions": 1
+  },
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Sửa ba lỗi và kiểm lại tài liệu",
+      "state": "pending",
+      "verifier": "command",
+      "runs": 0,
+      "repairs_left": 0,
+      "last_result": null
+    },
+    {
+      "id": "M2",
+      "title": "Xem lại phần thay đổi và kết quả của đúng một lần soát",
+      "state": "pending",
+      "verifier": "owner-manual",
+      "runs": 0,
+      "repairs_left": 0,
+      "last_result": null
+    }
+  ],
+  "prompt_keywords": [
+    "giờ",
+    "bỏ test",
+    "skip",
+    "không cần",
+    "nhanh lên",
+    "hours",
+    "skip test"
+  ],
+  "project": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/tong-hop-he-thong-docker/source",
+  "state_root": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger",
+  "exported_at": "2026-12-04T07:03:25.015309+00:00",
+  "expires": "2026-12-05T07:03:24.929019+00:00"
+}

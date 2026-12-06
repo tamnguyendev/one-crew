@@ -1,0 +1,38 @@
+Validating plugin manifest: /Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/plugins/onecrew/.claude-plugin/plugin.json
+
+⚠ Found 1 warning:
+
+  ❯ author: No author information provided. Consider adding author details for plugin attribution
+
+Validating hooks: /Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/plugins/onecrew/hooks/hooks.json
+
+  ❯ ./register.tsx hooks: session.start, command.run{command=onecrew}, ui.render{component=Pane} (default matcher key: plugin)
+  ❯ ./register.tsx answers its own command: command.run{command=onecrew}
+  ❯ ./register.tsx calls: $.command.register, $.fs.list, $.fs.read, $.fs.stat, $.session.id, $.session.info, $.session.messages, $.ui.invalidate, $.ui.open, $.ui.resolve
+
+Provides:
+
+  ❯ modules: hooks/register.tsx
+
+Plugin directory checks for /Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/plugins/onecrew. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.
+
+✘ Found 1 problem the plugin directory refuses a submission for:
+
+  ❯ LICENSE: License missing (LICENSE_MISSING). This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.
+    Fix: Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder.
+
+⚠ Found 1 plugin directory warning:
+
+  ❯ .claude-plugin/plugin.json icon: No icon (ICON_MISSING). No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.
+    Fix: Add a square PNG to the plugin folder at .claude-plugin/icon.png, or set `icon` in plugin.json to the path of a square PNG or JPEG in the plugin: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon.
+
+About these checks:
+
+  ❯ The repository root was taken to be /Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner, the nearest parent folder with a .git folder or file. README.md was taken from it, because this plugin folder has none of its own. No license file that counts (a regular file with one of the file names the plugin directory accepts) was found there either. For a plugin submitted from a git repository, the repository root is the top folder of that repository, with only what is committed there, so check that the folder named above is that top folder.
+  ❯ hooks/hooks.json names a hooks module (a code file listed under `modules`). The plugin directory has rules of its own for such code, and these checks apply none of them, so passing here does not mean the directory accepts the plugin. The developer portal's own validation applies those rules.
+
+These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.
+
+The directory also runs a safety scan and a policy review that this command does not.
+
+✔ Validation passed with warnings

@@ -1,0 +1,22 @@
+{
+  "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+  "rev": 9,
+  "phase": "failed",
+  "goal": "Hai quầy bán vé cho cùng một buổi diễn. Giao một agent tính số vé của quầy Sen (8 vé sáng, 5 vé chiều), một agent tính số vé của quầy Trúc (7 vé sáng, 9 vé chiều). Trưởng nhóm trả một câu tiếng Việt gồm số vé mỗi quầy và tổng cả hai. Dùng các số trong yêu cầu này.",
+  "plan": "{\"agents\": [{\"assignment\": \"Quầy Sen bán 8 vé buổi sáng và 5 vé buổi chiều. Chỉ dùng hai số này, không cần đọc tệp nào. Cộng lại và trả về bằng tiếng Việt theo dạng: 'Quầy Sen: 8 + 5 = <tổng> vé.'\", \"inputs\": [], \"name\": \"dem-ve-sen\", \"summary\": \"Cộng số vé buổi sáng và buổi chiều của quầy Sen rồi báo lại tổng, kèm phép tính.\", \"title\": \"Người đếm vé quầy Sen\"}, {\"assignment\": \"Quầy Trúc bán 7 vé buổi sáng và 9 vé buổi chiều. Chỉ dùng hai số này, không cần đọc tệp nào. Cộng lại và trả về bằng tiếng Việt theo dạng: 'Quầy Trúc: 7 + 9 = <tổng> vé.'\", \"inputs\": [], \"name\": \"dem-ve-truc\", \"summary\": \"Cộng số vé buổi sáng và buổi chiều của quầy Trúc rồi báo lại tổng, kèm phép tính.\", \"title\": \"Người đếm vé quầy Trúc\"}], \"budget\": {\"agent_runs\": 2, \"lead_turns\": 1, \"sandbox_seconds\": 2100, \"timeout_per_run\": 480, \"turns_per_agent\": 1}, \"files\": {}, \"lead\": \"# Đếm vé hai quầy cho cùng một buổi diễn\\n\\n## Mục tiêu\\nTính số vé đã bán của từng quầy và tổng của cả hai. Chỉ dùng các số có trong yêu cầu, không đọc tệp nào.\\n\\n## Dữ liệu từ yêu cầu\\n- Quầy Sen: 8 vé buổi sáng, 5 vé buổi chiều.\\n- Quầy Trúc: 7 vé buổi sáng, 9 vé buổi chiều.\\n\\n## Phân công\\n- dem-ve-sen: tính tổng vé của quầy Sen.\\n- dem-ve-truc: tính tổng vé của quầy Trúc.\\n\\n## Cách tổng hợp\\n- Kiểm mỗi bàn giao có đúng các số đầu vào và phép cộng đúng hay không.\\n- Cộng tổng của hai quầy để ra tổng chung.\\n- Nếu một bàn giao sai hoặc thiếu, ghi rõ trong báo cáo. Không tự thay số.\\n\\n## Đầu ra\\nMột câu tiếng Việt duy nhất, nêu số vé của quầy Sen, số vé của quầy Trúc và tổng của cả hai.\\n\\n## Tiêu chí hoàn tất\\n- Hai vai đã trả kết quả.\\n- Tổng chung bằng tổng của hai quầy.\\n- Đầu ra đúng một câu tiếng Việt.\", \"outcome\": \"Bạn sẽ nhận một câu tiếng Việt nêu số vé của quầy Sen, của quầy Trúc và tổng cả hai, để thử luồng giao việc và nhận kết quả của OneCrew.\"}",
+  "advice": "Kế hoạch bám sát yêu cầu và dùng đúng các số đã cho. Hai agent được giao riêng từng quầy, với đầu vào và định dạng bàn giao rõ ràng. Trưởng nhóm kiểm tra phép tính, cộng tổng hai quầy và có tiêu chí nghiệm thu cụ thể: hai kết quả chính xác, tổng chung khớp, đầu ra là một câu tiếng Việt.",
+  "report": "",
+  "detail": "Claude trong sandbox: You've hit your weekly limit · resets 12am (UTC)",
+  "handoffs": [
+    {
+      "kind": "assignment",
+      "role": "dem-ve-sen",
+      "text": "Quầy Sen bán 8 vé buổi sáng và 5 vé buổi chiều. Chỉ dùng hai số này, không cần đọc tệp nào. Cộng lại và trả về bằng tiếng Việt theo dạng: 'Quầy Sen: 8 + 5 = <tổng> vé.'"
+    },
+    {
+      "kind": "assignment",
+      "role": "dem-ve-truc",
+      "text": "Quầy Trúc bán 7 vé buổi sáng và 9 vé buổi chiều. Chỉ dùng hai số này, không cần đọc tệp nào. Cộng lại và trả về bằng tiếng Việt theo dạng: 'Quầy Trúc: 7 + 9 = <tổng> vé.'"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "goal": "Validate a read-only OneCrew Docker lab on a personal Mac against lesson-1.1 at 91dba681fb90e3cde4460030c6222bae93f64fe3. Verify the amount formatter and review the recorded main, executor and reviewer exchanges after removing the sandbox.",
+  "scope": {
+    "repository": ".",
+    "paths": []
+  },
+  "preserve": [
+    "The original lesson repository, its committed files and tests, refs and working tree.",
+    "The two native project agent definitions and their declared models. Keep the input snapshot read-only.",
+    "The OneCrew product checkout and other Docker resources on the machine."
+  ],
+  "acceptance": [
+    "The source revision, task identity, granted roles and observed tool execution are attributable to this run.",
+    "The executor reports the observed format_vnd(1000) value and the focused test result. The reviewer independently checks Task 4 and reports its verdict with test evidence. The lead independently checks the full suite.",
+    "After the task container is removed, the host retains reopenable assignments, replies, verdict and test results with their sources. Missing agent results are reported as missing.",
+    "The saved two-report regression fixture is checked separately from any live run."
+  ],
+  "authority": {
+    "edit": false,
+    "commands": true,
+    "local_branches": [],
+    "branch_at": "pinned_head",
+    "apply_to_project": false,
+    "edit_tests": false
+  },
+  "authorized_by": {
+    "source": "User approval in the OneCrew lab discussion",
+    "reference": "The user approved creating and running the proposed local, read-only lesson lab with the existing executor and reviewer."
+  }
+}

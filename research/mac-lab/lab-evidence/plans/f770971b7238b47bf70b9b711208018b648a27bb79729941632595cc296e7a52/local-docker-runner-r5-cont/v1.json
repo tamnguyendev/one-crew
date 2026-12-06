@@ -1,0 +1,378 @@
+{
+  "content_sha": "1d50e91d4efff1cb1f3c5bb4bc0b77aba5fda66aff0b5631391fcd380ceed8f3",
+  "contract": {
+    "attention": {
+      "questions": 1
+    },
+    "authority": {
+      "apply_to_project": false,
+      "auto_accept": [],
+      "branch_at": "pinned_head",
+      "commands": true,
+      "edit": true,
+      "edit_tests": false,
+      "granted_actions": [],
+      "local_branches": [],
+      "self_decide": [],
+      "unconfined_commands": false
+    },
+    "budget": {
+      "max_calls": 5,
+      "time": 120
+    },
+    "decisions": [
+      {
+        "alternative": "Cho việc ghi mã nguồn ngay",
+        "choice": "Người soạn đề xuất thí điểm chỉ đọc có giới hạn: Task 4, ba vai Opus 5.5 điều phối, Sonnet 5.5 làm, Haiku 5.5 soát",
+        "cost": "Thí điểm chưa chứng minh được việc ghi mã",
+        "id": "D1"
+      },
+      {
+        "alternative": "B: mở rộng bộ nối Windows",
+        "choice": "Người soạn đề xuất A: executor Docker tiền cảnh riêng, tự chọn",
+        "cost": "A chưa có tự phục hồi và chưa dùng lại phần dừng, tiếp tục",
+        "id": "D2"
+      },
+      {
+        "alternative": "Dựng ảnh và đăng nhập mới",
+        "choice": "Người soạn đề xuất dùng lại ảnh và vùng đăng nhập Claude gói Max của phòng thử",
+        "cost": "Phụ thuộc trạng thái sẵn có trên máy",
+        "id": "D3"
+      },
+      {
+        "alternative": "Chỉ dựa vào lượt chạy thật",
+        "choice": "Người soạn đề xuất kiểm thử giả có chặn trường hợp 0 test, cộng người soát độc lập",
+        "cost": "Thêm lượt gọi và thời gian",
+        "id": "D4"
+      },
+      {
+        "alternative": "Bộ kiểm tự động chạy thật",
+        "choice": "Người soạn đề xuất smoke do người vận hành chạy, chủ sở hữu xem",
+        "cost": "Cần thao tác tay",
+        "id": "D5"
+      },
+      {
+        "alternative": "Hoãn thực hiện và giữ bằng chứng đến khi có môi trường phát triển phù hợp.",
+        "choice": "Đề xuất để chủ sở hữu duyệt: giao Codex sửa năm đường dẫn trong bản sao lab trên Mac. REPLY-649fcd01cf1c4110bdb5318f96913855 chỉ chọn lập đề xuất. Chủ sở hữu sẽ quyết định quyền sửa ở bản này. Giữ kiến trúc A và đúng Task 4 của bản 1.",
+        "cost": "Lượt phát triển đầu do Codex thực hiện; chỉ lượt bài học đủ biên nhận mới được tính là OneCrew tự chạy.",
+        "id": "D6"
+      },
+      {
+        "alternative": "Dừng và giữ toàn bộ bằng chứng có sẵn.",
+        "choice": "Cửa sổ kế tiếp do chủ sở hữu cấp qua REPLY-b3beb2a5c65449e6a879a8dd50f76012. Nguồn: TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610 bản 5 SHA eb15624bb008fd4b62c4878df1d021d4324d47a4b958e0d65d7656746ec2c255. Giữ tất cả biên nhận cũ, chỉ sửa và soát năm đường dẫn của lab.",
+        "cost": "6 lượt tổng: 1 advisor và tối đa 5 lượt còn lại. Tối đa 120 phút. Bài học cần duyệt riêng.",
+        "id": "D7"
+      }
+    ],
+    "items": [
+      {
+        "id": "I1",
+        "milestone": "M1",
+        "source": "D4",
+        "tier": "must",
+        "title": "Viết kiểm thử với Docker và model giả: cổng duyệt, quyền sở hữu, lưu bền, ngắt, dọn dẹp; ít nhất một test thật sự chạy, giữ nguyên test cũ"
+      },
+      {
+        "id": "I2",
+        "milestone": "M1",
+        "source": "D2",
+        "tier": "must",
+        "title": "Kiểm duyệt và baseline trước khi chi; thêm nhánh khoá POSIX, giữ hành vi Windows"
+      },
+      {
+        "id": "I3",
+        "milestone": "M1",
+        "source": "D6",
+        "tier": "must",
+        "title": "Codex thực hiện phần phát triển ban đầu tại bản sao lab trên Mac trong đúng năm đường dẫn, có diff và kết quả kiểm thử."
+      },
+      {
+        "id": "I4",
+        "milestone": "M1",
+        "source": "D3",
+        "tier": "must",
+        "title": "Dùng ảnh và đăng nhập Claude sẵn có; thiếu hoặc không khớp thì từ chối, không tự dựng hay đổi cách tính phí"
+      },
+      {
+        "id": "I5",
+        "milestone": "M2",
+        "source": "D7",
+        "tier": "must",
+        "title": "Reviewer độc lập kiểm khả năng truy nguồn, bảo toàn sự kiện khi luồng lỗi và xác minh ca từ chối dùng bằng chứng của lượt khác."
+      },
+      {
+        "id": "I6",
+        "milestone": "M3",
+        "source": "D6",
+        "tier": "must",
+        "title": "Người vận hành gọi CLI OneCrew theo plan bài thử được duyệt riêng, kiểm từ chối trước duyệt và khóa trên Mac, rồi chạy Task 4 trong lesson-1.1 tại commit đã ghim. OneCrew tự tạo container, chạy hai vai, xuất lịch sử sau dọn dẹp. Chủ sở hữu xem biên nhận."
+      }
+    ],
+    "milestones": [
+      {
+        "covers": [
+          "O1",
+          "O2",
+          "O3"
+        ],
+        "id": "M1",
+        "max_repairs": 1,
+        "mode": "once",
+        "title": "Kiểm thử cục bộ đạt với số test khác 0",
+        "verifier": {
+          "config": {
+            "argv": [
+              "python3",
+              "-B",
+              "-c",
+              "import sys,unittest; s=unittest.defaultTestLoader.discover('tests',pattern='test_v2_local_docker.py'); r=unittest.TextTestRunner(verbosity=2).run(s); print('tests_run',r.testsRun,'skipped',len(r.skipped)); sys.exit(0 if r.wasSuccessful() and r.testsRun>len(r.skipped) else 1)"
+            ],
+            "cwd": null,
+            "max_minutes": 15
+          },
+          "type": "command"
+        }
+      },
+      {
+        "covers": [
+          "O1",
+          "O2",
+          "O3"
+        ],
+        "id": "M2",
+        "max_repairs": 1,
+        "mode": "once",
+        "title": "Người soát độc lập xác nhận sản phẩm",
+        "verifier": {
+          "config": {
+            "auth": "subscription",
+            "criteria": [
+              {
+                "id": "R1",
+                "question": "Are latest owner approval, revision and exact baseline checked before any Docker or model call? Cite file:line; fail if any path spends first."
+              },
+              {
+                "id": "R2",
+                "question": "Are source and git read-only, tasks isolated, and only the authorized Claude login volume exposed, with no Docker socket, host home or API billing credential? Cite file:line; fail if either source is writable, unauthorized credentials or mounts are exposed, or a secret is stored."
+              },
+              {
+                "id": "R3",
+                "question": "Are the original public assignment and response bound to the same immutable task, actual reserved attempt, session and role call before and after removal, including replay and malformed stream? Check timing provenance, missing models, shell-independent test evidence and refusal of a foreign receipt. Cite lines. Fail if public exchanges can be lost, synthesized or borrowed."
+              },
+              {
+                "id": "R4",
+                "question": "Does the Docker path avoid instantiating the Windows native executor, and are Windows locking and other modes unchanged unless Docker is chosen? Cite file:line; fail if the Docker path instantiates the Windows native executor or a default route changes."
+              },
+              {
+                "id": "R5",
+                "question": "Do tests exercise refusal, ownership, persistence, interrupted/malformed streams, cleanup failures and cross-attempt substitution with existing tests unchanged? Report the cases visible in the diff. M1 must separately provide a current command receipt with nonzero passing tests on the exact reviewed artifact; both receipts are required for acceptance. Fail if a required case is missing or an existing test was changed."
+              }
+            ],
+            "max_minutes": 10,
+            "model": "claude-opus-5-5",
+            "provider": "claude"
+          },
+          "type": "reviewer"
+        }
+      },
+      {
+        "covers": [
+          "O1",
+          "O4"
+        ],
+        "id": "M3",
+        "max_repairs": 1,
+        "mode": "once",
+        "title": "Chủ sở hữu xem được lượt thí điểm thật và lịch sử",
+        "verifier": {
+          "config": {},
+          "type": "owner-manual"
+        }
+      }
+    ],
+    "non_goals": [
+      "Triển khai dịch vụ, push, áp vào bản gốc",
+      "Quyền thường trực hoặc tính phí API",
+      "Ghi mã nguồn trong container, chạy song song",
+      "Tự chạy lại lượt mơ hồ hoặc tự phục hồi",
+      "Chuyển bộ điều khiển chạy nền hay bộ giám sát Windows",
+      "Dùng launcher bên ngoài hoặc command verifier đóng vai worker",
+      "Cam kết dịch vụ nhiều người thuê đã gia cố"
+    ],
+    "options": {
+      "items": [
+        {
+          "cost": "Vừa; nằm trong năm đường dẫn đề xuất",
+          "evidence": [
+            "onecrew/v2/engine_cli.py:64-71",
+            "onecrew/v2/engine.py:1464",
+            "onecrew/v2/executors.py:355"
+          ],
+          "id": "A",
+          "risk": "Có thể lộ phụ thuộc nền tảng khác; khi đó dừng và xin sửa plan",
+          "strengths": [
+            "Không cần chuyển bộ điều khiển chạy nền hay bộ giám sát",
+            "Chế độ cũ giữ nguyên"
+          ],
+          "summary": "Tiếp tục sửa trong năm đường dẫn của bản sao Mac. OneCrew ghi và mở lại trao đổi theo đúng task, attempt và phiên sau khi xóa container.",
+          "unknowns": [],
+          "weaknesses": [
+            "Cần nhánh khoá cho Mac",
+            "Chưa tự phục hồi sau sự cố"
+          ]
+        },
+        {
+          "cost": "Hoãn nghiệm thu",
+          "evidence": [
+            "onecrew/v2/executors.py:362",
+            "onecrew/runner.py:177"
+          ],
+          "id": "B",
+          "risk": "Thời hạn công việc có thể hết trong khi chờ.",
+          "strengths": [
+            "Chưa dùng thêm nguồn lực"
+          ],
+          "summary": "Hoãn xây runner, giữ nguyên job đang chờ và các biên nhận.",
+          "unknowns": [],
+          "weaknesses": [
+            "Chưa có runner cho Mac"
+          ]
+        }
+      ],
+      "reason": "Máy Mac có Docker và bản sao của lab. Codex có thể xây runner trong phạm vi này, sau đó quan sát một task thật do OneCrew khởi chạy.",
+      "recommended": "A"
+    },
+    "origin": {
+      "at": "2026-12-03T14:30:34.679895+00:00",
+      "by": "owner",
+      "quote": "có nghĩa xài trực tiếp docker ở máy local sau đó dùng one-crew tạo plan sau đó đẩy vào docker container để làm\nok, hãy tạo lab để làm đi\nvậy tiếp tục đi"
+    },
+    "output": [
+      "O1: Thiếu duyệt, duyệt cũ hoặc sai baseline bị từ chối trước Docker và model; mỗi attempt chỉ khởi chạy một lần; khoá chạy được trên Mac, giữ hành vi Windows.",
+      "O2: Executor Docker tự chọn, một container mỗi attempt, cách ly theo task, nguồn và git chỉ đọc, chỉ gắn đăng nhập Claude được phép, chỉ xoá container của đúng attempt.",
+      "O3: Trao đổi công khai gốc gồm SubagentHandback, kết quả công cụ, mã vai và lượt chạy, model quan sát được, phán quyết, dọn dẹp được lưu bền và đọc theo task ID.",
+      "O4: Task 4 trong lesson-1.1 tại commit 91dba681fb90e3cde4460030c6222bae93f64fe3, đúng như bản 1. OneCrew quản lý lượt thử. Sau khi xóa container, mở lịch sử nguyên văn theo task. Đối chiếu executor 4/4, reviewer 49/49, main 49/49 từ chính lượt này. Lượt nghiệm thu bao gồm thử từ chối và khóa trên Mac."
+    ],
+    "owner_gate": {
+      "acceptance": "visible",
+      "amendments": "approve-all"
+    },
+    "preconditions": [
+      {
+        "args": {
+          "path": "onecrew/v2/engine_cli.py"
+        },
+        "check": "path_exists",
+        "id": "P1",
+        "why": "Nơi nối chế độ tự chọn"
+      },
+      {
+        "args": {
+          "path": "onecrew/v2/plan_binding.py"
+        },
+        "check": "path_exists",
+        "id": "P2",
+        "why": "Nơi kiểm duyệt và revision"
+      },
+      {
+        "args": {
+          "path": "onecrew/locking_core.py"
+        },
+        "check": "path_exists",
+        "id": "P3",
+        "why": "Nơi thêm nhánh khoá cho Mac"
+      }
+    ],
+    "presentation": {
+      "acceptance_steps": [
+        "Sau khi xóa container, bạn có mở đúng lời giao và lời trả của cùng task, attempt và session, thấy kết quả 4/49/49, thấy bằng chứng của lượt khác bị từ chối và hai biên nhận M1, M2 trỏ cùng bản mã không?"
+      ],
+      "guard": "Kiểm duyệt trước khi chi; mã nguồn chỉ đọc; chỉ xoá container của đúng lượt; thiếu bằng chứng thì không báo đạt; cần sửa ngoài phạm vi thì giữ bằng chứng và dừng. Giữ lại lời trao đổi đã nhận trước dòng lỗi, ghi rõ khi thiếu giờ nguồn hoặc thiếu model. Đối chiếu bằng chứng test trong môi trường Python sạch.",
+      "not_doing": "Không triển khai dịch vụ, không đẩy mã, không sửa bản gốc, không cấp quyền lâu dài, không trả tiền theo lượt gọi, không tự chạy lại.",
+      "request": "Hoàn thiện runner để có thể mở lại đúng lời giao và lời trả của lượt Task 4 đã xóa container. Cửa sổ nối tiếp bản 5 của runner.",
+      "risk": [
+        "Lượt xây phần mềm đầu do Codex thực hiện. Chỉ lượt bài học sau đó mới kiểm chứng khả năng tự chạy của OneCrew.",
+        "Máy Mac có thể còn chỗ chưa tương thích; khi đó dừng và xin duyệt sửa kế hoạch.",
+        "Container cần mạng và dùng đăng nhập gói thuê bao; chỉ phù hợp phòng thử riêng một người.",
+        "Bị tắt ngang có thể để sót container, cần xoá tay.",
+        "Lượt thật dùng hạn mức gói thuê bao.",
+        "Root cũ đã hết hạn. Lượt đã dùng và bằng chứng cũ được lưu riêng; cửa sổ tiếp tục chỉ dùng tối đa 6 lượt kể cả advisor."
+      ],
+      "user_sees": [
+        "Bạn xem được phần mã Codex đã sửa và một mã việc riêng cho bài học do OneCrew chạy.",
+        "Chưa duyệt hoặc kế hoạch đã đổi thì bị từ chối trước khi tốn lượt gọi AI.",
+        "Lịch sử cho thấy ai được giao gì, trả lời gì, kiểm thử và kết luận ra sao.",
+        "Container đã xoá vẫn xem lại được lịch sử theo mã việc.",
+        "Người vận hành kiểm cả trường hợp từ chối và khóa trên máy Mac trước khi xem kết quả bài học.",
+        "Biên nhận đối chiếu task, attempt, session, nguồn giờ và container; lượt khác hoặc biên nhận sai liên kết phải bị từ chối."
+      ]
+    },
+    "profile_version": null,
+    "schema_version": 2,
+    "scope": {
+      "neutral": [],
+      "owned": [
+        "onecrew/v2/docker_executor.py",
+        "onecrew/v2/engine_cli.py",
+        "onecrew/v2/executors.py",
+        "onecrew/locking_core.py",
+        "tests/test_v2_local_docker.py"
+      ]
+    },
+    "size": "M",
+    "solution_ref": {
+      "id": "SOL-425423c8df834992a3fae752b2a25153",
+      "revision": "fb686aa327226774bc545c202b742da4ae2ce57844f0493deb20bd7e2f70d96b"
+    },
+    "stop": {
+      "max_repairs_total": 8,
+      "max_stuck": 3
+    },
+    "title": "Sửa lịch sử theo đúng lượt Docker và nghiệm thu Task 4 sau khi xóa container",
+    "understanding": {
+      "assumptions": [
+        {
+          "evidence": "onecrew/runner.py:177",
+          "text": "Bộ điều khiển chạy nền từ chối máy không phải Windows"
+        },
+        {
+          "evidence": "onecrew/locking_core.py:9",
+          "text": "Khoá hiện nhập msvcrt nên cần nhánh cho Mac"
+        },
+        {
+          "evidence": "onecrew/v2/engine_cli.py:64-71",
+          "text": "Có đường điều phối engine tiền cảnh tự chọn"
+        },
+        {
+          "evidence": "onecrew/v2/engine.py:1464",
+          "text": "Đường tiền cảnh đi qua step"
+        },
+        {
+          "evidence": "onecrew/v2/engine.py:1041",
+          "text": "Executor phải tự kết toán attempt và trả artifact cùng biên nhận"
+        },
+        {
+          "evidence": "onecrew/v2/plan_binding.py:19",
+          "text": "Kiểm duyệt từ chối root chưa duyệt hoặc revision cũ"
+        }
+      ],
+      "confidence": "medium",
+      "no_unknowns_because": "Đủ để so A và B: bộ chạy nền chỉ hỗ trợ Windows (runner.py:177, locking_core.py:9); có đường step tiền cảnh tự chọn (engine_cli.py:64-71, engine.py:1464).",
+      "restated_goal": "Hoàn thiện runner để có thể mở lại đúng lời giao và lời trả của lượt Task 4 đã xóa container. Cửa sổ nối tiếp bản 5 của runner.",
+      "target": {
+        "paths": [
+          "onecrew/v2/engine_cli.py",
+          "onecrew/v2/executors.py",
+          "onecrew/v2/engine.py",
+          "onecrew/v2/plan_binding.py",
+          "onecrew/locking_core.py"
+        ],
+        "ref": "fcbe7a274a7b66011f6f7530e13b28b01e2b9f47",
+        "repo": "."
+      },
+      "unknowns": []
+    }
+  },
+  "plan": "local-docker-runner-r5-cont",
+  "revision": 1
+}

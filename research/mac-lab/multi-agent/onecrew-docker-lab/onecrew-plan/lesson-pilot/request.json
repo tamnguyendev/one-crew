@@ -1,0 +1,37 @@
+{
+  "id": "REQ-8444d1ec9c2e4ade911504ddd826c920",
+  "task_id": "TASK-a945e22d3c014736a4eb7f6967ea7d8e",
+  "revision": "c05e5707b0c8902c4ae808ff973b94edde13ad6db4df8c5024a009b8858fec6c",
+  "previous_revision": null,
+  "version": 1,
+  "state": "pending",
+  "created_at": "2026-12-03T15:48:11.837881+00:00",
+  "updated_at": "2026-12-03T15:48:11.837881+00:00",
+  "question": {
+    "action": {
+      "parameters": {
+        "plan_revision": 1,
+        "plan_sha": "201572f09f58f72db7eec961e1544a180ef87702d087c37915bf658e24380f4e",
+        "selector": "plan-ns:lesson4-docker-pilot"
+      },
+      "type": "plan.owner_review"
+    },
+    "impact": "Dùng image đã ghim, volume đăng nhập Claude của lab, executor và reviewer. Không sửa nguồn.",
+    "options": [
+      {
+        "id": "approve_A",
+        "label": "Duyệt lượt bài học"
+      },
+      {
+        "id": "revise",
+        "label": "Yêu cầu sửa kế hoạch trước khi triển khai"
+      }
+    ],
+    "question": "Cho phép chạy một lượt Task 4 chỉ đọc trên bản sao lesson-1.1 bằng runner OneCrew trong Docker local?",
+    "reason": "Đây là quyền chạy trên repo bài học, tách khỏi quyền Codex sửa runner.",
+    "recommendation": "approve_A",
+    "schema_version": 1
+  },
+  "answer": null,
+  "action_applied": false
+}

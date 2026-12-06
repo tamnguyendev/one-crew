@@ -1,0 +1,154 @@
+TRÌNH: local-docker-runner — bản 3/3, trạng thái proposed
+Tiêu đề: «Codex xây runner trên Mac, OneCrew chạy Task 4 của lesson-1.1 trong Docker»
+Dự án: /Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner
+Bản đã duyệt: 1
+Sha bản: 543cd221bf3ac4595dc666b4b0d8b10ecc49de39cd8b0fbb566e564e4de94ea7
+Mã việc: TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610
+Cần bạn làm: trả lời câu hỏi
+cần bạn duyệt vì: phạm vi / phương án / bản 2 trước đó còn chờ bạn duyệt
+
+ĐỔI SO VỚI BẢN ĐÃ DUYỆT (bản 1 → bản 3)
+Lý do amend: «Làm rõ theo advisor: cùng Task 4 của lesson-1.1, cùng commit và hai vai. Chọn lập đề xuất chưa
+    cấp quyền cho Codex viết mã.»
+Người sửa: gpt-6
+  - decisions[D6]: thêm «{"alternative": "Hoãn thực hiện và giữ bằng chứng đến khi có môi trường phát triển
+      phù hợp.", "choice": "Đề xuất để chủ sở hữu duyệt: giao Codex sửa năm đường dẫn trong bản sao lab trên
+      Mac. REPLY-649fcd01cf1c4110bdb5318f96913855 chỉ chọn lập đề xuất. Chủ sở hữu sẽ quyết định quyền sửa ở
+      bản này. Giữ kiến trúc A và đúng Task 4 của bản 1.", "cost": "Lượt phát triển đầu do Codex thực hiện;
+      chỉ lượt bài học đủ biên nhận mới được tính là OneCrew tự chạy.", "id": "D6"}»
+  - items[I3].source: đổi «D2» → «D6»
+  - items[I3].title: đổi «Viết executor Docker tiền cảnh tự chọn, nối vào step, thêm đọc lịch sử theo task ID»
+      → «Codex thực hiện phần phát triển ban đầu tại bản sao lab trên Mac trong đúng năm đường dẫn, có diff và
+      kết quả kiểm thử.»
+  - items[I6].source: đổi «D5» → «D6»
+  - items[I6].title: đổi «Người vận hành chạy smoke Task 4 theo plan thử được duyệt riêng, gồm thử từ chối và
+      khoá trên máy cục bộ; chủ sở hữu xem biên nhận» → «Chạy lại đúng Task 4 trong lesson-1.1 tại commit
+      91dba681fb90e3cde4460030c6222bae93f64fe3 bằng OneCrew. Giữ cùng hai vai, cùng mốc 4/4 và hai lần 49/49.
+      Xuất lịch sử của lượt mới theo task và attempt sau khi xóa container.»
+  - options.items[A].summary: đổi «Bộ thực thi Docker cục bộ riêng, chạy tiền cảnh, tự chọn; không khởi tạo bộ
+      chạy gốc Windows.» → «Codex viết phiên bản đầu của runner Docker trên Mac, trong bản sao OneCrew của
+      lab. Khi runner sẵn sàng, OneCrew nhận task bài học, chạy hai subagent trong container chỉ đọc và xuất
+      lịch sử theo mã task.»
+  - options.items[B].cost: đổi «Lớn; phải lập lại phạm vi, kiểm thử và trần trước khi làm» → «Hoãn nghiệm thu»
+  - options.items[B].risk: đổi «Hỏng chế độ hiện hữu hoặc vẫn không chạy được trên Mac» → «Thời hạn công việc
+      có thể hết trong khi chờ.»
+  - options.items[B].strengths: bỏ «Có thể tái dùng phần dừng và tiếp tục»
+  - options.items[B].strengths: thêm «Chưa dùng thêm nguồn lực»
+  - options.items[B].summary: đổi «Mở rộng bộ nối Windows sẵn có để thêm nền Docker.» → «Hoãn xây runner, giữ
+      nguyên job đang chờ và các biên nhận.»
+  - options.items[B].weaknesses: bỏ «Gắn với Windows»
+  - options.items[B].weaknesses: bỏ «Đụng chế độ đang chạy»
+  - options.items[B].weaknesses: thêm «Chưa có runner cho Mac»
+  - options.reason: đổi «Đề xuất, chưa được chọn: A tách khỏi bộ chạy Windows, dùng lại task, attempt và
+      duyệt, thay đổi hẹp và gỡ được.» → «Máy Mac có Docker và bản sao của lab. Codex có thể xây runner trong
+      phạm vi này, sau đó quan sát một task thật do OneCrew khởi chạy.»
+  - output: bỏ «O4: Lượt thật trên Task 4 có biên nhận mới, đối chiếu với mốc kỳ vọng; nguồn và git gốc không
+      đổi.»
+  - output: thêm «O4: Task 4 trong lesson-1.1 tại commit 91dba681fb90e3cde4460030c6222bae93f64fe3, đúng như
+      bản 1. OneCrew quản lý lượt thử. Sau khi xóa container, mở lịch sử nguyên văn theo task. Đối chiếu
+      executor 4/4, reviewer 49/49, main 49/49 từ chính lượt này.»
+  - presentation.acceptance_steps: bỏ «Sau lượt thử thật và khi container Docker đã xoá, bạn có xem lại được
+      đúng phân công, câu trả lời và kết luận của lượt này, thấy kết quả đo mới so với mốc “1.000 VND”, 4/4 và
+      49/49 (lệch thì ghi rõ), còn bài học gốc không đổi, và việc chưa duyệt đã bị từ chối không?»
+  - presentation.acceptance_steps: thêm «Sau khi xóa container, bạn có thể mở mã việc và đọc lại lời giao, lời
+      trả của hai vai cùng kết quả bốn bài kiểm thử của người làm và bốn mươi chín bài của cả người soát lẫn
+      người điều phối không?»
+  - presentation.request: đổi «Để OneCrew đưa một việc chỉ đọc theo kế hoạch đã duyệt vào container Docker
+      trên máy bạn, rồi xoá container và giữ lịch sử.» → «Codex viết runner đầu tiên trên bản sao lab trên
+      Mac. OneCrew dùng runner đó để thực hiện lại bài số bốn về định dạng tiền trong cùng dự án bài học và
+      lưu lại kết quả.»
+  - presentation.risk: bỏ «Chế độ này chưa tồn tại; đợt xây dựng đầu cần máy mà OneCrew đang hỗ trợ.»
+  - presentation.risk: thêm «Lượt xây phần mềm đầu do Codex thực hiện. Chỉ lượt bài học sau đó mới kiểm chứng
+      khả năng tự chạy của OneCrew.»
+  - presentation.user_sees: bỏ «Chỉ dùng container Docker khi được chọn rõ.»
+  - presentation.user_sees: thêm «Bạn xem được phần mã Codex đã sửa và một mã việc riêng cho bài học do
+      OneCrew chạy.»
+  - solution_ref.id: đổi «SOL-fc2109c356564c2da7c18489aadfcdda» → «SOL-06785d54b7b14807827ea4f8ac1c6a5c»
+  - solution_ref.revision: đổi «cea0fa5ccbd25cec341ab9b54756513ad77b52cd41083159af777c444258d1bf» →
+      «dc553b3c683110bc523e29ae6513808b7f3cd54560bd95208bc61869eb350bf0»
+  - title: đổi «OneCrew chạy việc chỉ đọc trong container Docker cục bộ theo plan đã duyệt» → «Codex xây
+      runner trên Mac, OneCrew chạy Task 4 của lesson-1.1 trong Docker»
+  - understanding.restated_goal: đổi «Mục tiêu của chủ sở hữu: dùng Docker cục bộ, OneCrew tạo plan rồi đưa
+      việc vào container Docker làm. Đề xuất của người soạn: thí điểm chỉ đọc có giới hạn, bộ thực thi tự
+      chọn, kiểm đúng plan đã duyệt và bản gốc, lưu bằng chứng theo việc và lượt chạy.» → «Codex viết phiên
+      bản đầu của runner Docker trên Mac, trong bản sao OneCrew của lab. Khi runner sẵn sàng, OneCrew nhận
+      task bài học, chạy hai subagent trong container chỉ đọc và xuất lịch sử theo mã task.»
+Ảnh hưởng: mốc chạy tiếp được trên bản đã duyệt: M1, M2, M3; mốc chờ bản mới được duyệt: không có
+Ước lượng công thực thi ban đầu: chưa có dữ liệu; công còn lại: chưa có dữ liệu (chưa hiệu chỉnh).
+Các lượt lệnh được đo · Thực thi: chưa đo được; chờ: chưa đo được; deadline: chưa đặt.
+Thời điểm hoàn thành dự kiến: chưa xác định; tổng công không phải thời gian lịch khi chạy song song hoặc chờ.
+
+1. Yêu cầu
+  Codex viết runner đầu tiên trên bản sao lab trên Mac. OneCrew dùng runner đó để thực hiện lại bài số bốn về
+      định dạng tiền trong cùng dự án bài học và lưu lại kết quả.
+  Mục tiêu bản 1 (nguồn chưa rõ): có nghĩa xài trực tiếp docker ở máy local sau đó dùng one-crew tạo plan sau
+      đó đẩy vào docker container để làm ok, hãy tạo lab để làm đi vậy tiếp tục đi
+  Bản sửa chưa rõ nguồn lời chủ: 2, 3
+  Mục đổi tên so với bản 1: I3 (Codex thực hiện phần phát triển ban đầu tại bản sao lab trên Mac trong đúng
+      năm đường dẫn, có diff và kết quả kiểm thử.), I6 (Chạy lại đúng Task 4 trong lesson-1.1 tại commit
+      91dba681fb90e3cde4460030c6222bae93f64fe3 bằng OneCrew. Giữ cùng hai vai, cùng mốc 4/4 và hai lần 49/49.
+      Xuất lịch sử của lượt mới theo task và attempt sau khi xóa container.)
+  Không làm: Không triển khai dịch vụ, không đẩy mã, không sửa bản gốc, không cấp quyền lâu dài, không trả
+      tiền theo lượt gọi, không tự chạy lại.
+  Giữ nguyên: Kiểm duyệt trước khi chi; mã nguồn chỉ đọc; chỉ xoá container của đúng lượt; thiếu bằng chứng
+      thì không báo đạt; cần sửa ngoài phạm vi thì giữ bằng chứng và dừng.
+
+2. Kết quả bàn giao
+  Bạn sẽ thấy:
+    1. Bạn xem được phần mã Codex đã sửa và một mã việc riêng cho bài học do OneCrew chạy.
+    2. Chưa duyệt hoặc kế hoạch đã đổi thì bị từ chối trước khi tốn lượt gọi AI.
+    3. Lịch sử cho thấy ai được giao gì, trả lời gì, kiểm thử và kết luận ra sao.
+    4. Container đã xoá vẫn xem lại được lịch sử theo mã việc.
+  Theo acceptance:
+  O1 chưa có «O1: Thiếu duyệt, duyệt cũ hoặc sai baseline bị từ chối trước Docker và model; mỗi attempt chỉ
+      khởi chạy một lần; khoá chạy được trên Mac, giữ hành vi Windows.» — task: M1 testcase-đã-đặc-tả, M2
+      testcase-đã-đặc-tả, M3 testcase-đã-đặc-tả
+      mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+      mốc M2 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+      mốc M3 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+  O2 chưa có «O2: Executor Docker tự chọn, một container mỗi attempt, cách ly theo task, nguồn và git chỉ đọc,
+      chỉ gắn đăng nhập Claude được phép, chỉ xoá container của đúng attempt.» — task: M1 testcase-đã-đặc-tả,
+      M2 testcase-đã-đặc-tả
+      mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+      mốc M2 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+  O3 chưa có «O3: Trao đổi công khai gốc gồm SubagentHandback, kết quả công cụ, mã vai và lượt chạy, model
+      quan sát được, phán quyết, dọn dẹp được lưu bền và đọc theo task ID.» — task: M1 testcase-đã-đặc-tả, M2
+      testcase-đã-đặc-tả
+      mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+      mốc M2 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+  O4 chưa có «O4: Task 4 trong lesson-1.1 tại commit 91dba681fb90e3cde4460030c6222bae93f64fe3, đúng như bản 1.
+      OneCrew quản lý lượt thử. Sau khi xóa container, mở lịch sử nguyên văn theo task. Đối chiếu executor
+      4/4, reviewer 49/49, main 49/49 từ chính lượt này.» — task: M3 testcase-đã-đặc-tả
+      mốc M3 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+  Mốc:
+  M1 pending · chưa có verdict · trạng thái task: testcase-đã-đặc-tả · nguồn: mốc M1 testcase-đã-đặc-tả:
+      testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+  M2 pending · chưa có verdict · trạng thái task: testcase-đã-đặc-tả · nguồn: mốc M2 testcase-đã-đặc-tả:
+      testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+  M3 pending · chưa có verdict · trạng thái task: testcase-đã-đặc-tả · nguồn: mốc M3 testcase-đã-đặc-tả:
+      testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+
+3. Rủi ro
+  - (tác giả ghi) Lượt xây phần mềm đầu do Codex thực hiện. Chỉ lượt bài học sau đó mới kiểm chứng khả năng tự
+    chạy của OneCrew.
+  - (tác giả ghi) Máy Mac có thể còn chỗ chưa tương thích; khi đó dừng và xin duyệt sửa kế hoạch.
+  - (tác giả ghi) Container cần mạng và dùng đăng nhập gói thuê bao; chỉ phù hợp phòng thử riêng một người.
+  - (tác giả ghi) Bị tắt ngang có thể để sót container, cần xoá tay.
+  - (tác giả ghi) Lượt thật dùng hạn mức gói thuê bao.
+  - độ tin cậy của hiểu yêu cầu: medium
+  Ngân sách: 90 lần gọi, 120 phút
+
+4. Cách nghiệm thu
+  1. Sau khi xóa container, bạn có thể mở mã việc và đọc lại lời giao, lời trả của hai vai cùng kết quả bốn
+     bài kiểm thử của người làm và bốn mươi chín bài của cả người soát lẫn người điều phối không?
+  Việc của bạn bây giờ: trả lời câu hỏi
+
+5. Bằng chứng còn thiếu
+  O1 chưa có: mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào; mốc M2
+      testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào; mốc M3
+      testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+  O2 chưa có: mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào; mốc M2
+      testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+  O3 chưa có: mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào; mốc M2
+      testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào
+  O4 chưa có: mốc M3 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 3), chưa chạy kiểm lần nào

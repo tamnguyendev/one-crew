@@ -1,0 +1,37 @@
+{
+  "id": "REQ-0669945dba754c299bde02ca0b7fb2a3",
+  "task_id": "TASK-89ac73b5854046f68a595cece0c7250c",
+  "revision": "7f610c59533eb9ebf61de010006fd1f663914ef0cb63c872bd461a97d9682031",
+  "previous_revision": null,
+  "version": 1,
+  "state": "pending",
+  "created_at": "2026-12-04T04:41:08.055173+00:00",
+  "updated_at": "2026-12-04T04:41:08.055173+00:00",
+  "question": {
+    "action": {
+      "parameters": {
+        "plan_revision": 1,
+        "plan_sha": "8f72dd98322f4d4be348689b7a1f720788cb50b77ac7d79d404d5b3b68e849d6",
+        "selector": "plan-ns:tong-hop-he-thong-docker"
+      },
+      "type": "plan.owner_review"
+    },
+    "impact": "Tối đa 60 lượt gọi trong 600 phút; Claude viết, Sonnet đọc, Codex gpt-6.2-sol review chỉ đọc tối đa 3 vòng. Chỉ sửa bản sao sandbox. Duyệt không cấp quyền phát triển runner hoặc tự thay model.",
+    "options": [
+      {
+        "id": "approve_A",
+        "label": "Duyệt phương án A của bản 1"
+      },
+      {
+        "id": "revise",
+        "label": "Yêu cầu sửa plan"
+      }
+    ],
+    "question": "Bạn duyệt phương án A của bản 1 để chạy lại tong-hop-he-thong trên nguồn đã ghim trong Docker khi runner đáp ứng đủ điều kiện, hay muốn sửa plan?",
+    "reason": "Đây là một lượt mới trên nguồn ISX-AI thật. Chủ dự án duyệt mục tiêu và giới hạn trước khi chạy.",
+    "recommendation": "approve_A",
+    "schema_version": 1
+  },
+  "answer": null,
+  "action_applied": false
+}

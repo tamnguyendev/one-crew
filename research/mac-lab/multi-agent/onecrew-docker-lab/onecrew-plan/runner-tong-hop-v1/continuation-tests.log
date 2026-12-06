@@ -1,0 +1,45 @@
+test_changed_handoff (tests.test_synthesis_repair.RepairHistory.test_changed_handoff) ... ok
+test_extra_model_call (tests.test_synthesis_repair.RepairHistory.test_extra_model_call) ... ok
+test_out_of_scope_line (tests.test_synthesis_repair.RepairHistory.test_out_of_scope_line) ... ok
+test_repair (tests.test_synthesis_repair.RepairHistory.test_repair) ... ok
+test_stale_review (tests.test_synthesis_repair.RepairHistory.test_stale_review) ... ok
+test_wrong_diff (tests.test_synthesis_repair.RepairHistory.test_wrong_diff) ... ok
+test_agent_model_must_be_observed (tests.test_docker_synthesis_history.History.test_agent_model_must_be_observed) ... ok
+test_cross_attempt_rejected (tests.test_docker_synthesis_history.History.test_cross_attempt_rejected) ... ok
+test_export_after_removal (tests.test_docker_synthesis_history.History.test_export_after_removal) ... ok
+test_failed_m2_and_changed_artifact_rejected (tests.test_docker_synthesis_history.History.test_failed_m2_and_changed_artifact_rejected) ... ok
+test_forwarded_notice_cannot_be_a_file (tests.test_docker_synthesis_history.History.test_forwarded_notice_cannot_be_a_file) ... ok
+test_missing_brief_and_duplicate_call_id (tests.test_docker_synthesis_history.History.test_missing_brief_and_duplicate_call_id) ... ok
+test_missing_file_held_before_removal (tests.test_docker_synthesis_history.History.test_missing_file_held_before_removal) ... ok
+test_stale_review_even_with_updated_file_hash (tests.test_docker_synthesis_history.History.test_stale_review_even_with_updated_file_hash) ... ok
+test_three_blocking_reviews_are_exportable_only_as_blocked (tests.test_docker_synthesis_history.History.test_three_blocking_reviews_are_exportable_only_as_blocked) ... ok
+test_approval_change_after_reservation_refuses_before_docker (tests.test_v2_local_docker.LocalDocker.test_approval_change_after_reservation_refuses_before_docker) ... ok
+test_clean_host_verification_failure_prevents_agent_launch (tests.test_v2_local_docker.LocalDocker.test_clean_host_verification_failure_prevents_agent_launch) ... ok
+test_cli_docker_path_does_not_construct_a_native_executor (tests.test_v2_local_docker.LocalDocker.test_cli_docker_path_does_not_construct_a_native_executor) ... ok
+test_default_listing_is_stable (tests.test_v2_local_docker.LocalDocker.test_default_listing_is_stable) ... ok
+test_dirty_source (tests.test_v2_local_docker.LocalDocker.test_dirty_source) ... ok
+test_failed_removal_is_held (tests.test_v2_local_docker.LocalDocker.test_failed_removal_is_held) ... ok
+test_handback_receipt_is_not_a_reply (tests.test_v2_local_docker.LocalDocker.test_handback_receipt_is_not_a_reply) ... ok
+test_history_survives_removal_and_replay (tests.test_v2_local_docker.LocalDocker.test_history_survives_removal_and_replay) ... ok
+test_interrupt_persists_partial_host_evidence_and_freezes_container (tests.test_v2_local_docker.LocalDocker.test_interrupt_persists_partial_host_evidence_and_freezes_container) ... ok
+test_interrupted_model_keeps_its_transcript (tests.test_v2_local_docker.LocalDocker.test_interrupted_model_keeps_its_transcript) ... ok
+test_lock_cross_process (tests.test_v2_local_docker.LocalDocker.test_lock_cross_process) ... ok
+test_missing_subscription (tests.test_v2_local_docker.LocalDocker.test_missing_subscription) ... ok
+test_other_container_is_never_removed (tests.test_v2_local_docker.LocalDocker.test_other_container_is_never_removed) ... ok
+test_preserves_long_unmodified_foreground_report (tests.test_v2_local_docker.LocalDocker.test_preserves_long_unmodified_foreground_report) ... ok
+test_reader_uses_host_stdout_excludes_other_sessions (tests.test_v2_local_docker.LocalDocker.test_reader_uses_host_stdout_excludes_other_sessions) ... ok
+test_real_pipe_checkpoints_valid_exchange_before_bad_row (tests.test_v2_local_docker.LocalDocker.test_real_pipe_checkpoints_valid_exchange_before_bad_row) ... ok
+test_rejects_swapped_session_task_and_settled_blob (tests.test_v2_local_docker.LocalDocker.test_rejects_swapped_session_task_and_settled_blob) ... ok
+test_reopen_requires_the_reserved_attempt_and_recorded_session (tests.test_v2_local_docker.LocalDocker.test_reopen_requires_the_reserved_attempt_and_recorded_session) ... ok
+test_save_failure_prevents_deletion (tests.test_v2_local_docker.LocalDocker.test_save_failure_prevents_deletion) ... ok
+test_source_and_observation_time_and_unknown_model (tests.test_v2_local_docker.LocalDocker.test_source_and_observation_time_and_unknown_model) ... ok
+test_stale (tests.test_v2_local_docker.LocalDocker.test_stale) ... ok
+test_timeout_records_partial_row_without_private_payload (tests.test_v2_local_docker.LocalDocker.test_timeout_records_partial_row_without_private_payload) ... ok
+test_unapproved (tests.test_v2_local_docker.LocalDocker.test_unapproved) ... ok
+test_windows_lock_keeps_legacy_byte_lock_calls (tests.test_v2_local_docker.LocalDocker.test_windows_lock_keeps_legacy_byte_lock_calls) ... ok
+test_wrong_commit (tests.test_v2_local_docker.LocalDocker.test_wrong_commit) ... ok
+
+----------------------------------------------------------------------
+Ran 40 tests in 43.745s
+
+OK

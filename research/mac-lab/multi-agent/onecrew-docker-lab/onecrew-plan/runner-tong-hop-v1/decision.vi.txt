@@ -1,0 +1,74 @@
+TRÌNH: runner-tong-hop-v1 — bản 2/2, trạng thái proposed
+Tiêu đề: «Nâng cấp runner Docker và mở lại hồ sơ tổng hợp sau khi xóa container»
+Dự án: /Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner
+Bản đã duyệt: chưa có
+Sha bản: 037b325c786aaf85ee7c301a4a2e418f6a3ac81dde2090a0dd9222b718c6df16
+Mã việc: TASK-e06c0937291446a587e4721581b4ae54
+Cần bạn làm: trả lời câu hỏi
+
+ĐỔI SO VỚI BẢN TRƯỚC (chưa có bản nào được duyệt) (bản 1 → bản 2)
+Lý do amend: «Để runtime kiểm toàn bộ ứng viên của workflow khi chạy test; bỏ danh sách inputs không tương
+    thích. Giữ mục tiêu, quyền và ngân sách.»
+Người sửa: gpt-6
+  - milestones[M1].verifier.config.inputs: bỏ «["onecrew", "tests", "plugins/onecrew"]»
+Ảnh hưởng: chưa mốc nào chạy được cho tới khi bản mới được duyệt
+
+1. Yêu cầu
+  Nâng cấp bản sao runner và plugin trong lab Mac để OneCrew thực thi plan A bản 1 của tong-hop-he-thong bằng
+      Docker rồi đọc được hồ sơ của chính lượt đã xóa container.
+  Mục tiêu bản 1 (nguồn chưa rõ): vậy lập plan riêng để nâng cấp runner Docker trong lab cho tôi duyệt đi. Sau
+      đó dùng plan A bản 1 chạy thật tong-hop-he-thong, xóa container rồi mở /onecrew xem lời giao, lời trả,
+      trich_12.md và review đúng bản cuối.
+  Bản sửa chưa rõ nguồn lời chủ: 2
+  Không làm: Giữ nguyên checkout chính và các kết quả lịch sử. Chỉ tạo ứng viên trong lab.
+
+2. Kết quả bàn giao
+  Bạn sẽ thấy:
+    1. Bốn tệp đọc chương, lời giao, lời trả và hai tài liệu cuối từ lượt Docker mới.
+    2. Kết luận soát gắn đúng hai tài liệu, đọc được khi container đã xóa.
+  Theo acceptance:
+  O1 chưa có «OneCrew ràng buộc đúng plan, revision, commit, task, attempt, phiên và container. Mỗi lượt dùng
+      bản sao ghi được, checkout Mac giữ nguyên. Sai revision, thiếu quyền, hoặc 2 lần khởi chạy cùng attempt
+      phải bị từ chối.» — task: M1 testcase-đã-đặc-tả
+      mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+  O2 chưa có «Bốn lượt Sonnet đọc chương 12–15 trả bốn tệp riêng; Claude tổng hợp, Codex gpt-6.2-sol chỉ đọc
+      review tối đa ba vòng. Lưu lời giao và lời trả công khai nguyên văn kể cả SubagentHandback, vai, model
+      quan sát được, mã gọi, đường dẫn và SHA-256 từng tệp. Đánh dấu thiếu nếu chỉ nhận thông báo chuyển
+      tiếp.» — task: M1 testcase-đã-đặc-tả
+      mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+  O3 chưa có «Giữ bộ kiểm nguồn tools/kiem_tong_hop.py nguyên vẹn; lưu đầu ra m1 và m2, báo cáo NV.md và từng
+      vòng. Phán quyết KHÔNG CHẶN của reviewer thật phải khớp SHA ghép do m2 tính trên đúng 00_TONG_QUAN.md và
+      16_dinh_chinh.md cuối. Nếu lead sửa sau review, kết luận cũ hết hiệu lực.» — task: M1 testcase-đã-đặc-tả
+      mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+  O4 chưa có «Trước khi xóa, ghi bền trên Mac và đọc kiểm lại bốn tệp, hai tài liệu cuối, trao đổi, review và
+      manifest. Thiếu tệp hoặc SHA sai thì giữ bằng chứng và báo lỗi. Chỉ xóa đúng container của attempt, ghi
+      biên nhận và xác minh container đó không còn.» — task: M1 testcase-đã-đặc-tả
+      mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+  O5 chưa có «Sau khi xóa, mở /onecrew trong Claude Code CLI, chọn đúng task, attempt, phiên và lượt chương
+      12; mở lời giao, lời trả, trich_12.md và review bản cuối. Kiểm thất bại khi đưa chứng cứ attempt khác
+      hoặc bản tài liệu cũ. Giữ hành vi pilot chỉ đọc cũ; kết quả thử bằng mẫu và bằng chứng của lượt thật
+      được ghi riêng.» — task: M2 testcase-đã-đặc-tả
+      mốc M2 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+  Mốc:
+  M1 pending · chưa có verdict · trạng thái task: testcase-đã-đặc-tả · nguồn: mốc M1 testcase-đã-đặc-tả:
+      testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+  M2 pending · chưa có verdict · trạng thái task: testcase-đã-đặc-tả · nguồn: mốc M2 testcase-đã-đặc-tả:
+      testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+
+3. Rủi ro
+  - (tác giả ghi) Hết hạn mức thuê bao hoặc thiếu model thì giữ bằng chứng và báo chặn.
+  - độ tin cậy của hiểu yêu cầu: medium
+  Ngân sách: 20 lần gọi, 180 phút
+
+4. Cách nghiệm thu
+  1. Sau khi xóa container, bạn mở được lời giao, lời trả, tệp chương 12 và báo cáo soát đúng bản cuối của
+     cùng lượt không?
+  Việc của bạn bây giờ: trả lời câu hỏi
+
+5. Bằng chứng còn thiếu
+  O1 chưa có: mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+  O2 chưa có: mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+  O3 chưa có: mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+  O4 chưa có: mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+  O5 chưa có: mốc M2 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 2), chưa chạy kiểm lần nào
+

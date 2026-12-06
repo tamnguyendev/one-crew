@@ -1,0 +1,11 @@
+{
+  "requested_model": "claude-sonnet-5-5",
+  "observed_models": [
+    "claude-sonnet-5-5"
+  ],
+  "auth_method": "claude.ai",
+  "response_sha256": "4c26d95162e04e007610d46e9ad52272dd4ae6c70af7cd7d4baea3bb15259df0",
+  "input_sha256": "e743beb77276a24a8ef423022fbf1fd620ec8e222297d2677ba237b85149128d",
+  "project_baseline": "fcbe7a274a7b66011f6f7530e13b28b01e2b9f47",
+  "purpose": "planning only via OneCrew tools-free provider transport"
+}

@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "plan": "runner-tong-hop-v1",
+  "anchor": "plan-ns:runner-tong-hop-v1",
+  "workflow_version": 1,
+  "capabilities": [
+    "namespaced-storage",
+    "finding-register",
+    "root-budget"
+  ],
+  "revision": 2,
+  "plan_sha": "037b325c786aaf85ee7c301a4a2e418f6a3ac81dde2090a0dd9222b718c6df16",
+  "status": "approved",
+  "pending_revision": null,
+  "anchor_task": "TASK-e06c0937291446a587e4721581b4ae54",
+  "waiting": {
+    "receipt_without_verdict": [],
+    "open_questions": [
+      "REQ-38d29add829c4dcb936975866e821f9a"
+    ],
+    "run_in_progress": []
+  },
+  "mode": "log",
+  "title": "Nâng cấp runner Docker và mở lại hồ sơ tổng hợp sau khi xóa container",
+  "output": [
+    "OneCrew ràng buộc đúng plan, revision, commit, task, attempt, phiên và container. Mỗi lượt dùng bản sao ghi được, checkout Mac giữ nguyên. Sai revision, thiếu quyền, hoặc 2 lần khởi chạy cùng attempt phải bị từ chối.",
+    "Bốn lượt Sonnet đọc chương 12–15 trả bốn tệp riêng; Claude tổng hợp, Codex gpt-6.2-sol chỉ đọc review tối đa ba vòng. Lưu lời giao và lời trả công khai nguyên văn kể cả SubagentHandback, vai, model quan sát được, mã gọi, đường dẫn và SHA-256 từng tệp. Đánh dấu thiếu nếu chỉ nhận thông báo chuyển tiếp.",
+    "Giữ bộ kiểm nguồn tools/kiem_tong_hop.py nguyên vẹn; lưu đầu ra m1 và m2, báo cáo NV.md và từng vòng. Phán quyết KHÔNG CHẶN của reviewer thật phải khớp SHA ghép do m2 tính trên đúng 00_TONG_QUAN.md và 16_dinh_chinh.md cuối. Nếu lead sửa sau review, kết luận cũ hết hiệu lực.",
+    "Trước khi xóa, ghi bền trên Mac và đọc kiểm lại bốn tệp, hai tài liệu cuối, trao đổi, review và manifest. Thiếu tệp hoặc SHA sai thì giữ bằng chứng và báo lỗi. Chỉ xóa đúng container của attempt, ghi biên nhận và xác minh container đó không còn.",
+    "Sau khi xóa, mở /onecrew trong Claude Code CLI, chọn đúng task, attempt, phiên và lượt chương 12; mở lời giao, lời trả, trich_12.md và review bản cuối. Kiểm thất bại khi đưa chứng cứ attempt khác hoặc bản tài liệu cũ. Giữ hành vi pilot chỉ đọc cũ; kết quả thử bằng mẫu và bằng chứng của lượt thật được ghi riêng."
+  ],
+  "owned": [
+    "onecrew",
+    "tests",
+    "plugins/onecrew"
+  ],
+  "non_goals": [
+    "Sửa checkout ISX-AI trên Mac, OneCrew chính hoặc plugin đang dùng ngoài lab; merge, push, deploy hoặc cài dịch vụ thường trực.",
+    "Đổi nội dung, model, ngân sách hoặc bộ kiểm của plan nghiệp vụ. Dùng dữ liệu cũ hoặc màn hình mô phỏng để nghiệm thu lượt mới."
+  ],
+  "frozen_tests": [],
+  "bash_deny": [
+    "re:(?<![\\w-])git(?:\\.exe|\\.cmd)?(?:\\s+-\\S+(?:\\s+\\S+)?)*\\s+(?:push|send-pack|http-push)\\b",
+    "re:(?<![\\w-])git(?:\\.exe|\\.cmd)?\\s[^|;&]*?-c\\s*alias\\.[^\\s=]+=\\S*(?:push|send-pack|http-push)",
+    "re:\\s--config-env[ =]+\\S*alias\\.",
+    "re:GIT_CONFIG_(?:COUNT|KEY_\\d|PARAMETERS)",
+    "re:(?<![\\w-])git(?:\\.exe|\\.cmd)?(?:\\s+-\\S+(?:\\s+\\S+)?)*\\s+tag\\s+(?!-l\\b|--list\\b|-n\\b)\\S",
+    "re:(?<![\\w-])git(?:\\.exe|\\.cmd)?(?:\\s+-\\S+(?:\\s+\\S+)?)*\\s+config\\b.*\\balias\\.",
+    "rm -rf",
+    "Remove-Item -Recurse",
+    "pip install",
+    "re:\\bplan\\s+(approve|accept|enforce)\\b",
+    "re:\\bplan\\s+retention\\s+cleanup\\b",
+    "re:\\b(?:question|owner)\\s+answer\\b",
+    "re:(?s)\\bverdict\\s+record\\b.*--b(?:y)?[ =]+owner\\b",
+    "re:\\bhook\\s+mode\\b",
+    "re:\\bhook\\s+(?:observe|sync)\\b",
+    "re:\\bplan_cli\\b",
+    "re:(?s)\\bplan\\s+unknown\\s+close\\b.*--b(?:y)?[ =]+owner\\b",
+    "re:(?s)\\bplan\\s+poc\\s+record\\b.*--b(?:y)?[ =]+owner\\b",
+    "re:(?s)\\bonecrew\\.v2\\b.*\\b(?:approve|accept|set_enforced|set_mode|require_owner|close_unknown|poc_record)\\s*\\(",
+    "re:ONECREW_ACTOR|CLAUDECODE|CLAUDE_CODE_",
+    "re:\\b(git\\s+)?(reset\\s+--hard|clean\\s+-[a-z]*f)",
+    "re:(?:\\bri\\b|\\brd\\b|\\brmdir\\b|\\bdel\\b|remove-item|rmtree|os\\.(?:remove|unlink|rmdir)|shutil\\.move)[^|;&]*\\.?onecrew"
+  ],
+  "protected": [
+    ".onecrew/",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger/plans",
+    "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger",
+    "/Users/tamnt/.claude/CLAUDE.md",
+    "/Users/tamnt/.claude/agents",
+    "/Users/tamnt/.claude/commands",
+    "/Users/tamnt/.claude/skills",
+    "/Users/tamnt/.claude/hooks",
+    "/Users/tamnt/.claude/settings.json",
+    "/Users/tamnt/.claude/settings.local.json"
+  ],
+  "scratch": [
+    ".onecrew/scratch/",
+    "/var/folders/3l/l42bkn595g7g75lxmmmq65_80000gn/T",
+    "/Users/tamnt/.claude/projects/-Users-tamnt-workspace-onetech-study-multi-agent-onecrew-docker-lab--local-product-docker-runner/memory"
+  ],
+  "budget": {
+    "max_calls": 20,
+    "time": 180
+  },
+  "attention": {
+    "questions": 1
+  },
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Kiểm thử runner, liên kết chứng cứ và hồi quy pilot trong lab",
+      "state": "pending",
+      "verifier": "command",
+      "runs": 0,
+      "repairs_left": 1,
+      "last_result": null
+    },
+    {
+      "id": "M2",
+      "title": "Mở hồ sơ thật trong Claude Code CLI sau khi xóa đúng container",
+      "state": "pending",
+      "verifier": "owner-manual",
+      "runs": 0,
+      "repairs_left": 1,
+      "last_result": null
+    }
+  ],
+  "prompt_keywords": [
+    "giờ",
+    "bỏ test",
+    "skip",
+    "không cần",
+    "nhanh lên",
+    "hours",
+    "skip test"
+  ],
+  "project": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner",
+  "state_root": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger",
+  "exported_at": "2026-12-04T05:35:55.039837+00:00",
+  "expires": "2026-12-05T05:35:55.039678+00:00"
+}

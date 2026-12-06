@@ -1,0 +1,106 @@
+{
+  "requirement": {
+    "acceptance": [
+      {
+        "id": "O1",
+        "text": "OneCrew ràng buộc đúng plan, revision, commit, task, attempt, phiên và container. Mỗi lượt dùng bản sao ghi được, checkout Mac giữ nguyên. Sai revision, thiếu quyền, hoặc 2 lần khởi chạy cùng attempt phải bị từ chối."
+      },
+      {
+        "id": "O2",
+        "text": "Bốn lượt Sonnet đọc chương 12–15 trả bốn tệp riêng; Claude tổng hợp, Codex gpt-6.2-sol chỉ đọc review tối đa ba vòng. Lưu lời giao và lời trả công khai nguyên văn kể cả SubagentHandback, vai, model quan sát được, mã gọi, đường dẫn và SHA-256 từng tệp. Đánh dấu thiếu nếu chỉ nhận thông báo chuyển tiếp."
+      },
+      {
+        "id": "O3",
+        "text": "Giữ bộ kiểm nguồn tools/kiem_tong_hop.py nguyên vẹn; lưu đầu ra m1 và m2, báo cáo NV.md và từng vòng. Phán quyết KHÔNG CHẶN của reviewer thật phải khớp SHA ghép do m2 tính trên đúng 00_TONG_QUAN.md và 16_dinh_chinh.md cuối. Nếu lead sửa sau review, kết luận cũ hết hiệu lực."
+      },
+      {
+        "id": "O4",
+        "text": "Trước khi xóa, ghi bền trên Mac và đọc kiểm lại bốn tệp, hai tài liệu cuối, trao đổi, review và manifest. Thiếu tệp hoặc SHA sai thì giữ bằng chứng và báo lỗi. Chỉ xóa đúng container của attempt, ghi biên nhận và xác minh container đó không còn."
+      },
+      {
+        "id": "O5",
+        "text": "Sau khi xóa, mở /onecrew trong Claude Code CLI, chọn đúng task, attempt, phiên và lượt chương 12; mở lời giao, lời trả, trich_12.md và review bản cuối. Kiểm thất bại khi đưa chứng cứ attempt khác hoặc bản tài liệu cũ. Giữ hành vi pilot chỉ đọc cũ; kết quả thử bằng mẫu và bằng chứng của lượt thật được ghi riêng."
+      }
+    ]
+  },
+  "proposal": {
+    "preferred": {
+      "id": "A",
+      "summary": "Nâng cấp runner và bản sao plugin trong lab, sau đó nghiệm thu bằng lượt thật đã duyệt riêng.",
+      "before": "Runner chỉ hỗ trợ bài kiểm tra chi tiêu.",
+      "after": "Kết luận soát gắn đúng hai tài liệu, đọc được khi container đã xóa.",
+      "rationale": "Hoàn thành phép thử với cùng nguồn, cùng bộ kiểm và trình xem người dùng sẽ mở.",
+      "changes": [
+        {
+          "id": "C1",
+          "title": "OneCrew ràng buộc đúng plan, revision, commit, task, attempt, phiên và container. Mỗi lượt dùng bản sao ghi được, checkout Mac giữ",
+          "target": "onecrew/v2/docker_executor.py",
+          "kind": "modify",
+          "entries": [
+            "storage"
+          ],
+          "links": [
+            "O1"
+          ]
+        },
+        {
+          "id": "C2",
+          "title": "Bốn lượt Sonnet đọc chương 12–15 trả bốn tệp riêng; Claude tổng hợp, Codex gpt-6.2-sol chỉ đọc review tối đa ba vòng. Lưu lời giao",
+          "target": "onecrew/v2/docker_executor.py",
+          "kind": "modify",
+          "entries": [
+            "storage"
+          ],
+          "links": [
+            "O2"
+          ]
+        },
+        {
+          "id": "C3",
+          "title": "Giữ bộ kiểm nguồn tools/kiem_tong_hop.py nguyên vẹn; lưu đầu ra m1 và m2, báo cáo NV.md và từng vòng. Phán quyết KHÔNG CHẶN của re",
+          "target": "onecrew/v2/engine_cli.py",
+          "kind": "modify",
+          "entries": [
+            "storage"
+          ],
+          "links": [
+            "O3"
+          ]
+        },
+        {
+          "id": "C4",
+          "title": "Trước khi xóa, ghi bền trên Mac và đọc kiểm lại bốn tệp, hai tài liệu cuối, trao đổi, review và manifest. Thiếu tệp hoặc SHA sai t",
+          "target": "onecrew/v2/docker_executor.py",
+          "kind": "modify",
+          "entries": [
+            "storage"
+          ],
+          "links": [
+            "O4"
+          ]
+        },
+        {
+          "id": "C5",
+          "title": "Sau khi xóa, mở /onecrew trong Claude Code CLI, chọn đúng task, attempt, phiên và lượt chương 12; mở lời giao, lời trả, trich_12.m",
+          "target": "onecrew/v2/engine_cli.py",
+          "kind": "modify",
+          "entries": [
+            "storage",
+            "menu"
+          ],
+          "links": [
+            "O5"
+          ]
+        }
+      ]
+    },
+    "covers": [
+      "O1",
+      "O2",
+      "O3",
+      "O4",
+      "O5"
+    ],
+    "in_authority": true
+  }
+}

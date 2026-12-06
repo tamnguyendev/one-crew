@@ -1,0 +1,87 @@
+{
+  "checked_at_utc": "2026-12-03T03:31:24+00:00",
+  "source": {
+    "one-crew": "a8ae4d17d60a427ed146fb3215899be1b2131f97",
+    "claude-code": "90f2d5e40df33e2280dce0f5324c66e3ca368f9d"
+  },
+  "release_wheel": "onecrew-2.5.0.dev37-py3-none-any.whl",
+  "release_wheel_sha256": "d98f731ab81d55ce6a4210a23b952297249455b498ae3d5e6696fd9829158b80",
+  "observations_on": "macOS arm64, disposable Git projects, isolated Claude Code profile, a local test endpoint",
+  "interactive_terminal_panel": {
+    "cli": "2.1.331",
+    "onecrew": "2.5.0.dev37",
+    "case": "normal",
+    "visible_panel_text": "OCVIEW ok audit-alpha proposed approve",
+    "other_project_visible": false,
+    "model_message_requests": 0
+  },
+  "track_list_by_project": {
+    "project A": {
+      "exit": 0,
+      "source": "ok",
+      "plans": [
+        "audit-alpha"
+      ]
+    },
+    "project B": {
+      "exit": 0,
+      "source": "ok",
+      "plans": [
+        "audit-beta"
+      ]
+    },
+    "subdirectory of A": {
+      "exit": 0,
+      "source": "ok",
+      "plans": []
+    },
+    "unconnected project": {
+      "exit": 0,
+      "source": "missing",
+      "plans": []
+    },
+    "unreadable ledger": {
+      "exit": 0,
+      "source": "unreadable",
+      "plans": []
+    }
+  },
+  "track_show_exit_codes_from_project_A": {
+    "own_plan": 0,
+    "plan_in_B": 2
+  },
+  "shared_ledger_count_and_last_event_before_after_reads": [
+    [
+      4,
+      4
+    ],
+    [
+      4,
+      4
+    ]
+  ],
+  "session_start_observer_fires": {
+    "project-only": {
+      "exit": 0,
+      "observed_fires": 1
+    },
+    "same": {
+      "exit": 0,
+      "observed_fires": 2
+    },
+    "wrapper": {
+      "exit": 0,
+      "observed_fires": 2
+    }
+  },
+  "artifact_provider_probe": {
+    "available": false,
+    "version": "2.1.331 (Claude Code)",
+    "os": "posix",
+    "reason": "Pinned Windows CLI capability unavailable."
+  },
+  "follow_owner": {
+    "exit": 1,
+    "error": "ModuleNotFoundError: No module named 'msvcrt'"
+  }
+}

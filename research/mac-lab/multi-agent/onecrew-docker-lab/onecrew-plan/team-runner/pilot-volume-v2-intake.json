@@ -1,0 +1,36 @@
+{
+  "id": "TASK-05a1709e233c47ee9859947deaa4a556",
+  "project_id": "f039cac07212264d64dcd75e2fbc0ce6935bea98a28bf1f0ecf180dd7bcb1ae0",
+  "revision": "91edb81460b82e08cb3042f0c7a5eefbecf65828b2e539f46c38a4f43fadbd3c",
+  "created_at": "2026-12-04T10:12:52.401570+00:00",
+  "deadline": "2026-12-04T12:12:52.401570+00:00",
+  "root_task_id": "TASK-05a1709e233c47ee9859947deaa4a556",
+  "title": "Tổng hợp hai phiếu kho minh họa và báo tổng số hộp đạt.",
+  "spec_id": "GOAL",
+  "spec_revision": "954a44b88b0a034a8cfd1999b3f0699fed71481e1b7c9f3e56d031259228b5b1",
+  "grant_revision": "eff0179e6f422e82df9cf12fecec51d895f7eecae3c138cbf39129b5291841c6",
+  "execution": "queued",
+  "waiting_reason": null,
+  "verification": "pending",
+  "acceptance": "not_requested",
+  "pending_requests": 0,
+  "dispatch_enabled": false,
+  "grant_status": "unverified_local",
+  "budget": {
+    "limits": {
+      "max_calls": 100,
+      "max_seconds": 7200
+    },
+    "deadline": "2026-12-04T12:12:52.401570+00:00",
+    "revision": "46cc2ce547441121d5c3b14da39c8da8d886b0366042a053aaee0dda89594f05",
+    "used_calls": 0,
+    "reserved_calls": 0
+  },
+  "deadline_expired": false,
+  "runner": {
+    "task": "TASK-05a1709e233c47ee9859947deaa4a556",
+    "status": "submitted",
+    "pid": 26910,
+    "log": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger/team-runs/TASK-05a1709e233c47ee9859947deaa4a556.log"
+  }
+}

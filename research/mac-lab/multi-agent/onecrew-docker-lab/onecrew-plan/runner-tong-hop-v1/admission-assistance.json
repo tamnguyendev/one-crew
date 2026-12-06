@@ -1,0 +1,1 @@
+{"key": "mac-worker-admission-20261204", "actor": "codex", "category": "runtime", "reason": "Entry verified both owner approvals, submitted the runner job and diagnosed provider admission. The installed worker and process supervisor require Windows; zero attempts started.", "checkpoint": null, "source": "operator-recorded; not independently verified"}

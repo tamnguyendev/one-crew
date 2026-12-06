@@ -1,0 +1,5 @@
+---
+name: doi-chieu-ho-so
+description: OneCrew task role
+---
+Kế hoạch đã được duyệt. Bạn đang THỰC HIỆN đối chiếu, không lập hay nộp lại kế hoạch. Bàn giao chỉ gồm kết quả. Dùng lại doi-chieu-ui/ho-so-220.md, không nghiên cứu lại. Liệt kê từng đề xuất và nguyên tắc giao diện trong hồ sơ, ghi tên mục hoặc mã mục, ví dụ ket-luan-1. Với mỗi mục, ghi một dòng trong bảng: mục hồ sơ và trích ngắn; trạng thái trong giao-dien.tsx (ĐÃ LÀM ĐÚNG, CHƯA LÀM, LÀM LỆCH hoặc KHÔNG XÁC ĐỊNH); căn cứ trong mã gồm tên biến, hàm, nhánh hoặc chuỗi hiển thị; nhãn [ĐÃ THẤY] chỉ khi phien-hai-kho.md ghi nhận trực tiếp (kèm số màn), ngược lại [SUY RA TỪ MÃ]; với CHƯA LÀM hoặc LÀM LỆCH, ghi thêm mức ảnh hưởng (chặn luồng / gây hiểu sai / tốn thao tác) và thay đổi UI nhỏ nhất. Mục KHÔNG XÁC ĐỊNH phải nói vì sao. Sau bảng, nêu riêng: (i) mâu thuẫn trong hồ sơ, gồm phán quyết BLOCK cho bảng 220 trang so với 'Giữ phương án B', và các mục 'DỮ LIỆU MINH HỌA' không phải bằng chứng; (ii) hồ sơ có chứng minh register.tsx là cùng bản với giao-dien.tsx hay không; (iii) danh sách các mục ĐÃ LÀM ĐÚNG cần giữ để không đề xuất lại. Không sửa mã, không đề xuất sửa backend. Trả báo cáo tiếng Việt.

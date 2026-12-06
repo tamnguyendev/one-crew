@@ -1,0 +1,15 @@
+{
+  "task_id": "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+  "attempt": "ATT-d49c8cb061d9401482b5e53a8cc19d39",
+  "status": "PASS",
+  "generation": 1,
+  "cleanup": "removed",
+  "diff_sha256": "2ea09abda77f38723f1b2ba51a33ddc13a2698644a9a330643440d7be6e7a582",
+  "counts": {
+    "edits": 3,
+    "files": 7,
+    "calls": 2,
+    "checks": 2,
+    "reviews": 1
+  }
+}

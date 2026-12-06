@@ -1,0 +1,3 @@
+{"result": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-session-workflow/evals/07fa09184cd54a979b36f29274d7af44/result.json", "counts": {"passed": 1, "harness_error": 1}, "product_autonomy_rate": null}
+mac-claude-session-approval [1]: passed
+subagent-handback-reopen [1]: harness_error

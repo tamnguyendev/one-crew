@@ -1,0 +1,21 @@
+{
+  "brief": "Hoàn thiện runner để có thể mở lại đúng lời giao và lời trả của lượt Task 4 đã xóa container.",
+  "detail": "Cửa sổ sửa lỗi và review riêng theo REPLY-b3beb2a5c65449e6a879a8dd50f76012, kế tiếp TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610, bản 5 SHA eb15624bb008fd4b62c4878df1d021d4324d47a4b958e0d65d7656746ec2c255. Giữ bằng chứng của SOL cũ SOL-06785d54b7b14807827ea4f8ac1c6a5c, bản 4 và mọi lượt trước. Chỉ sửa trong đúng năm đường dẫn của bản sao lab. Trần 6 lượt cho tư vấn và soát runner; một lượt dành cho advisor trước khi duyệt, tối đa năm lượt thực thi còn lại. 120 phút tối đa. Plan chạy bài học độc lập.",
+  "acceptance": [
+    "O1: Thiếu duyệt, duyệt cũ hoặc sai baseline bị từ chối trước Docker và model; mỗi attempt chỉ khởi chạy một lần; khoá chạy được trên Mac, giữ hành vi Windows.",
+    "O2: Executor Docker tự chọn, một container mỗi attempt, cách ly theo task, nguồn và git chỉ đọc, chỉ gắn đăng nhập Claude được phép, chỉ xoá container của đúng attempt.",
+    "O3: Trao đổi công khai gốc gồm SubagentHandback, kết quả công cụ, mã vai và lượt chạy, model quan sát được, phán quyết, dọn dẹp được lưu bền và đọc theo task ID.",
+    "O4: Task 4 trong lesson-1.1 tại commit 91dba681fb90e3cde4460030c6222bae93f64fe3, đúng như bản 1. OneCrew quản lý lượt thử. Sau khi xóa container, mở lịch sử nguyên văn theo task. Đối chiếu executor 4/4, reviewer 49/49, main 49/49 từ chính lượt này. Lượt nghiệm thu bao gồm thử từ chối và khóa trên Mac."
+  ],
+  "non_goals": [
+    "Triển khai dịch vụ, push, áp vào bản gốc",
+    "Quyền thường trực hoặc tính phí API",
+    "Ghi mã nguồn trong container, chạy song song",
+    "Tự chạy lại lượt mơ hồ hoặc tự phục hồi",
+    "Chuyển bộ điều khiển chạy nền hay bộ giám sát Windows",
+    "Dùng launcher bên ngoài hoặc command verifier đóng vai worker",
+    "Cam kết dịch vụ nhiều người thuê đã gia cố"
+  ],
+  "assumptions": [],
+  "questions": []
+}

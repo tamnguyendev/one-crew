@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "4fe8049ec8f94b468feb4996dbb1ce8a",
+  "created_at": "2026-12-05T09:43:15.925685+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "mac-session-plan-budget",
+        "title": "Bind the sandbox turn budget to the reviewed session plan and preserve older plans",
+        "fix": "0e7de5a71a2ab582557364592916d31017dda8fd",
+        "before": "0e7de5a71a2ab582557364592916d31017dda8fd^",
+        "tests": [
+          "tests.test_claude_cli_session.ClaudeCliSession.test_approval_preview_shows_the_budget_bound_to_this_revision",
+          "tests.test_claude_cli_session.ClaudeCliSession.test_existing_reviewed_plan_shows_actual_limits_without_changing_reviewed_bytes",
+          "tests.test_claude_cli_session.ClaudeCliSession.test_revision_and_session_bound_approval_starts_exactly_once",
+          "tests.test_claude_cli_session.ClaudeCliSession.test_direct_key_sandbox_ignores_oauth_and_uses_key_for_workers_and_lead"
+        ],
+        "support": "The Mac lab approval view did not show the budget before sandbox execution. Fixture checks new and previously reviewed plans, authentication and repeat approval.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "61a61954efe9893a94a98e6df48d163742625a3f733c322ff58b607ea5c5db1c",
+  "harness_revision": "0e7de5a71a2ab582557364592916d31017dda8fd",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "mac-session-plan-budget": "74a2b80381f2dd57d64bf9d5cc05d327024f3617"
+  },
+  "results": [
+    {
+      "case": "mac-session-plan-budget",
+      "trial": 0,
+      "revision": "74a2b80381f2dd57d64bf9d5cc05d327024f3617",
+      "status": "runtime_error",
+      "probes": [
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_approval_preview_shows_the_budget_bound_to_this_revision",
+          "tests": 1,
+          "status": "runtime_error",
+          "errors": [
+            {
+              "type": "KeyError",
+              "capability": false
+            }
+          ],
+          "skipped": 0,
+          "elapsed_seconds": 0.127915,
+          "diagnostic": "test_approval_preview_shows_the_budget_bound_to_this_revision (tests.test_claude_cli_session.ClaudeCliSession.test_approval_preview_shows_the_budget_bound_to_this_revision) ... ERROR\n\n======================================================================\nERROR: test_approval_preview_shows_the_budget_bound_to_this_revision (tests.test_claude_cli_session.ClaudeCliSession.test_approval_preview_shows_the_budget_bound_to_this_revision)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-session-workflow/evals-plan-sandbox/e-fprz6p9q/harness/tests/test_claude_cli_session.py\", line 113, in test_approval_preview_shows_the_budget_bound_to_this_revision\n    budget = first[\"budget\"]\n             ~~~~~^^^^^^^^^^\nKeyError: 'budget'\n\n----------------------------------------------------------------------\nRan 1 test in 0.005s\n\nFAILED (errors=1)\n"
+        },
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_existing_reviewed_plan_shows_actual_limits_without_changing_reviewed_bytes",
+          "tests": 1,
+          "status": "runtime_error",
+          "errors": [
+            {
+              "type": "KeyError",
+              "capability": false
+            }
+          ],
+          "skipped": 0,
+          "elapsed_seconds": 0.043275,
+          "diagnostic": "test_existing_reviewed_plan_shows_actual_limits_without_changing_reviewed_bytes (tests.test_claude_cli_session.ClaudeCliSession.test_existing_reviewed_plan_shows_actual_limits_without_changing_reviewed_bytes) ... ERROR\n\n======================================================================\nERROR: test_existing_reviewed_plan_shows_actual_limits_without_changing_reviewed_bytes (tests.test_claude_cli_session.ClaudeCliSession.test_existing_reviewed_plan_shows_actual_limits_without_changing_reviewed_bytes)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-session-workflow/evals-plan-sandbox/e-fprz6p9q/harness/tests/test_claude_cli_session.py\", line 124, in test_existing_reviewed_plan_shows_actual_limits_without_changing_reviewed_bytes\n    del plan[\"budget\"]\n        ~~~~^^^^^^^^^^\nKeyError: 'budget'\n\n----------------------------------------------------------------------\nRan 1 test in 0.005s\n\nFAILED (errors=1)\n"
+        },
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_revision_and_session_bound_approval_starts_exactly_once",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.048171,
+          "diagnostic": "test_revision_and_session_bound_approval_starts_exactly_once (tests.test_claude_cli_session.ClaudeCliSession.test_revision_and_session_bound_approval_starts_exactly_once) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.008s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_direct_key_sandbox_ignores_oauth_and_uses_key_for_workers_and_lead",
+          "tests": 1,
+          "status": "assertion_failed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.048764,
+          "diagnostic": "test_direct_key_sandbox_ignores_oauth_and_uses_key_for_workers_and_lead (tests.test_claude_cli_session.ClaudeCliSession.test_direct_key_sandbox_ignores_oauth_and_uses_key_for_workers_and_lead) ... FAIL\n\n======================================================================\nFAIL: test_direct_key_sandbox_ignores_oauth_and_uses_key_for_workers_and_lead (tests.test_claude_cli_session.ClaudeCliSession.test_direct_key_sandbox_ignores_oauth_and_uses_key_for_workers_and_lead)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-session-workflow/evals-plan-sandbox/e-fprz6p9q/harness/tests/test_claude_cli_session.py\", line 240, in test_direct_key_sandbox_ignores_oauth_and_uses_key_for_workers_and_lead\n    self.assertEqual(view[\"phase\"], \"complete\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 'login' != 'complete'\n- login\n+ complete\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.008s\n\nFAILED (failures=1)\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "12b4cc4cf9c55e13626371df569b7781dbbb5ae13b8d4706e52261f7749f451f",
+  "grader_hash": "3ee101812f9b6bd05240557d25b0c0e80d7524186869be0a7725028d8c91f460",
+  "digest": "c07fa6da275244f2bf3132fe02f18c6583c603b7320092cffd24c4b9fa8e7285"
+}

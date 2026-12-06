@@ -1,0 +1,18 @@
+## Gộp bàn giao B53–B61
+
+**Phạm vi:** các bàn giao này thuộc nhóm Administration/Resources. B53–B55 và B58–B61 báo đã đọc đủ các khoảng được đưa vào context; B54, B56 và B58 đều ghi rõ chỉ nhận một phần số batch được giao. B57 có lỗi đối chiếu: một mã nguồn không khớp tệp/dòng đã giao, nên chỉ dùng các trích đoạn đã kiểm chứng. B60 ghi `communications-kit.md` dòng 1 là một phần; B61 ghi đã đọc đủ dòng 2–525. Chưa có sổ tổng thể để xác nhận độ phủ của toàn nhóm hoặc toàn bộ corpus.
+
+### Các điểm tài liệu hỗ trợ trực tiếp
+
+- **Chính sách thay đổi theo gói, nhà cung cấp, phiên bản và loại phiên.** Ví dụ, server-managed settings dành cho Teams/Enterprise; một số cấu hình theo nhóm cần Enterprise. Claude Code qua gateway hoặc provider khác có thể có tính năng và điều khoản khác phiên dùng trực tiếp. [B54, `server-managed-settings.md`:13, 115, 243, 461; B55, `feature-availability.md`:341, 366; B58, `llm-gateway.md`:52; B60, `hipaa-setup.md`:39]
+- **Quyền và chính sách có giới hạn thực tế.** Một số chính sách là kiểm soát phía client; thứ tự hợp nhất có thể tạo quyền nới lỏng ngoài dự kiến. Chế độ bỏ qua lời nhắc quyền trong dev container vẫn có thể sửa workspace mount và truy cập mạng được cho phép. [B54, `server-managed-settings.md`:461–472; B57, `claude-apps-gateway-config.md`:1121–1127; B56, `devcontainer.md`:147–153]
+- **Telemetry và lưu giữ cần được phân biệt theo luồng.** OpenTelemetry export cần cấu hình; bật ghi prompt, nội dung công cụ hoặc thân API có thể đưa dữ liệu nhạy cảm, thậm chí cả lịch sử hội thoại, tới backend đã cấu hình. Đây khác với telemetry vận hành gửi cho Anthropic. Các nguồn cũng nêu những cơ chế dọn lịch sử cục bộ và ngoại lệ theo gói/chế độ. [B59, `monitoring-usage.md`:56, 100, 137, 607; B60, `monitoring-usage.md`:1763, 1786, 1871, 1902; `data-usage.md`:13, 54; `zero-data-retention.md`:9, 44]
+- **Thông tin kiểm toán có thể nhạy cảm.** Log và traces có thể chứa lệnh, đường dẫn, đầu vào công cụ; ví dụ gateway nêu thời hạn lưu khác nhau cho audit, spend và dữ liệu định danh. [B56, `claude-apps-gateway-config.md`:916–918, 1555–1557; B57, `claude-apps-gateway-config.md`:1555–1557]
+- **Có hướng dẫn trình bày quy trình và quyền cho người dùng.** Tài liệu truyền thông khuyên chuẩn bị thông tin bảo mật/xử lý dữ liệu; tài liệu về quyền nêu các chế độ cần hỏi trước hoặc chỉ nghiên cứu và đề xuất. Đây là hướng dẫn Claude Code, không chứng minh OneCrew có các chế độ tương tự. [B61, `communications-kit.md`:27, 302–306, 503–504]
+- **Điều kiện pháp lý phụ thuộc cách tích hợp và xác thực.** Tài liệu nêu các giới hạn với việc cung cấp Claude Code trong sản phẩm, trung gian hóa đăng nhập hoặc tính phí; tích hợp bằng Agent SDK cần đối chiếu các điều khoản và phương thức xác thực tương ứng. [B61, `legal-and-compliance.md`:24–27, 52–59]
+
+### Suy luận cho OneCrew và việc cần kiểm tra
+
+Các nguồn trên **không xác nhận** OneCrew dùng Claude Code, gateway, OpenTelemetry, managed settings, hay có cùng chính sách quyền, telemetry, lưu giữ hoặc xóa dữ liệu. Trước khi áp dụng các gợi ý thiết kế, cần kiểm tra trên OneCrew thật: phương thức xác thực và nhà cung cấp; quyền admin/người dùng; dữ liệu lưu ở đâu và trong bao lâu; telemetry đang bật và ai nhận; hành vi theo bề mặt, gói và phiên bản; cũng như điều gì xảy ra khi policy lỗi hoặc một tính năng bị chặn.
+
+**Giới hạn bàn giao:** B53–B61 chủ yếu giúp xác định các điều kiện quản trị, quyền riêng tư và triển khai cần làm rõ. Chúng chưa đủ để kết luận giao diện OneCrew hiện hỗ trợ các bước đó hay để đề xuất một giao diện cuối cùng. Cần nối các phát hiện này với những batch về luồng giao việc, kết quả và Agent SDK, đồng thời giữ các khoảng thiếu và sai đối chiếu của B54, B56–B58 trong sổ truy vết.

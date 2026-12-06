@@ -1,0 +1,4 @@
+PRECHECK plan-ns:tong-hop-repair-1 revision 1 (0 AI calls)
+  GREEN target .@87dcc6c2d0e9fe54e47091df0aa38eb35d44923f
+  GREEN P1 ref_resolves: 87dcc6c2d0e9fe54e47091df0aa38eb35d44923f -> 87dcc6c2d0e9fe54e47091df0aa38eb35d44923f
+  receipt 3a65dd115a1640e99ecb60ae28fb6f7c45b2d3815a9c4b0f32646dd81bf73ec3

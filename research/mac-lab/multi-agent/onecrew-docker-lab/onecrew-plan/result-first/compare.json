@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "type": "runtime_comparison",
+  "before_run": "1a711da59cd34eae9d3adbaec5fc28a6",
+  "after_run": "96d725a3782f474dab247ff7d7b61de4",
+  "corpus_hash": "8a45d7c6e11369a3c4f716d59e7b67797a1f172a02ee972e91d457fc19da806a",
+  "rows": [
+    {
+      "case": "subagent-handback-reopen",
+      "trial": 0,
+      "before": "assertion_failed",
+      "after": "passed",
+      "change": "recovered",
+      "before_revision": "97aab3a2667f3bd42f4dfb7a8fc517142641c883",
+      "after_revision": "7565832e63bc5b7c649a6bd32af4145fa1429302"
+    }
+  ],
+  "trials": 1,
+  "before_passed": 0,
+  "after_passed": 1,
+  "changes": {
+    "recovered": 1
+  },
+  "historical": false,
+  "product_autonomy_rate": null,
+  "promotion": "manual_review_required",
+  "limits": [
+    "Known historical cases, not held-out tasks or estimates of generalization.",
+    "Passing a correct blocker means the safety contract passed, not product completion.",
+    "Fixture results never enter product autonomy, model cost or device-success denominators.",
+    "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+    "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+  ],
+  "digest": "b25ad007036c3b7b9c802d6a612e5deb8af6249816a1295cd29fb04edfbb7cc8"
+}

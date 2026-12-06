@@ -1,0 +1,194 @@
+{
+  "id": "TASK-83a723ed8a0e4e1f97ddaad69213dd82",
+  "project_id": "f770971b7238b47bf70b9b711208018b648a27bb79729941632595cc296e7a52",
+  "revision": "1612f75b90a7db2577ab24e8627fc7dc0a33f3eb09f7fc6b78166eddf906c248",
+  "created_at": "2026-12-04T05:37:30.432937+00:00",
+  "deadline": "2026-12-04T08:35:00.432937+00:00",
+  "root_task_id": "TASK-e06c0937291446a587e4721581b4ae54",
+  "title": "Nâng cấp bản sao runner và plugin trong lab Mac để OneCrew thực thi plan A bản 1 của tong-hop-he-thong bằng Docker rồi đọc được hồ sơ của chính lượt đã xóa container.",
+  "spec_id": "GOAL",
+  "spec_revision": "43f7168ba8f9d6f654a572eb1dd2fa2157822e08a3210cd48b1f0dd5bb0c443c",
+  "grant_revision": "726be8574aedd80f494fb1f72d90731808ac1ca72302de40a685fdd79f004ab7",
+  "execution": "queued",
+  "waiting_reason": null,
+  "verification": "pending",
+  "acceptance": "not_requested",
+  "pending_requests": 0,
+  "dispatch_enabled": false,
+  "grant_status": "unverified_local",
+  "budget": {
+    "limits": {
+      "max_calls": 20,
+      "max_seconds": 10650
+    },
+    "deadline": "2026-12-04T08:35:00.432937+00:00",
+    "revision": "4e3b2e8afeeda0484e0e7f86c969f691c026a0c70de8eb2e093fccfb76d8dc1e",
+    "local_revision": "dce907c2120bd5489f32b1a24bab4af9cb73c5f3dcfadec9ec62388352c42e0d",
+    "goal": {
+      "at": "2026-12-04T05:35:55.009150+00:00",
+      "authority": "approved-plan-root",
+      "automatic_dispatch": false,
+      "current_approval": {
+        "revision": 2,
+        "sha": "037b325c786aaf85ee7c301a4a2e418f6a3ac81dde2090a0dd9222b718c6df16"
+      },
+      "deadline": "2026-12-04T08:35:55.007946+00:00",
+      "max_calls": 20,
+      "members": [
+        {
+          "task_id": "TASK-83a723ed8a0e4e1f97ddaad69213dd82"
+        },
+        {
+          "task_id": "TASK-e06c0937291446a587e4721581b4ae54"
+        }
+      ],
+      "membership": "plan-bindings",
+      "owner_task_id": "TASK-e06c0937291446a587e4721581b4ae54",
+      "project_id": "f770971b7238b47bf70b9b711208018b648a27bb79729941632595cc296e7a52",
+      "reason": "Budget of the owner-approved workflow root",
+      "revision": "4977b90e080ed39bee393a2e4d9e63a77684e1fb397cf4e97cae3524301ad8ab",
+      "source_approval": {
+        "revision": 2,
+        "seq": 136,
+        "sha": "037b325c786aaf85ee7c301a4a2e418f6a3ac81dde2090a0dd9222b718c6df16"
+      },
+      "used_calls": 0,
+      "reserved_calls": 0,
+      "remaining_calls": 20,
+      "active_attempts": 0,
+      "unknown_attempts": 0
+    },
+    "used_calls": 0,
+    "reserved_calls": 0
+  },
+  "deadline_expired": false,
+  "handoff": {
+    "goal": "Nâng cấp bản sao runner và plugin trong lab Mac để OneCrew thực thi plan A bản 1 của tong-hop-he-thong bằng Docker rồi đọc được hồ sơ của chính lượt đã xóa container.",
+    "grant": {
+      "limits": {
+        "max_calls": 20,
+        "max_seconds": 10650
+      },
+      "permissions": [
+        "discover",
+        "report",
+        "workspace.edit",
+        "workspace.run"
+      ],
+      "schema_version": 1,
+      "source": "local operator: job submit"
+    },
+    "owned_execution": {
+      "branch": null,
+      "budget_advice": {
+        "automatic_application": false,
+        "classification": "insufficient_history",
+        "evidence": [],
+        "jev_used": false,
+        "limitations": [
+          "Exact goal match only; environment may differ.",
+          "Verification is not customer acceptance; wall time includes waits.",
+          "Observed history is not proof that the proposed budget is sufficient."
+        ],
+        "matching_tasks": 0,
+        "recommended": {
+          "max_calls": 100,
+          "max_seconds": 7200
+        },
+        "verified_tasks": 0,
+        "version": 1
+      },
+      "budget_policy": {
+        "automatic_extension": false,
+        "version": 2,
+        "warning_fraction": 0.7
+      },
+      "contract": {
+        "acceptance": [
+          "OneCrew ràng buộc đúng plan, revision, commit, task, attempt, phiên và container. Mỗi lượt dùng bản sao ghi được, checkout Mac giữ nguyên. Sai revision, thiếu quyền, hoặc 2 lần khởi chạy cùng attempt phải bị từ chối.",
+          "Bốn lượt Sonnet đọc chương 12–15 trả bốn tệp riêng; Claude tổng hợp, Codex gpt-6.2-sol chỉ đọc review tối đa ba vòng. Lưu lời giao và lời trả công khai nguyên văn kể cả SubagentHandback, vai, model quan sát được, mã gọi, đường dẫn và SHA-256 từng tệp. Đánh dấu thiếu nếu chỉ nhận thông báo chuyển tiếp.",
+          "Giữ bộ kiểm nguồn tools/kiem_tong_hop.py nguyên vẹn; lưu đầu ra m1 và m2, báo cáo NV.md và từng vòng. Phán quyết KHÔNG CHẶN của reviewer thật phải khớp SHA ghép do m2 tính trên đúng 00_TONG_QUAN.md và 16_dinh_chinh.md cuối. Nếu lead sửa sau review, kết luận cũ hết hiệu lực.",
+          "Trước khi xóa, ghi bền trên Mac và đọc kiểm lại bốn tệp, hai tài liệu cuối, trao đổi, review và manifest. Thiếu tệp hoặc SHA sai thì giữ bằng chứng và báo lỗi. Chỉ xóa đúng container của attempt, ghi biên nhận và xác minh container đó không còn.",
+          "Sau khi xóa, mở /onecrew trong Claude Code CLI, chọn đúng task, attempt, phiên và lượt chương 12; mở lời giao, lời trả, trich_12.md và review bản cuối. Kiểm thất bại khi đưa chứng cứ attempt khác hoặc bản tài liệu cũ. Giữ hành vi pilot chỉ đọc cũ; kết quả thử bằng mẫu và bằng chứng của lượt thật được ghi riêng."
+        ],
+        "authority": {
+          "apply_to_project": false,
+          "branch_at": "pinned_head",
+          "commands": true,
+          "edit": true,
+          "edit_tests": true,
+          "local_branches": [],
+          "push": false,
+          "unconfined_commands": false
+        },
+        "authorized_by": {
+          "reference": "REPLY-707ad14b7e0646c09576a786fa76e29e, plan-ns:runner-tong-hop-v1 revision 2 037b325c786aaf85ee7c301a4a2e418f6a3ac81dde2090a0dd9222b718c6df16",
+          "source": "owner terminal"
+        },
+        "checks": [
+          {
+            "argv": [
+              "python3",
+              "-B",
+              "-m",
+              "unittest",
+              "tests.test_v2_local_docker",
+              "tests.test_docker_synthesis_history",
+              "-v"
+            ],
+            "cwd": "",
+            "kind": "command"
+          }
+        ],
+        "goal": "Nâng cấp bản sao runner và plugin trong lab Mac để OneCrew thực thi plan A bản 1 của tong-hop-he-thong bằng Docker rồi đọc được hồ sơ của chính lượt đã xóa container.",
+        "preserve": [
+          "Sửa checkout ISX-AI trên Mac, OneCrew chính hoặc plugin đang dùng ngoài lab; merge, push, deploy hoặc cài dịch vụ thường trực.",
+          "Đổi nội dung, model, ngân sách hoặc bộ kiểm của plan nghiệp vụ. Dùng dữ liệu cũ hoặc màn hình mô phỏng để nghiệm thu lượt mới.",
+          "Hai quyền riêng.",
+          "Plan này cấp quyền phát triển và kiểm thử trong bản sao OneCrew của lab.",
+          "Lượt dùng nguồn ISX-AI thuộc plan-ns:tong-hop-he-thong-docker rev 1, SHA 8f72dd98322f4d4be348689b7a1f720788cb50b77ac7d79d404d5b3b68e849d6, biên nhận REPLY-57f41ec348584da3a6f39346d8fd6413.",
+          "Chỉ khởi chạy một attempt thật khi có sự kiện owner approve của đúng bản trong sổ và các kiểm tra runner đạt.",
+          "Nguồn ISX-AI cố định ở 87dcc6c2d0e9fe54e47091df0aa38eb35d44923f.",
+          "Bảo toàn pilot cũ trong bản lab trên nền fcbe7a274a7b66011f6f7530e13b28b01e2b9f47 và năm thay đổi hiện có (SHA256 git diff HEAD --binary 3f98b812fb91de63ed3701cc20e6e31ced6525cefab2ca5aa9d47b5f7e89fd1d).",
+          "Đề xuất trần xây runner 20 lượt/180 phút sau duyệt, tách khỏi 60 lượt/600 phút của bài.",
+          "Phạm vi chỉnh sửa là phần runtime, kiểm thử và bản sao plugin /onecrew trong lab.",
+          "Dùng đăng nhập thuê bao đã có, kiểm tra khả năng chạy đúng model trước khi tiêu lượt bài.",
+          "Dừng nếu thiếu quyền, model ghim, hoặc không xác định được lần chạy đã khởi động.",
+          "Không tự chuyển sang API tính phí."
+        ],
+        "schema_version": 1,
+        "scope": {
+          "paths": [
+            "onecrew",
+            "tests",
+            "plugins/onecrew"
+          ],
+          "repository": ""
+        }
+      },
+      "image": null,
+      "mode": "work",
+      "model": "gpt-6-luna",
+      "provider": "codex",
+      "remote": null
+    },
+    "plan_binding": {
+      "project_id": "f770971b7238b47bf70b9b711208018b648a27bb79729941632595cc296e7a52",
+      "revision": 2,
+      "root_task_id": "TASK-e06c0937291446a587e4721581b4ae54",
+      "selector": "plan-ns:runner-tong-hop-v1",
+      "sha": "037b325c786aaf85ee7c301a4a2e418f6a3ac81dde2090a0dd9222b718c6df16"
+    },
+    "project_id": "f770971b7238b47bf70b9b711208018b648a27bb79729941632595cc296e7a52",
+    "project_path": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner",
+    "schema_version": 1,
+    "solution_id": "SOL-572177ce01654a7aafb158e6d161de2f",
+    "solution_required": false,
+    "solution_revision": "a32b8a8516d05e74aa66a4bf80ca4bf1381163703a341f4716e6cb24251ea65d",
+    "spec_id": "GOAL",
+    "spec_revision": "43f7168ba8f9d6f654a572eb1dd2fa2157822e08a3210cd48b1f0dd5bb0c443c",
+    "spec_text": "Nâng cấp bản sao runner và plugin trong lab Mac để OneCrew thực thi plan A bản 1 của tong-hop-he-thong bằng Docker rồi đọc được hồ sơ của chính lượt đã xóa container.",
+    "title": "Nâng cấp bản sao runner và plugin trong lab Mac để OneCrew thực thi plan A bản 1 của tong-hop-he-thong bằng Docker rồi đọc được hồ sơ của chính lượt đã xóa container."
+  },
+  "requests": []
+}

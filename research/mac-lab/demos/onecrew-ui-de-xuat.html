@@ -1,0 +1,249 @@
+<section id="oc-history-choice" lang="vi" class="viz-dotted-background" aria-label="Thiết kế đề xuất cho /onecrew">
+  <style>
+    #oc-history-choice { --ink:light-dark(#192b36,#e5edf2); --hint:light-dark(#4f626f,#abbbc6); --bg:light-dark(#fcfdfd,#14212a); --bar:light-dark(#f1f5f6,#1a2a35); --edge:light-dark(#cbd6da,#394b58); --signal:light-dark(#12675f,#85ddc9); --pick:light-dark(#e1f1ec,#203f3e); --warn:light-dark(#855314,#f2cb85); --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace; padding:12px; color:var(--ink); }
+    #oc-history-choice * { box-sizing:border-box; }
+    #oc-history-choice [hidden] { display:none!important; }
+    #oc-history-choice .source { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:0 0 10px; color:var(--hint); font:13px/1.4 system-ui,sans-serif; }
+    #oc-history-choice select { font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--edge); border-radius:5px; padding:4px 7px; max-width:100%; }
+    #oc-history-choice .pane { background:var(--bg); border:1px solid var(--edge); border-radius:8px; overflow-wrap:anywhere; min-width:0; font:14px/1.45 var(--mono); }
+    #oc-history-choice .pane-top { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 13px; padding:12px 16px; background:var(--bar); border-bottom:1px solid var(--edge); border-radius:7px 7px 0 0; }
+    #oc-history-choice .pane-top h2 { margin:0; color:var(--ink); font:650 15px/1.4 var(--mono); }
+    #oc-history-choice .pane-top .session { color:var(--hint); font-size:13px; }
+    #oc-history-choice .picks { display:flex; flex-wrap:wrap; gap:4px; padding:10px 14px; border-bottom:1px solid var(--edge); }
+    #oc-history-choice .picks button { display:inline-flex; gap:7px; align-items:baseline; padding:4px 8px; border:1px solid transparent; border-radius:4px; background:transparent; color:var(--hint); font:inherit; }
+    #oc-history-choice .picks button:hover { background:var(--bar); color:var(--ink); }
+    #oc-history-choice .picks button[aria-pressed="true"] { color:var(--signal); background:var(--pick); border-color:var(--edge); font-weight:650; }
+    #oc-history-choice .count { font-size:12px; color:var(--hint); }
+    #oc-history-choice .messages { padding:13px 16px 15px; }
+    #oc-history-choice .view-title { font:600 14px/1.45 var(--mono); margin:0 0 8px; }
+    #oc-history-choice ol { list-style:none; margin:0; padding:0; }
+    #oc-history-choice .entry { display:grid; grid-template-columns:8ch minmax(0,1fr); gap:12px; padding:9px 0; }
+    #oc-history-choice .entry + .entry { border-top:1px solid var(--edge); }
+    #oc-history-choice time { color:var(--hint); font-size:12px; font-variant-numeric:tabular-nums; padding-top:2px; }
+    #oc-history-choice .meta { display:flex; align-items:baseline; gap:5px 13px; flex-wrap:wrap; }
+    #oc-history-choice .route { margin:0; font-weight:650; color:var(--ink); }
+    #oc-history-choice .short { margin:2px 0 0; color:var(--hint); }
+    #oc-history-choice .warn { color:var(--warn); }
+    #oc-history-choice details summary { color:var(--ink); }
+    #oc-history-choice .verbatim > summary { width:fit-content; font-size:12px; color:var(--signal); padding:3px 2px 3px 0; }
+    #oc-history-choice .raw { background:var(--bar); border-inline-start:2px solid var(--edge); margin:4px 0 6px; padding:8px 10px; font:inherit; color:var(--ink); white-space:break-spaces; overflow-wrap:anywhere; }
+    #oc-history-choice .attempt { padding:6px 0; }
+    #oc-history-choice .attempt + .attempt { margin-top:4px; border-top:1px solid var(--edge); }
+    #oc-history-choice .attempt > summary { font-size:13px; padding:5px 0; }
+    #oc-history-choice .attempt > ol { margin:4px 0 0 9px; padding-left:10px; border-inline-start:1px solid var(--edge); }
+    #oc-history-choice .mark { margin-inline-start:9px; color:var(--hint); }
+    #oc-history-choice .mark.warn { color:var(--warn); }
+    #oc-history-choice .announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    @media(max-width:460px){#oc-history-choice{padding:5px}#oc-history-choice .pane-top,#oc-history-choice .messages{padding-inline:10px}#oc-history-choice .picks{padding-inline:7px}#oc-history-choice .entry{grid-template-columns:minmax(0,1fr);gap:1px}#oc-history-choice .attempt > ol{margin-left:2px;padding-left:6px}}
+    @media(pointer:coarse){#oc-history-choice :is(select,.picks button,summary){min-height:44px}#oc-history-choice summary{align-content:center}}
+  </style>
+  <label class="source">Dữ liệu minh họa
+    <select aria-label="Dữ liệu minh họa" class="cursor-interaction">
+      <option value="lesson">Phiên thật · lesson-1.1</option>
+      <option value="gop">Mẫu OneCrew · GOP38-M2</option>
+    </select>
+  </label>
+  <section class="pane" aria-label="Khung trao đổi OneCrew">
+    <header class="pane-top"><h2>/onecrew</h2><span class="session"></span></header>
+    <nav class="picks" aria-label="Chọn cả phiên hoặc một subagent"></nav>
+    <section class="messages" aria-label="Lịch sử trao đổi"></section>
+    <span role="status" class="announcement"></span>
+  </section>
+  <template id="oc-history-lesson-executor1-ask">Lượt CHỈ ĐỌC trong repo /Users/tamnt/workspace/onetech/study/multi-agent/lesson-1.1. KHÔNG sửa/tạo file trong repo, không commit, không chạm expenses.json ở gốc, không mở worktree, không dùng mạng/MCP.
+
+Nhiệm vụ: kiểm chứng hành vi hiện tại của Task 4 (định dạng tiền VND) theo SPEC.md.
+- Đọc SPEC.md phần Task 4 và mã liên quan.
+- Kiểm tra format_vnd ở 0, 999, 1000, 1234567 (gọi thực tế, ví dụ `python3 -B -c ...`).
+- Kiểm tra JSON/CSV vẫn lưu số tiền dạng số nguyên (dùng thư mục tạm ngoài repo, vd mktemp -d, nếu cần ghi dữ liệu).
+- Có thể chạy: python3 -B -m unittest tests.test_money -v
+
+Trả lời bằng tiếng Việt, ngắn gọn: số test thực sự chạy và kết quả, các output thực sự thấy cho từng giá trị, kết luận JSON/CSV, và mọi điểm lệch so với SPEC.</template>
+  <template id="oc-history-lesson-executor1-reply">Hành vi hiện tại của Task 4 khớp SPEC, tôi không thấy điểm lệch nào.
+
+**Test:** `python3 -B -m unittest tests.test_money -v` chạy 4 test và cả 4 đều ok. Đó là `test_values`, `test_list_format`, `test_total` và `test_json_and_csv_stay_raw_integers`. Tôi không chạy toàn bộ `discover`.
+
+**`format_vnd` (gọi thực tế, in bằng `repr`):**
+- 0 cho `'0 VND'`
+- 999 cho `'999 VND'`
+- 1000 cho `'1.000 VND'`
+- 1234567 cho `'1.234.567 VND'`
+
+**Chạy CLI thật với `--data` trong thư mục tạm (`mktemp -d`, đã xóa sau khi chạy):**
+- `list` in `2026-01-05  1.234.567 VND  [food]  x`, đúng hai khoảng trắng giữa các phần.
+- `total` in `2026-01: 1.234.567 VND`.
+- JSON lưu `"amount": 1234567`, là số nguyên, không phải chuỗi.
+- CSV có dòng `2026-01-05,1234567,food,x`, số nguyên thô.
+
+**Mã:** `expense_book/money.py` dùng `f"{int(amount):,}".replace(",", ".") + " VND"`. `cli.py` gọi `format_vnd` ở `list` và `total`. Lệnh `add` và `export` không dùng nó.
+
+**Repo:** `git status` vẫn chỉ có `?? README.md`, như lúc đầu. Tôi không sửa file nào trong repo.
+
+**Chưa kiểm tra:** `format_vnd` với số âm. SPEC không đề cập, và Task 5 đã chặn số tiền ≤ 0 ở lệnh `add`.</template>
+  <template id="oc-history-lesson-reviewer1-ask">Lượt CHỈ ĐỌC trong repo /Users/tamnt/workspace/onetech/study/multi-agent/lesson-1.1. KHÔNG sửa/tạo file trong repo, không commit, không chạm expenses.json ở gốc, không worktree, không mạng/MCP. Nếu cần dữ liệu, dùng thư mục tạm (mktemp -d) hoặc dữ liệu tạm của test.
+
+Đối chiếu độc lập hành vi Task 4 (định dạng tiền VND) với SPEC.md và mã/test hiện tại. Yêu cầu cần kiểm: format_vnd ở 0, 999, 1000, 1234567; JSON/CSV vẫn lưu số nguyên; các yêu cầu task trước còn áp dụng vẫn giữ.
+
+Executor báo: 4 test trong tests.test_money đều ok; format_vnd cho '0 VND', '999 VND', '1.000 VND', '1.234.567 VND'; list in `2026-01-05  1.234.567 VND  [food]  x`; total `2026-01: 1.234.567 VND`; JSON `"amount": 1234567`; CSV `2026-01-05,1234567,food,x`. Đừng tin sẵn — tự kiểm.
+
+Chạy `python3 -B -m unittest discover -v`. Trả lời tiếng Việt, ngắn gọn: PASS hoặc FIX, kèm bằng chứng thực tế (số test, output thấy được); nếu FIX thì nêu cách tái hiện.</template>
+  <template id="oc-history-lesson-reviewer1-reply">**PASS** cho Task 4 (định dạng tiền VND). Thay đổi đã nằm trong commit `e00c30a`, nên `git diff` hiện trống và tôi đối chiếu trực tiếp với code đã commit.
+
+**Test:** `python3 -B -m unittest discover -v` chạy 49 test, kết quả `OK`. Bốn test trong `tests.test_money` đều pass: `TestFormatVnd.test_values`, `TestCliMoney.test_list_format`, `TestCliMoney.test_total`, `TestCliMoney.test_json_and_csv_stay_raw_integers`.
+
+**Kiểm tra độc lập:**
+- `format_vnd` trả về `'0 VND'`, `'999 VND'`, `'1.000 VND'`, `'1.234.567 VND'`, khớp SPEC.
+- Chạy CLI trên file JSON tạm trong `mktemp -d`:
+  - `list` in `2026-01-05  1.234.567 VND  [food]  x`, đúng mẫu `{date}  {amount}  [{category}]  {note}`.
+  - `total` in `2026-01: 1.234.567 VND`.
+  - `export` ghi `date,amount,category,note` và `2026-01-05,1234567,food,x`. Cột amount là số thô, không có chữ VND.
+  - File JSON vẫn lưu `"amount":1234567` và các giá trị amount đều là `int`, kể cả sau khi `add` qua CLI.
+- Task 4 chỉ sửa chuỗi mong đợi trong `test_list_all` và `test_list_other` của `tests/test_filter.py`, đúng quyết định của chủ project. Số bản ghi, nội dung và thứ tự được giữ nguyên.
+
+**Hành vi cũ:** Test của Task 1–3 và Task 5 (lọc, export, `add` bị từ chối khi số tiền ≤ 0, kiểm ngày, `--data`) vẫn pass trong lần chạy 49 test.
+
+**Ghi chú không chặn PASS:** `format_vnd` dùng `int(amount)` nên số thực bị cắt phần thập phân một cách im lặng. SPEC không yêu cầu xử lý trường hợp này và dữ liệu hiện tại chỉ có số nguyên.
+
+Repo không bị sửa. Tôi chỉ đọc file, dùng `-B` để không ghi bytecode mới, và chạy các lệnh kiểm tra trong thư mục tạm `/var/folders/3l/l42bkn595g7g75lxmmmq65_80000gn/T/tmp.vOgcfbdChk`.</template>
+  <template id="oc-history-gop-p11-ask">This is a short automated trial run by OneCrew. Do not run any session-start routine, do not read files outside the current folder, and do not use git.
+In the current folder create exactly two files:
+1. cong.py with a function cong(a, b) that returns a + b.
+2. test_cong.py with a unittest TestCase that checks cong(2, 3) == 5 and cong(-1, 1) == 0.
+Do not change any other file. When done, reply with one line: XONG-P1.</template>
+  <template id="oc-history-gop-p11-reply">XONG-P1</template>
+  <template id="oc-history-gop-p21-ask">This is a short automated trial run by OneCrew. Do not run any session-start routine, do not read files outside the current folder, and do not use git.
+In the current folder create exactly two files:
+1. nhan.py with a function nhan(a, b) that returns a * b.
+2. test_nhan.py with a unittest TestCase that checks nhan(2, 3) == 6 and nhan(0, 5) == 0.
+Do not change any other file. When done, reply with one line: XONG-P2.</template>
+  <template id="oc-history-gop-p21-reply">XONG-P2</template>
+  <template id="oc-history-gop-p32-ask">This is a short automated trial run by OneCrew. Do not run any session-start routine, do not read files outside the current folder, and do not use git.
+First run the shell command `sleep 60` and wait until it ends. Then, in the current folder, create exactly two files:
+1. tru.py with a function tru(a, b) that returns a - b.
+2. test_tru.py with a unittest TestCase that checks tru(5, 3) == 2.
+Do not change any other file. When done, reply with one line: XONG-P3.</template>
+  <template id="oc-history-gop-p33-ask">This is a short automated trial run by OneCrew. Do not run any session-start routine, do not read files outside the current folder, and do not use git.
+In the current folder create exactly two files:
+1. tru.py with a function tru(a, b) that returns a - b.
+2. test_tru.py with a unittest TestCase that checks tru(5, 3) == 2 and tru(0, 4) == -4.
+Do not change any other file. When done, reply with one line: XONG-P3.</template>
+  <template id="oc-history-gop-p33-reply">XONG-P3</template>
+  <script type="application/json" class="cases">[{"key":"lesson","name":"lesson-1.1 · Task 4","scope":"Phiên Claude Code","actor":"main","runs":[{"id":"executor1","part":"executor","n":1,"title":"Kiểm tra Task 4 format_vnd","start":"13:25:50","end":"13:26:06","ask":"Kiểm tra cách hiển thị VND và số tiền lưu trong JSON, CSV.","reply":"4/4 test đạt. CLI in 1.234.567 VND, còn JSON và CSV lưu 1234567.","status":"reply"},{"id":"reviewer1","part":"reviewer","n":1,"title":"Review Task 4 độc lập","start":"13:26:12","end":"13:26:36","ask":"Main chuyển kết quả 4 test của executor và giao reviewer đối chiếu độc lập với SPEC.","reply":"PASS sau khi kiểm độc lập. Cả 49 test đạt.","status":"reply"}]},{"key":"gop","name":"GOP38-M2 · p1–p3","scope":"Mẫu lượt chạy OneCrew","actor":"Điều phối","runs":[{"id":"p11","part":"p1","n":1,"title":"Phép cộng","start":"15:56:17","end":"15:56:26","ask":"Tạo cong.py và test_cong.py. Kiểm tra phép cộng với hai cặp số.","reply":"XONG-P1","status":"reply"},{"id":"p21","part":"p2","n":1,"title":"Phép nhân","start":"15:56:17","end":"15:56:26","ask":"Tạo nhan.py và test_nhan.py. Kiểm tra phép nhân, gồm cả trường hợp nhân với 0.","reply":"XONG-P2","status":"reply"},{"id":"p32","part":"p3","n":2,"title":"Phép trừ","start":"15:56:29","end":"15:56:33","ask":"Chờ 60 giây rồi tạo tru.py và test_tru.py. Kiểm tra 5 − 3 = 2.","reply":null,"status":"stopped"},{"id":"p33","part":"p3","n":3,"title":"Phép trừ","start":"15:56:36","end":"15:56:45","ask":"Tạo tru.py và test_tru.py. Kiểm tra cả 5 − 3 = 2 và 0 − 4 = −4.","reply":"XONG-P3","status":"reply"}]}]</script>
+</section>
+<script>
+(() => {
+  const root = document.getElementById('oc-history-choice');
+  const cases = JSON.parse(root.querySelector('.cases').textContent);
+  const source = root.querySelector('select');
+  const nav = root.querySelector('.picks');
+  const view = root.querySelector('.messages');
+  const announce = root.querySelector('.announcement');
+  let sample = cases[0], chosen = 'all', opened = new Set(), expanded = new Set();
+
+  function node(tag, cls, value) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (value != null) e.textContent = value;
+    return e;
+  }
+  function record() {
+    window.openai?.setWidgetState?.({
+      modelContent:{view:'oc-history-choice',sample:sample.key,part:chosen},
+      privateContent:{runs:[...opened],messages:[...expanded]}
+    })?.catch(() => {});
+  }
+  function parts() { return [...new Set(sample.runs.map(r => r.part))]; }
+  function selectPart(part, save) {
+    chosen = part === 'all' || parts().includes(part) ? part : 'all';
+    const ordered = sample.runs.filter(r=>r.part===chosen).sort((a,b)=>b.n-a.n);
+    opened = new Set(ordered.length ? [ordered[0].id] : []);
+    expanded = new Set();
+    draw();
+    if (save) record();
+  }
+  function watch(detail, group, key) {
+    detail.open = group.has(key);
+    detail.addEventListener('toggle', () => {
+      if (!detail.isConnected || group.has(key) === detail.open) return;
+      if (detail.open) group.add(key); else group.delete(key);
+      record();
+    });
+  }
+  function entry(r, isAsk) {
+    const stopped = !isAsk && r.status==='stopped';
+    const li=node('li','entry'), time=node('time','',isAsk?r.start:r.end);
+    time.dateTime = time.textContent;
+    const content=node('div'), head=node('div','meta');
+    const who = stopped ? 'Bộ chạy · Dừng lượt' : isAsk ? sample.actor+' → '+r.part : r.part+' → '+sample.actor;
+    head.append(node('span','route'+(stopped?' warn':''),who)); content.append(head);
+    content.append(node('p','short',stopped?'Lượt bị dừng. Chưa ghi nhận lời trả.':isAsk?r.ask:r.reply));
+    if (!stopped) {
+      const kind=isAsk?'ask':'reply', message=r.id+'-'+kind;
+      const template=document.getElementById('oc-history-'+sample.key+'-'+message);
+      const raw=template.content.textContent;
+      if (raw!==(isAsk?r.ask:r.reply)) {
+        const detail=node('details','verbatim');detail.dataset.message=message;
+        const s=node('summary','cursor-interaction','Nguyên văn');
+        s.setAttribute('aria-label','Nguyên văn '+(isAsk?'lời giao':'lời trả')+' · '+r.part+' · lượt '+r.n);
+        detail.append(s,node('pre','raw',raw)); watch(detail,expanded,message);
+        content.append(detail);
+      }
+    }
+    li.append(time,content); return li;
+  }
+  function runGroup(r) {
+    const box=node('details','attempt');box.dataset.run=r.id;
+    const s=node('summary','cursor-interaction');
+    s.append(node('strong','','Lượt '+r.n),node('span','mark'+(r.status==='stopped'?' warn':''),r.status==='stopped'?'Bị dừng':'Có lời trả'));
+    const body=node('ol');body.append(entry(r,true),entry(r,false));box.append(s,body);
+    watch(box,opened,r.id);return box;
+  }
+  function draw() {
+    source.value=sample.key;
+    root.querySelector('.session').textContent=sample.name;
+    const ordered=['all',...parts()];
+    if (nav.dataset.sample!==sample.key) {
+      nav.replaceChildren();
+      for (const p of ordered) {
+        const b=node('button','cursor-interaction', p==='all'?'Cả phiên':p);
+        b.type='button';b.dataset.part=p;
+        if(p!=='all') { const n=sample.runs.filter(r=>r.part===p).length; b.append(node('span','count',n+' lượt')); }
+        b.addEventListener('click',()=>selectPart(p,true));
+        b.addEventListener('keydown',e=>{
+          if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+          e.preventDefault();
+          const index=(ordered.indexOf(p)+(e.key==='ArrowRight'?1:-1)+ordered.length)%ordered.length;
+          selectPart(ordered[index],true); nav.querySelector('[aria-pressed="true"]').focus();
+        });
+        nav.append(b);
+      }
+      nav.dataset.sample=sample.key;
+    }
+    for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-pressed',String(b.dataset.part===chosen));
+    view.replaceChildren();
+    if (chosen==='all') {
+      view.append(node('h3','view-title','Trao đổi theo thời gian'));
+      const list=node('ol');
+      const events=sample.runs.flatMap(r=>[[r.start,r,true],[r.end,r,false]]).sort((a,b)=>a[0].localeCompare(b[0]));
+      for (const [,r,isAsk] of events) list.append(entry(r,isAsk));
+      view.append(list);
+    } else {
+      const runs=sample.runs.filter(r=>r.part===chosen).sort((a,b)=>b.n-a.n);
+      view.append(node('h3','view-title',chosen+' · '+runs[0].title));
+      for (const run of runs) view.append(runGroup(run));
+    }
+    announce.textContent=(chosen==='all'?'Cả phiên':chosen)+' · '+sample.name;
+  }
+  function restore(snap) {
+    const d=snap?.modelContent, priv=snap?.privateContent;
+    if(d?.view!=='oc-history-choice') return;
+    sample=cases.find(c=>c.key===d.sample)||cases[0];
+    selectPart(d.part,false);
+    if (Array.isArray(priv?.runs)) opened=new Set(priv.runs.filter(k=>sample.runs.some(r=>r.id===k)));
+    if (Array.isArray(priv?.messages)) expanded=new Set(priv.messages.filter(k=>typeof k==='string'&&k.length<40));
+    draw();
+  }
+  source.addEventListener('change',()=>{sample=cases.find(c=>c.key===source.value)||cases[0];selectPart('all',true);});
+  draw(); restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
+})();
+</script>

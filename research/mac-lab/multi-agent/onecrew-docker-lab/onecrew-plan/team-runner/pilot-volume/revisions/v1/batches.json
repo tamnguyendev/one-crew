@@ -1,0 +1,26 @@
+[
+  {
+    "id": "B01",
+    "role": "kiem-dem",
+    "input_bytes": 190821,
+    "parts": [
+      [
+        "corpus/kho-1.md",
+        1,
+        1752
+      ]
+    ]
+  },
+  {
+    "id": "B02",
+    "role": "kiem-dem",
+    "input_bytes": 190821,
+    "parts": [
+      [
+        "corpus/kho-2.md",
+        1,
+        1752
+      ]
+    ]
+  }
+]

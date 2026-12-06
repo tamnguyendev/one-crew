@@ -1,0 +1,30 @@
+{
+  "brief": "Thêm một chế độ tự chọn để chính OneCrew chạy một việc Claude Code chỉ đọc trong một hộp Docker cục bộ. OneCrew kiểm plan bạn đã duyệt và đúng bản gốc, nhận lượt chạy, tạo rồi xoá hộp, và giữ lịch sử để mở lại theo mã việc. Đây mới là đề xuất: chưa được duyệt, chưa sửa và chưa chạy gì.",
+  "detail": "Cách làm đề xuất là thêm một bộ thực thi riêng cho Docker, đi qua đúng đường nhận việc và nhận lượt chạy sẵn có. Trước mọi lệnh Docker hay lượt gọi model, OneCrew đối chiếu bản plan mới nhất đã được chủ sở hữu duyệt và đúng commit gốc. Thiếu duyệt, bản duyệt đã cũ hoặc sai bản gốc thì từ chối, với không hộp nào được tạo và không lượt model nào bị gọi.\n\nMỗi lượt dùng đúng một hộp, mã nguồn gắn chỉ đọc, không có Docker socket, không có thư mục nhà của máy chủ. Hai vai người làm và người soát dùng model đã khai cho vai đó. Phân công, trả lời, kết quả kiểm thử và phán quyết được ghi bền trên máy, gắn với việc và lượt chạy, trước khi xoá hộp.\n\nThiếu đăng nhập hoặc bị ngắt giữa chừng thì ghi đúng như vậy, không tự chạy lại. Mã khoá hiện chỉ chạy trên Windows, nên cần thêm nhánh cho Mac. Các chế độ chạy khác giữ nguyên.\n\nBài thử dùng commit bài học 91dba681fb90e3cde4460030c6222bae93f64fe3, bài số 4, với hai số gốc 4 và 49. Dữ liệu được cung cấp chưa nói hai số này đếm gì, nên phải đọc từ đúng commit đó và ghi số quan sát được. Lượt thử thật do người vận hành khởi chạy, theo một plan bài thử được bạn duyệt riêng.",
+  "acceptance": [
+    "Chưa có duyệt hợp lệ: bị từ chối, số hộp tạo cho việc bằng 0 và số lượt model cho việc bằng 0.",
+    "Bản plan đã đổi sau khi duyệt: bị từ chối, số hộp và số lượt model đều bằng 0.",
+    "Một lượt thật của hai vai có biên nhận đúng lượt chạy hiện tại: phân công, trả lời, kiểm thử, phán quyết.",
+    "Sau khi xoá hộp, mở lại theo mã việc vẫn đọc được toàn bộ lịch sử.",
+    "Thiếu đăng nhập hoặc bị ngắt: lịch sử ghi đúng tình trạng, không báo đạt, không tự chạy lại.",
+    "Chỉ xoá hộp thuộc đúng lượt chạy; xoá không được thì ghi rõ hộp còn sót.",
+    "Bài học gốc, bản sản phẩm gốc, bài kiểm thử sẵn có và các chế độ chạy khác không bị đổi."
+  ],
+  "non_goals": [
+    "Không triển khai lên máy chủ, không đẩy mã, không áp vào bản sản phẩm gốc.",
+    "Không cấp quyền thường trực, không chuyển sang tính phí theo API.",
+    "Không cho việc trong hộp ghi vào mã nguồn.",
+    "Không chạy nhiều hộp song song, không tự chạy lại lượt mơ hồ.",
+    "Không dùng bộ khởi chạy phòng thử bên ngoài hay bộ kiểm lệnh đóng giả người làm."
+  ],
+  "assumptions": [
+    "Mặc định đề xuất, đổi lại được: chế độ Docker chỉ bật khi người vận hành chọn rõ cho từng lượt.",
+    "Mặc định đề xuất: dùng ảnh Docker đã có sẵn trên máy do người vận hành chỉ định, không tự tải hay dựng; ghi lại định danh ảnh.",
+    "Mặc định đề xuất: đăng nhập gói thuê bao qua một vùng lưu riêng của Docker do người vận hành tự đăng nhập; không chép thư mục nhà, không ghi bí mật vào lịch sử. Cách phòng thử đã dùng chưa có trong dữ liệu.",
+    "Mặc định đề xuất: hộp có mạng vì cần gọi model.",
+    "Mặc định đề xuất: sau sự cố làm OneCrew tắt ngang, hộp còn sót được báo tên để người vận hành tự xoá.",
+    "Loại kiểm thủ công được viết là owner-manual theo đoạn schema được cung cấp, không phải owner_manual.",
+    "Giá trị đăng nhập subscription của người soát độc lập và vị trí thư mục tests cần được kiểm khi nộp plan."
+  ],
+  "questions": []
+}

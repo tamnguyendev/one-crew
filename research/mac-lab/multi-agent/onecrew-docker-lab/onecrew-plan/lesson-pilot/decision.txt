@@ -1,0 +1,37 @@
+TRÌNH: lesson4-docker-pilot — bản 1/1, trạng thái proposed
+Tiêu đề: «Thử runner OneCrew trên Mac với Task 4 của lesson-1.1»
+Dự án: /Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/source
+Bản đã duyệt: chưa có
+Sha bản: 201572f09f58f72db7eec961e1544a180ef87702d087c37915bf658e24380f4e
+Mã việc: TASK-a945e22d3c014736a4eb7f6967ea7d8e
+Cần bạn làm: trả lời câu hỏi
+
+1. Yêu cầu
+  Chạy bài kiểm tra định dạng tiền trong container Docker trên máy Mac bằng tài khoản Claude của lab.
+  Mục tiêu bản 1 (nguồn chưa rõ): Sau đó chính OneCrew phải chạy bài lesson-1.1 qua Docker và xuất lịch sử để
+      nghiệm thu.
+  Không làm: Mã bài học chỉ được đọc.
+  Giữ nguyên: Chỉ dùng ảnh Docker đã ghim và vùng đăng nhập riêng của lab.
+
+2. Kết quả bàn giao
+  Bạn sẽ thấy:
+    1. OneCrew ghi riêng lời giao và lời trả của hai vai cho lượt chạy này.
+  Theo acceptance:
+  O1 chưa có «Lịch sử của task có lời giao và lời trả thật, kết quả của cả ba vai, đọc lại được sau khi xóa
+      container.» — task: M1 testcase-đã-đặc-tả
+      mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 1), chưa chạy kiểm lần nào
+  Mốc:
+  M1 pending · chưa có verdict · trạng thái task: testcase-đã-đặc-tả · nguồn: mốc M1 testcase-đã-đặc-tả:
+      testcase có trong hợp đồng (bản 1), chưa chạy kiểm lần nào
+
+3. Rủi ro
+  - (tác giả ghi) Lượt thử dùng hạn mức gói Claude.
+  Ngân sách: 3 lần gọi, 90 phút
+
+4. Cách nghiệm thu
+  1. Sau khi xóa container, bạn có mở được mã việc và thấy hai cuộc trao đổi cùng kết quả kiểm thử của cả ba
+     vai không?
+  Việc của bạn bây giờ: trả lời câu hỏi
+
+5. Bằng chứng còn thiếu
+  O1 chưa có: mốc M1 testcase-đã-đặc-tả: testcase có trong hợp đồng (bản 1), chưa chạy kiểm lần nào

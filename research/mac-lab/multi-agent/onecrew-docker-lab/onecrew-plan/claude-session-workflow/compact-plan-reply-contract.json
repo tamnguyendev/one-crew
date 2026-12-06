@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "goal": "Rút gọn lời Claude sau khi gửi kế hoạch vào OneCrew trong lab Mac.",
+  "scope": {
+    "repository": ".",
+    "paths": [
+      "plugins/onecrew",
+      "tests"
+    ]
+  },
+  "preserve": [
+    "Giữ dữ liệu, quyền, phiên bản và lượt chạy của các task hiện có.",
+    "Giữ thay đổi đang có trong lab và cách mở lại các kết quả cũ."
+  ],
+  "acceptance": [
+    "Ở chế độ thường chỉ hiện một lần bản kế hoạch đã gửi cho advisor, không lặp phân công.",
+    "Khi thực sự cần duyệt, người dùng thấy lời nhắc mở /onecrew.",
+    "Ctrl+O xem được kế hoạch và phân công đầy đủ. Kiểm tra trên bản 9 trong cùng phiên CLI."
+  ],
+  "authority": {
+    "edit": true,
+    "commands": true,
+    "local_branches": [],
+    "apply_to_project": true,
+    "edit_tests": true
+  },
+  "authorized_by": {
+    "source": "Codex chat",
+    "reference": "ok, rút gọn luôn lời Claude trả sau khi nộp kế hoạch đi. Tôi muốn ở chế độ thường chỉ thấy bản 9 đã gửi cho advisor, khi nào cần duyệt thì báo mở /onecrew. Chi tiết để Ctrl+O xem, đừng nhắc lại phân công. Test ngay trong phiên này nhé."
+  }
+}

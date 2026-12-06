@@ -1,0 +1,1 @@
+Soát bản cuối. Kiểm từng số với nguồn có trong phần bàn giao và kiểm phép cộng. Chỉ chặn khi có sai sót.

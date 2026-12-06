@@ -1,0 +1,107 @@
+{
+  "task": "TASK-05a1709e233c47ee9859947deaa4a556",
+  "status": "completed",
+  "report": "Kho 1 có 10 hộp đạt.\n\nKho 2 có 16 hộp đạt.\n\nSuy luận: Tổng hai kho có 26 hộp đạt, tính bằng 10 + 16.",
+  "review": "Hai số 10 và 16 khớp nguồn bàn giao; 10 + 16 = 26.",
+  "evidence": {
+    "citations": [
+      {
+        "batch": "B01",
+        "point": "Kho 1 có 10 hộp đạt.",
+        "quote": "Kho 1: có 10 hộp đạt."
+      },
+      {
+        "batch": "B02",
+        "point": "Kho 2 có 16 hộp đạt.",
+        "quote": "Kho 2: có 16 hộp đạt."
+      },
+      {
+        "batch": "B01",
+        "point": "Suy luận: Tổng hai kho có 26 hộp đạt, tính bằng 10 + 16.",
+        "quote": "Kho 1: có 10 hộp đạt."
+      },
+      {
+        "batch": "B02",
+        "point": "Suy luận: Tổng hai kho có 26 hộp đạt, tính bằng 10 + 16.",
+        "quote": "Kho 2: có 16 hộp đạt."
+      }
+    ],
+    "handoffs": [
+      {
+        "assignment": "7610d278dbc451925bb12bf5b976f99c8184eb1f7a085919115cc1bd4891cc18",
+        "key": "read-B01",
+        "reply": "6d9e2272b37ea9f00c20811590618f3391f8818a4937b90a0aee2f004231482d",
+        "role": "kiem-dem"
+      },
+      {
+        "assignment": "8637f289cae80f29da3cc03d2432ab08b9b74b62fec3b44dcfd1dd2f05a61235",
+        "key": "read-B02",
+        "reply": "9dbc2bbfdcd91199e196ea2ee2b06fdad45493584971f898568c8bc9cabe6872",
+        "role": "kiem-dem"
+      },
+      {
+        "assignment": "bdcf211b3e86bd38fa1e9d05866a58588c74692e416f6e4e0ea44599b586244a",
+        "key": "group-kiem-dem",
+        "reply": "74502b98ae03bfd243cb134d21712cc0e72ff251f3a30adcf951683895ae445f",
+        "role": "lead"
+      },
+      {
+        "assignment": "8976ecf787788e546d651712734a12bbc7beaf69182beca0c09a6b9b9b353a39",
+        "key": "synthesis",
+        "reply": "4166d7efe13515e4c5725eb09917b1e472456fa270de3dc72d95e4081248e544",
+        "role": "lead"
+      },
+      {
+        "assignment": "f4a3c700427bf05652eb9e7732f3b46a40e00c574fe18d53848a950f91d84d75",
+        "key": "review",
+        "reply": "c319e85d9bb94f6ee8108bfc907913879b54465d026782f2c2380a4afffb3edf",
+        "role": "soat-ket-qua"
+      }
+    ],
+    "packet": "c0fe51a7a42357eb20b019da0de45720ea93c8c21cc9715f59ad1292cd6c5c36",
+    "partial": false,
+    "reading": {
+      "B01": {
+        "coverage": [
+          [
+            "corpus/kho-1.md",
+            1,
+            1752,
+            "đủ"
+          ]
+        ],
+        "evidence": [
+          [
+            "corpus/kho-1.md",
+            1,
+            "Kho 1: có 10 hộp đạt."
+          ]
+        ]
+      },
+      "B02": {
+        "coverage": [
+          [
+            "corpus/kho-2.md",
+            1,
+            1752,
+            "đủ"
+          ]
+        ],
+        "evidence": [
+          [
+            "corpus/kho-2.md",
+            1,
+            "Kho 2: có 16 hộp đạt."
+          ]
+        ]
+      }
+    },
+    "report": "c315fcde2ffc4accbc6f96487d31bf37beb91aa3599f20f51bcaed002578cc6e",
+    "review": {
+      "note": "Hai số 10 và 16 khớp nguồn bàn giao; 10 + 16 = 26.",
+      "sha256": "c315fcde2ffc4accbc6f96487d31bf37beb91aa3599f20f51bcaed002578cc6e",
+      "verdict": "PASS"
+    },
+    "unused": {}
+  }
+}

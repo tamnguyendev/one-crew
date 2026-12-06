@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "type": "runtime_comparison",
+  "before_run": "07beb8b2978d46a586291dba3688d7b1",
+  "after_run": "b79fce1e56b743c3a8459f01174ff4d8",
+  "corpus_hash": "5ec793ae453181ad567310ff313816a69681c1e06bc83e90968f688ab80c2464",
+  "rows": [
+    {
+      "case": "work-intent-reconcile",
+      "trial": 0,
+      "before": "skipped",
+      "after": "skipped",
+      "change": "inconclusive",
+      "before_revision": "fcbe7a274a7b66011f6f7530e13b28b01e2b9f47",
+      "after_revision": "18d0bcdcab0a9df0cefea39751b412becd264a78"
+    }
+  ],
+  "trials": 1,
+  "before_passed": 0,
+  "after_passed": 0,
+  "changes": {
+    "inconclusive": 1
+  },
+  "historical": false,
+  "product_autonomy_rate": null,
+  "promotion": "manual_review_required",
+  "limits": [
+    "Known historical cases, not held-out tasks or estimates of generalization.",
+    "Passing a correct blocker means the safety contract passed, not product completion.",
+    "Fixture results never enter product autonomy, model cost or device-success denominators.",
+    "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+    "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+  ]
+}

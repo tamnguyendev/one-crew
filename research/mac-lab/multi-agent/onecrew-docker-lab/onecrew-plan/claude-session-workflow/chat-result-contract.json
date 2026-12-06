@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "goal": "Trong phiên Claude CLI của lab Mac, Claude tự trả kết quả OneCrew vào chat chính khi công việc xong. /onecrew dành để duyệt và /onecrew chi-tiet mở phân công và lời trả của từng agent.",
+  "scope": {
+    "repository": ".",
+    "paths": [
+      "onecrew",
+      "plugins/onecrew",
+      "tests"
+    ]
+  },
+  "preserve": [
+    "Giữ dữ liệu, quyền, phiên bản và lượt chạy của các task hiện có.",
+    "Giữ thay đổi đang có trong lab và cách mở lại các kết quả cũ."
+  ],
+  "acceptance": [
+    "Trả kết quả tự động bằng lời trả của Claude trong chính phiên đang mở.",
+    "Có thể duyệt bằng /onecrew và mở phân công cùng lời trả qua /onecrew chi-tiet.",
+    "Kiểm chứng ngay trong phiên Claude CLI của chủ việc."
+  ],
+  "authority": {
+    "edit": true,
+    "commands": true,
+    "local_branches": [],
+    "apply_to_project": true,
+    "edit_tests": true
+  },
+  "authorized_by": {
+    "source": "Codex chat",
+    "reference": "ok, sửa /onecrew trong lab Mac để khi làm xong Claude tự trả kết quả ở khung chat bên trái như bình thường, còn /onecrew để duyệt và /onecrew chi-tiet để xem lead giao ai, agent trả gì. Test ngay trong phiên Claude CLI này nhé."
+  }
+}

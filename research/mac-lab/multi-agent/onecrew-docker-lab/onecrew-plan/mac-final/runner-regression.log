@@ -1,0 +1,198 @@
+<frozen importlib._bootstrap>:491: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x10b2f93f0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:491: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x10b2f96c0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:491: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x10b2f94e0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:491: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x10b2f95d0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:491: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x10b2f97b0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:491: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x10b2f98a0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+======================================================================
+ERROR: test_completed_process_before_candidate_checkpoint_is_unknown_and_not_repeated (tests.test_wf_managed_executor.ManagedExecutorTests.test_completed_process_before_candidate_checkpoint_is_unknown_and_not_repeated)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 184, in test_completed_process_before_candidate_checkpoint_is_unknown_and_not_repeated
+    candidate = self.adapter.native.start(self.ledger, self.adapter.control, task, item, attempt)
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/common_executor.py", line 54, in start
+    prepared['worker'].run(attempt, prepared['prompt'], prepared['schema'], prepared['profile'])
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 53, in run
+    return Supervisor(control).run(attempt, [native_python(), '-c', script, str(case.started), str(case.marker), str(case.delay), json.dumps(value)],
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        cwd=directory, timeout=min(5, profile['step_seconds']), env=environment())
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/process_core.py", line 358, in run
+    validate_executable(argv)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/process_core.py", line 136, in validate_executable
+    raise LedgerError('Supervisor requires an absolute native .exe path from a verified adapter.')
+onecrew.ledger.LedgerError: Supervisor requires an absolute native .exe path from a verified adapter.
+
+======================================================================
+ERROR: test_crash_after_settled_process_before_candidate_checkpoint_rebuilds_from_durable_evidence_without_relaunch (tests.test_wf_managed_executor.ManagedExecutorTests.test_crash_after_settled_process_before_candidate_checkpoint_rebuilds_from_durable_evidence_without_relaunch)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 202, in test_crash_after_settled_process_before_candidate_checkpoint_rebuilds_from_durable_evidence_without_relaunch
+    self.adapter.start(self.ledger, self.adapter.control, task, item, attempt)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/v2/managed_executor.py", line 369, in start
+    prepared['worker'].run(attempt, prepared['prompt'], prepared['schema'], prepared['profile'])
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 53, in run
+    return Supervisor(control).run(attempt, [native_python(), '-c', script, str(case.started), str(case.marker), str(case.delay), json.dumps(value)],
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        cwd=directory, timeout=min(5, profile['step_seconds']), env=environment())
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/process_core.py", line 358, in run
+    validate_executable(argv)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/process_core.py", line 136, in validate_executable
+    raise LedgerError('Supervisor requires an absolute native .exe path from a verified adapter.')
+onecrew.ledger.LedgerError: Supervisor requires an absolute native .exe path from a verified adapter.
+
+======================================================================
+ERROR: test_crash_before_dispatch_is_once_and_saved_candidate_replays_without_process_or_charge (tests.test_wf_managed_executor.ManagedExecutorTests.test_crash_before_dispatch_is_once_and_saved_candidate_replays_without_process_or_charge)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 149, in test_crash_before_dispatch_is_once_and_saved_candidate_replays_without_process_or_charge
+    original = self.adapter.start(self.ledger, self.adapter.control, task, item, attempt)
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/v2/managed_executor.py", line 369, in start
+    prepared['worker'].run(attempt, prepared['prompt'], prepared['schema'], prepared['profile'])
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 53, in run
+    return Supervisor(control).run(attempt, [native_python(), '-c', script, str(case.started), str(case.marker), str(case.delay), json.dumps(value)],
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        cwd=directory, timeout=min(5, profile['step_seconds']), env=environment())
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/process_core.py", line 358, in run
+    validate_executable(argv)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/process_core.py", line 136, in validate_executable
+    raise LedgerError('Supervisor requires an absolute native .exe path from a verified adapter.')
+onecrew.ledger.LedgerError: Supervisor requires an absolute native .exe path from a verified adapter.
+
+======================================================================
+FAIL: test_the_cli_observes_and_summarises (tests.test_wf_r03a_executors.ObservationTests.test_the_cli_observes_and_summarises)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_r03a_executors.py", line 201, in test_the_cli_observes_and_summarises
+    self.assertEqual(sorted(d['executor'] for d in json.loads(listed.stdout)),
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     ['claude-code-hook', 'command-verifier', 'common-native-artifact', 'managed-native-artifact'])
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['cla[50 chars]-artifact', 'local-docker-readonly', 'managed-native-artifact'] != ['cla[50 chars]-artifact', 'managed-native-artifact']
+
+First differing element 3:
+'local-docker-readonly'
+'managed-native-artifact'
+
+First list contains 1 additional elements.
+First extra element 4:
+'managed-native-artifact'
+
+  ['claude-code-hook',
+   'command-verifier',
+   'common-native-artifact',
+-  'local-docker-readonly',
+   'managed-native-artifact']
+
+======================================================================
+FAIL: test_actual_controller_death_after_dispatch_reconciles_before_any_retry (tests.test_wf_managed_executor.ManagedExecutorTests.test_actual_controller_death_after_dispatch_reconciles_before_any_retry)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 296, in test_actual_controller_death_after_dispatch_reconciles_before_any_retry
+    self.assertIsNone(self.crash_controller('after-dispatch'))
+                      ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 280, in crash_controller
+    self.assertEqual(done.returncode, 41 if phase == 'after-dispatch' else 42, done.stderr.decode())
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 41 : Traceback (most recent call last):
+  File "<string>", line 35, in <module>
+    adapter.start(ledger,adapter.control,task,json.loads(sys.argv[5]),attempt)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/v2/managed_executor.py", line 369, in start
+    prepared['worker'].run(attempt, prepared['prompt'], prepared['schema'], prepared['profile'])
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<string>", line 16, in run
+    return Supervisor(control).run(attempt,[native_python(),'-c',script,str(marker)],cwd=directory,timeout=3,env=environment())
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/process_core.py", line 358, in run
+    validate_executable(argv)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/process_core.py", line 136, in validate_executable
+    raise LedgerError('Supervisor requires an absolute native .exe path from a verified adapter.')
+onecrew.ledger.LedgerError: Supervisor requires an absolute native .exe path from a verified adapter.
+
+
+======================================================================
+FAIL: test_actual_controller_death_after_effect_before_receipt_keeps_marker_once (tests.test_wf_managed_executor.ManagedExecutorTests.test_actual_controller_death_after_effect_before_receipt_keeps_marker_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 299, in test_actual_controller_death_after_effect_before_receipt_keeps_marker_once
+    self.assertEqual(self.crash_controller('after-effect').decode().splitlines(), ['operation completed'])
+                     ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 280, in crash_controller
+    self.assertEqual(done.returncode, 41 if phase == 'after-dispatch' else 42, done.stderr.decode())
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 42 : Traceback (most recent call last):
+  File "<string>", line 35, in <module>
+    adapter.start(ledger,adapter.control,task,json.loads(sys.argv[5]),attempt)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/v2/managed_executor.py", line 369, in start
+    prepared['worker'].run(attempt, prepared['prompt'], prepared['schema'], prepared['profile'])
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<string>", line 16, in run
+    return Supervisor(control).run(attempt,[native_python(),'-c',script,str(marker)],cwd=directory,timeout=3,env=environment())
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/process_core.py", line 358, in run
+    validate_executable(argv)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/onecrew/process_core.py", line 136, in validate_executable
+    raise LedgerError('Supervisor requires an absolute native .exe path from a verified adapter.')
+onecrew.ledger.LedgerError: Supervisor requires an absolute native .exe path from a verified adapter.
+
+
+======================================================================
+FAIL: test_pause_is_requested_during_operation_then_acknowledged_at_real_safe_point (tests.test_wf_managed_executor.ManagedExecutorTests.test_pause_is_requested_during_operation_then_acknowledged_at_real_safe_point)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 80, in test_pause_is_requested_during_operation_then_acknowledged_at_real_safe_point
+    thread, result, attempt = self.run_in_background()
+                              ~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 71, in run_in_background
+    self.assertTrue(self.started.exists(), result)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : {'value': {'node': 'C', 'state': 'held', 'reason': 'Supervisor requires an absolute native .exe path from a verified adapter.', 'next_action': {'kind': 'inspect_execution', 'state': 'held', 'reason': 'Supervisor requires an absolute native .exe path from a verified adapter. Inspect the existing attempt/process receipt in engine state; no automatic replay or confirmed stop is inferred.', 'owner_only': False, 'grants_authority': False, 'command': ['/opt/homebrew/opt/python@3.14/bin/python3.14', '-I', '-X', 'utf8', '-c', "import sys;sys.path.insert(0,'/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner');from onecrew.console import main;raise SystemExit(main())", '--project', '/private/var/folders/3l/l42bkn595g7g75lxmmmq65_80000gn/T/tmprmp_o4vx/project', '--state-root', '/private/var/folders/3l/l42bkn595g7g75lxmmmq65_80000gn/T/tmprmp_o4vx/state', 'engine', 'state', 'plan-ns:P1'], 'node': 'C'}}}
+
+======================================================================
+FAIL: test_settled_process_failure_is_a_known_failed_result_not_unknown (tests.test_wf_managed_executor.ManagedExecutorTests.test_settled_process_failure_is_a_known_failed_result_not_unknown)
+----------------------------------------------------------------------
+onecrew.ledger.LedgerError: Supervisor requires an absolute native .exe path from a verified adapter.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 223, in test_settled_process_failure_is_a_known_failed_result_not_unknown
+    with self.assertRaisesRegex(LedgerError, 'successful, settled Supervisor'):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "successful, settled Supervisor" does not match "Supervisor requires an absolute native .exe path from a verified adapter."
+
+======================================================================
+FAIL: test_stop_waits_for_supervisor_tree_death_and_never_calls_it_a_safe_pause (tests.test_wf_managed_executor.ManagedExecutorTests.test_stop_waits_for_supervisor_tree_death_and_never_calls_it_a_safe_pause)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 127, in test_stop_waits_for_supervisor_tree_death_and_never_calls_it_a_safe_pause
+    thread, result, attempt = self.run_in_background()
+                              ~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner/tests/test_wf_managed_executor.py", line 71, in run_in_background
+    self.assertTrue(self.started.exists(), result)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : {'value': {'node': 'C', 'state': 'held', 'reason': 'Supervisor requires an absolute native .exe path from a verified adapter.', 'next_action': {'kind': 'inspect_execution', 'state': 'held', 'reason': 'Supervisor requires an absolute native .exe path from a verified adapter. Inspect the existing attempt/process receipt in engine state; no automatic replay or confirmed stop is inferred.', 'owner_only': False, 'grants_authority': False, 'command': ['/opt/homebrew/opt/python@3.14/bin/python3.14', '-I', '-X', 'utf8', '-c', "import sys;sys.path.insert(0,'/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/product-docker-runner');from onecrew.console import main;raise SystemExit(main())", '--project', '/private/var/folders/3l/l42bkn595g7g75lxmmmq65_80000gn/T/tmpa30uf33k/project', '--state-root', '/private/var/folders/3l/l42bkn595g7g75lxmmmq65_80000gn/T/tmpa30uf33k/state', 'engine', 'state', 'plan-ns:P1'], 'node': 'C'}}}
+
+----------------------------------------------------------------------
+Ran 32 tests in 63.399s
+
+FAILED (failures=6, errors=3)

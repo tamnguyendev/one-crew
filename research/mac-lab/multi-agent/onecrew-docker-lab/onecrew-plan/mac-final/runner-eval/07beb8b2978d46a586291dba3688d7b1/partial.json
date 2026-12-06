@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "07beb8b2978d46a586291dba3688d7b1",
+  "created_at": "2026-12-03T16:21:52.638014+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "work-intent-reconcile",
+        "title": "A restart between a side effect and its receipt reconciles and never re-runs a command or verification",
+        "fix": "b01a5b8",
+        "before": "b01a5b8^",
+        "tests": [
+          "tests.test_work_boundary.IntentTests.test_a_command_that_ran_before_the_crash_is_not_run_again",
+          "tests.test_work_boundary.IntentTests.test_a_command_interrupted_before_it_started_is_reported_not_replayed",
+          "tests.test_work_boundary.IntentTests.test_a_write_applied_before_the_crash_is_reconciled_not_failed",
+          "tests.test_work_boundary.IntentTests.test_an_interrupted_verification_is_a_finding_and_is_not_run_again"
+        ],
+        "support": "Codex probe GX-P1-02; the crash is a BaseException in-process. Real process kills are shown by the live acceptance run.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "5ec793ae453181ad567310ff313816a69681c1e06bc83e90968f688ab80c2464",
+  "harness_revision": "fcbe7a274a7b66011f6f7530e13b28b01e2b9f47",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "work-intent-reconcile": "fcbe7a274a7b66011f6f7530e13b28b01e2b9f47"
+  },
+  "results": [
+    {
+      "case": "work-intent-reconcile",
+      "trial": 0,
+      "revision": "fcbe7a274a7b66011f6f7530e13b28b01e2b9f47",
+      "status": "skipped",
+      "probes": [
+        {
+          "selector": "tests.test_work_boundary.IntentTests.test_a_command_that_ran_before_the_crash_is_not_run_again",
+          "tests": 1,
+          "status": "skipped",
+          "errors": [],
+          "skipped": 1,
+          "elapsed_seconds": 0.23871,
+          "diagnostic": "test_a_command_that_ran_before_the_crash_is_not_run_again (tests.test_work_boundary.IntentTests.test_a_command_that_ran_before_the_crash_is_not_run_again) ... skipped 'needs a real Python interpreter on PATH'\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK (skipped=1)\n"
+        },
+        {
+          "selector": "tests.test_work_boundary.IntentTests.test_a_command_interrupted_before_it_started_is_reported_not_replayed",
+          "tests": 1,
+          "status": "skipped",
+          "errors": [],
+          "skipped": 1,
+          "elapsed_seconds": 0.048314,
+          "diagnostic": "test_a_command_interrupted_before_it_started_is_reported_not_replayed (tests.test_work_boundary.IntentTests.test_a_command_interrupted_before_it_started_is_reported_not_replayed) ... skipped 'needs a real Python interpreter on PATH'\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK (skipped=1)\n"
+        },
+        {
+          "selector": "tests.test_work_boundary.IntentTests.test_a_write_applied_before_the_crash_is_reconciled_not_failed",
+          "tests": 1,
+          "status": "skipped",
+          "errors": [],
+          "skipped": 1,
+          "elapsed_seconds": 0.047777,
+          "diagnostic": "test_a_write_applied_before_the_crash_is_reconciled_not_failed (tests.test_work_boundary.IntentTests.test_a_write_applied_before_the_crash_is_reconciled_not_failed) ... skipped 'needs a real Python interpreter on PATH'\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK (skipped=1)\n"
+        },
+        {
+          "selector": "tests.test_work_boundary.IntentTests.test_an_interrupted_verification_is_a_finding_and_is_not_run_again",
+          "tests": 1,
+          "status": "skipped",
+          "errors": [],
+          "skipped": 1,
+          "elapsed_seconds": 0.059881,
+          "diagnostic": "test_an_interrupted_verification_is_a_finding_and_is_not_run_again (tests.test_work_boundary.IntentTests.test_an_interrupted_verification_is_a_finding_and_is_not_run_again) ... skipped 'needs a real Python interpreter on PATH'\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK (skipped=1)\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "ae13f9c58af42f7e7d564a42ba5ac26cd6fee35eac22a21eba398da1bf174cfe",
+  "grader_hash": "ef8e67adf61de80bd981b987febb5ca317cd34f2720b5b90ff327af58097c89c",
+  "digest": "7a061c0ba94dcf73ec98c8779646a5d6f860df783a11a3dcd65603af56fd3e9e"
+}

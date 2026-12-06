@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "b1b688ddc43647148ee98291c7ce527c",
+  "created_at": "2026-12-04T10:16:18.593592+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "mac-research-team",
+        "title": "Reviewed research packets run and reopen on the Mac lab",
+        "fix": "0c22cdf4e960187b869ad8df03e4a1d6a1dbf437",
+        "before": "0c22cdf4e960187b869ad8df03e4a1d6a1dbf437^",
+        "tests": [
+          "tests.test_mac_research_team.ResearchTeam.test_reopen_after_final_without_new_calls",
+          "tests.test_mac_research_team.ResearchTeam.test_no_authority_and_changed_source_stop_before_call",
+          "tests.test_mac_research_team.ResearchTeam.test_unknown_attempt_is_never_launched_again"
+        ],
+        "support": "Mac research job queued without a matching worker on 04/12. Known regression; isolated ledger with fixture model calls.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "41dfd4dff2d57fd370f521db75e33c6dba3840fe818cc638c2909a06d06c32bf",
+  "harness_revision": "0c22cdf4e960187b869ad8df03e4a1d6a1dbf437",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "mac-research-team": "0c22cdf4e960187b869ad8df03e4a1d6a1dbf437"
+  },
+  "results": [
+    {
+      "case": "mac-research-team",
+      "trial": 0,
+      "revision": "0c22cdf4e960187b869ad8df03e4a1d6a1dbf437",
+      "status": "passed",
+      "probes": [
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_reopen_after_final_without_new_calls",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.426508,
+          "diagnostic": "test_reopen_after_final_without_new_calls (tests.test_mac_research_team.ResearchTeam.test_reopen_after_final_without_new_calls) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.337s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_no_authority_and_changed_source_stop_before_call",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.344076,
+          "diagnostic": "test_no_authority_and_changed_source_stop_before_call (tests.test_mac_research_team.ResearchTeam.test_no_authority_and_changed_source_stop_before_call) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.289s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_unknown_attempt_is_never_launched_again",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.308285,
+          "diagnostic": "test_unknown_attempt_is_never_launched_again (tests.test_mac_research_team.ResearchTeam.test_unknown_attempt_is_never_launched_again) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.272s\n\nOK\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "9d457892f72f8ebf872adb99f4d70cdf779deddb0e499e4efab962c68f145b3a",
+  "grader_hash": "e316c88ed71d66637179ebbe04ce41dbb0e34e6984125a43f4adb86890e1de0d",
+  "digest": "86f6d54e1ea028d13eecb5ca7bad26993f96f8b3c8386e8dd031a8eaad3634ff"
+}

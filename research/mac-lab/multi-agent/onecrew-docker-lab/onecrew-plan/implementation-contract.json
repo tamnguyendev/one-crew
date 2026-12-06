@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "goal": "Mục tiêu của chủ sở hữu: dùng Docker cục bộ, OneCrew tạo plan rồi đưa việc vào container Docker làm. Đề xuất của người soạn: thí điểm chỉ đọc có giới hạn, bộ thực thi tự chọn, kiểm đúng plan đã duyệt và bản gốc, lưu bằng chứng theo việc và lượt chạy. Implement option A under approved plan-ns:local-docker-runner revision 1.",
+  "scope": {
+    "repository": ".",
+    "paths": [
+      "onecrew/v2/docker_executor.py",
+      "onecrew/v2/engine_cli.py",
+      "onecrew/v2/executors.py",
+      "onecrew/locking_core.py",
+      "tests/test_v2_local_docker.py"
+    ]
+  },
+  "authority": {
+    "edit": true,
+    "commands": true,
+    "local_branches": [],
+    "branch_at": "pinned_head",
+    "apply_to_project": false,
+    "edit_tests": false,
+    "unconfined_commands": false
+  },
+  "preserve": [
+    "Triển khai dịch vụ, push, áp vào bản gốc",
+    "Quyền thường trực hoặc tính phí API",
+    "Ghi mã nguồn trong container, chạy song song",
+    "Tự chạy lại lượt mơ hồ hoặc tự phục hồi",
+    "Chuyển bộ điều khiển chạy nền hay bộ giám sát Windows",
+    "Dùng launcher bên ngoài hoặc command verifier đóng vai worker",
+    "Cam kết dịch vụ nhiều người thuê đã gia cố"
+  ],
+  "acceptance": [
+    "O1: Thiếu duyệt, duyệt cũ hoặc sai baseline bị từ chối trước Docker và model; mỗi attempt chỉ khởi chạy một lần; khoá chạy được trên Mac, giữ hành vi Windows.",
+    "O2: Executor Docker tự chọn, một container mỗi attempt, cách ly theo task, nguồn và git chỉ đọc, chỉ gắn đăng nhập Claude được phép, chỉ xoá container của đúng attempt.",
+    "O3: Trao đổi công khai gốc gồm SubagentHandback, kết quả công cụ, mã vai và lượt chạy, model quan sát được, phán quyết, dọn dẹp được lưu bền và đọc theo task ID.",
+    "O4: Lượt thật trên Task 4 có biên nhận mới, đối chiếu với mốc kỳ vọng; nguồn và git gốc không đổi.",
+    "Independent reviewer evidence and a separate read-only lesson pilot with fresh main, executor and reviewer receipts are needed before claiming pilot acceptance."
+  ],
+  "checks": [
+    {
+      "kind": "command",
+      "argv": [
+        "python3",
+        "-B",
+        "-c",
+        "import sys,unittest; s=unittest.defaultTestLoader.discover('tests',pattern='test_v2_local_docker.py'); r=unittest.TextTestRunner(verbosity=2).run(s); print('tests_run',r.testsRun,'skipped',len(r.skipped)); sys.exit(0 if r.wasSuccessful() and r.testsRun>len(r.skipped) else 1)"
+      ]
+    }
+  ],
+  "authorized_by": {
+    "source": "Owner terminal, verified in the OneCrew ledger",
+    "reference": "REPLY-0ea6405aaa3b4e74b0dc120376594a71 / plan-ns:local-docker-runner revision 1 / option A / 96d57f68f6a2043579f2e712a5ceb22677b5d22919d100fd6545acbb9b9dcb09"
+  }
+}

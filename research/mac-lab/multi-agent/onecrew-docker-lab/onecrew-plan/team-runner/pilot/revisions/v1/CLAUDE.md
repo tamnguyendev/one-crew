@@ -1,0 +1,1 @@
+Báo cho chủ kho bao nhiêu hộp còn dùng được và bao nhiêu hộp vỡ. Dùng bàn giao của người kiểm đếm, viết ngắn, dễ hiểu.

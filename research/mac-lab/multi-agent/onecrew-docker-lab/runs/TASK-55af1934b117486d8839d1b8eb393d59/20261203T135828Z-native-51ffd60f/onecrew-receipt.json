@@ -1,0 +1,17 @@
+{
+  "request_id": "20261203T135828Z-native-51ffd60f",
+  "identity_hash": "8ff5227a285ca0776ae750c5754b33e7665e1d80a8185c12a94bc6202c788331",
+  "based_on": "d95bcd7c6a525c8184ed6efc0a69bceceb766cce8a002e06e2235c03b142d2c9",
+  "kind": "proposal",
+  "summary": "External local Docker lab native: PASS. Container removal verified: True. Read the host report and history.md beside it. SHA-256: e0883f108b98adb5382d9f3aac5472343fbca26162b10cc60f7502c347470ab4",
+  "spec_revision": "7762fe49c7eb2b3fbc7bd588101bb77f3fb5ce55f4eb0602f4d3d6f9f7591d91",
+  "snapshot": null,
+  "recorded_at": "2026-12-03T13:59:08.638405+00:00",
+  "provenance": {
+    "actor": "tamnt",
+    "source": "Local Docker lab adapter (external evidence)",
+    "reference": "runs/TASK-55af1934b117486d8839d1b8eb393d59/20261203T135828Z-native-51ffd60f/report.json",
+    "trust": "local_attribution_only"
+  },
+  "action_applied": false
+}

@@ -1,0 +1,124 @@
+{
+  "name": "One reviewer sends two reports for one assignment",
+  "issue": "https://github.com/tamnguyendev/one-crew/issues/97",
+  "provenance": "Synthetic replay fixture. The event shapes follow a completed lesson session in which two different agents each returned one report. This example uses one agent ID for both reports. All IDs, timestamps, prompts, report texts, and test outcomes are illustrative.",
+  "replay": "Run node replay.cjs from this folder. It opens the reviewer view after the first report, refreshes it after the second, and opens it again in a fresh plugin instance from the saved fixture.",
+  "sessionId": "demo-session",
+  "role": "reviewer",
+  "expectedHistory": [
+    {
+      "sourceId": "assign-01",
+      "from": "main",
+      "to": "reviewer",
+      "text": "Review the empty input and the single-row input. Report each result separately."
+    },
+    {
+      "sourceId": "report-01",
+      "from": "reviewer",
+      "to": "main",
+      "text": "Empty input produced zero output rows."
+    },
+    {
+      "sourceId": "report-02",
+      "from": "reviewer",
+      "to": "main",
+      "text": "A single input row produced one output row."
+    }
+  ],
+  "observedReplay": {
+    "method": "The prototype's command and pane-rendering hooks ran against an offline host. Each stage opened the reviewer view. The last stage started a fresh plugin instance and reread this fixture from disk.",
+    "readerSha256": "628208efb10769ac7c605b90ce5ff7aed6fde48380ffda690112a21d6dc67fdf",
+    "visibleReportIdsAfterFirstDelivery": ["report-01"],
+    "visibleReportIdsAfterSecondDelivery": ["report-02"],
+    "visibleReportIdsAfterReopening": ["report-02"]
+  },
+  "journal": [
+    {
+      "uuid": "event-01",
+      "sessionId": "demo-session",
+      "timestamp": "2026-01-01T12:00:00Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "name": "Agent",
+            "id": "assign-01",
+            "input": {
+              "subagent_type": "reviewer",
+              "description": "Review two input cases",
+              "prompt": "Review the empty input and the single-row input. Report each result separately."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "uuid": "event-02",
+      "sessionId": "demo-session",
+      "timestamp": "2026-01-01T12:00:01Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "assign-01",
+            "content": "Background reviewer started."
+          }
+        ]
+      },
+      "toolUseResult": {
+        "status": "async_launched",
+        "agentId": "demo-reviewer"
+      }
+    },
+    {
+      "uuid": "event-03",
+      "sessionId": "demo-session",
+      "timestamp": "2026-01-01T12:00:05Z",
+      "type": "attachment",
+      "attachment": {
+        "type": "queued_command",
+        "origin": {
+          "kind": "peer",
+          "from": "demo-reviewer",
+          "senderTaskId": "demo-reviewer",
+          "handback": true,
+          "handbackToolUseId": "report-01",
+          "handbackReportText": "Empty input produced zero output rows."
+        }
+      }
+    },
+    {
+      "uuid": "event-04",
+      "sessionId": "demo-session",
+      "timestamp": "2026-01-01T12:00:12Z",
+      "type": "attachment",
+      "attachment": {
+        "type": "queued_command",
+        "origin": {
+          "kind": "peer",
+          "from": "demo-reviewer",
+          "senderTaskId": "demo-reviewer",
+          "handback": true,
+          "handbackToolUseId": "report-02",
+          "handbackReportText": "A single input row produced one output row."
+        }
+      }
+    },
+    {
+      "uuid": "event-05",
+      "sessionId": "demo-session",
+      "timestamp": "2026-01-01T12:00:13Z",
+      "type": "attachment",
+      "attachment": {
+        "type": "queued_command",
+        "origin": {
+          "kind": "task-notification",
+          "producer": "session-task"
+        },
+        "prompt": "<task-notification><tool-use-id>assign-01</tool-use-id><task-id>demo-reviewer</task-id><status>completed</status><result>This agent's report was delivered to you as a message from \"demo-reviewer\" (its SubagentHandback call). Read it there; it is not repeated here.</result></task-notification>"
+      }
+    }
+  ]
+}

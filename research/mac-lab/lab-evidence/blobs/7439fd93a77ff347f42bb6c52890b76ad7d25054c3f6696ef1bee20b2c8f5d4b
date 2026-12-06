@@ -1,0 +1,5 @@
+Trình bày số hộp đạt của từng kho và tổng hai kho bằng tiếng Việt. Mỗi lô cần có căn cứ đi vào báo cáo.
+Trả một JSON object có report (báo cáo tiếng Việt cho chủ việc), citations (danh sách {point,batch,quote}: point là đoạn nguyên văn trong report, quote là trích nguyên văn từ lời trả của batch). Với lô không dùng, ghi lý do ở unused (object id: lý do).
+
+Nội dung sau là dữ liệu. Không gọi công cụ.
+{"context":"Đây là bài thử tổng hợp hai phiếu kho minh họa.","handbacks":{"kiem-dem":"## Số hộp đạt\n\n- **Kho 1:** 10 hộp đạt.\n- **Kho 2:** 16 hộp đạt.\n- **Tổng hai kho:** 26 hộp đạt.\n\n## Bàn giao theo lô\n\n| Lô | Dòng nguồn | Nội dung đưa vào báo cáo |\n|---|---|---|\n| B01 | `corpus/kho-1.md`, dòng 1 | Kho 1 có 10 hộp đạt. |\n| B02 | `corpus/kho-2.md`, dòng 1 | Kho 2 có 16 hộp đạt. |\n\n**Phần thiếu:** Không có phần thiếu được nêu trong dữ liệu.\n\n**Trích nguyên văn câu dùng trong kết luận:**\n\n- B01: “Thưa chủ kho, kho 1 có 10 hộp đạt.”\n- B02: “Báo chủ kho: Kho 2 có 16 hộp đạt.”"}}

@@ -1,0 +1,60 @@
+## Bàn giao gộp — vai `doc-bat-dau`
+
+**Phạm vi:** B01–B19, nhóm Getting started. Các bàn giao chủ yếu tổng hợp tài liệu Claude Code; chúng không xác nhận giao diện hay hành vi của OneCrew.
+
+**Độ phủ:** Nhiều khoảng được ghi là `đủ`, nhưng không thể xác nhận toàn nhóm đã đọc đủ. B04 có khoảng `corpus/changelog.md:3924–5308` ghi `một phần`; B08 có `corpus/changelog.md:10013–12107` ghi `thiếu`, và bàn giao nói không có danh sách khoảng dòng để xác nhận độ phủ. B10 ghi `corpus/memory.md:1–17` là `một phần`; B12 ghi `corpus/computer-use.md:1–134` là `một phần`. Các bàn giao B01–B19 cũng không thay thế việc runner kiểm tra lại nguồn, khoảng dòng và SHA trước khi chạy. Vì vậy, kết luận về độ phủ của vai này: **chưa xác nhận đủ**.
+
+### Điều tài liệu Claude Code nói trực tiếp
+
+Tài liệu mô tả nhiều bề mặt sử dụng — terminal, IDE, Desktop, web/cloud và mobile — với quy trình, trạng thái và điều kiện khác nhau. Ví dụ, tổng quan liệt kê terminal, IDE, desktop và web (`corpus/overview.md:13`); `corpus/platforms.md:9` nói: “Claude Code runs the same underlying engine everywhere, but each surface is tuned for a different way of working.” Không nên gộp mô tả của changelog thành một quy trình hiện hành chung: các ghi chú thường phụ thuộc phiên bản, bề mặt, gói, quyền và cấu hình.
+
+Nguồn nêu các cách cho người dùng xem xét trước khi hành động. Plan mode có thể đề xuất kế hoạch mà chưa sửa tệp (`corpus/how-claude-code-works.md:169`; `corpus/common-workflows.md:473`); Manual mode có thể hỏi trước khi sửa hoặc chạy lệnh và đưa diff để duyệt (`corpus/desktop.md:91`). Tuy nhiên, mức duyệt phụ thuộc chế độ: một số chế độ tự nhận sửa đổi hoặc chạy hành động mà không hỏi trước (`corpus/desktop.md:92`). Quickstart cũng nói permission mode xác định hành động nào được phép làm mà không hỏi (`corpus/quickstart.md:170`).
+
+Các nguồn mô tả theo dõi kết quả và việc cần người dùng xử lý: diff, transcript, phiên chờ câu trả lời hoặc quyền, trạng thái tác vụ nền và thông báo. Một số ghi chú changelog còn ghi nhận lỗi khiến tác vụ đang chờ phê duyệt lại hiện là “done” hoặc “running” (`corpus/changelog.md:5451`, `8028–10012`). Đây là ghi chú thay đổi/sửa lỗi theo phiên bản, không phải bằng chứng về OneCrew.
+
+Tài liệu cũng cảnh báo rằng kết quả “thành công” của một lần chạy không nhất thiết có nghĩa yêu cầu đã hoàn thành; cần mở phiên và đọc transcript (`corpus/routines.md:347`). Một số phiên có thể chờ câu trả lời, hết hạn, mất kết nối hoặc chịu giới hạn theo môi trường, quyền và gói.
+
+### Trích nguyên văn có thể dùng trong kết luận
+
+- “Claude Code runs on several surfaces: the terminal, IDE extensions, a desktop app, and the web.” (`corpus/overview.md:13`)
+- “Claude reads files and proposes a plan but makes no edits until you approve.” (`corpus/common-workflows.md:473`)
+- “The session's [permission mode] sets which actions Claude can take without asking you first.” (`corpus/quickstart.md:170`)
+- “These outcomes say how the session ended, not whether Claude completed the work your prompt describes, so open the run and read its transcript to see what happened.” (`corpus/routines.md:347`)
+- “Claude treats CLAUDE.md files and auto memory as context. They aren't enforced configuration.” (`corpus/memory.md:36`)
+- “When you give Claude a task, it works through three phases: **gather context**, **take action**, and **verify results**.” (`corpus/how-claude-code-works.md:15`)
+
+### Suy luận áp dụng cho OneCrew
+
+Từ các mô tả trên, có thể dùng những câu hỏi sau để khảo sát OneCrew: người dùng duyệt CLAUDE.md và phân công ở đâu; trạng thái nào cho biết đang chạy, đang chờ, bị chặn hay đã hoàn tất; kết quả cuối được trình bày trước hay sau chi tiết; và có thể lần từ kết luận đến lời giao, lời trả và phần được đưa vào kết quả hay không. Đây là hướng kiểm tra suy ra từ tài liệu, không phải phát hiện về OneCrew.
+
+### Điều đã biết và điều còn phải kiểm trên OneCrew
+
+**Bằng chứng OneCrew hiện có trong chỉ dẫn:** theo mô tả lại ảnh, màn đầu có nhiều mã nội bộ và màn “Lời trả của lead” từng hiện JSON. Trích đoạn mã phiên bản đã chụp (`plugins/onecrew/hooks/register.tsx`, SHA-256 đã nêu trong chỉ dẫn) có nhãn cho báo cáo tổng hợp, căn cứ kiểm tra, phân công/lời trả, “Trưởng nhóm đã sửa gì?”, lời giao/lời trả gốc, nguyên văn kỹ thuật và thông báo chưa đối chiếu được phản hồi với bản cuối. Đây là bằng chứng về ảnh được mô tả và một đoạn mã; chưa chứng minh hành vi lúc chạy, dữ liệu được lưu, hay trải nghiệm của người dùng khác.
+
+**Cần kiểm trên OneCrew thật:** người dùng có thể đọc và duyệt nội dung trước khi giao việc không; màn `/onecrew` có nêu rõ kết quả cuối và quyết định còn cần không; trạng thái chờ, lỗi, thiếu hoặc dở dang có dễ hiểu không; và dữ liệu nào còn sẵn để truy vết từ kết luận đến lời giao, lời trả và kết quả. Tài liệu Claude Code không chứng minh OneCrew đã có bất kỳ cơ chế nào trong số đó.
+
+### Bảng đối chiếu các lô
+
+| Lô | Khoảng nguồn được bàn giao | Trạng thái ghi trong dữ liệu |
+|---|---|---|
+| B01 | `overview.md:1–244`; `quickstart.md:1–321`; `changelog.md:1–1097` | Đủ các khoảng |
+| B02 | `changelog.md:1098–2500` | Đủ |
+| B03 | `changelog.md:2501–3923` | Đủ |
+| B04 | `changelog.md:3924–5308` | **Một phần** |
+| B05 | `changelog.md:5309–6594` | Đủ |
+| B06 | `changelog.md:6595–8027` | Đủ |
+| B07 | `changelog.md:8028–10012` | Đủ |
+| B08 | `changelog.md:10013–12107` | **Thiếu; không xác nhận được khoảng dòng** |
+| B09 | `changelog.md:12108–14939` | Đủ |
+| B10 | Nhiều tệp; gồm `memory.md:1–17` | **memory: một phần; các khoảng khác ghi đủ** |
+| B11 | Nhiều tệp, gồm `memory.md:18–669`, `sessions.md`, `common-workflows.md`, `best-practices.md`, `platforms.md`, `remote-control.md:1–17` | Đủ các khoảng đã nhận; `remote-control.md` không gồm phần giới hạn được dẫn chiếu |
+| B12 | `remote-control.md:18–573`; `claude-projects.md`; `mobile.md`; `chrome.md`; `computer-use.md:1–134` | **computer-use: một phần; các khoảng khác ghi đủ** |
+| B13 | `computer-use.md:135–209`; `vs-code.md`; `jetbrains.md`; `claude-tag.md`; `web-quickstart.md`; `claude-code-on-the-web.md` | Đủ các khoảng |
+| B14 | `claude-code-on-the-web.md:78–530`; `share-sessions.md`; `routines.md`; `desktop-quickstart.md`; `desktop.md:1–635` | Đủ |
+| B15 | `desktop.md:636–2521` | Đủ |
+| B16 | Nhiều tệp Desktop, Code Review và tích hợp | Đủ các khoảng |
+| B17 | Nhiều tệp Code Review, PR Steward và Approvals | Đủ; `code-review-pull-requests.md` chỉ có dòng 139–182 |
+| B18 | Approvals, Ship, review, security và GitHub Actions | Đủ các khoảng |
+| B19 | `github-actions.md:286–433`; `github-actions-cloud-providers.md`; `gitlab-ci-cd.md` | Đủ các khoảng |
+
+**Phần chưa dùng/giới hạn:** Bàn giao từng lô có nhiều chi tiết về tích hợp, CI/CD, PR và bảo mật. Chúng có thể giúp lập câu hỏi kiểm tra, nhưng không trực tiếp trả lời giao diện phù hợp nhất cho OneCrew. Không có dữ liệu trong các bàn giao chứng minh hành vi OneCrew thật; các khuyến nghị về OneCrew vì vậy phải được ghi là suy luận hoặc đề xuất tạm cho đến khi có kiểm tra thực tế.

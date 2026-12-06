@@ -1,0 +1,218 @@
+<div id="ocx-conversation" class="viz-dotted-background" lang="vi">
+  <style>
+    #ocx-conversation { color-scheme: light dark; padding: 4px; }
+    #ocx-conversation .ocx-panel {
+      --paper: light-dark(#fcfbf7, #191c1b); --ink: light-dark(#202921, #ebefe8);
+      --sub: light-dark(#505d53, #b0bcb1); --rule: light-dark(#c8d0c5, #424d44);
+      --branch: light-dark(#687b6c, #9aab9c); --pick: light-dark(#e5eee4, #27392f);
+      --accent: light-dark(#235637, #a7d7ae); --quote: light-dark(#f0f2ed, #222823);
+      box-sizing: border-box; background: var(--paper); color: var(--ink);
+      border: 1px solid var(--rule); border-radius: 9px;
+      padding: clamp(12px, 3%, 22px); font: 400 14px/1.48 system-ui, sans-serif;
+      overflow-wrap: anywhere; container-type: inline-size;
+    }
+    #ocx-conversation .ocx-panel :is(h2,h3,p,pre) { margin: 0; }
+    #ocx-conversation .ocx-panel [hidden] { display: none !important; }
+    #ocx-conversation .ocx-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    #ocx-conversation .ocx-head h2 { font: 600 19px/1.35 system-ui, sans-serif; }
+    #ocx-conversation .ocx-product, #ocx-conversation .ocx-method,
+    #ocx-conversation .ocx-name, #ocx-conversation .ocx-lead {
+      font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    }
+    #ocx-conversation .ocx-product { color: var(--sub); font-size: 12px; }
+    #ocx-conversation .ocx-tasks { display: flex; flex-wrap: wrap; gap: 5px 8px; margin: 14px 0 17px; }
+    #ocx-conversation button { font: inherit; color: inherit; background: transparent; }
+    #ocx-conversation .ocx-task { border: 1px solid var(--rule); border-radius: 5px; padding: 5px 10px; }
+    #ocx-conversation .ocx-task[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+    #ocx-conversation .ocx-body { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.55fr); gap: 22px; align-items: start; }
+    #ocx-conversation .ocx-tree { display: grid; grid-template-columns: max-content minmax(23px, 1fr) minmax(90px, 2.8fr); align-items: stretch; }
+    #ocx-conversation .ocx-lead { align-self: center; font-weight: 600; }
+    #ocx-conversation .ocx-lines { position: relative; min-width: 0; }
+    #ocx-conversation .ocx-wire { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--branch); overflow: visible; }
+    #ocx-conversation .ocx-tree[data-branches="2"] .ocx-one,
+    #ocx-conversation .ocx-tree[data-branches="1"] .ocx-two { display: none; }
+    #ocx-conversation .ocx-roles { display: grid; grid-auto-rows: 1fr; }
+    #ocx-conversation .ocx-role { text-align: left; margin-block: 3px; padding: 6px 8px; border: 1px solid transparent; border-radius: 4px; display: grid; align-content: center; }
+    #ocx-conversation .ocx-role[aria-pressed="true"] { border-color: var(--rule); background: var(--pick); }
+    #ocx-conversation .ocx-name { font-weight: 600; }
+    #ocx-conversation .ocx-action { font-size: 12px; color: var(--sub); }
+    #ocx-conversation .ocx-thread { min-width: 0; border-inline-start: 1px solid var(--rule); padding-inline-start: 19px; }
+    #ocx-conversation .ocx-row + .ocx-row { margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--rule); }
+    #ocx-conversation .ocx-row h3 { font: 600 14px/1.4 system-ui, sans-serif; }
+    #ocx-conversation .ocx-row h3 + p { margin-top: 3px; }
+    #ocx-conversation .ocx-method, #ocx-conversation .ocx-note { color: var(--sub); font-size: 12px; }
+    #ocx-conversation .ocx-method { display: block; margin-bottom: 3px; }
+    #ocx-conversation .ocx-note { margin-top: 5px !important; }
+    #ocx-conversation details { margin-top: 4px; }
+    #ocx-conversation summary { width: fit-content; color: var(--accent); font-size: 13px; }
+    #ocx-conversation blockquote { margin: 4px 0 0; padding: 7px 10px; background: var(--quote); border-inline-start: 2px solid var(--branch); white-space: pre-line; }
+    #ocx-conversation .ocx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(100%); }
+    @container (max-width: 560px) {
+      #ocx-conversation .ocx-body { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+      #ocx-conversation .ocx-tree { grid-template-columns: max-content minmax(28px, 40px) minmax(0, 195px); }
+      #ocx-conversation .ocx-thread { border-inline-start: 0; padding-inline-start: 0; border-top: 1px solid var(--rule); padding-top: 12px; }
+    }
+    @media (pointer: coarse) {
+      #ocx-conversation .ocx-task, #ocx-conversation .ocx-role { min-height: 44px; }
+      #ocx-conversation summary { min-height: 44px; line-height: 44px; }
+    }
+  </style>
+  <section class="ocx-panel" aria-label="Đề xuất màn Trao đổi của OneCrew">
+    <header class="ocx-head"><h2>Trao đổi của việc</h2><span class="ocx-product">/onecrew · bản đề xuất</span></header>
+    <div class="ocx-tasks" role="group" aria-label="Chọn công việc">
+      <button type="button" class="ocx-task cursor-interaction" data-task="1" aria-pressed="true">Task 1 · Danh mục</button>
+      <button type="button" class="ocx-task cursor-interaction" data-task="4" aria-pressed="false">Task 4 · Định dạng VND</button>
+    </div>
+    <div class="ocx-body">
+      <div class="ocx-tree" data-branches="2" role="group" aria-label="Chọn nhánh main giao việc">
+        <span class="ocx-lead">main</span>
+        <div class="ocx-lines" aria-hidden="true"><svg class="ocx-wire" focusable="false" fill="none" stroke="currentColor" stroke-width="1.3">
+          <defs><marker id="ocx-head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L6 4L1 7"/></marker></defs>
+          <g class="ocx-two">
+            <line x1="5%" x2="37%" y1="50%" y2="50%"/><line x1="37%" x2="37%" y1="25%" y2="75%"/>
+            <line x1="37%" x2="91%" y1="25%" y2="25%" marker-end="url(#ocx-head)"/>
+            <line x1="37%" x2="91%" y1="75%" y2="75%" marker-end="url(#ocx-head)"/>
+          </g>
+          <g class="ocx-one">
+            <line x1="5%" x2="91%" y1="40%" y2="40%" marker-end="url(#ocx-head)"/>
+            <line x1="91%" x2="8%" y1="66%" y2="66%" stroke-dasharray="3 3"/>
+            <circle cx="8%" cy="66%" r="2.7" fill="var(--paper)"/>
+          </g>
+        </svg></div>
+        <div class="ocx-roles">
+          <button type="button" data-role="executor" class="ocx-role cursor-interaction" aria-pressed="true" aria-controls="ocx-thread">
+            <span class="ocx-name">executor</span><span class="ocx-action">Thêm danh mục</span>
+          </button>
+          <button type="button" data-role="reviewer" class="ocx-role cursor-interaction" aria-pressed="false" aria-controls="ocx-thread">
+            <span class="ocx-name">reviewer</span><span class="ocx-action" id="ocx-review-label">Soát danh mục</span>
+          </button>
+        </div>
+      </div>
+      <section id="ocx-thread" class="ocx-thread" aria-label="Trao đổi trên nhánh đã chọn">
+        <div class="ocx-row">
+          <span id="ocx-from" class="ocx-method">main → executor</span>
+          <h3>Lời giao</h3><p id="ocx-brief">Thêm tùy chọn --category, chuẩn hóa danh mục và xử lý khoản chi cũ.</p>
+          <details id="ocx-brief-source"><summary class="cursor-interaction">Trích lời giao</summary>
+            <blockquote id="ocx-brief-quote">Yêu cầu về test: thêm test cho cả khoản chi mới (có --category, có khoảng trắng/chữ hoa như " Food " -&gt; "food", và bỏ qua --category -&gt; "other") và dữ liệu cũ (bản ghi trong file JSON thiếu trường category phải được hiểu là "other" khi đọc/hiển thị).</blockquote>
+          </details>
+        </div>
+        <div class="ocx-row">
+          <span id="ocx-author" class="ocx-method">executor</span>
+          <h3 id="ocx-reply-label">Lời trả</h3>
+          <p id="ocx-reply">Chưa thấy báo cáo của executor trong bản chép.</p>
+          <p id="ocx-receipt" class="ocx-note" hidden></p>
+          <details id="ocx-reply-source" hidden><summary class="cursor-interaction">Trích báo cáo</summary>
+            <blockquote lang="en"><p id="ocx-reply-quote"></p><p aria-label="Lược phần giữa">[…]</p><p id="ocx-test-quote"></p></blockquote>
+          </details>
+        </div>
+        <div class="ocx-row">
+          <details id="ocx-tool-source"><summary class="cursor-interaction" id="ocx-tool-label">Đầu ra công cụ · 7 test OK</summary>
+            <blockquote id="ocx-tool-quote" lang="en">Ran 7 tests in 0.176s<br>OK</blockquote>
+          </details>
+        </div>
+      </section>
+    </div>
+    <p class="ocx-sr" id="ocx-live" aria-live="polite"></p>
+  </section>
+  <script>
+  (() => {
+    const root = document.getElementById('ocx-conversation');
+    const byId = name => root.querySelector('#ocx-' + name);
+    const tasks = Array.from(root.querySelectorAll('button[data-task]'));
+    const roles = Array.from(root.querySelectorAll('button[data-role]'));
+    const tree = root.querySelector('.ocx-tree');
+    const data = {
+      '1': {
+        executor: {
+          brief: byId('brief').textContent, source: byId('brief-quote').textContent,
+          reply: byId('reply').textContent, tool: byId('tool-label').textContent,
+          output: 'Ran 7 tests in 0.176s\n\nOK'
+        },
+        reviewer: {
+          brief: 'Đối chiếu bản sửa với SPEC, kiểm cả dữ liệu cũ và báo PASS hoặc FIX.',
+          source: 'Báo PASS, hoặc FIX kèm mô tả lỗi và cách tái hiện cụ thể. Chỉ báo lỗi thuộc yêu cầu Task 1; ghi chú ngoài phạm vi thì tách riêng.',
+          reply: 'Chưa thấy kết luận PASS hay FIX của reviewer trong bản chép.',
+          tool: 'Đầu ra công cụ · 7 test OK', output: 'Ran 7 tests in 0.161s\n\nOK'
+        }
+      },
+      '4': {
+        reviewer: {
+          brief: 'Kiểm định dạng VND, số nguyên trong JSON/CSV và ngoại lệ sửa hai test đã được chủ dự án cho phép.',
+          source: 'Quyết định của chủ project: riêng Task 4, cho phép executor cập nhật các chuỗi đầu ra mong đợi trong test_list_all và test_list_other của tests/test_filter.py. Giữ phép so sánh toàn bộ danh sách dòng, các bản ghi mong đợi và thứ tự của chúng.',
+          reply: 'PASS. Reviewer báo 25 test đều đạt.',
+          report: "PASS. Task 4 meets every requirement in SPEC.md and the lead's test-change exception. I changed no files.",
+          tests: 'Unit tests: python3 -m unittest discover -v ran 25 tests, all OK.',
+          receipt: 'Nét đứt chỉ báo cáo dành cho main. Bản chép chưa cho thấy main đã nhận.',
+          tool: 'Hoạt động trong transcript · 4 lệnh shell', output: 'Listed 1 directory, ran 4 shell commands'
+        }
+      }
+    };
+    const disclosures = ['brief-source', 'reply-source', 'tool-source'];
+    let task = '1';
+    let role = 'executor';
+    let restoring = false;
+    function paint() {
+      const value = data[task][role];
+      for (const button of tasks) button.setAttribute('aria-pressed', String(button.dataset.task === task));
+      for (const button of roles) {
+        button.hidden = !Object.hasOwn(data[task], button.dataset.role);
+        button.setAttribute('aria-pressed', String(button.dataset.role === role));
+      }
+      tree.dataset.branches = String(Object.keys(data[task]).length);
+      byId('review-label').textContent = task === '4' ? 'Soát định dạng VND' : 'Soát danh mục';
+      byId('from').textContent = 'main → ' + role;
+      byId('author').textContent = value.report ? role + ' ⇢ main' : role;
+      byId('brief').textContent = value.brief;
+      byId('brief-quote').textContent = value.source;
+      byId('reply-label').textContent = value.report ? 'Báo cáo cuối' : 'Lời trả';
+      byId('reply').textContent = value.reply;
+      byId('reply-quote').textContent = value.report || '';
+      byId('test-quote').textContent = value.tests || '';
+      byId('reply-source').hidden = !value.report;
+      byId('receipt').textContent = value.receipt || '';
+      byId('receipt').hidden = !value.receipt;
+      byId('tool-label').textContent = value.tool;
+      byId('tool-quote').textContent = value.output;
+    }
+    function save() {
+      const opened = disclosures.filter(name => byId(name).open && !byId(name).hidden);
+      window.openai?.setWidgetState?.({modelContent: {view: 'onecrew-main-subagent', task, role}, privateContent: {opened}})?.catch(() => {});
+    }
+    function show(nextTask, nextRole, opened = []) {
+      const old = restoring;
+      restoring = true;
+      task = nextTask;
+      role = nextRole;
+      paint();
+      for (const name of disclosures) byId(name).open = opened.includes(name) && !byId(name).hidden;
+      restoring = old;
+    }
+    function restore(snapshot) {
+      const model = snapshot?.modelContent;
+      if (model?.view !== 'onecrew-main-subagent' || !Object.hasOwn(data, model.task) || !Object.hasOwn(data[model.task], model.role)) return;
+      const opened = snapshot.privateContent?.opened;
+      show(model.task, model.role, Array.isArray(opened) ? opened : []);
+    }
+    function select(nextTask, nextRole) {
+      if (task === nextTask && role === nextRole) return;
+      show(nextTask, nextRole);
+      byId('live').textContent = 'Task ' + task + ', main giao việc cho ' + role + '. ' + data[task][role].reply;
+      save();
+    }
+    for (const button of tasks) button.addEventListener('click', () => {
+      if (button.dataset.task !== task) select(button.dataset.task, button.dataset.task === '1' ? 'executor' : 'reviewer');
+    });
+    for (const button of roles) button.addEventListener('click', () => select(task, button.dataset.role));
+    for (const name of disclosures) {
+      byId(name).querySelector('summary').addEventListener('click', () => {
+        requestAnimationFrame(() => { if (!restoring) save(); });
+      });
+    }
+    paint();
+    restore(window.openai?.widgetState);
+    window.addEventListener('openai:set_globals', event => {
+      if (event.detail?.globals && 'widgetState' in event.detail.globals) restore(event.detail.globals.widgetState);
+    });
+  })();
+  </script>
+</div>

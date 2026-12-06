@@ -1,0 +1,6 @@
+PRECHECK plan-ns:local-docker-runner revision 5 (0 AI calls)
+  GREEN target .@fcbe7a274a7b66011f6f7530e13b28b01e2b9f47
+  GREEN P1 path_exists: onecrew/v2/engine_cli.py exists
+  GREEN P2 path_exists: onecrew/v2/plan_binding.py exists
+  GREEN P3 path_exists: onecrew/locking_core.py exists
+  receipt c64e88d7858adc7accbf06ec8c5f652c7b553d61760a2ebdc4b677d80d6d939f

@@ -1,0 +1,85 @@
+<div id="oc-session-demo" lang="vi">
+ <style>
+ #oc-session-demo {color-scheme:light dark;--paper:light-dark(#faf9f6,#191b1e);--ink:light-dark(#222b33,#eef0ee);--dim:light-dark(#536169,#b1b8bd);--rule:light-dark(#d7d8d5,#3c4044);--tint:light-dark(#e6f1ef,#253a39);--mark:light-dark(#165d57,#99dccc);color:var(--ink);font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+ #oc-session-demo * {box-sizing:border-box}
+ #oc-session-demo [hidden] {display:none!important}
+ #oc-session-demo .oc-window {background:var(--paper);border:1px solid var(--rule);border-radius:9px;overflow:hidden}
+ #oc-session-demo header,#oc-session-demo footer {padding:12px 22px;display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+ #oc-session-demo header {border-bottom:1px solid var(--rule);padding-inline-end:78px}
+ #oc-session-demo header small {color:var(--dim)}
+ #oc-session-demo .oc-body {padding:18px 22px}
+ #oc-session-demo p {margin:0}
+ #oc-session-demo .oc-request {border-inline-start:3px solid var(--mark);padding-inline-start:12px;margin:4px 0 17px}
+ #oc-session-demo .oc-event {margin:0 0 9px}
+ #oc-session-demo .oc-actor {color:var(--mark);font-weight:600}
+ #oc-session-demo summary {width:fit-content;color:var(--dim)}
+ #oc-session-demo details p {padding-inline-start:16px}
+ #oc-session-demo .oc-reply {border-top:1px solid var(--rule);margin-top:15px;padding-top:14px}
+ #oc-session-demo .oc-entry {padding:6px 10px;background:var(--tint);border:0;color:var(--mark);font:inherit;font-weight:600;border-radius:3px}
+ #oc-session-demo .oc-snapshot {margin-top:9px;padding-inline-start:11px;border-inline-start:2px solid var(--mark)}
+ #oc-session-demo .oc-mute {color:var(--dim)}
+ #oc-session-demo footer {display:block;border-top:1px solid var(--rule);color:var(--dim)}
+ #oc-session-demo .oc-mode {color:light-dark(#7c5405,#eac676)}
+ #oc-session-demo .oc-agents {margin-top:10px}
+ #oc-session-demo .oc-agents strong {color:var(--ink)}
+ #oc-session-demo .oc-picker {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:9px;color:var(--dim)}
+ #oc-session-demo select {max-width:100%;font:inherit;background:var(--paper);border:1px solid var(--rule);border-radius:4px;color:var(--ink);padding:4px 8px}
+ @media(pointer:coarse){#oc-session-demo :is(button,select,summary){min-height:44px}}
+ @media(max-width:510px){#oc-session-demo :is(header,footer,.oc-body){padding:12px}}
+ </style>
+ <div class="oc-picker"><label for="oc-moment">Xem ở thời điểm</label><select id="oc-moment"><option value="0">Lead nhận việc</option><option value="1" selected>Executor đang sửa</option><option value="2">Reviewer đang kiểm</option><option value="3">Lead chạy test</option><option value="4">Bàn giao</option></select></div>
+ <section class="oc-window" aria-label="Mô phỏng một phiên làm việc">
+ <header><b>lesson-1.1</b><small>Claude Code · Mô phỏng theo ảnh</small></header>
+ <div class="oc-body">
+ <div class="oc-request"><span class="oc-mute">Bạn</span><p>Kiểm ngày khi thêm khoản chi bằng Python. Giao executor sửa, reviewer kiểm độc lập, rồi lead chạy lại ba bộ test.</p></div>
+ <div class="oc-event"><span class="oc-actor">lead</span> · Đọc yêu cầu trong SPEC.md tại e3bc98c.</div>
+ <div class="oc-event" data-show="1"><span class="oc-actor">executor</span> · <span id="oc-ex"></span>
+ <details data-show="2"><summary class="cursor-interaction">Tin từ executor</summary><p>Đã gom quy tắc kiểm ngày vào logic.validate_date để Python và CLI dùng chung. Bổ sung test gọi trực tiếp add_expense.</p></details></div>
+ <div class="oc-event" data-show="2"><span class="oc-actor">reviewer</span> · <span id="oc-rv"></span>
+ <details data-show="3"><summary class="cursor-interaction">Tin từ reviewer</summary><p>PASS lần đầu. Hai ngày sai bị từ chối và danh sách giữ nguyên. Ngày nhuận 2024-02-29 thêm đúng một khoản.</p></details></div>
+ <div class="oc-event" data-show="3"><span class="oc-actor">lead</span> · <span id="oc-lead"></span></div>
+ <details data-show="4"><summary class="cursor-interaction">Xem kết quả ba bộ test và commit</summary><p>Local · 49/49 đạt (43 cũ, 6 mới)<br>Starter · 6/6 đạt<br>Hidden · 19/19 đạt<br>Commit · 91dba68<br>README.md dành cho bạn cập nhật sau nghiệm thu.</p></details>
+ <div class="oc-reply"><button class="oc-entry cursor-interaction" type="button" aria-expanded="true" aria-controls="oc-snapshot-box">/onecrew</button>
+ <div id="oc-snapshot-box" class="oc-snapshot" aria-live="polite"><b>OneCrew · Tóm tắt phiên</b><p id="oc-status"></p><p id="oc-proof" class="oc-mute"></p></div></div>
+ </div>
+ <footer><p><span class="oc-mode">auto mode on</span> <span id="oc-manage">· ↓ to manage</span></p>
+ <div class="oc-agents" id="oc-agents" aria-live="polite"><p><strong>● main</strong></p><p>○ <span id="oc-worker">executor</span>　<span id="oc-assignment">Validate date in add_expense</span></p></div></footer>
+ </section>
+ <script>
+ (() => {
+ const root=document.getElementById('oc-session-demo');
+ const pick=root.querySelector('select'), toggle=root.querySelector('button'), box=root.querySelector('#oc-snapshot-box');
+ const stages=[
+ ['Lead đang đối chiếu phạm vi với SPEC.md.','Mốc bắt đầu · e3bc98c'],
+ ['Executor đang sửa logic.add_expense và bổ sung test.','Đang chờ executor báo kết quả.'],
+ ['Executor đã bàn giao. Reviewer đang kiểm độc lập.','Kết luận review và ba bộ test của lead đang chờ.'],
+ ['Reviewer đã báo PASS. Lead đang chạy local, starter và hidden.','Đã có kết luận review. Đang chờ kết quả chạy test.'],
+ ['Đã bàn giao commit 91dba68. Reviewer báo PASS lần đầu.','Lead đã kiểm lại · Local 49/49 · Starter 6/6 · Hidden 19/19']
+ ];
+ let moment=1,open=false;
+ function render(){
+ pick.value=String(moment);
+ const hasAgent=moment===1 || moment===2;
+ root.querySelector('#oc-agents').hidden=!hasAgent;
+ root.querySelector('#oc-manage').hidden=!hasAgent;
+ root.querySelector('#oc-worker').textContent=moment===2?'reviewer':'executor';
+ root.querySelector('#oc-assignment').textContent=moment===2?'Review add_expense date validation':'Validate date in add_expense';
+ root.querySelectorAll('[data-show]').forEach(n=>{n.hidden=Number(n.dataset.show)>moment; if(n.hidden && n.tagName==='DETAILS')n.open=false});
+ root.querySelector('#oc-ex').textContent=moment===1?'Đang sửa add_expense trong nền.':'Đã sửa xong và gửi kết quả cho lead.';
+ root.querySelector('#oc-rv').textContent=moment===2?'Đang kiểm ngày sai, ngày nhuận và kết quả của CLI.':'Đã kiểm độc lập và gửi kết luận PASS.';
+ root.querySelector('#oc-lead').textContent=moment===3?'Đang tự chạy ba bộ test từ gốc repo.':'Cả ba bộ đều đạt. Đã xem diff và commit.';
+ root.querySelector('#oc-status').textContent=stages[moment][0];
+ root.querySelector('#oc-proof').textContent=stages[moment][1];
+ toggle.setAttribute('aria-expanded',String(open));box.hidden=!open;
+ }
+ function restore(state){if(state?.modelContent?.view!=='oc-lesson-agents')return;
+ const i=state.modelContent.moment;if(Number.isInteger(i)&&i>=0&&i<stages.length)moment=i;
+ open=state.privateContent?.open!==false;render();}
+ function save(){window.openai?.setWidgetState?.({modelContent:{view:'oc-lesson-agents',moment},privateContent:{open}})?.catch(()=>{});}
+ pick.addEventListener('change',()=>{moment=Number(pick.value);render();save()});
+ toggle.addEventListener('click',()=>{open=!open;render();save()});
+ render();restore(window.openai?.widgetState);
+ window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
+ })();
+ </script>
+</div>

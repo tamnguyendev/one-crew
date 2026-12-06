@@ -1,0 +1,304 @@
+{
+  "schema_version": 2,
+  "title": "OneCrew tự chạy việc chỉ đọc trong hộp Docker cục bộ theo plan đã duyệt",
+  "size": "M",
+  "origin": {
+    "by": "owner",
+    "at": "2026-12-03T14:30:34.679895+00:00",
+    "quote": "vậy tiếp tục đi"
+  },
+  "understanding": {
+    "restated_goal": "Bối cảnh do trợ lý tóm tắt (không phải lời chủ sở hữu gõ): 'Bước tiếp theo mới là để OneCrew tự tạo sandbox và chạy task theo plan bạn đã duyệt'. Đề xuất: trong bản sản phẩm sạch, cô lập, thêm chế độ tự chọn chạy một việc Claude Code chỉ đọc trên Docker cục bộ. OneCrew nhận task/attempt thật, kiểm plan mới nhất đã duyệt và đúng baseline, tạo và xoá một container, ghi phân công, trả lời, kiểm thử và phán quyết lên task, mở lại được theo task ID. Bài thử: commit bài học 91dba681fb90e3cde4460030c6222bae93f64fe3, Task 4, giữ hai số gốc 4 và 49.",
+    "target": {
+      "repo": ".",
+      "ref": "fcbe7a274a7b66011f6f7530e13b28b01e2b9f47",
+      "paths": [
+        "onecrew/v2/engine_cli.py",
+        "onecrew/v2/executors.py",
+        "onecrew/v2/engine.py",
+        "onecrew/v2/plan_binding.py",
+        "onecrew/locking_core.py"
+      ]
+    },
+    "assumptions": [
+      {
+        "text": "engine.step gửi một executor có declaration qua Dispatcher sau khi đã giữ attempt",
+        "evidence": "onecrew/v2/engine.py:1037"
+      },
+      {
+        "text": "Executor phải tự settle attempt và trả artifact cùng receipt bền",
+        "evidence": "onecrew/v2/engine.py:1041"
+      },
+      {
+        "text": "plan_binding.capture từ chối root chưa được duyệt hoặc revision đã cũ",
+        "evidence": "onecrew/v2/plan_binding.py:19"
+      },
+      {
+        "text": "Khoá task hiện dùng msvcrt nên không chạy được trên Mac",
+        "evidence": "onecrew/locking_core.py:9"
+      }
+    ],
+    "confidence": "medium",
+    "unknowns": [
+      "Trên đường chạy step còn phần nào chỉ chạy trên Windows ngoài khoá task; nếu cần sửa ngoài scope thì phải sửa plan và xin duyệt lại.",
+      "Ý nghĩa chính xác của hai số 4 và 49 ở Task 4 chưa có trong dữ liệu; đọc từ commit bài học đã ghim, không tự đặt.",
+      "Cơ chế đăng nhập trong container của phòng thử và lệnh đọc lịch sử có đăng ký trọn trong engine_cli hay không chưa được thấy trong đoạn trích."
+    ]
+  },
+  "options": {
+    "recommended": "A",
+    "reason": "Dùng lại task, attempt và duyệt sẵn có, chỉ thêm một executor tự chọn nên dễ gỡ và không đổi chế độ khác.",
+    "items": [
+      {
+        "id": "A",
+        "summary": "Thêm module executor Docker có declaration riêng, nối vào step bằng lựa chọn rõ ràng; kiểm duyệt và baseline trước khi gọi Docker; lưu bằng chứng vào kho bền của ledger.",
+        "evidence": [
+          "onecrew/v2/engine.py:1037",
+          "onecrew/v2/executors.py:355",
+          "onecrew/v2/engine_cli.py:98"
+        ],
+        "strengths": [
+          "Task và attempt thật",
+          "Thay đổi hẹp, gỡ được"
+        ],
+        "weaknesses": [
+          "Cần nhánh khoá cho Mac",
+          "Chưa có tự phục hồi sau sự cố"
+        ],
+        "unknowns": [
+          "Phụ thuộc Windows khác trên đường chạy"
+        ],
+        "cost": "Vừa",
+        "risk": "Lộ đăng nhập hoặc xoá nhầm hộp nếu kiểm quyền sở hữu sai"
+      },
+      {
+        "id": "B",
+        "summary": "Mở rộng ManagedExecutor sẵn có để có thêm nền chạy Docker.",
+        "evidence": [
+          "onecrew/v2/executors.py:362",
+          "onecrew/v2/engine_cli.py:101"
+        ],
+        "strengths": [
+          "Dùng lại phần dừng và tiếp tục sẵn có"
+        ],
+        "weaknesses": [
+          "Gắn với Windows Job, phạm vi rộng, dễ làm đổi chế độ đang chạy"
+        ],
+        "unknowns": [
+          "Mức tách được khỏi Supervisor"
+        ],
+        "cost": "Lớn",
+        "risk": "Hỏng chế độ hiện hữu"
+      }
+    ]
+  },
+  "preconditions": [
+    {
+      "id": "P1",
+      "check": "path_exists",
+      "args": {
+        "path": "onecrew/v2/engine_cli.py"
+      },
+      "why": "Nơi nối chế độ tự chọn"
+    },
+    {
+      "id": "P2",
+      "check": "path_exists",
+      "args": {
+        "path": "onecrew/v2/plan_binding.py"
+      },
+      "why": "Nơi kiểm duyệt và revision"
+    },
+    {
+      "id": "P3",
+      "check": "path_exists",
+      "args": {
+        "path": "onecrew/locking_core.py"
+      },
+      "why": "Cần thêm nhánh khoá cho Mac"
+    }
+  ],
+  "output": [
+    "O1: Cổng từ chối trước Docker và model khi thiếu duyệt, duyệt cũ, revision đổi hoặc sai baseline; mỗi attempt chỉ một lần khởi chạy; khoá task chạy được trên Mac và giữ nguyên trên Windows.",
+    "O2: Executor Docker tự chọn tạo một container chỉ đọc, không socket, không home máy chủ, chạy hai vai executor và reviewer bằng gói thuê bao, chỉ xoá container của đúng attempt.",
+    "O3: Phân công, trả lời, kiểm thử, phán quyết, model quan sát được và tình trạng dọn dẹp được lưu bền theo task và attempt, đọc lại được theo task ID; thiếu đăng nhập hoặc bị ngắt được ghi trung thực.",
+    "O4: Một lượt thật trên Task 4 của commit bài học đã ghim có biên nhận của attempt hiện tại, đối chiếu hai số gốc 4 và 49, bài học gốc không đổi."
+  ],
+  "scope": {
+    "owned": [
+      "onecrew/v2/docker_executor.py",
+      "onecrew/v2/engine_cli.py",
+      "onecrew/v2/executors.py",
+      "onecrew/locking_core.py",
+      "tests/test_v2_local_docker.py"
+    ],
+    "neutral": [
+      "docs/**",
+      "*.md",
+      "CHANGELOG*"
+    ]
+  },
+  "non_goals": [
+    "Triển khai lên máy chủ, push, áp vào bản gốc",
+    "Quyền thường trực hoặc chuyển sang tính phí API",
+    "Việc ghi mã nguồn, nhiều container, chạy song song",
+    "Tự chạy lại lượt mơ hồ hoặc tự phục hồi sau sự cố",
+    "Dùng launcher phòng thử bên ngoài hoặc command verifier đóng vai worker",
+    "Sửa bài học hoặc bài kiểm thử sẵn có"
+  ],
+  "items": [
+    {
+      "id": "I1",
+      "title": "Viết kiểm thử mới với Docker và model giả: thiếu duyệt và revision đổi cho 0 container, 0 lượt model; sai quyền sở hữu attempt bị từ chối; lịch sử còn sau khi mở lại ledger; dọn dẹp lỗi bị phát hiện",
+      "tier": "must",
+      "milestone": "M1",
+      "source": "origin"
+    },
+    {
+      "id": "I2",
+      "title": "Thêm cổng duyệt và baseline, nhánh khoá POSIX, không đổi hành vi Windows",
+      "tier": "must",
+      "milestone": "M1",
+      "source": "origin"
+    },
+    {
+      "id": "I3",
+      "title": "Viết executor Docker, đăng ký declaration, nối lựa chọn tự bật vào step và thêm lệnh chỉ đọc lịch sử theo task ID",
+      "tier": "must",
+      "milestone": "M1",
+      "source": "origin"
+    },
+    {
+      "id": "I4",
+      "title": "Soát độc lập diff về cổng duyệt, cách ly, quyền sở hữu và bằng chứng",
+      "tier": "must",
+      "milestone": "M2",
+      "source": "origin"
+    },
+    {
+      "id": "I5",
+      "title": "Người vận hành chạy một lượt thật theo plan bài thử được duyệt riêng; chủ sở hữu kiểm biên nhận. Bộ kiểm không tự khởi chạy model hay container",
+      "tier": "must",
+      "milestone": "M3",
+      "source": "origin"
+    }
+  ],
+  "decisions": [],
+  "owner_gate": {
+    "amendments": "approve-all",
+    "acceptance": "visible"
+  },
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Kiểm thử cục bộ đạt: cổng duyệt, quyền sở hữu, lưu bền, dọn dẹp",
+      "covers": [
+        "O1",
+        "O2",
+        "O3"
+      ],
+      "verifier": {
+        "type": "command",
+        "config": {
+          "argv": [
+            "python3",
+            "-m",
+            "unittest",
+            "tests.test_v2_local_docker"
+          ],
+          "max_minutes": 15
+        }
+      }
+    },
+    {
+      "id": "M2",
+      "title": "Người soát độc lập xác nhận các điểm an toàn",
+      "covers": [
+        "O1",
+        "O2",
+        "O3"
+      ],
+      "verifier": {
+        "type": "reviewer",
+        "config": {
+          "provider": "claude",
+          "model": "claude-opus-5-5",
+          "auth": "subscription",
+          "max_minutes": 10,
+          "criteria": [
+            {
+              "id": "R1",
+              "question": "In onecrew/v2/docker_executor.py, are latest owner approval, revision and exact baseline checked before any Docker or model call? Cite file:line; fail if any path spends first."
+            },
+            {
+              "id": "R2",
+              "question": "In the container arguments in onecrew/v2/docker_executor.py, is the source read-only with no Docker socket, host home or API key passed in? Cite file:line; fail if any is exposed or a secret is stored."
+            },
+            {
+              "id": "R3",
+              "question": "In onecrew/v2/docker_executor.py, are evidence writes and removal bound to the current task and attempt, with no relaunch of an ambiguous attempt? Cite file:line; fail if another attempt's container or receipt is accepted or lost."
+            },
+            {
+              "id": "R4",
+              "question": "Do changes in onecrew/locking_core.py, onecrew/v2/engine_cli.py and onecrew/v2/executors.py keep Windows locking and other execution modes unchanged unless Docker is chosen? Cite file:line; fail if default behavior changes."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "M3",
+      "title": "Một lượt thật có bằng chứng của đúng attempt, đọc lại được sau khi xoá container",
+      "covers": [
+        "O4"
+      ],
+      "verifier": {
+        "type": "owner-manual",
+        "config": {}
+      }
+    }
+  ],
+  "budget": {
+    "max_calls": 90,
+    "time": 120
+  },
+  "attention": {
+    "questions": 1
+  },
+  "profile_version": null,
+  "authority": {
+    "edit": true,
+    "commands": true,
+    "edit_tests": false,
+    "apply_to_project": false,
+    "local_branches": [],
+    "branch_at": "pinned_head",
+    "unconfined_commands": false,
+    "auto_accept": []
+  },
+  "presentation": {
+    "request": "Để chính OneCrew tự tạo một hộp chạy riêng trên máy bạn, làm một việc chỉ đọc theo kế hoạch bạn đã duyệt, rồi dọn hộp và giữ lại lịch sử.",
+    "user_sees": [
+      "Chỉ khi bạn chọn cách chạy này thì OneCrew mới dùng hộp riêng.",
+      "Chưa duyệt hoặc kế hoạch đã đổi thì bị từ chối ngay, không tạo hộp, không tốn lượt gọi AI.",
+      "Lịch sử cho thấy ai được giao gì, trả lời gì, kiểm thử ra sao và kết luận cuối.",
+      "Hộp đã xoá vẫn mở lại được lịch sử theo mã việc.",
+      "Thiếu đăng nhập hoặc bị ngắt thì được ghi đúng như vậy."
+    ],
+    "acceptance_steps": [
+      "Thử chạy khi chưa duyệt và khi kế hoạch đã đổi: cả hai phải bị từ chối, không có hộp, không có lượt gọi AI.",
+      "Duyệt riêng kế hoạch bài thử, rồi người vận hành chạy một lượt thật.",
+      "Bài thử là bài thực hành số bốn: kiểm xem hai vai có đối chiếu đúng hai con số gốc 4 và 49 theo đề bài gốc và ghi lại số thực tế thấy được; nếu lệch thì phải báo lệch.",
+      "Xem phân công, câu trả lời, kết quả kiểm thử và kết luận có đúng là của lượt chạy này.",
+      "Xác nhận hộp đã được xoá, mở lại lịch sử theo mã việc và thấy bài học gốc không đổi."
+    ],
+    "not_doing": "Không đưa lên máy chủ, không đẩy mã, không sửa bài học hay bản gốc, không cấp quyền lâu dài, không chuyển sang trả tiền theo lượt gọi, không tự chạy lại.",
+    "risk": [
+      "Máy Mac có thể còn chỗ chưa được hỗ trợ; khi đó phải xin bạn duyệt lại phạm vi.",
+      "Hộp cần mạng và đăng nhập gói thuê bao, nên phải giữ kín thông tin đăng nhập.",
+      "Nếu OneCrew bị tắt ngang, hộp có thể còn sót và cần người vận hành xoá tay.",
+      "Lượt thật dùng hạn mức gói thuê bao của bạn."
+    ],
+    "guard": "Kiểm sự duyệt trước khi làm bất cứ việc gì tốn kém; mã nguồn chỉ được đọc; chỉ xoá hộp của đúng lượt chạy; thiếu bằng chứng thì không được báo đạt."
+  }
+}

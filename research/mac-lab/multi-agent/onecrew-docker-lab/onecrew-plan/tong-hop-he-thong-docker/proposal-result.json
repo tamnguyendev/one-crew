@@ -1,0 +1,496 @@
+{
+  "plan": "tong-hop-he-thong-docker",
+  "anchor": "plan-ns:tong-hop-he-thong-docker",
+  "status": "proposed",
+  "revision": 1,
+  "latest_revision": 1,
+  "sha": "8f72dd98322f4d4be348689b7a1f720788cb50b77ac7d79d404d5b3b68e849d6",
+  "approved_revision": null,
+  "approved_by_owner": false,
+  "owner_approved_revision": null,
+  "recorded_amendments": [],
+  "revisions": [
+    {
+      "revision": 1,
+      "sha": "8f72dd98322f4d4be348689b7a1f720788cb50b77ac7d79d404d5b3b68e849d6",
+      "reason": null
+    }
+  ],
+  "contract": {
+    "attention": {
+      "questions": 1
+    },
+    "budget": {
+      "max_calls": 60,
+      "time": 600
+    },
+    "decisions": [
+      {
+        "alternative": "Hoãn tới khi có nguồn phù hợp.",
+        "choice": "Dùng bản sao ghim từ nguồn isx-ai của lượt gốc, chạy riêng trong Docker trên Mac.",
+        "cost": "Khi gộp cả hai, trích dẫn của b6 vào trang tổng quan (nếu có) có thể lệch dòng.",
+        "id": "D1"
+      },
+      {
+        "alternative": "Gộp vào từng chương 01–11 (phương án B).",
+        "choice": "Chỉ viết lại 00_TONG_QUAN.md (giữ tám mục, <= 180 dòng, dòng «Cập nhật tới: 25/11/2026») và thêm 16_dinh_chinh.md; chương 01–15 và 99 khoá theo sha ghi trong docs/tong_hop/nen_he_thong.json.",
+        "cost": "Chương 01–11 vẫn có đoạn cũ, phải tra chương đính chính.",
+        "id": "D2"
+      },
+      {
+        "alternative": "Chỉ viết lại trang tổng quan, không lập bảng.",
+        "choice": "Chương đính chính có một hàng cho mỗi mục «khác trang tổng quan» của 12 §2, 13 §2, 13 §4, 14 §7, 15 §7 (55 mục), trích đúng dòng, trạng thái: đã gộp vào tổng quan / giữ ở chương cũ / đã lỗi thời / chưa phân xử.",
+        "cost": "Thêm một chương khoảng 70–90 dòng.",
+        "id": "D3"
+      },
+      {
+        "alternative": "Dẫn thẳng tệp gốc ngoài repo.",
+        "choice": "Mọi ý (gạch đầu dòng, đánh số, hàng bảng) trong mục 2, 3, 5, 6 của trang tổng quan dẫn mã lô có trong bản đồ nguồn hoặc [chương:dòng] trong docs/he_thong; không dẫn ra ngoài bộ tài liệu.",
+        "cost": "Ý nào chỉ có ở tệp gốc thì phải đi qua chương / lô.",
+        "id": "D4"
+      },
+      {
+        "alternative": "Đưa luôn việc 25–26/11 từ báo cáo plan.",
+        "choice": "Mốc thời gian là mốc đóng băng đợt 5 (25/11/2026 08:48); việc sau mốc (plan CMS, REAL trên dev) không đưa vào; đợt đọc sau sẽ bổ sung.",
+        "cost": "Trang tổng quan thiếu phần CMS / REAL mới nhất.",
+        "id": "D5"
+      },
+      {
+        "alternative": "Codex viết, Claude review.",
+        "choice": "Subagent Sonnet đọc chương 12–15 và trích dữ kiện có dòng (đọc hàng loạt dùng model nhỏ); Claude viết; Codex gpt-6.2-sol review lens NV chỉ đọc, tối đa 3 vòng, lưu nguyên văn trong docs/tong_hop/review.",
+        "cost": "Một lens; không có review kỹ thuật vì không đụng mã.",
+        "id": "D6"
+      },
+      {
+        "alternative": "Chọn bên theo ngày muộn nhất.",
+        "choice": "Mâu thuẫn nguồn chưa phân xử giữ trạng thái «chưa phân xử» và đưa vào mục 6 (việc chờ chủ dự án) nếu cần quyết; không tự chọn bên.",
+        "cost": "Mục 6 có thể dài hơn.",
+        "id": "D7"
+      },
+      {
+        "alternative": "Làm ở checkout chính.",
+        "choice": "Runner lưu lời giao, phản hồi, nội dung bốn tệp, SHA và review ra host; xác minh đọc lại trước khi xóa container. Sau khi xóa, mở /onecrew đúng task, attempt và phiên.",
+        "cost": "Cần runner hỗ trợ lượt này và lưu lịch sử trên host.",
+        "id": "D8"
+      }
+    ],
+    "items": [
+      {
+        "id": "I1",
+        "milestone": "M1",
+        "source": "origin",
+        "tier": "must",
+        "title": "Viết lại trang tổng quan gộp năm đợt đọc",
+        "runs": true
+      },
+      {
+        "id": "I2",
+        "milestone": "M1",
+        "source": "origin",
+        "tier": "must",
+        "title": "Chương đính chính: một hàng cho mỗi điều chương 12–15 ghi là đã khác",
+        "runs": true
+      },
+      {
+        "id": "I3",
+        "milestone": "M2",
+        "source": "origin",
+        "tier": "must",
+        "title": "Review độc lập lens nghiệp vụ tới khi KHÔNG CHẶN",
+        "runs": true
+      },
+      {
+        "id": "I4",
+        "milestone": "M3",
+        "source": "origin",
+        "tier": "must",
+        "title": "Mở lịch sử và tệp của lượt mới sau khi xóa container",
+        "runs": true
+      }
+    ],
+    "milestones": [
+      {
+        "covers": [
+          "O1"
+        ],
+        "id": "M1",
+        "max_repairs": 2,
+        "mode": "once",
+        "title": "Trang tổng quan mới và chương đính chính đủ mục, dẫn nguồn đúng, chương cũ không đổi",
+        "verifier": {
+          "config": {
+            "argv": [
+              "python3",
+              "-X",
+              "utf8",
+              "-B",
+              "tools/kiem_tong_hop.py",
+              "m1"
+            ],
+            "cwd": null,
+            "inputs": [
+              "tools/kiem_tong_hop.py",
+              "docs/he_thong",
+              "docs/tong_hop"
+            ],
+            "max_minutes": 5
+          },
+          "type": "command"
+        }
+      },
+      {
+        "covers": [
+          "O2"
+        ],
+        "id": "M2",
+        "max_repairs": 3,
+        "mode": "once",
+        "title": "Review NV KHÔNG CHẶN trên bản cuối",
+        "verifier": {
+          "config": {
+            "argv": [
+              "python3",
+              "-X",
+              "utf8",
+              "-B",
+              "tools/kiem_tong_hop.py",
+              "m2"
+            ],
+            "cwd": null,
+            "inputs": [
+              "tools/kiem_tong_hop.py",
+              "docs/he_thong",
+              "docs/tong_hop"
+            ],
+            "max_minutes": 5
+          },
+          "type": "command"
+        }
+      },
+      {
+        "covers": [
+          "O3"
+        ],
+        "id": "M3",
+        "max_repairs": 1,
+        "mode": "once",
+        "title": "Mở được lời giao và tệp trong lịch sử sau khi xóa container",
+        "verifier": {
+          "config": {},
+          "type": "owner-manual"
+        }
+      }
+    ],
+    "non_goals": [
+      "Đọc thêm tài liệu (sau mốc 25/11/2026 08:48) hay quét lại phạm vi",
+      "Sửa chương 01–15 hay bản đồ nguồn 99",
+      "Tự phân xử mâu thuẫn mà nguồn chưa phân xử",
+      "Sửa mã nguồn hay test",
+      "Merge vào main, push",
+      "Sửa bộ kiểm sau khi đã thấy kết quả",
+      "Tạo nguồn giả hoặc dùng mockup làm bằng chứng.",
+      "Dùng khoản duyệt này để sửa OneCrew, cài đăng nhập mới hoặc thay model."
+    ],
+    "options": {
+      "items": [
+        {
+          "cost": "Khoảng 2–3 giờ; Sonnet đọc chương 12–15, Claude viết, Codex review 1–3 vòng.",
+          "evidence": [
+            "tools/kiem_tong_hop.py:1"
+          ],
+          "id": "A",
+          "risk": "Review chặn nhiều vòng; quá 3 vòng thì dừng báo chủ dự án.",
+          "strengths": [
+            "Một trang đúng hiện trạng.",
+            "Chi phí vừa (đọc khoảng 1.700 dòng chương 12–15)."
+          ],
+          "summary": "Viết lại trang tổng quan và lập chương đính chính; giữ nguyên chương 01–15.",
+          "unknowns": [],
+          "weaknesses": [
+            "Chương 01–11 vẫn có đoạn cũ; người đọc phải xem chương đính chính."
+          ]
+        },
+        {
+          "cost": "Nhiều ngày, nhiều phiên.",
+          "evidence": [
+            "docs/he_thong/00_TONG_QUAN.md:79"
+          ],
+          "id": "B",
+          "risk": "Sửa lịch sử sai nghĩa mà review khó bắt.",
+          "strengths": [
+            "Mỗi chương tự đúng."
+          ],
+          "summary": "Gộp chương 12–15 vào từng chương 01–11 (viết lại cả bộ).",
+          "unknowns": [],
+          "weaknesses": [
+            "Viết lại khoảng 9 nghìn dòng; khó kiểm và dễ làm mất dấu nguồn."
+          ]
+        }
+      ],
+      "reason": "Trang tổng quan là chỗ mọi người đọc đầu tiên; chương đính chính giữ dấu vết từng thay đổi mà không phải viết lại 9 nghìn dòng lịch sử.",
+      "recommended": "A"
+    },
+    "origin": {
+      "at": "2026-12-04",
+      "by": "owner",
+      "quote": "lấy tong-hop-he-thong, cho tôi duyệt plan rồi chạy, xóa container xong mở /onecrew xem lại lời giao, file trich_12.md và reviewer đã kiểm bản cuối thế nào."
+    },
+    "output": [
+      "Trang tổng quan mới tám mục, <= 180 dòng, ghi cập nhật tới 25/11/2026, mọi ý trong mục kết quả / chưa chứng minh / lỗi còn mở / việc chờ chủ dự án dẫn nguồn đúng; chương đính chính có một hàng trạng thái cho mỗi điều chương 12–15 ghi là đã khác; chương 01–15 và bản đồ nguồn không đổi.",
+      "Codex review lens NV ghi KHÔNG CHẶN trên đúng sha của trang tổng quan và chương đính chính cuối.",
+      "Sau khi xóa container, mở đúng lượt ở /onecrew, đọc nguyên văn lời giao và trả, mở bốn tệp bàn giao gồm trich_12.md và báo cáo Codex có cùng SHA với hai tài liệu cuối."
+    ],
+    "owner_gate": {
+      "acceptance": "visible",
+      "amendments": "approve-all"
+    },
+    "preconditions": [
+      {
+        "args": {
+          "ref": "87dcc6c2d0e9fe54e47091df0aa38eb35d44923f",
+          "repo": "."
+        },
+        "check": "ref_resolves",
+        "id": "P1",
+        "why": "Đúng commit đầu vào có hợp đồng, bộ kiểm và bản nguồn trước khi viết của lượt gốc."
+      }
+    ],
+    "presentation": {
+      "acceptance_steps": [
+        "Sau khi xóa môi trường chạy, bạn có mở được lời giao, lời trả, tệp chương 12 và bằng chứng người soát đã kiểm đúng hai tài liệu cuối của chính lượt này không?"
+      ],
+      "not_doing": "Giữ nguyên chương nguồn và bộ kiểm. Không merge, push hoặc sửa OneCrew theo khoản duyệt này.",
+      "request": "Chạy lại tổng hợp tài liệu trên nguồn ISX-AI thật bằng Docker cục bộ trên Mac; đọc lịch sử ngay trong /onecrew khi container đã bị xóa.",
+      "risk": [
+        "Runner Docker hiện có chỉ hỗ trợ bài học chỉ đọc. Chỉ khởi chạy khi có runner hỗ trợ phạm vi ghi, model đã chốt và lưu bằng chứng thật cho lượt này."
+      ],
+      "user_sees": [
+        "Trang tổng quan mới, cùng tám mục như cũ, nói đúng sản phẩm tới sáng 25/11: đã chứng minh gì, chưa chứng minh gì, lỗi còn mở, việc chờ chủ dự án; mỗi ý chỉ ra nguồn.",
+        "Một chương đính chính liệt kê từng điều mà bốn chương bổ sung đã ghi là khác trang tổng quan cũ, kèm trạng thái: đã gộp, giữ ở chương cũ, đã lỗi thời, hay còn mâu thuẫn chưa phân xử.",
+        "Các chương lịch sử và bản đồ nguồn giữ nguyên, không bị viết lại.",
+        "Khi đã xóa môi trường chạy, bạn vẫn đọc được lời giao, lời trả, mở tệp chương 12 và biết người soát đã kiểm đúng bản bạn đang xem."
+      ]
+    },
+    "profile_version": null,
+    "schema_version": 2,
+    "scope": {
+      "owned": [
+        "docs/he_thong/00_TONG_QUAN.md",
+        "docs/he_thong/16_dinh_chinh.md",
+        "docs/tong_hop",
+        "tools/kiem_tong_hop.py",
+        "docs/tong_hop/hop_dong_tong_hop_he_thong.json"
+      ]
+    },
+    "size": "M",
+    "stop": {
+      "max_repairs_total": 8,
+      "max_stuck": 3
+    },
+    "title": "Chạy lại tổng hợp tài liệu hệ thống trong Docker và mở bằng chứng sau khi dọn container",
+    "understanding": {
+      "assumptions": [
+        {
+          "evidence": "docs/he_thong/00_TONG_QUAN.md:1",
+          "text": "Trang tổng quan sửa lần cuối 19/11 (80 lô đầu); bốn đợt sau chỉ thêm chương bổ sung 12–15 và bản đồ nguồn."
+        },
+        {
+          "evidence": "docs/he_thong/15_bo_sung_dot_5.md:111",
+          "text": "Bốn chương bổ sung đã tự ghi các điều khác trang tổng quan thành bảng / danh sách; bộ kiểm đếm được 55 mục."
+        },
+        {
+          "evidence": "docs/he_thong/99_BAN_DO_NGUON.md:621",
+          "text": "Bản đồ nguồn liệt kê mọi mã lô; không còn tài liệu .md trong phạm vi quét chưa đọc, trừ phần cố ý không đọc và tài liệu sau 25/11 08:48."
+        }
+      ],
+      "confidence": "medium",
+      "no_unknowns_because": "Đã kiểm tra nguồn trên Mac. Runner đủ khả năng là điều kiện để bắt đầu; người dùng duyệt riêng việc chạy, không cấp quyền sửa OneCrew.",
+      "restated_goal": "Trên nhánh tong-hop-he-thong (từ main): viết lại docs/he_thong/00_TONG_QUAN.md (tám mục như cũ, <= 180 dòng, «Cập nhật tới: 25/11/2026») gộp các điều chương 12–15 ghi là đã khác trang tổng quan; lập docs/he_thong/16_dinh_chinh.md có một hàng cho mỗi điều đó (55 mục: 12 §2, 13 §2, 13 §4, 14 §7, 15 §7) kèm trạng thái; mọi ý trong mục 2, 3, 5, 6 của trang tổng quan dẫn mã lô hoặc [chương:dòng]; chương 01–15 và 99 giữ nguyên byte; Codex review lens NV tới khi KHÔNG CHẶN. Chạy một lượt mới do OneCrew quản lý trên Mac, viết trên bản sao trong Docker và mở lại bằng chứng tại /onecrew sau khi xóa container.",
+      "target": {
+        "paths": [
+          "docs/he_thong",
+          "docs/tong_hop",
+          "tools"
+        ],
+        "ref": "87dcc6c2d0e9fe54e47091df0aa38eb35d44923f",
+        "repo": "."
+      },
+      "unknowns": []
+    }
+  },
+  "step0": {
+    "closed": false,
+    "chosen": null,
+    "preconditions": null
+  },
+  "size": "M",
+  "origin": {
+    "at": "2026-12-04",
+    "by": "owner",
+    "quote": "lấy tong-hop-he-thong, cho tôi duyệt plan rồi chạy, xóa container xong mở /onecrew xem lại lời giao, file trich_12.md và reviewer đã kiểm bản cuối thế nào."
+  },
+  "decisions": [
+    {
+      "alternative": "Hoãn tới khi có nguồn phù hợp.",
+      "choice": "Dùng bản sao ghim từ nguồn isx-ai của lượt gốc, chạy riêng trong Docker trên Mac.",
+      "cost": "Khi gộp cả hai, trích dẫn của b6 vào trang tổng quan (nếu có) có thể lệch dòng.",
+      "id": "D1"
+    },
+    {
+      "alternative": "Gộp vào từng chương 01–11 (phương án B).",
+      "choice": "Chỉ viết lại 00_TONG_QUAN.md (giữ tám mục, <= 180 dòng, dòng «Cập nhật tới: 25/11/2026») và thêm 16_dinh_chinh.md; chương 01–15 và 99 khoá theo sha ghi trong docs/tong_hop/nen_he_thong.json.",
+      "cost": "Chương 01–11 vẫn có đoạn cũ, phải tra chương đính chính.",
+      "id": "D2"
+    },
+    {
+      "alternative": "Chỉ viết lại trang tổng quan, không lập bảng.",
+      "choice": "Chương đính chính có một hàng cho mỗi mục «khác trang tổng quan» của 12 §2, 13 §2, 13 §4, 14 §7, 15 §7 (55 mục), trích đúng dòng, trạng thái: đã gộp vào tổng quan / giữ ở chương cũ / đã lỗi thời / chưa phân xử.",
+      "cost": "Thêm một chương khoảng 70–90 dòng.",
+      "id": "D3"
+    },
+    {
+      "alternative": "Dẫn thẳng tệp gốc ngoài repo.",
+      "choice": "Mọi ý (gạch đầu dòng, đánh số, hàng bảng) trong mục 2, 3, 5, 6 của trang tổng quan dẫn mã lô có trong bản đồ nguồn hoặc [chương:dòng] trong docs/he_thong; không dẫn ra ngoài bộ tài liệu.",
+      "cost": "Ý nào chỉ có ở tệp gốc thì phải đi qua chương / lô.",
+      "id": "D4"
+    },
+    {
+      "alternative": "Đưa luôn việc 25–26/11 từ báo cáo plan.",
+      "choice": "Mốc thời gian là mốc đóng băng đợt 5 (25/11/2026 08:48); việc sau mốc (plan CMS, REAL trên dev) không đưa vào; đợt đọc sau sẽ bổ sung.",
+      "cost": "Trang tổng quan thiếu phần CMS / REAL mới nhất.",
+      "id": "D5"
+    },
+    {
+      "alternative": "Codex viết, Claude review.",
+      "choice": "Subagent Sonnet đọc chương 12–15 và trích dữ kiện có dòng (đọc hàng loạt dùng model nhỏ); Claude viết; Codex gpt-6.2-sol review lens NV chỉ đọc, tối đa 3 vòng, lưu nguyên văn trong docs/tong_hop/review.",
+      "cost": "Một lens; không có review kỹ thuật vì không đụng mã.",
+      "id": "D6"
+    },
+    {
+      "alternative": "Chọn bên theo ngày muộn nhất.",
+      "choice": "Mâu thuẫn nguồn chưa phân xử giữ trạng thái «chưa phân xử» và đưa vào mục 6 (việc chờ chủ dự án) nếu cần quyết; không tự chọn bên.",
+      "cost": "Mục 6 có thể dài hơn.",
+      "id": "D7"
+    },
+    {
+      "alternative": "Làm ở checkout chính.",
+      "choice": "Runner lưu lời giao, phản hồi, nội dung bốn tệp, SHA và review ra host; xác minh đọc lại trước khi xóa container. Sau khi xóa, mở /onecrew đúng task, attempt và phiên.",
+      "cost": "Cần runner hỗ trợ lượt này và lưu lịch sử trên host.",
+      "id": "D8"
+    }
+  ],
+  "advice": null,
+  "stop": {
+    "max_stuck": 3,
+    "max_repairs_total": 8,
+    "repairs_used": 0
+  },
+  "attention": {
+    "questions_limit": 1,
+    "questions_used": 0,
+    "exceeded": 0
+  },
+  "questions": [],
+  "anchor_task": "TASK-89ac73b5854046f68a595cece0c7250c",
+  "state_root": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger",
+  "goal_history": {
+    "original": {
+      "kind": "unknown",
+      "text": "lấy tong-hop-he-thong, cho tôi duyệt plan rồi chạy, xóa container xong mở /onecrew xem lại lời giao, file trich_12.md và reviewer đã kiểm bản cuối thế nào."
+    },
+    "revision_one": {
+      "items": {
+        "I1": "Viết lại trang tổng quan gộp năm đợt đọc",
+        "I2": "Chương đính chính: một hàng cho mỗi điều chương 12–15 ghi là đã khác",
+        "I3": "Review độc lập lens nghiệp vụ tới khi KHÔNG CHẶN",
+        "I4": "Mở lịch sử và tệp của lượt mới sau khi xóa container"
+      },
+      "owned": [
+        "docs/he_thong/00_TONG_QUAN.md",
+        "docs/he_thong/16_dinh_chinh.md",
+        "docs/tong_hop",
+        "docs/tong_hop/hop_dong_tong_hop_he_thong.json",
+        "tools/kiem_tong_hop.py"
+      ],
+      "sha": "8f72dd98322f4d4be348689b7a1f720788cb50b77ac7d79d404d5b3b68e849d6",
+      "output": [
+        "Trang tổng quan mới tám mục, <= 180 dòng, ghi cập nhật tới 25/11/2026, mọi ý trong mục kết quả / chưa chứng minh / lỗi còn mở / việc chờ chủ dự án dẫn nguồn đúng; chương đính chính có một hàng trạng thái cho mỗi điều chương 12–15 ghi là đã khác; chương 01–15 và bản đồ nguồn không đổi.",
+        "Codex review lens NV ghi KHÔNG CHẶN trên đúng sha của trang tổng quan và chương đính chính cuối.",
+        "Sau khi xóa container, mở đúng lượt ở /onecrew, đọc nguyên văn lời giao và trả, mở bốn tệp bàn giao gồm trich_12.md và báo cáo Codex có cùng SHA với hai tài liệu cuối."
+      ],
+      "goal": "Trên nhánh tong-hop-he-thong (từ main): viết lại docs/he_thong/00_TONG_QUAN.md (tám mục như cũ, <= 180 dòng, «Cập nhật tới: 25/11/2026») gộp các điều chương 12–15 ghi là đã khác trang tổng quan; lập docs/he_thong/16_dinh_chinh.md có một hàng cho mỗi điều đó (55 mục: 12 §2, 13 §2, 13 §4, 14 §7, 15 §7) kèm trạng thái; mọi ý trong mục 2, 3, 5, 6 của trang tổng quan dẫn mã lô hoặc [chương:dòng]; chương 01–15 và 99 giữ nguyên byte; Codex review lens NV tới khi KHÔNG CHẶN. Chạy một lượt mới do OneCrew quản lý trên Mac, viết trên bản sao trong Docker và mở lại bằng chứng tại /onecrew sau khi xóa container."
+    },
+    "sources": [],
+    "scope": {
+      "items": {
+        "I1": "Viết lại trang tổng quan gộp năm đợt đọc",
+        "I2": "Chương đính chính: một hàng cho mỗi điều chương 12–15 ghi là đã khác",
+        "I3": "Review độc lập lens nghiệp vụ tới khi KHÔNG CHẶN",
+        "I4": "Mở lịch sử và tệp của lượt mới sau khi xóa container"
+      },
+      "owned": [
+        "docs/he_thong/00_TONG_QUAN.md",
+        "docs/he_thong/16_dinh_chinh.md",
+        "docs/tong_hop",
+        "docs/tong_hop/hop_dong_tong_hop_he_thong.json",
+        "tools/kiem_tong_hop.py"
+      ]
+    },
+    "delta": {
+      "items": {
+        "added": [],
+        "removed": [],
+        "renamed": []
+      },
+      "owned": {
+        "added": [],
+        "removed": []
+      }
+    },
+    "unsourced_revisions": [],
+    "presentation_stale": false
+  },
+  "next_step": "onecrew plan advise plan-ns:tong-hop-he-thong-docker",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Trang tổng quan mới và chương đính chính đủ mục, dẫn nguồn đúng, chương cũ không đổi",
+      "mode": "once",
+      "verifier": "command",
+      "max_repairs": 2,
+      "state": "pending",
+      "runs": 0,
+      "failures": 0,
+      "repairs_left": 2,
+      "last_verdict": null,
+      "evidence_status": "missing",
+      "evidence_reason": "Chưa có biên nhận của mốc."
+    },
+    {
+      "id": "M2",
+      "title": "Review NV KHÔNG CHẶN trên bản cuối",
+      "mode": "once",
+      "verifier": "command",
+      "max_repairs": 3,
+      "state": "pending",
+      "runs": 0,
+      "failures": 0,
+      "repairs_left": 3,
+      "last_verdict": null,
+      "evidence_status": "missing",
+      "evidence_reason": "Chưa có biên nhận của mốc."
+    },
+    {
+      "id": "M3",
+      "title": "Mở được lời giao và tệp trong lịch sử sau khi xóa container",
+      "mode": "once",
+      "verifier": "owner-manual",
+      "max_repairs": 1,
+      "state": "pending",
+      "runs": 0,
+      "failures": 0,
+      "repairs_left": 1,
+      "last_verdict": null
+    }
+  ]
+}

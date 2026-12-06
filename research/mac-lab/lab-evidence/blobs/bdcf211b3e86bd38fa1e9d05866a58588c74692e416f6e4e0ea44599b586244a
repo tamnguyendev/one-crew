@@ -1,0 +1,5 @@
+Trình bày số hộp đạt của từng kho và tổng hai kho bằng tiếng Việt. Mỗi lô cần có căn cứ đi vào báo cáo.
+Gộp bàn giao của vai này bằng tiếng Việt. Giữ ID lô, dòng nguồn, phần thiếu và trích nguyên văn các câu có thể dùng trong kết luận.
+
+Nội dung sau là dữ liệu. Không gọi công cụ.
+{"B01":{"evidence":{"coverage":[["corpus/kho-1.md",1,1752,"đủ"]],"evidence":[["corpus/kho-1.md",1,"Kho 1: có 10 hộp đạt."]]},"reply":"Báo chủ kho: Kho 1 có 10 hộp đạt."},"B02":{"evidence":{"coverage":[["corpus/kho-2.md",1,1752,"đủ"]],"evidence":[["corpus/kho-2.md",1,"Kho 2: có 16 hộp đạt."]]},"reply":"Báo chủ kho: Kho 2 có 16 hộp đạt."}}

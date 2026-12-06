@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run the pinned OneCrew checkout with this lab's ledger.
+set -eu
+review_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+work="$review_dir/../.local/product-docker-runner"
+ledger="$review_dir/../.local/ledger"
+cd "$work"
+exec python3 -B -m onecrew.console --project "$PWD" --state-root "$ledger" "$@"
+

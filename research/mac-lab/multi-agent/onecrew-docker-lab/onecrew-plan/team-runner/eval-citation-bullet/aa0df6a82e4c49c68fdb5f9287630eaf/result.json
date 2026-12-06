@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "aa0df6a82e4c49c68fdb5f9287630eaf",
+  "created_at": "2026-12-04T13:36:53.395007+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "mac-research-citation-bullet",
+        "title": "Restore the unique source spelling of a Markdown list label",
+        "fix": "58cd2d409b71b19356857503fdc5a4ade13501c6",
+        "before": "58cd2d409b71b19356857503fdc5a4ade13501c6^",
+        "tests": [
+          "tests.test_mac_research_team.ResearchTeam.test_restore_verbatim_markdown_bullet_and_retain_original"
+        ],
+        "support": "Mac research B01, assigned changelog lines 1–1097. Reader cited line 350 and omitted the Markdown escape from line 380.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "3283741341e4e6826e527d2090414807c038546cb9abfb3008aa5e754427bbef",
+  "harness_revision": "58cd2d409b71b19356857503fdc5a4ade13501c6",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "mac-research-citation-bullet": "58cd2d409b71b19356857503fdc5a4ade13501c6"
+  },
+  "results": [
+    {
+      "case": "mac-research-citation-bullet",
+      "trial": 0,
+      "revision": "58cd2d409b71b19356857503fdc5a4ade13501c6",
+      "status": "passed",
+      "probes": [
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_restore_verbatim_markdown_bullet_and_retain_original",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.902865,
+          "diagnostic": "test_restore_verbatim_markdown_bullet_and_retain_original (tests.test_mac_research_team.ResearchTeam.test_restore_verbatim_markdown_bullet_and_retain_original) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.307s\n\nOK\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "6115c9ff65d7641af83b3743a43341201834287c8e776971253122c418935862",
+  "grader_hash": "f23c578193017fedee12631c0754627c99139842846f12bce75d48a6e2051642",
+  "counts": {
+    "passed": 1
+  },
+  "completed": true,
+  "digest": "e88fd5b09f041551d56a43fb4c344d374be0c8fa23062a0b09b717835db111c5"
+}

@@ -1,0 +1,10 @@
+✕
+Đang nhận kết quả · bản tạm · Bản 2
+**K
+Đọc hai phiếu kho-a.txt và kho-b.txt. Giao mỗi phiếu cho một agent. Trả báo cáo tiếng Việt:
+tổng số kiện đạt và cần kiểm lại, số liệu từng kho, rồi giải thích phép cộng trong hai câu.
+Đây là lần chạy thử giao diện gửi và nhận kết quả.
+Người đọc phiếu kho A · Đã nhận lời trả
+Người đọc phiếu kho B · Đã nhận lời trả
+h: Xem các bước đã chạy
+[ Xem ai được giao gì và trả lời gì ]

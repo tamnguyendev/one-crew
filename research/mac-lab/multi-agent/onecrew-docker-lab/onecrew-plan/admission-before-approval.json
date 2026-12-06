@@ -1,0 +1,27 @@
+{
+  "plan": "local-docker-runner",
+  "revision": 1,
+  "sha": "96d57f68f6a2043579f2e712a5ceb22677b5d22919d100fd6545acbb9b9dcb09",
+  "root_task": "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+  "status_at_test": "proposed",
+  "operation": "onecrew job submit --mode work bound to SOL; no --start",
+  "start": "2026-12-03T14:39:57.278025Z",
+  "end": "2026-12-03T14:39:57.435276Z",
+  "exit_code": 2,
+  "response": "{\"error\": \"Plan binding requires the selected root to be approved in this project.\", \"type\": \"LedgerError\", \"diagnostic\": \"/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger/diagnostics/entry-errors.jsonl\"}",
+  "ledger_before": {
+    "project_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "execution_attempts": 0
+  },
+  "ledger_after": {
+    "project_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "execution_attempts": 0
+  },
+  "docker_container_creates_during_admission": 0,
+  "docker_event_query_exit": 0,
+  "rejected_before_task_registration": true
+}

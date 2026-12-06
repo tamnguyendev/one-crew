@@ -1,0 +1,4 @@
+PRECHECK plan-ns:runner-tong-hop-v1 revision 2 (0 AI calls)
+  GREEN target .@fcbe7a274a7b66011f6f7530e13b28b01e2b9f47
+  GREEN P1 path_exists: onecrew/v2/docker_executor.py exists
+  receipt 3e0a8c756995fb6704034f95dca18c337faeccddb3eea35f481b99438ba07782

@@ -1,0 +1,225 @@
+{
+  "plan": "lesson4-docker-pilot",
+  "anchor": "plan-ns:lesson4-docker-pilot",
+  "status": "proposed",
+  "revision": 1,
+  "latest_revision": 1,
+  "sha": "201572f09f58f72db7eec961e1544a180ef87702d087c37915bf658e24380f4e",
+  "approved_revision": null,
+  "approved_by_owner": false,
+  "owner_approved_revision": null,
+  "recorded_amendments": [],
+  "revisions": [
+    {
+      "revision": 1,
+      "sha": "201572f09f58f72db7eec961e1544a180ef87702d087c37915bf658e24380f4e",
+      "reason": null
+    }
+  ],
+  "contract": {
+    "attention": {
+      "questions": 1
+    },
+    "authority": {
+      "apply_to_project": false,
+      "auto_accept": [],
+      "branch_at": "pinned_head",
+      "commands": true,
+      "edit": false,
+      "edit_tests": false,
+      "granted_actions": [
+        "docker_local:lesson4_readonly_v1"
+      ],
+      "local_branches": [],
+      "self_decide": [],
+      "unconfined_commands": false
+    },
+    "budget": {
+      "max_calls": 3,
+      "time": 90
+    },
+    "decisions": [],
+    "items": [
+      {
+        "id": "I1",
+        "milestone": "M1",
+        "source": "origin",
+        "tier": "must",
+        "title": "Kiểm Task 4 và lưu bằng chứng của lượt chạy.",
+        "runs": true
+      }
+    ],
+    "milestones": [
+      {
+        "covers": [
+          "O1"
+        ],
+        "id": "M1",
+        "max_repairs": 1,
+        "mode": "once",
+        "title": "Xem lịch sử sau khi dọn container",
+        "verifier": {
+          "config": {},
+          "type": "owner-manual"
+        }
+      }
+    ],
+    "non_goals": [
+      "Sửa mã nguồn, ghi Git, dùng thông tin đăng nhập API hoặc chạy lại lượt có kết quả chưa biết."
+    ],
+    "options": null,
+    "origin": {
+      "at": "2026-12-03",
+      "by": "owner",
+      "quote": "Sau đó chính OneCrew phải chạy bài lesson-1.1 qua Docker và xuất lịch sử để nghiệm thu."
+    },
+    "output": [
+      "Lịch sử của task có lời giao và lời trả thật, kết quả của cả ba vai, đọc lại được sau khi xóa container."
+    ],
+    "owner_gate": {
+      "acceptance": "visible",
+      "amendments": "approve-all"
+    },
+    "preconditions": [
+      {
+        "args": {
+          "ref": "91dba681fb90e3cde4460030c6222bae93f64fe3",
+          "repo": "."
+        },
+        "check": "ref_resolves",
+        "id": "P1",
+        "why": "Đúng commit bài học."
+      }
+    ],
+    "presentation": {
+      "acceptance_steps": [
+        "Sau khi xóa container, bạn có mở được mã việc và thấy hai cuộc trao đổi cùng kết quả kiểm thử của cả ba vai không?"
+      ],
+      "guard": "Chỉ dùng ảnh Docker đã ghim và vùng đăng nhập riêng của lab.",
+      "not_doing": "Mã bài học chỉ được đọc.",
+      "request": "Chạy bài kiểm tra định dạng tiền trong container Docker trên máy Mac bằng tài khoản Claude của lab.",
+      "risk": [
+        "Lượt thử dùng hạn mức gói Claude."
+      ],
+      "user_sees": [
+        "OneCrew ghi riêng lời giao và lời trả của hai vai cho lượt chạy này."
+      ]
+    },
+    "profile_version": null,
+    "schema_version": 2,
+    "scope": {
+      "owned": [
+        "SPEC.md"
+      ]
+    },
+    "size": "S",
+    "stop": {
+      "max_repairs_total": 8,
+      "max_stuck": 3
+    },
+    "title": "Thử runner OneCrew trên Mac với Task 4 của lesson-1.1",
+    "understanding": {
+      "assumptions": [],
+      "confidence": "high",
+      "restated_goal": "Kiểm Task 4 trong lesson-1.1 bằng Claude Code trong một container chỉ đọc. Main Opus 5.5 giao executor Sonnet 5.5 kiểm format_vnd(1000) và tests.test_money rồi chuyển kết quả cho reviewer Haiku 5.5 đối chiếu SPEC và chạy unittest discover. Main chạy lại toàn bộ test. Xuất các lời giao và trả gắn với lượt này trước khi xóa container.",
+      "target": {
+        "paths": [
+          "SPEC.md",
+          ".claude/agents/executor.md",
+          ".claude/agents/reviewer.md"
+        ],
+        "ref": "91dba681fb90e3cde4460030c6222bae93f64fe3",
+        "repo": "."
+      },
+      "unknowns": []
+    }
+  },
+  "step0": {
+    "closed": false,
+    "chosen": null,
+    "preconditions": null
+  },
+  "size": "S",
+  "origin": {
+    "at": "2026-12-03",
+    "by": "owner",
+    "quote": "Sau đó chính OneCrew phải chạy bài lesson-1.1 qua Docker và xuất lịch sử để nghiệm thu."
+  },
+  "decisions": [],
+  "advice": null,
+  "stop": {
+    "max_stuck": 3,
+    "max_repairs_total": 8,
+    "repairs_used": 0
+  },
+  "attention": {
+    "questions_limit": 1,
+    "questions_used": 0,
+    "exceeded": 0
+  },
+  "questions": [],
+  "anchor_task": "TASK-a945e22d3c014736a4eb7f6967ea7d8e",
+  "state_root": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger",
+  "open_findings": [],
+  "goal_history": {
+    "original": {
+      "kind": "unknown",
+      "text": "Sau đó chính OneCrew phải chạy bài lesson-1.1 qua Docker và xuất lịch sử để nghiệm thu."
+    },
+    "revision_one": {
+      "items": {
+        "I1": "Kiểm Task 4 và lưu bằng chứng của lượt chạy."
+      },
+      "owned": [
+        "SPEC.md"
+      ],
+      "sha": "201572f09f58f72db7eec961e1544a180ef87702d087c37915bf658e24380f4e",
+      "output": [
+        "Lịch sử của task có lời giao và lời trả thật, kết quả của cả ba vai, đọc lại được sau khi xóa container."
+      ],
+      "goal": "Kiểm Task 4 trong lesson-1.1 bằng Claude Code trong một container chỉ đọc. Main Opus 5.5 giao executor Sonnet 5.5 kiểm format_vnd(1000) và tests.test_money rồi chuyển kết quả cho reviewer Haiku 5.5 đối chiếu SPEC và chạy unittest discover. Main chạy lại toàn bộ test. Xuất các lời giao và trả gắn với lượt này trước khi xóa container."
+    },
+    "sources": [],
+    "scope": {
+      "items": {
+        "I1": "Kiểm Task 4 và lưu bằng chứng của lượt chạy."
+      },
+      "owned": [
+        "SPEC.md"
+      ]
+    },
+    "delta": {
+      "items": {
+        "added": [],
+        "removed": [],
+        "renamed": []
+      },
+      "owned": {
+        "added": [],
+        "removed": []
+      }
+    },
+    "unsourced_revisions": [],
+    "presentation_stale": false
+  },
+  "workflow_version": 1,
+  "capabilities": [
+    "namespaced-storage",
+    "finding-register",
+    "root-budget"
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Xem lịch sử sau khi dọn container",
+      "mode": "once",
+      "verifier": "owner-manual",
+      "max_repairs": 1,
+      "state": "pending",
+      "runs": 0,
+      "failures": 0,
+      "repairs_left": 1,
+      "last_verdict": null
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "input": "synthetic, one reviewer call with two distinct handbacks and a forwarding receipt",
+  "fixture_sha256": "48ddc11aac6c4081ba746b0d1d77df0e114356809f11184b2ec4c0d21188c4c0",
+  "plugin_sha256": "628208efb10769ac7c605b90ce5ff7aed6fde48380ffda690112a21d6dc67fdf",
+  "prototype_exit": 1,
+  "prototype_status": "FAIL",
+  "prototype_stages": [
+    {
+      "status": "PASS",
+      "stage": "First report received",
+      "visible": 2,
+      "expected": 2
+    },
+    {
+      "status": "FAIL",
+      "stage": "Second report received",
+      "visible": 2,
+      "expected": 3
+    },
+    {
+      "status": "FAIL",
+      "stage": "Fresh plugin instance, fixture reopened",
+      "visible": 2,
+      "expected": 3
+    }
+  ],
+  "prototype_log": "Reader SHA-256: 628208efb10769ac7c605b90ce5ff7aed6fde48380ffda690112a21d6dc67fdf\n\nPASS | First report received | 2/2 expected timeline entries\n  main → reviewer  Review the empty input and the single-row input. Report each result separately.\n  reviewer → main  Empty input produced zero output rows.\n\nFAIL | Second report received | 2/3 expected timeline entries\n  main → reviewer  Review the empty input and the single-row input. Report each result separately.\n  reviewer → main  A single input row produced one output row.\n\nFAIL | Fresh plugin instance, fixture reopened | 2/3 expected timeline entries\n  main → reviewer  Review the empty input and the single-row input. Report each result separately.\n  reviewer → main  A single input row produced one output row.\n",
+  "lab_reader_status": "PASS",
+  "reopened_event_ids": [
+    "assign-01",
+    "report-01",
+    "report-02"
+  ],
+  "receipt_count": 1
+}

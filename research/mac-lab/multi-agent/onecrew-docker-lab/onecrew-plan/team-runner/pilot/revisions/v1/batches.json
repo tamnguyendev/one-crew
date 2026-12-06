@@ -1,0 +1,14 @@
+[
+  {
+    "id": "B01",
+    "role": "nguoi-kiem-dem",
+    "input_bytes": 59,
+    "parts": [
+      [
+        "corpus/giao-nhan.md",
+        1,
+        1
+      ]
+    ]
+  }
+]

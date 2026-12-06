@@ -1,0 +1,132 @@
+[
+  {
+    "request_key": "read-B01",
+    "operation": {
+      "adapter": "research-team-v1",
+      "model": "gpt-6-luna",
+      "prompt": "7610d278dbc451925bb12bf5b976f99c8184eb1f7a085919115cc1bd4891cc18",
+      "role": "kiem-dem",
+      "step": "read-B01"
+    },
+    "status": "settled",
+    "result": {
+      "error": null,
+      "reply": "6d9e2272b37ea9f00c20811590618f3391f8818a4937b90a0aee2f004231482d",
+      "seconds": 6.09,
+      "turns": 1,
+      "usage": {
+        "usage": {
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 8320,
+          "input_tokens": 60906,
+          "output_tokens": 70,
+          "reasoning_output_tokens": 0
+        }
+      }
+    }
+  },
+  {
+    "request_key": "read-B02",
+    "operation": {
+      "adapter": "research-team-v1",
+      "model": "gpt-6-luna",
+      "prompt": "8637f289cae80f29da3cc03d2432ab08b9b74b62fec3b44dcfd1dd2f05a61235",
+      "role": "kiem-dem",
+      "step": "read-B02"
+    },
+    "status": "settled",
+    "result": {
+      "error": null,
+      "reply": "9dbc2bbfdcd91199e196ea2ee2b06fdad45493584971f898568c8bc9cabe6872",
+      "seconds": 7.13,
+      "turns": 1,
+      "usage": {
+        "usage": {
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 8320,
+          "input_tokens": 60906,
+          "output_tokens": 70,
+          "reasoning_output_tokens": 0
+        }
+      }
+    }
+  },
+  {
+    "request_key": "group-kiem-dem",
+    "operation": {
+      "adapter": "research-team-v1",
+      "model": "gpt-6-luna",
+      "prompt": "bdcf211b3e86bd38fa1e9d05866a58588c74692e416f6e4e0ea44599b586244a",
+      "role": "lead",
+      "step": "group-kiem-dem"
+    },
+    "status": "settled",
+    "result": {
+      "error": null,
+      "reply": "74502b98ae03bfd243cb134d21712cc0e72ff251f3a30adcf951683895ae445f",
+      "seconds": 7.14,
+      "turns": 1,
+      "usage": {
+        "usage": {
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 8320,
+          "input_tokens": 10219,
+          "output_tokens": 141,
+          "reasoning_output_tokens": 0
+        }
+      }
+    }
+  },
+  {
+    "request_key": "synthesis",
+    "operation": {
+      "adapter": "research-team-v1",
+      "model": "gpt-6-luna",
+      "prompt": "8976ecf787788e546d651712734a12bbc7beaf69182beca0c09a6b9b9b353a39",
+      "role": "lead",
+      "step": "synthesis"
+    },
+    "status": "settled",
+    "result": {
+      "error": null,
+      "reply": "4166d7efe13515e4c5725eb09917b1e472456fa270de3dc72d95e4081248e544",
+      "seconds": 6.82,
+      "turns": 1,
+      "usage": {
+        "usage": {
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 8320,
+          "input_tokens": 10333,
+          "output_tokens": 90,
+          "reasoning_output_tokens": 0
+        }
+      }
+    }
+  },
+  {
+    "request_key": "review",
+    "operation": {
+      "adapter": "research-team-v1",
+      "model": "gpt-6-luna",
+      "prompt": "f4a3c700427bf05652eb9e7732f3b46a40e00c574fe18d53848a950f91d84d75",
+      "role": "soat-ket-qua",
+      "step": "review"
+    },
+    "status": "settled",
+    "result": {
+      "error": null,
+      "reply": "c319e85d9bb94f6ee8108bfc907913879b54465d026782f2c2380a4afffb3edf",
+      "seconds": 6.26,
+      "turns": 1,
+      "usage": {
+        "usage": {
+          "cache_write_input_tokens": 0,
+          "cached_input_tokens": 8320,
+          "input_tokens": 10555,
+          "output_tokens": 74,
+          "reasoning_output_tokens": 0
+        }
+      }
+    }
+  }
+]

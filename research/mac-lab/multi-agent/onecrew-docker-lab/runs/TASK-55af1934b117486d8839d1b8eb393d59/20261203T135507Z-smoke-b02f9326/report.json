@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "kind": "smoke",
+  "task_id": "TASK-55af1934b117486d8839d1b8eb393d59",
+  "run_id": "20261203T135507Z-smoke-b02f9326",
+  "started_at": "2026-12-03T13:55:07.971082+00:00",
+  "revision": "91dba681fb90e3cde4460030c6222bae93f64fe3",
+  "execution_owner": "local Docker lab adapter",
+  "container_removed": true,
+  "onecrew_execution_at_start": "queued",
+  "status": "PASS",
+  "container_id": "d0a90bbdf7086d8aad15ef2f59920fef73deaa6981cee621bef6d1141587cc47",
+  "sandbox": {
+    "id": "d0a90bbdf7086d8aad15ef2f59920fef73deaa6981cee621bef6d1141587cc47",
+    "image_id": "sha256:e5e23a29103a8fda7891b35ba1aa8b964ce011abccd04d2ae42518dcf6a9a3ed",
+    "source_revision": "91dba681fb90e3cde4460030c6222bae93f64fe3",
+    "uid": 1000,
+    "read_only_root": true,
+    "read_only_source": true,
+    "write_probe": "EROFS",
+    "network": "none",
+    "claude": "2.1.331 (Claude Code)"
+  },
+  "smoke": {
+    "status": "PASS",
+    "observed_by": "Docker lab harness",
+    "repr": "'1.000 VND'",
+    "focused": {
+      "exit": 0,
+      "tests": 4,
+      "ran": "Ran 4 tests in 0.111s",
+      "outcome": "OK",
+      "output": "test_json_and_csv_stay_raw_integers (tests.test_money.TestCliMoney.test_json_and_csv_stay_raw_integers) ... ok\ntest_list_format (tests.test_money.TestCliMoney.test_list_format) ... ok\ntest_total (tests.test_money.TestCliMoney.test_total) ... ok\ntest_values (tests.test_money.TestFormatVnd.test_values) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.111s\n\nOK"
+    },
+    "full": {
+      "exit": 0,
+      "tests": 49,
+      "ran": "Ran 49 tests in 0.460s",
+      "outcome": "OK",
+      "output": "test_bad_date_and_bad_amount_reports_date (tests.test_add_date.AddExpenseDateTests.test_bad_date_and_bad_amount_reports_date) ... ok\ntest_good_date_bad_amount_reports_amount (tests.test_add_date.AddExpenseDateTests.test_good_date_bad_amount_reports_amount) ... ok\ntest_leap_day_accepted (tests.test_add_date.AddExpenseDateTests.test_leap_day_accepted) ... ok\ntest_non_string_date_rejected (tests.test_add_date.AddExpenseDateTests.test_non_string_date_rejected) ... ok\ntest_nonexistent_date_rejected (tests.test_add_date.AddExpenseDateTests.test_nonexistent_date_rejected) ... ok\ntest_wrong_format_rejected (tests.test_add_date.AddExpenseDateTests.test_wrong_format_rejected) ... ok\ntest_accepts_one_and_normalizes (tests.test_add_validation.TestAddExpense.test_accepts_one_and_normalizes) ... ok\ntest_default_and_none_category_is_other (tests.test_add_validation.TestAddExpense.test_default_and_none_category_is_other) ... ok\ntest_rejects_non_positive (tests.test_add_validation.TestAddExpense.test_rejects_non_positive) ... ok\ntest_amount_one_succeeds (tests.test_add_validation.TestCliAddValidation.test_amount_one_succeeds) ... ok\ntest_negative_without_file (tests.test_add_validation.TestCliAddValidation.test_negative_without_file) ... ok\ntest_zero_keeps_existing_file_bytes (tests.test_add_validation.TestCliAddValidation.test_zero_keeps_existing_file_bytes) ... ok\ntest_add_with_category_normalized (tests.test_category.TestCliCategory.test_add_with_category_normalized) ... ok\ntest_add_without_category_is_other (tests.test_category.TestCliCategory.test_add_without_category_is_other) ... ok\ntest_list_legacy_record_shows_other (tests.test_category.TestCliCategory.test_list_legacy_record_shows_other) ... ok\ntest_legacy_entry_without_category_is_other (tests.test_category.TestNormalizeCategory.test_legacy_entry_without_category_is_other) ... ok\ntest_missing_is_other (tests.test_category.TestNormalizeCategory.test_missing_is_other) ... ok\ntest_strips_and_lowercases (tests.test_category.TestNormalizeCategory.test_strips_and_lowercases) ... ok\ntest_add_defaults_to_today (tests.test_cli_sync.CliSyncTest.test_add_defaults_to_today) ... ok\ntest_add_uses_data_file_only (tests.test_cli_sync.CliSyncTest.test_add_uses_data_file_only) ... ok\ntest_bad_amount_does_not_create_file (tests.test_cli_sync.CliSyncTest.test_bad_amount_does_not_create_file) ... ok\ntest_both_bad_reports_date_first (tests.test_cli_sync.CliSyncTest.test_both_bad_reports_date_first) ... ok\ntest_default_file_used_without_data (tests.test_cli_sync.CliSyncTest.test_default_file_used_without_data) ... ok\ntest_export_uses_data_file (tests.test_cli_sync.CliSyncTest.test_export_uses_data_file) ... ok\ntest_invalid_date_does_not_create_file (tests.test_cli_sync.CliSyncTest.test_invalid_date_does_not_create_file) ... ok\ntest_invalid_dates_rejected_unchanged (tests.test_cli_sync.CliSyncTest.test_invalid_dates_rejected_unchanged) ... ok\ntest_list_total_use_data_file (tests.test_cli_sync.CliSyncTest.test_list_total_use_data_file) ... ok\ntest_module_with_data_subprocess (tests.test_cli_sync.CliSyncTest.test_module_with_data_subprocess) ... ok\ntest_return_code_2_on_bad_input (tests.test_cli_sync.CliSyncTest.test_return_code_2_on_bad_input) ... ok\ntest_return_codes_success (tests.test_cli_sync.CliSyncTest.test_return_codes_success) ... ok\ntest_all (tests.test_export.TestCliExport.test_all) ... ok\ntest_food_filter (tests.test_export.TestCliExport.test_food_filter) ... ok\ntest_missing_out_fails (tests.test_export.TestCliExport.test_missing_out_fails) ... ok\ntest_no_match (tests.test_export.TestCliExport.test_no_match) ... ok\ntest_other_filter_includes_legacy (tests.test_export.TestCliExport.test_other_filter_includes_legacy) ... ok\ntest_direct (tests.test_export.TestExportCsv.test_direct) ... ok\ntest_empty_has_header (tests.test_export.TestExportCsv.test_empty_has_header) ... ok\ntest_list_all (tests.test_filter.TestCliList.test_list_all) ... ok\ntest_list_other (tests.test_filter.TestCliList.test_list_other) ... ok\ntest_list_unknown_category (tests.test_filter.TestCliList.test_list_unknown_category) ... ok\ntest_filter_normalizes (tests.test_filter.TestListExpenses.test_filter_normalizes) ... ok\ntest_filter_other_includes_legacy (tests.test_filter.TestListExpenses.test_filter_other_includes_legacy) ... ok\ntest_no_category_returns_all_sorted (tests.test_filter.TestListExpenses.test_no_category_returns_all_sorted) ... ok\ntest_no_match_is_empty (tests.test_filter.TestListExpenses.test_no_match_is_empty) ... ok\ntest_groups_expenses_by_month (tests.test_logic.TestMonthlyTotals.test_groups_expenses_by_month) ... ok\ntest_json_and_csv_stay_raw_integers (tests.test_money.TestCliMoney.test_json_and_csv_stay_raw_integers) ... ok\ntest_list_format (tests.test_money.TestCliMoney.test_list_format) ... ok\ntest_total (tests.test_money.TestCliMoney.test_total) ... ok\ntest_values (tests.test_money.TestFormatVnd.test_values) ... ok\n\n----------------------------------------------------------------------\nRan 49 tests in 0.460s\n\nOK"
+    }
+  },
+  "finished_at": "2026-12-03T13:55:10.824765+00:00"
+}

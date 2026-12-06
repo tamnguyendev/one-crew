@@ -1,0 +1,1 @@
+Soát duy nhất bản cuối. Kiểm lại phép tính và đối chiếu bàn giao. Nêu lý do bằng một câu tiếng Việt.

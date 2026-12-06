@@ -1,0 +1,45 @@
+# Bàn giao gộp — vai `doc-agent-sdk`
+
+**Phạm vi bàn giao:** B62–B68. Đây là các lô được cung cấp trong tin nhắn này; không đủ căn cứ để khẳng định chúng là toàn bộ 7 batch của vai. Không đọc thêm nguồn ngoài nội dung bàn giao.
+
+**Độ phủ:** B64, B65, B66 và B68 báo đủ các khoảng được giao. B63 báo lỗi ở cả 8 khoảng và không có trích dẫn nguồn để dùng. B67 là một phần; khoảng TypeScript được đánh dấu một phần và `typescript-v2-preview.md` chỉ được cung cấp đến dòng 174. B62 tự đánh dấu một phần, dù các khoảng được liệt kê đều ghi đủ; phần trả lời nói thông tin còn lại của tổng 7 batch chưa được cung cấp. Cần giữ nguyên chênh lệch này trong sổ, không suy ra độ phủ toàn vai.
+
+## Tài liệu nói trực tiếp
+
+- **Thông điệp và phiên:** SDK có thể phát các khối assistant gồm văn bản hoặc yêu cầu gọi công cụ; một lượt có thể lặp qua nhiều lần gọi công cụ. Transcript phiên có thể gồm prompt, lời gọi công cụ, kết quả và phản hồi. Phiên có thể tiếp tục, resume hoặc fork, nhưng khả năng cụ thể tùy API và phiên bản. (B62: `agent-loop.md` dòng 22, 31, 60; `sessions.md` dòng 9, 38, 41. B66: `typescript.md` dòng 286, 584–595. B68: `python.md` dòng 23–37, 258–479.)
+
+- **Liên kết lời giao, lời trả và agent con:** Tài liệu mô tả các ID như `tool_use_id`, `parent_tool_use_id`, `agent_id`, `task_id` và `run_id` để liên kết thông điệp, lời gọi công cụ và tác vụ con. Quy tắc ghép có thể khác giữa loại sự kiện; khi agent được tiếp tục, tài liệu TypeScript khuyên ghép message với task theo `agent_id`, không ghép `parent_tool_use_id` với `tool_use_id`. Một số luồng không chuyển tiếp nội dung subagent mặc định. (B64: `subagents.md` dòng 324, 418, 428, 556. B66: `typescript.md` dòng 566, 1759. B67: `typescript.md` dòng 5854, 5941. B68: `python.md` dòng 329–335, 905–906, 1863–1954.)
+
+- **Hỏi và duyệt:** Có API/callback để hỏi người dùng hoặc quyết định quyền công cụ. Callback chỉ được gọi khi luồng đánh giá quyền đi tới bước hỏi; quy tắc hoặc mode có thể tự cho phép hay chặn trước đó. Yêu cầu đang chờ có thể được gửi lại sau mất kết nối và cần xử lý lặp theo ID. (B64: `permissions.md` dòng 17, 31, 125. B66: `typescript.md` dòng 929, 1397, 1438. B67: `typescript.md` dòng 3414, 2310. B68: `python.md` dòng 1209, 2701.)
+
+- **Lỗi, chặn và tác vụ nền:** Kết quả SDK có subtype lỗi, trạng thái từ chối hoặc ngắt, và các trường cho trạng thái tác vụ. Một số lỗi có thể ném sau khi đã phát result lỗi; tác vụ nền có thể dừng, thất bại hoặc bị từ chối khởi chạy. Không nên coi mọi kết quả hay trạng thái tác vụ là thành công. (B62: `agent-loop.md` dòng 319, 327; B64: `tool-search.md` dòng 128; B66: `typescript.md` dòng 1915, 944; B67: `typescript.md` dòng 5696, 5762–5772, 6031–6046; B68: `python.md` dòng 1695–1739, 2031–2088.)
+
+- **Lưu trữ và giới hạn:** SDK có thể lưu transcript cục bộ hoặc mirror transcript qua `SessionStore`; transcript không bao gồm `CLAUDE.md` hay các artifact khác trong thư mục làm việc. Telemetry có thể chứa dữ liệu nhạy cảm nếu bật các cờ tương ứng. Chi phí SDK có thể là ước tính và có thể sai sau crash; với subagent, một số trường usage không tính toàn bộ cây. (B62: `session-storage.md` dòng 7, 87, 266. B65: `cost-tracking.md` dòng 15, 86, 312; `observability.md` dòng 26, 235; `hosting.md` dòng 17, 220.)
+
+- **Khác biệt phạm vi và phiên bản:** Các bàn giao mô tả API Agent SDK và có điều kiện theo phiên bản, ngôn ngữ, model, cấu hình hoặc kiểu phiên. Tài liệu nêu Agent Teams là tính năng CLI, còn ví dụ `query()`/`agents` thuộc SDK. TypeScript V2 preview ghi API phiên đó đã bị loại bỏ và hướng sang `query()`; phần preview trong B67 bị cắt. (B62: `overview.md` dòng 32; `claude-code-features.md` dòng 287; B66: `typescript.md` dòng 1759, 2182; B67: `typescript-v2-preview.md` dòng 7–13; B68: `typescript-v2-preview.md` dòng 204, 387.)
+
+## Trích nguyên văn có thể dùng
+
+- “A session is the conversation history the SDK accumulates while your agent works. It contains your prompt, every tool call the agent made, every tool result, and every response.” — `sessions.md`, dòng 9, B62.
+- “Without this option, Claude Code omits the text and thinking blocks of a subagent that runs in the foreground” — `typescript.md`, dòng 566, B66.
+- “Match a subagent's messages to its task events on `agent_id` rather than pairing a message's `parent_tool_use_id` with a task event's `tool_use_id`.” — `typescript.md`, dòng 1759, B66.
+- “The array lists the permission requests that this Claude Code process has issued and not yet resolved.” — `typescript.md`, dòng 929, B66.
+- “The V2 session API does not support every V1 feature.” — `typescript-v2-preview.md`, dòng 387, B68.
+- “The SDK does not produce telemetry of its own.” — `observability.md`, dòng 26, B65.
+
+Các câu trên là trích dẫn tài liệu SDK; không chứng minh OneCrew có các khả năng tương ứng.
+
+## Suy luận cho OneCrew
+
+Nếu OneCrew muốn dựng giao diện riêng cho tiến độ, transcript, yêu cầu duyệt và lỗi, các sự kiện cùng ID của SDK có thể cung cấp dữ liệu nền. Để truy vết đáng tin cậy, thiết kế cần giữ session ID và các ID liên kết lời gọi/kết quả/tác vụ, đồng thời phân biệt trạng thái chờ, từ chối, thất bại, dừng và thành công. Đây là suy luận từ API, không phải mô tả về triển khai hiện tại của OneCrew.
+
+## Chưa có bằng chứng; cần kiểm trên OneCrew thật
+
+Không batch nào xác nhận OneCrew đang dùng Agent SDK hay CLI nào, phiên bản nào, hoặc cách OneCrew lưu transcript/session ID. Cũng chưa có bằng chứng về cách OneCrew nối lời giao với lời trả, hiển thị nội dung agent con, chuyển câu hỏi và yêu cầu duyệt tới người dùng, hay biểu diễn lỗi, gián đoạn và resume. Cần kiểm tra các luồng đó trên OneCrew thật trước khi đề xuất một giao diện như thể dữ liệu/API đã có sẵn.
+
+## Lô thiếu hoặc có giới hạn
+
+- **B63 — lỗi:** Không có trích dẫn kiểm chứng được. Các khoảng được đánh dấu lỗi là `session-storage.md` dòng 310–353; `streaming-vs-single-mode.md` dòng 1–325; `user-input.md` dòng 1–826; `streaming-output.md` dòng 1–335; `structured-outputs.md` dòng 1–507; `custom-tools.md` dòng 1–924; `mcp.md` dòng 1–905; `tool-search.md` dòng 1–42. Phản hồi ghi lỗi phân tích dữ liệu. Không dùng diễn giải không được đối chiếu của lô này.
+- **B67 — một phần:** `typescript.md` dòng 2264–6328 và `typescript-v2-preview.md` dòng 1–174 được đánh dấu một phần. Không coi phần preview là đã đọc trọn.
+- **B62 — trạng thái chưa khớp:** Các dòng coverage được liệt kê đều ghi đủ, nhưng trạng thái bàn giao là một phần và ghi rằng phần còn lại của tổng 7 batch chưa được cung cấp. Cần đối chiếu sổ gốc trước khi chốt độ phủ.
+- **B64–B66, B68:** Chỉ xác nhận độ phủ các khoảng được ghi trong từng lô, không xác nhận hoàn tất toàn bộ vai.

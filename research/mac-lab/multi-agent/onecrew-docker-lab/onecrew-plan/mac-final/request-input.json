@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "question": "Bạn có duyệt bản 4 để Codex viết runner trong bản sao lab trên Mac và để OneCrew chạy lại Task 4 trong lesson-1.1 qua Docker không?",
+  "reason": "Bạn đã chọn lập đề xuất trên Mac. Bản 2 ghi rõ Codex chịu trách nhiệm viết bản đầu vì controller Windows chưa khởi động được trên máy này.",
+  "impact": "Đúng năm đường dẫn của bản 1. Giữ hạn mức và thời hạn đang có. Nghiệm thu cần lịch sử thật của OneCrew sau khi xóa container.",
+  "options": [
+    {
+      "id": "approve_A",
+      "label": "Duyệt phương án A trong Terminal cá nhân"
+    },
+    {
+      "id": "revise",
+      "label": "Yêu cầu sửa kế hoạch trước khi triển khai"
+    }
+  ],
+  "recommendation": "approve_A",
+  "action": {
+    "type": "plan.owner_review",
+    "parameters": {
+      "selector": "plan-ns:local-docker-runner",
+      "plan_revision": 4,
+      "plan_sha": "40cf2d9b9e12f6521a06bc31e197bbe012ee03cab4f5fb57782f9b49e50d7b87",
+      "solution": {
+        "id": "SOL-06785d54b7b14807827ea4f8ac1c6a5c",
+        "revision": "dc553b3c683110bc523e29ae6513808b7f3cd54560bd95208bc61869eb350bf0"
+      },
+      "authority": "native owner approve",
+      "option": "A"
+    }
+  }
+}

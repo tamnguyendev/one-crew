@@ -1,0 +1,370 @@
+{
+  "plan": "runner-tong-hop-v1",
+  "anchor": "plan-ns:runner-tong-hop-v1",
+  "status": "proposed",
+  "revision": 1,
+  "latest_revision": 1,
+  "sha": "ffaf88081b17d007fba14671c7b6ce6574e64b992802a17c296965cab6fcb003",
+  "approved_revision": null,
+  "approved_by_owner": false,
+  "owner_approved_revision": null,
+  "recorded_amendments": [],
+  "revisions": [
+    {
+      "revision": 1,
+      "sha": "ffaf88081b17d007fba14671c7b6ce6574e64b992802a17c296965cab6fcb003",
+      "reason": null
+    }
+  ],
+  "contract": {
+    "attention": {
+      "questions": 1
+    },
+    "authority": {
+      "apply_to_project": false,
+      "auto_accept": [],
+      "branch_at": "pinned_head",
+      "commands": true,
+      "edit": true,
+      "edit_tests": true,
+      "granted_actions": [],
+      "local_branches": [],
+      "self_decide": [],
+      "unconfined_commands": false
+    },
+    "budget": {
+      "max_calls": 20,
+      "time": 180
+    },
+    "items": [
+      {
+        "id": "I1",
+        "milestone": "M1",
+        "source": "origin",
+        "tier": "must",
+        "title": "Runner nhận đúng việc và giữ nguyên nguồn",
+        "runs": true
+      },
+      {
+        "id": "I2",
+        "milestone": "M1",
+        "source": "origin",
+        "tier": "must",
+        "title": "Lưu lời giao và bốn tệp theo lượt",
+        "runs": true
+      },
+      {
+        "id": "I3",
+        "milestone": "M1",
+        "source": "origin",
+        "tier": "must",
+        "title": "Kiểm báo cáo soát đúng bản cuối",
+        "runs": true
+      },
+      {
+        "id": "I4",
+        "milestone": "M1",
+        "source": "origin",
+        "tier": "must",
+        "title": "Giữ hồ sơ khi dọn container",
+        "runs": true
+      },
+      {
+        "id": "I5",
+        "milestone": "M2",
+        "source": "origin",
+        "tier": "must",
+        "title": "Mở lại lịch sử để nghiệm thu",
+        "runs": true
+      }
+    ],
+    "milestones": [
+      {
+        "covers": [
+          "O1",
+          "O2",
+          "O3",
+          "O4"
+        ],
+        "id": "M1",
+        "max_repairs": 1,
+        "mode": "once",
+        "title": "Kiểm thử runner, liên kết chứng cứ và hồi quy pilot trong lab",
+        "verifier": {
+          "config": {
+            "argv": [
+              "python3",
+              "-B",
+              "-m",
+              "unittest",
+              "tests.test_v2_local_docker",
+              "tests.test_docker_synthesis_history",
+              "-v"
+            ],
+            "cwd": null,
+            "inputs": [
+              "onecrew",
+              "tests",
+              "plugins/onecrew"
+            ],
+            "max_minutes": 10
+          },
+          "type": "command"
+        }
+      },
+      {
+        "covers": [
+          "O5"
+        ],
+        "id": "M2",
+        "max_repairs": 1,
+        "mode": "once",
+        "title": "Mở hồ sơ thật trong Claude Code CLI sau khi xóa đúng container",
+        "verifier": {
+          "config": {},
+          "type": "owner-manual"
+        }
+      }
+    ],
+    "non_goals": [
+      "Sửa checkout ISX-AI trên Mac, OneCrew chính hoặc plugin đang dùng ngoài lab; merge, push, deploy hoặc cài dịch vụ thường trực.",
+      "Đổi nội dung, model, ngân sách hoặc bộ kiểm của plan nghiệp vụ. Dùng dữ liệu cũ hoặc màn hình mô phỏng để nghiệm thu lượt mới."
+    ],
+    "options": {
+      "items": [
+        {
+          "cost": "Đề xuất 20 lượt, 180 phút cho phần nâng cấp.",
+          "evidence": [
+            "onecrew/v2/docker_executor.py:418"
+          ],
+          "id": "A",
+          "risk": "Model có thể không khả dụng tại lúc chạy.",
+          "strengths": [
+            "Tái dùng lịch sử theo đúng lượt."
+          ],
+          "summary": "Nâng cấp runner và bản sao plugin trong lab, sau đó nghiệm thu bằng lượt thật đã duyệt riêng.",
+          "unknowns": [],
+          "weaknesses": [
+            "Cần tích hợp hai CLI thuê bao."
+          ]
+        },
+        {
+          "cost": "Không dùng thêm lượt thực thi.",
+          "evidence": [
+            "onecrew/v2/docker_executor.py:26"
+          ],
+          "id": "B",
+          "risk": "Chưa có hồ sơ lượt thật để xem.",
+          "strengths": [
+            "Giữ nguyên thiết lập hiện có."
+          ],
+          "summary": "Hoãn nâng cấp, giữ pilot hiện tại.",
+          "unknowns": [],
+          "weaknesses": [
+            "Chưa thể chạy bài tổng hợp."
+          ]
+        }
+      ],
+      "reason": "Hoàn thành phép thử với cùng nguồn, cùng bộ kiểm và trình xem người dùng sẽ mở.",
+      "recommended": "A"
+    },
+    "origin": {
+      "at": "2026-12-04",
+      "by": "owner",
+      "quote": "vậy lập plan riêng để nâng cấp runner Docker trong lab cho tôi duyệt đi. Sau đó dùng plan A bản 1 chạy thật tong-hop-he-thong, xóa container rồi mở /onecrew xem lời giao, lời trả, trich_12.md và review đúng bản cuối."
+    },
+    "output": [
+      "OneCrew ràng buộc đúng plan, revision, commit, task, attempt, phiên và container. Mỗi lượt dùng bản sao ghi được, checkout Mac giữ nguyên. Sai revision, thiếu quyền, hoặc 2 lần khởi chạy cùng attempt phải bị từ chối.",
+      "Bốn lượt Sonnet đọc chương 12–15 trả bốn tệp riêng; Claude tổng hợp, Codex gpt-6.2-sol chỉ đọc review tối đa ba vòng. Lưu lời giao và lời trả công khai nguyên văn kể cả SubagentHandback, vai, model quan sát được, mã gọi, đường dẫn và SHA-256 từng tệp. Đánh dấu thiếu nếu chỉ nhận thông báo chuyển tiếp.",
+      "Giữ bộ kiểm nguồn tools/kiem_tong_hop.py nguyên vẹn; lưu đầu ra m1 và m2, báo cáo NV.md và từng vòng. Phán quyết KHÔNG CHẶN của reviewer thật phải khớp SHA ghép do m2 tính trên đúng 00_TONG_QUAN.md và 16_dinh_chinh.md cuối. Nếu lead sửa sau review, kết luận cũ hết hiệu lực.",
+      "Trước khi xóa, ghi bền trên Mac và đọc kiểm lại bốn tệp, hai tài liệu cuối, trao đổi, review và manifest. Thiếu tệp hoặc SHA sai thì giữ bằng chứng và báo lỗi. Chỉ xóa đúng container của attempt, ghi biên nhận và xác minh container đó không còn.",
+      "Sau khi xóa, mở /onecrew trong Claude Code CLI, chọn đúng task, attempt, phiên và lượt chương 12; mở lời giao, lời trả, trich_12.md và review bản cuối. Kiểm thất bại khi đưa chứng cứ attempt khác hoặc bản tài liệu cũ. Giữ hành vi pilot chỉ đọc cũ; kết quả thử bằng mẫu và bằng chứng của lượt thật được ghi riêng."
+    ],
+    "owner_gate": {
+      "acceptance": "visible",
+      "amendments": "approve-all"
+    },
+    "preconditions": [
+      {
+        "args": {
+          "path": "onecrew/v2/docker_executor.py"
+        },
+        "check": "path_exists",
+        "id": "P1",
+        "why": "Cần bản pilot đã làm trong lab."
+      }
+    ],
+    "presentation": {
+      "acceptance_steps": [
+        "Sau khi xóa container, bạn mở được lời giao, lời trả, tệp chương 12 và báo cáo soát đúng bản cuối của cùng lượt không?"
+      ],
+      "not_doing": "Giữ nguyên checkout chính và các kết quả lịch sử. Chỉ tạo ứng viên trong lab.",
+      "request": "Nâng cấp bản sao runner và plugin trong lab Mac để OneCrew thực thi plan A bản 1 của tong-hop-he-thong bằng Docker rồi đọc được hồ sơ của chính lượt đã xóa container.",
+      "risk": [
+        "Hết hạn mức thuê bao hoặc thiếu model thì giữ bằng chứng và báo chặn."
+      ],
+      "user_sees": [
+        "Bốn tệp đọc chương, lời giao, lời trả và hai tài liệu cuối từ lượt Docker mới.",
+        "Kết luận soát gắn đúng hai tài liệu, đọc được khi container đã xóa."
+      ]
+    },
+    "profile_version": null,
+    "schema_version": 2,
+    "scope": {
+      "owned": [
+        "onecrew",
+        "tests",
+        "plugins/onecrew"
+      ]
+    },
+    "size": "M",
+    "solution_ref": {
+      "id": "SOL-572177ce01654a7aafb158e6d161de2f",
+      "revision": "a32b8a8516d05e74aa66a4bf80ca4bf1381163703a341f4716e6cb24251ea65d"
+    },
+    "stop": {
+      "max_repairs_total": 4,
+      "max_stuck": 2
+    },
+    "title": "Nâng cấp runner Docker và mở lại hồ sơ tổng hợp sau khi xóa container",
+    "understanding": {
+      "assumptions": [
+        {
+          "evidence": "onecrew/v2/docker_executor.py:358",
+          "text": "Pilot hiện tại chỉ chấp nhận nguồn và vai của lesson-1.1."
+        }
+      ],
+      "confidence": "medium",
+      "no_unknowns_because": "Đã đọc điều kiện nhận việc, cách lưu trao đổi và bộ kiểm SHA. Khả dụng của hai model là kiểm tra khi khởi chạy.",
+      "restated_goal": "Nâng cấp bản sao runner và plugin trong lab Mac để OneCrew thực thi plan A bản 1 của tong-hop-he-thong bằng Docker rồi đọc được hồ sơ của chính lượt đã xóa container.",
+      "target": {
+        "paths": [
+          "onecrew",
+          "tests"
+        ],
+        "ref": "fcbe7a274a7b66011f6f7530e13b28b01e2b9f47",
+        "repo": "."
+      },
+      "unknowns": []
+    }
+  },
+  "step0": {
+    "closed": false,
+    "chosen": null,
+    "preconditions": null
+  },
+  "size": "M",
+  "origin": {
+    "at": "2026-12-04",
+    "by": "owner",
+    "quote": "vậy lập plan riêng để nâng cấp runner Docker trong lab cho tôi duyệt đi. Sau đó dùng plan A bản 1 chạy thật tong-hop-he-thong, xóa container rồi mở /onecrew xem lời giao, lời trả, trich_12.md và review đúng bản cuối."
+  },
+  "decisions": null,
+  "advice": null,
+  "stop": {
+    "max_stuck": 2,
+    "max_repairs_total": 4,
+    "repairs_used": 0
+  },
+  "attention": {
+    "questions_limit": 1,
+    "questions_used": 0,
+    "exceeded": 0
+  },
+  "questions": [],
+  "anchor_task": "TASK-e06c0937291446a587e4721581b4ae54",
+  "state_root": "/Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/.local/ledger",
+  "open_findings": [],
+  "goal_history": {
+    "original": {
+      "kind": "unknown",
+      "text": "vậy lập plan riêng để nâng cấp runner Docker trong lab cho tôi duyệt đi. Sau đó dùng plan A bản 1 chạy thật tong-hop-he-thong, xóa container rồi mở /onecrew xem lời giao, lời trả, trich_12.md và review đúng bản cuối."
+    },
+    "revision_one": {
+      "items": {
+        "I1": "Runner nhận đúng việc và giữ nguyên nguồn",
+        "I2": "Lưu lời giao và bốn tệp theo lượt",
+        "I3": "Kiểm báo cáo soát đúng bản cuối",
+        "I4": "Giữ hồ sơ khi dọn container",
+        "I5": "Mở lại lịch sử để nghiệm thu"
+      },
+      "owned": [
+        "onecrew",
+        "plugins/onecrew",
+        "tests"
+      ],
+      "sha": "ffaf88081b17d007fba14671c7b6ce6574e64b992802a17c296965cab6fcb003",
+      "output": [
+        "OneCrew ràng buộc đúng plan, revision, commit, task, attempt, phiên và container. Mỗi lượt dùng bản sao ghi được, checkout Mac giữ nguyên. Sai revision, thiếu quyền, hoặc 2 lần khởi chạy cùng attempt phải bị từ chối.",
+        "Bốn lượt Sonnet đọc chương 12–15 trả bốn tệp riêng; Claude tổng hợp, Codex gpt-6.2-sol chỉ đọc review tối đa ba vòng. Lưu lời giao và lời trả công khai nguyên văn kể cả SubagentHandback, vai, model quan sát được, mã gọi, đường dẫn và SHA-256 từng tệp. Đánh dấu thiếu nếu chỉ nhận thông báo chuyển tiếp.",
+        "Giữ bộ kiểm nguồn tools/kiem_tong_hop.py nguyên vẹn; lưu đầu ra m1 và m2, báo cáo NV.md và từng vòng. Phán quyết KHÔNG CHẶN của reviewer thật phải khớp SHA ghép do m2 tính trên đúng 00_TONG_QUAN.md và 16_dinh_chinh.md cuối. Nếu lead sửa sau review, kết luận cũ hết hiệu lực.",
+        "Trước khi xóa, ghi bền trên Mac và đọc kiểm lại bốn tệp, hai tài liệu cuối, trao đổi, review và manifest. Thiếu tệp hoặc SHA sai thì giữ bằng chứng và báo lỗi. Chỉ xóa đúng container của attempt, ghi biên nhận và xác minh container đó không còn.",
+        "Sau khi xóa, mở /onecrew trong Claude Code CLI, chọn đúng task, attempt, phiên và lượt chương 12; mở lời giao, lời trả, trich_12.md và review bản cuối. Kiểm thất bại khi đưa chứng cứ attempt khác hoặc bản tài liệu cũ. Giữ hành vi pilot chỉ đọc cũ; kết quả thử bằng mẫu và bằng chứng của lượt thật được ghi riêng."
+      ],
+      "goal": "Nâng cấp bản sao runner và plugin trong lab Mac để OneCrew thực thi plan A bản 1 của tong-hop-he-thong bằng Docker rồi đọc được hồ sơ của chính lượt đã xóa container."
+    },
+    "sources": [],
+    "scope": {
+      "items": {
+        "I1": "Runner nhận đúng việc và giữ nguyên nguồn",
+        "I2": "Lưu lời giao và bốn tệp theo lượt",
+        "I3": "Kiểm báo cáo soát đúng bản cuối",
+        "I4": "Giữ hồ sơ khi dọn container",
+        "I5": "Mở lại lịch sử để nghiệm thu"
+      },
+      "owned": [
+        "onecrew",
+        "plugins/onecrew",
+        "tests"
+      ]
+    },
+    "delta": {
+      "items": {
+        "added": [],
+        "removed": [],
+        "renamed": []
+      },
+      "owned": {
+        "added": [],
+        "removed": []
+      }
+    },
+    "unsourced_revisions": [],
+    "presentation_stale": false
+  },
+  "next_step": "onecrew plan advise plan-ns:runner-tong-hop-v1",
+  "workflow_version": 1,
+  "capabilities": [
+    "namespaced-storage",
+    "finding-register",
+    "root-budget"
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Kiểm thử runner, liên kết chứng cứ và hồi quy pilot trong lab",
+      "mode": "once",
+      "verifier": "command",
+      "max_repairs": 1,
+      "state": "pending",
+      "runs": 0,
+      "failures": 0,
+      "repairs_left": 1,
+      "last_verdict": null,
+      "evidence_status": "missing",
+      "evidence_reason": "Chưa có biên nhận của mốc."
+    },
+    {
+      "id": "M2",
+      "title": "Mở hồ sơ thật trong Claude Code CLI sau khi xóa đúng container",
+      "mode": "once",
+      "verifier": "owner-manual",
+      "max_repairs": 1,
+      "state": "pending",
+      "runs": 0,
+      "failures": 0,
+      "repairs_left": 1,
+      "last_verdict": null
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+<div id="oc-case-lab" lang="vi">
+<style>
+#oc-case-lab {display:grid;gap:1em}
+#oc-case-lab .workflow {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16em),1fr));gap:1.25em}
+#oc-case-lab ol {padding-inline-start:1.45em;margin:.5em 0 0}
+#oc-case-lab li+li {margin-top:.55em}
+#oc-case-lab .result {display:grid;gap:.25em}
+</style>
+<h2>Bốn tình huống mô phỏng</h2>
+<div class="viz-controls"><label class="form-label">Chọn tình huống
+<select class="form-select" id="oc-case-select">
+<option value="receipt">Sửa lỗi ghi biên nhận M1</option>
+<option value="latency">API chậm khi dữ liệu tăng</option>
+<option value="refund">Hoàn tiền cho đơn dùng voucher</option>
+<option value="copy">Sửa một dòng thông báo</option>
+</select></label></div>
+<div id="oc-case-output" aria-live="polite" style="display:grid;gap:1em">
+<div class="result"><h3>Yêu cầu và giả định</h3><p id="oc-case-goal"></p></div>
+<div class="workflow"><section><h3 id="oc-case-baseline"></h3><ol id="oc-case-before"></ol></section>
+<section><h3>Với OneCrew đề xuất</h3><ol id="oc-case-after"></ol></section></div>
+<div class="result"><h3>Đến lượt bạn quyết</h3><p id="oc-case-decision"></p></div>
+<div class="result"><h3>Giá trị và chi phí</h3><p id="oc-case-value"></p></div>
+</div></div>
+<script>
+(() => {
+ const root = document.getElementById('oc-case-lab');
+ const get = id => root.querySelector('#oc-case-' + id);
+ const select = get('select');
+ const cases = {
+ receipt: {
+ goal:'Khôi phục khả năng lưu và mở lại kết luận M1. Giả sử file gây lỗi chỉ lộ ra sau khi tái hiện và nằm ngoài 5 file dự kiến. Đây là nhánh xử lý giả định tiếp theo của lab.',
+ baseline:'Nếu khóa quyền theo 5 file',
+ before:['Lead phát hiện lỗi ở findings.py và dừng để xin quyền sửa file thứ sáu.','Sau khi duyệt, bạn vẫn cần biết bản sửa có lỡ biến kết quả thiếu bằng chứng thành PASS hay không.'],
+ after:['Bạn duyệt quyền sửa bản sao repo. Lead lần theo cùng một biên nhận, sửa đường ghi kết luận và lưu commit ứng viên.','Reviewer độc lập mở lại hai biên nhận trên commit đó. Ca đủ bằng chứng phải giữ PASS, ca thay đổi fixture chưa được chứng minh phải giữ inconclusive.','Nếu một ca sai, lead sửa tiếp. OneCrew giữ cả lần review thất bại và lần kiểm lại theo commit.'],
+ decision:'Duyệt diff cuối cùng cùng hai biên nhận sau khi mở lại. Nếu muốn thay chính tiêu chí xác định PASS, lead phải hỏi bạn.',
+ value:'Trong giả định phát sinh đúng một file, bỏ được một lần xin mở phạm vi giữa chừng. Phần tốn thêm là một lượt kiểm độc lập; đổi lại, reviewer có cơ hội bắt lỗi mà con số “25 test xanh” không thể hiện.'
+ },
+ latency: {
+ goal:'Endpoint danh sách đơn hàng chậm khi dữ liệu tăng. Sửa trong sandbox, giữ đúng phân trang, thứ tự và tổng số đơn. Đã có bộ dữ liệu thử đại diện.',
+ baseline:'Nếu một developer tự xử lý',
+ before:['Developer có thể tự đo, sửa và đo lại với chi phí điều phối thấp.','Nếu chỉ đo thời gian sau khi sửa, người review phải hỏi lại về commit gốc, kích thước dữ liệu và điều kiện cache.'],
+ after:['Lead giao một investigator đo cùng yêu cầu trên commit gốc và commit ứng viên, với cùng dữ liệu và điều kiện cache.','Giả sử số truy vấn tăng theo số đơn hàng. Backend sửa cách nạp dữ liệu. Tester xác minh lại phân trang, tổng số và phép đo trên cùng commit cuối.','OneCrew gom lệnh tái hiện, số truy vấn và độ trễ p95 của hai bản vào lịch sử task.'],
+ decision:'Bạn xem phần cải thiện đo được và ảnh hưởng đến hành vi. Nếu chỉ dữ liệu production mới tái hiện được, lead trình nhu cầu truy cập riêng.',
+ value:'Dễ phân biệt sửa đúng nút thắt với một lần chạy tình cờ nhanh hơn. Đổi lại phải trả chi phí dựng dữ liệu, chạy benchmark và bàn giao. Với phép đo đơn giản, lead tự đo thường hợp lý hơn.'
+ },
+ refund: {
+ goal:'Thêm hoàn tiền một phần cho đơn đã dùng voucher. Spec đủ cho đơn thường nhưng chưa quy định chia phần giảm giá khi khách trả một món.',
+ baseline:'Nếu phiên thực hiện tự chọn quy tắc',
+ before:['Agent chọn một công thức, viết code và test theo cùng giả định.','Test có thể xanh dù công thức lệch chính sách bán hàng. Người duyệt phát hiện muộn sẽ phải yêu cầu sửa cả code lẫn test.'],
+ after:['Lead giao agent phân tích đọc chính sách hiện hành. Agent tìm được khoảng trống và đưa một ví dụ: hai món 100.000đ và 50.000đ, voucher 30.000đ, trả món thứ nhất.','Lead trình hai kết quả để bạn chọn quy tắc: hoàn 80.000đ nếu phân bổ voucher theo tỷ lệ, hoặc 100.000đ nếu giữ toàn bộ voucher cho món còn lại.','Sau quyết định, backend triển khai. Tester dùng đúng ví dụ đã duyệt làm ca nghiệm thu. OneCrew gắn quyết định với commit.'],
+ decision:'Bạn cần quyết một lần giữa chừng về chính sách hoàn tiền. Lead tự xử lý lựa chọn file, thuật toán và vòng sửa kỹ thuật.',
+ value:'Giá trị ở đây là hỏi sớm đúng người. Có thể tránh một vòng làm lại và giữ được căn cứ giải thích số tiền cho bộ phận hỗ trợ. Nếu chính sách đã có ví dụ rõ, không cần triệu tập thêm agent.'
+ },
+ copy: {
+ goal:'Đổi một thông báo đã được duyệt nguyên văn trên một màn hình. File và cách kiểm hiển thị đã rõ.',
+ baseline:'Nếu làm trực tiếp',
+ before:['Một người sửa chuỗi, kiểm màn hình và đưa diff một dòng cho bạn xem.'],
+ after:['Lead sửa trong bản sao và chạy kiểm tra hiện có. Nếu plan cho phép, lead hoàn tất mà không gọi thêm agent.','OneCrew lưu diff và kết quả kiểm để có thể mở lại sau khi đóng phiên.'],
+ decision:'Bạn chỉ cần xem đúng câu chữ ở đúng vị trí. Nếu repo đã có PR và CI đáp ứng nhu cầu này, có thể dùng luôn luồng đó.',
+ value:'Lợi ích tăng thêm chủ yếu là truy vết. Dựng sandbox và gọi reviewer riêng có thể tốn thời gian hơn bản sửa. Đây là ca đối chứng để phát hiện OneCrew đang điều phối quá mức.'
+ }
+ };
+ function list(id,lines){
+  const el=get(id);
+  el.replaceChildren(...lines.map(line=>{const li=document.createElement('li');li.textContent=line;return li;}));
+ }
+ function render(key){
+  if(!Object.hasOwn(cases,key)) key='receipt';
+  select.value=key;
+  const c=cases[key];
+  for(const id of ['goal','baseline','decision','value'])get(id).textContent=c[id];
+  list('before',c.before);list('after',c.after);
+ }
+ function restore(state){render(state?.modelContent?.scenario);}
+ restore(window.openai?.widgetState);
+ select.addEventListener('change',()=>{render(select.value);window.openai?.setWidgetState?.({modelContent:{scenario:select.value},privateContent:null})?.catch(()=>{});});
+ window.addEventListener('openai:set_globals',event=>{const globals=event.detail?.globals;if(globals && 'widgetState' in globals)restore(globals.widgetState);});
+})();
+</script>

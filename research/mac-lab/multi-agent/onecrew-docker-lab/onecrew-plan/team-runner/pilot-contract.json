@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "goal": "Đọc phiếu giao nhận và báo chủ kho có bao nhiêu hộp dùng được.",
+  "scope": {
+    "repository": ".",
+    "paths": [
+      "corpus",
+      "revisions"
+    ]
+  },
+  "acceptance": [
+    "Cho OneCrew thực thi bản phân công SHA-256 01f97871818a0aaa2f00bdc58a48293b60f49aa69f1eb619c54c3349391b42bb trong phạm vi hợp đồng này.",
+    "Có báo cáo và một lượt soát đúng bản cuối."
+  ],
+  "preserve": [
+    "Giữ nguyên phiếu giao nhận."
+  ],
+  "authority": {
+    "edit": false,
+    "commands": false,
+    "local_branches": [],
+    "apply_to_project": false,
+    "edit_tests": false
+  },
+  "authorized_by": {
+    "source": "Codex lab pilot",
+    "reference": "Bài thử kỹ thuật theo REQ-ecef916ad6b34a13b5752244545dfbc2."
+  }
+}

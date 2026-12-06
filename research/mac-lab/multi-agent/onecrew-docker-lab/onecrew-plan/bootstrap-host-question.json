@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "question": "Bạn muốn khôi phục máy Windows của lab để kiểm tra khả năng chạy job đã duyệt, hay xem đề xuất xây phiên bản đầu ngay trên Mac?",
+  "reason": "OneCrew đã nhận job theo phương án A. Khâu bật worker dừng ở khóa chỉ có trên Windows. Máy Windows của Parallels nằm dưới /Volumes/DATA, hiện không được gắn.",
+  "impact": "Khôi phục máy ảo cho phép kiểm tra nguồn, danh tính dự án, sổ và đường bàn giao trước khi chạy. Phương án Mac cần một đề xuất riêng xác định ai được thực hiện lần đầu. Cả hai lựa chọn đều giữ nguyên bằng chứng và không tự cấp thêm thời gian hay quyền.",
+  "options": [
+    {
+      "id": "restore_host",
+      "label": "Tôi sẽ gắn lại ổ DATA để kiểm tra máy Windows của lab"
+    },
+    {
+      "id": "mac_proposal",
+      "label": "Lập đề xuất bootstrap trên Mac để tôi xem"
+    }
+  ],
+  "recommendation": "restore_host",
+  "action": {
+    "type": "bootstrap.host_decision",
+    "parameters": {
+      "plan": "plan-ns:local-docker-runner",
+      "revision": 1,
+      "attempts": 0,
+      "error": "ModuleNotFoundError: msvcrt"
+    }
+  }
+}

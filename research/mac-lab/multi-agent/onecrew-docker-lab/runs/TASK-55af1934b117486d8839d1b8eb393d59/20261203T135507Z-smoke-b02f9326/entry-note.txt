@@ -1,0 +1,1 @@
+External local Docker lab smoke: PASS. Container removal verified: True. Read the host report and history.md beside it. SHA-256: 4a3441024138c475632121cbba754d7ad07eee58913fc51c868762c093051366 Harness suites: 4 (OK), 49 (OK).

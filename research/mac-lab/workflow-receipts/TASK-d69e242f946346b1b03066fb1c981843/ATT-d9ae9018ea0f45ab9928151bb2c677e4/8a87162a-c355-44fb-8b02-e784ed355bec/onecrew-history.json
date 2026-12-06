@@ -1,0 +1,13 @@
+{
+  "task_id": "TASK-d69e242f946346b1b03066fb1c981843",
+  "attempt": "ATT-d9ae9018ea0f45ab9928151bb2c677e4",
+  "status": "REVIEW_BLOCKED",
+  "generation": 1,
+  "cleanup": "removed",
+  "counts": {
+    "files": 7,
+    "calls": 12,
+    "checks": 2,
+    "reviews": 3
+  }
+}

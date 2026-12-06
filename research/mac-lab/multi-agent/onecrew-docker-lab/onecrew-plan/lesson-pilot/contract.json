@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "goal": "Kiểm Task 4 trong lesson-1.1 bằng Claude Code trong một container chỉ đọc. Main Opus 5.5 giao executor Sonnet 5.5 kiểm format_vnd(1000) và tests.test_money rồi chuyển kết quả cho reviewer Haiku 5.5 đối chiếu SPEC và chạy unittest discover. Main chạy lại toàn bộ test. Xuất các lời giao và trả gắn với lượt này trước khi xóa container.",
+  "scope": {
+    "repository": ".",
+    "paths": []
+  },
+  "preserve": [
+    "Sửa mã nguồn, ghi Git, dùng thông tin đăng nhập API hoặc chạy lại lượt có kết quả chưa biết."
+  ],
+  "acceptance": [
+    "Lịch sử của task có lời giao và lời trả thật, kết quả của cả ba vai, đọc lại được sau khi xóa container."
+  ],
+  "authority": {
+    "edit": false,
+    "commands": true
+  },
+  "authorized_by": {
+    "source": "owner-approved OneCrew plan",
+    "reference": "Valid only after owner approval of plan-ns:lesson4-docker-pilot revision 1, request REQ-8444d1ec9c2e4ade911504ddd826c920"
+  }
+}

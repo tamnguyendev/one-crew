@@ -1,0 +1,43 @@
+{
+  "id": "REQ-b93197a33aea401281789ddb25715fb6",
+  "task_id": "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+  "revision": "d0d824cf4affdd272e7a946ed9b8b43c5c861dc1943f637bc3ae4265bfff2b1c",
+  "previous_revision": null,
+  "version": 1,
+  "state": "pending",
+  "created_at": "2026-12-03T14:40:23.230040+00:00",
+  "updated_at": "2026-12-03T14:40:23.230040+00:00",
+  "question": {
+    "action": {
+      "parameters": {
+        "authority": "native owner approve",
+        "option": "A",
+        "plan_revision": 1,
+        "plan_sha": "96d57f68f6a2043579f2e712a5ceb22677b5d22919d100fd6545acbb9b9dcb09",
+        "selector": "plan-ns:local-docker-runner",
+        "solution": {
+          "id": "SOL-fc2109c356564c2da7c18489aadfcdda",
+          "revision": "cea0fa5ccbd25cec341ab9b54756513ad77b52cd41083159af777c444258d1bf"
+        }
+      },
+      "type": "plan.owner_review"
+    },
+    "impact": "Phương án A cho phép sửa năm đường dẫn trong bản sao OneCrew. Trần đề xuất 90 lượt gọi và 120 phút. Bài học là đầu vào chỉ đọc. Kế hoạch thí điểm cho một lượt thực tế sẽ gắn với bản mã và mã việc của chính nó.",
+    "options": [
+      {
+        "id": "approve_A",
+        "label": "Duyệt phương án A trong Terminal cá nhân"
+      },
+      {
+        "id": "revise",
+        "label": "Yêu cầu sửa kế hoạch trước khi triển khai"
+      }
+    ],
+    "question": "Bạn có duyệt phương án A của kế hoạch local-docker-runner bản 1 để xây bộ chạy Docker trên bản sao OneCrew và kiểm tra bằng bài học chỉ đọc không?",
+    "reason": "OneCrew đã ghi kế hoạch và lời góp ý của mô hình độc lập. Quyền triển khai đến từ quyết định của chủ sở hữu trên đúng bản kế hoạch.",
+    "recommendation": "approve_A",
+    "schema_version": 1
+  },
+  "answer": null,
+  "action_applied": false
+}

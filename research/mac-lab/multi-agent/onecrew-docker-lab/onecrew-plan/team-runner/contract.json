@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "goal": "Cho OneCrew lab trên Mac thực thi bản phân công đã duyệt, lưu lời giao, lời trả và đóng góp, kiểm tra bằng một việc nhỏ hai agent.",
+  "scope": {
+    "repository": ".",
+    "paths": [
+      "onecrew",
+      "plugins/onecrew",
+      "tests"
+    ]
+  },
+  "preserve": [
+    "Giữ các quy trình đang có, dữ liệu cũ và task nghiên cứu chờ quyền."
+  ],
+  "acceptance": [
+    "Chỉ khởi chạy bản phân công đúng quyền thực thi; hai vai nhận phần việc riêng và kết quả mở lại được từ dự án.",
+    "Thể hiện rõ khi task chưa chạy được."
+  ],
+  "authority": {
+    "edit": true,
+    "commands": true,
+    "apply_to_project": false,
+    "edit_tests": true,
+    "local_branches": []
+  },
+  "authorized_by": {
+    "source": "Codex chat",
+    "reference": "vậy sửa one-crew đi · 04/12/2026"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "time": "2026-12-04T21:54:14.576953+07:00",
+  "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+  "status": [
+    [
+      1,
+      "draft",
+      "3b412f7b5cddd59d590cd0a5b0365ae6884c7e2453192a3e14e888eb68ab5de0"
+    ],
+    [
+      2,
+      "ready",
+      "a74677476bcbada5d3621f9f08d05ab4306fda261eb987964368a97ff8fc5eb7"
+    ]
+  ],
+  "events": [
+    [
+      1,
+      "advisor"
+    ],
+    [
+      2,
+      "advisor"
+    ]
+  ],
+  "containers": []
+}

@@ -1,0 +1,19 @@
+## Số hộp đạt
+
+- **Kho 1:** 10 hộp đạt.
+- **Kho 2:** 16 hộp đạt.
+- **Tổng hai kho:** 26 hộp đạt.
+
+## Bàn giao theo lô
+
+| Lô | Dòng nguồn | Nội dung đưa vào báo cáo |
+|---|---|---|
+| B01 | `corpus/kho-1.md`, dòng 1 | Kho 1 có 10 hộp đạt. |
+| B02 | `corpus/kho-2.md`, dòng 1 | Kho 2 có 16 hộp đạt. |
+
+**Phần thiếu:** Không có phần thiếu được nêu trong dữ liệu.
+
+**Trích nguyên văn câu dùng trong kết luận:**
+
+- B01: “Thưa chủ kho, kho 1 có 10 hộp đạt.”
+- B02: “Báo chủ kho: Kho 2 có 16 hộp đạt.”

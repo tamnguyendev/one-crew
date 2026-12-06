@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "2ad5e2ab355847ae8ec33caa5235401c",
+  "created_at": "2026-12-04T15:12:53.802732+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "mac-claude-session-approval",
+        "title": "Only a reviewed session revision may start sandbox work and hand errors back",
+        "fix": "1ed98cdace3203874a8c404b6ed62c7d1a3d3073",
+        "before": "1ed98cdace3203874a8c404b6ed62c7d1a3d3073^",
+        "tests": [
+          "tests.test_claude_cli_session.ClaudeCliSession.test_revision_and_session_bound_approval_starts_exactly_once",
+          "tests.test_claude_cli_session.ClaudeCliSession.test_changed_input_fails_before_docker",
+          "tests.test_claude_cli_session.ClaudeCliSession.test_interrupted_launch_is_visible_and_never_replayed_from_show",
+          "tests.test_claude_cli_session.ClaudeCliSession.test_auth_recovery_requires_explicit_retry_and_preserves_review"
+        ],
+        "support": "Mac lab, 04/12: owner requested prompt-to-result in one CLI. Revision 2 of the warehouse pilot hit expired Docker OAuth after approval. Fixtures exercise revision binding and explicit recovery.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "2e4173dd09c18da1af24187d511d21cbb64b29bbfcb4628d8ca503fb4c606ee4",
+  "harness_revision": "74a2b80381f2dd57d64bf9d5cc05d327024f3617",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "mac-claude-session-approval": "74a2b80381f2dd57d64bf9d5cc05d327024f3617"
+  },
+  "results": [
+    {
+      "case": "mac-claude-session-approval",
+      "trial": 0,
+      "revision": "74a2b80381f2dd57d64bf9d5cc05d327024f3617",
+      "status": "passed",
+      "probes": [
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_revision_and_session_bound_approval_starts_exactly_once",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.100776,
+          "diagnostic": "test_revision_and_session_bound_approval_starts_exactly_once (tests.test_claude_cli_session.ClaudeCliSession.test_revision_and_session_bound_approval_starts_exactly_once) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.008s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_changed_input_fails_before_docker",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.047297,
+          "diagnostic": "test_changed_input_fails_before_docker (tests.test_claude_cli_session.ClaudeCliSession.test_changed_input_fails_before_docker) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.006s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_interrupted_launch_is_visible_and_never_replayed_from_show",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.052742,
+          "diagnostic": "test_interrupted_launch_is_visible_and_never_replayed_from_show (tests.test_claude_cli_session.ClaudeCliSession.test_interrupted_launch_is_visible_and_never_replayed_from_show) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.011s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_claude_cli_session.ClaudeCliSession.test_auth_recovery_requires_explicit_retry_and_preserves_review",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.045449,
+          "diagnostic": "test_auth_recovery_requires_explicit_retry_and_preserves_review (tests.test_claude_cli_session.ClaudeCliSession.test_auth_recovery_requires_explicit_retry_and_preserves_review) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.007s\n\nOK\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "16f3e48a1759b42cd8034c341279a1a3e6c809467bed27eb538bc47eebc56918",
+  "grader_hash": "10e22623e008493f728e248ee448facbf458204fdd3d9fb45ba55532a2cc5f0d",
+  "digest": "57a628997c078916387baa3a5e7dd60b6a11626d39f503080d2313dd03e8cc57"
+}

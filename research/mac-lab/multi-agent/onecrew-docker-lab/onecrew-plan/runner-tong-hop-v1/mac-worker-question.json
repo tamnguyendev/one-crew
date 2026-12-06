@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "question": "Cho phép Codex trong chat tạo và kiểm bản nâng cấp runner trong bản sao lab trên Mac, sau đó giao lại OneCrew chạy bài tổng hợp theo plan A bản 1 đã duyệt?",
+  "reason": "Job nâng cấp đã gắn plan bản 2 nhưng worker Codex của OneCrew bị từ chối trước lần gọi đầu: Pinned Windows CLI capability unavailable. Bộ giám sát tiến trình và cơ chế giới hạn lệnh của đường chạy này dùng Windows. Pilot Docker hiện tại chỉ chạy bài lesson-1.1 ở chế độ đọc.",
+  "impact": "Thay đổi duy nhất là ai viết phiên bản nâng cấp. Mọi can thiệp của Codex phải ghi riêng. Giữ phạm vi lab, nguồn, ngân sách và thời hạn gốc; không tự gia hạn. Việc chạy nghiệp vụ, lưu hồ sơ, xóa container và mở lại /onecrew vẫn phải có bằng chứng OneCrew của chính lượt thật.",
+  "options": [
+    {
+      "id": "codex_lab_bootstrap",
+      "label": "Cho Codex viết runner trong lab trên Mac; OneCrew chạy bài thật"
+    },
+    {
+      "id": "hold",
+      "label": "Giữ job chờ bộ thực thi OneCrew có quyền ghi trên Mac"
+    }
+  ],
+  "recommendation": "codex_lab_bootstrap",
+  "action": {
+    "type": "bootstrap.host_decision",
+    "parameters": {
+      "plan": "plan-ns:runner-tong-hop-v1",
+      "plan_revision": 2,
+      "plan_sha": "037b325c786aaf85ee7c301a4a2e418f6a3ac81dde2090a0dd9222b718c6df16",
+      "attempts": 0,
+      "replay_plan": "plan-ns:tong-hop-he-thong-docker",
+      "replay_revision": 1
+    }
+  }
+}

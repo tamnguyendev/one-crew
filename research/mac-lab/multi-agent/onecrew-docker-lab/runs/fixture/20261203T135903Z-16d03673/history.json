@@ -1,0 +1,58 @@
+{
+  "events": [
+    {
+      "order": 0,
+      "at": "2026-01-01T12:00:00Z",
+      "direction": "assignment",
+      "from": "main",
+      "to": "reviewer",
+      "agent_id": "demo-reviewer",
+      "call_id": "assign-01",
+      "source": "Agent.tool_use",
+      "source_id": "assign-01",
+      "text": "Review the empty input and the single-row input. Report each result separately."
+    },
+    {
+      "order": 2,
+      "at": "2026-01-01T12:00:05Z",
+      "direction": "reply",
+      "from": "reviewer",
+      "to": "main",
+      "agent_id": "demo-reviewer",
+      "call_id": "assign-01",
+      "source_id": "report-01",
+      "source": "peer_handback",
+      "text": "Empty input produced zero output rows."
+    },
+    {
+      "order": 3,
+      "at": "2026-01-01T12:00:12Z",
+      "direction": "reply",
+      "from": "reviewer",
+      "to": "main",
+      "agent_id": "demo-reviewer",
+      "call_id": "assign-01",
+      "source_id": "report-02",
+      "source": "peer_handback",
+      "text": "A single input row produced one output row."
+    }
+  ],
+  "receipts": [
+    {
+      "call_id": "assign-01",
+      "source": "task_notification",
+      "status": "delivery_receipt_only"
+    }
+  ],
+  "calls": [
+    {
+      "role": "reviewer",
+      "text": "Review the empty input and the single-row input. Report each result separately.",
+      "order": 0,
+      "at": "2026-01-01T12:00:00Z",
+      "id": "assign-01",
+      "agent_id": "demo-reviewer"
+    }
+  ],
+  "unexpected_agent_calls": 0
+}

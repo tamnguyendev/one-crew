@@ -1,0 +1,37 @@
+{
+  "id": "REQ-075eb490e63c431582b3b343d702227e",
+  "task_id": "TASK-a421554ee9e34d30b5573d333803a437",
+  "revision": "74f9371da58b7d8b91bddbb212b94136899cdee659c0e4ed90e38c4ee5110b01",
+  "previous_revision": null,
+  "version": 1,
+  "state": "pending",
+  "created_at": "2026-12-04T06:58:28.630038+00:00",
+  "updated_at": "2026-12-04T06:58:28.630038+00:00",
+  "question": {
+    "action": {
+      "parameters": {
+        "plan_revision": 1,
+        "plan_sha": "93a96329bea3c8322c212424a103446545aa80d131809afb5c859ef85a944e1b",
+        "selector": "plan-ns:tong-hop-repair-1"
+      },
+      "type": "plan.owner_review"
+    },
+    "impact": "Dùng lại bốn tệp trích. Tối đa một lần lead sửa và một lần Codex soát, rồi lưu diff và xóa container.",
+    "options": [
+      {
+        "id": "approve_A",
+        "label": "Duyệt phương án A của bản 1"
+      },
+      {
+        "id": "revise",
+        "label": "Yêu cầu sửa plan"
+      }
+    ],
+    "question": "Ghi hiệu lực phương án A cho lượt sửa ba lỗi từ bản bị chặn?",
+    "reason": "Chủ dự án đã đồng ý trong chat. Runtime yêu cầu chữ duyệt của chủ trong Terminal cho lượt có thêm một lần soát.",
+    "recommendation": "approve_A",
+    "schema_version": 1
+  },
+  "answer": null,
+  "action_applied": false
+}

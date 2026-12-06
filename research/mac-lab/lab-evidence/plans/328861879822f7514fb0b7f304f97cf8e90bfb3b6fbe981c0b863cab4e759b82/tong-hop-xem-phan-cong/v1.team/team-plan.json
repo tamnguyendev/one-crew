@@ -1,0 +1,12 @@
+{
+  "selector": "plan-ns:tong-hop-xem-phan-cong",
+  "revision": 1,
+  "sha": "6186947df84bc26181696ab367071edefd2eb601c67a9f369f2fdbb6fcc440ef",
+  "roles": [
+    "reader-12",
+    "reader-13",
+    "reader-14",
+    "reader-15",
+    "reviewer"
+  ]
+}

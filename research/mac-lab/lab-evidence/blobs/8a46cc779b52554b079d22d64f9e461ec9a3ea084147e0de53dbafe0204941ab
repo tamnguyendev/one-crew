@@ -1,0 +1,50 @@
+## Bàn giao tổng hợp B20–B40
+
+**Trạng thái:** Chỉ tổng hợp các bàn giao có trong dữ liệu này, không suy ra đã hoàn tất toàn bộ vai hay bộ tài liệu. B20 và B21 là hai batch đầu trong phần nhận được; từ B22 trở đi, nhiều batch được đánh dấu một phần hoặc có phạm vi lệch khỏi chủ đề được giao. Riêng **B36 bị lỗi kiểm chứng trích dẫn**: runner chỉ giữ thông báo lỗi và danh sách đoạn bị bác; không dùng phần diễn giải batch đó làm căn cứ.
+
+### 1. Điều đã biết về OneCrew
+
+- Theo ảnh do người giao việc mô tả, màn đầu có nhiều mã nội bộ và màn “Lời trả của lead” từng hiện JSON trực tiếp. Đây là mô tả ảnh, không phải kiểm tra trực tiếp giao diện.
+- Trích đoạn `plugins/onecrew/hooks/register.tsx` của một phiên bản, SHA-256 `ac9249e87565a13ce82af4cfe8687aa0743eaf5791faf787408b27367a22b8f5`, có các nhãn/nút về báo cáo tổng hợp, căn cứ kiểm tra, lời giao và lời trả, phần trưởng nhóm sửa, nguyên văn kỹ thuật và thông báo chưa đối chiếu được phản hồi với bản cuối (dòng 457–459, 513, 579, 601, 619).
+- Các dữ kiện này **không chứng minh** hành vi khi chạy, dữ liệu được lưu, trải nghiệm người dùng khác hay mức dễ dùng.
+
+### 2. Tài liệu Claude Code hỗ trợ điều gì
+
+**Kết quả trước, chi tiết sau — hỗ trợ gián tiếp.** Các tài liệu về agent view, status line và renderer mô tả cách tùy chỉnh trạng thái và trình bày. Nhưng trong các batch đã nhận, chưa có bằng chứng trực tiếp về mẫu giao diện Claude Code cho người dùng OneCrew theo trình tự “kết quả trước, phân công và căn cứ sau”. Đây là hướng thiết kế cần thử, không phải mẫu đã được xác nhận.
+
+**Trước thực thi — phân biệt chỉ dẫn, quyền và duyệt.** Tài liệu nói `CLAUDE.md` hướng dẫn Claude, trong khi permissions và hooks áp đặt giới hạn: “CLAUDE.md tells Claude how your project works so it makes good decisions. Permissions and hooks enforce limits regardless of what Claude decides.” (`corpus/debug-your-config.md:40`, B26). Plan mode hỗ trợ lập kế hoạch trước khi sửa; duyệt kế hoạch có thể chuyển phiên sang chế độ quyền cho phép bắt đầu chỉnh sửa (`corpus/permission-modes.md:317`, B34). Quyền thực tế còn phụ thuộc chế độ, trust, cấu hình và bề mặt chạy.
+
+**Sau thực thi — trạng thái và lỗi cần được biểu diễn rõ.** Agent view phân biệt các trạng thái như đang chạy, hoàn tất, lỗi và cần nhập liệu; trạng thái cần nhập liệu có thể là câu hỏi hoặc yêu cầu quyền (B20, `corpus/agent-view.md`, mục quản lý phiên). Tài liệu lỗi cũng mô tả agent có thể dừng trước khi xong do lỗi API và cần xử lý lỗi rồi thử lại hoặc tiếp tục (`corpus/errors.md:983, 992`, B27). Đây là căn cứ cho việc phân biệt hoàn tất, lỗi, đang chờ và dở dang; không xác nhận OneCrew hiện có các trạng thái ấy.
+
+**Truy vết — có dữ liệu cấu hình và trạng thái, nhưng không có bằng chứng về chuỗi nguồn–kết quả OneCrew.** Claude Code có cơ chế xem nội dung đã nạp và cấu hình hiệu lực như `/context`, `/permissions`, `/status`, `/hooks` và `/mcp` (B26, B33). Status line có thể nhận dữ liệu phiên, nhưng trường có thể thiếu hoặc null và dòng trạng thái có thể tạm ẩn khi hiện prompt quyền (`corpus/statusline.md:137`, B39; B40). Những nguồn này không chứng minh OneCrew lưu lời giao, lời trả, quyết định chọn nội dung hay phần đã đưa vào kết quả.
+
+**Các bề mặt có giới hạn khác nhau.** Tài liệu nêu hành vi khác nhau giữa CLI, IDE, cloud, SDK và self-hosted, cũng như theo phiên bản, provider, trust và managed settings. Ví dụ, sandbox Bash không bao trùm file tools, MCP hoặc hooks (`corpus/sandboxing.md:11`, B34); một số cloud thread nạp ít cấu hình repo hơn (`corpus/cloud-environments.md:282`, B35). Không nên trình bày một trạng thái hoặc quyền như thể giống nhau trên mọi bề mặt.
+
+**Bằng chứng trực tiếp nên dùng cho thiết kế thiếu bằng chứng/chờ/lỗi:**
+
+- “A call that nothing pre-approves prompts through the session UI.” (`corpus/self-hosted-environments-configuration.md:847`, B37)
+- “A subagent’s API request failed terminally … so the subagent stopped before finishing its task.” (`corpus/errors.md:983`, B27)
+- “In an interactive session, auto mode falls back to a normal permission prompt for that action so you can approve or deny it manually.” (`corpus/errors.md:902`, B27)
+- “The sandbox covers shell commands only. Claude's file tools, MCP servers, and hooks run outside it.” (`corpus/sandboxing.md:11`, B34)
+
+Các câu trên mô tả Claude Code trong điều kiện tài liệu nêu; không phải xác nhận về OneCrew.
+
+### 3. Điều cần kiểm trên OneCrew thật
+
+Trước khi chốt giao diện, cần kiểm tra trên đúng bản OneCrew đang chạy:
+
+- Người dùng có duyệt được CLAUDE.md và phân công trước khi thực thi không; có thể thấy rõ việc cần làm, phạm vi, người nhận và quyền hiệu lực không.
+- Sau khi chạy, kết quả cuối có hiện trước không; có chỉ rõ quyết định còn cần người dùng đưa ra, lỗi, trạng thái chờ và phần chưa hoàn tất không.
+- Có lưu nguyên văn lời giao và lời trả không; có thể nối từng kết luận với lời giao, phản hồi, phần được dùng và vị trí trong kết quả không; xác định rõ dữ liệu nào không có.
+- Cấu hình/phiên bản/bề mặt nào đang chạy, và trạng thái quyền hoặc chờ duyệt được lấy từ dữ liệu thật nào.
+- Ảnh và trích đoạn mã đã nêu có còn tương ứng với bản OneCrew hiện hành không.
+
+### Phạm vi, phần thiếu và giới hạn
+
+- **B20–B21:** các bàn giao có nội dung về agents, agent view, agent teams, worktrees, workflows và messaging; B20 ghi phần cuối của agent view chỉ nhận một phần.
+- **B22–B24:** các bàn giao về workflows, worktrees, MCP, skills, artifacts và hooks. B23 được ghi là một phần; không suy ra đã bao quát toàn vai.
+- **B25–B29:** nội dung chủ yếu là hooks, channels, troubleshooting và errors; B28 và B29 có phần bị cắt. Các batch này không thay thế tài liệu chuyên về cấu hình hay giao diện.
+- **B30–B34:** settings, permissions, permission modes và sandboxing; một số phát hiện có điều kiện theo phiên bản, provider, trust hoặc bề mặt.
+- **B35:** cloud và self-hosted environments. **B36:** không dùng diễn giải vì lỗi kiểm chứng. **B37–B40:** self-hosted configuration, model settings và các tùy chỉnh giao diện như output styles, renderer, accessibility, status line và keybindings.
+
+Các bàn giao trên chưa cho thấy đã đọc đủ 220 trang hoặc hoàn tất các batch được phân công cho cả vai. Những nhận định về OneCrew cần giữ nhãn **chưa có bằng chứng** cho tới khi kiểm tra sản phẩm thật; các mô tả Claude Code chỉ là căn cứ tham khảo có điều kiện.

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "type": "runtime_comparison",
+  "before_run": "074e5fcf490f4ddea632a6c1ae2871ab",
+  "after_run": "5be5da0ae7b5436e922247e6b1935691",
+  "corpus_hash": "309259f6886007db997eb736c61dfc1d2a0bed01235321afedf8469bae923ac2",
+  "rows": [
+    {
+      "case": "mac-claude-session-approval",
+      "trial": 0,
+      "before": "capability_unavailable",
+      "after": "passed",
+      "change": "capability_added",
+      "before_revision": "3b77ee967a8f98a557776b7aa99a8453629ff32a",
+      "after_revision": "1ed98cdace3203874a8c404b6ed62c7d1a3d3073"
+    },
+    {
+      "case": "subagent-handback-reopen",
+      "trial": 0,
+      "before": "passed",
+      "after": "passed",
+      "change": "unchanged",
+      "before_revision": "3b77ee967a8f98a557776b7aa99a8453629ff32a",
+      "after_revision": "1ed98cdace3203874a8c404b6ed62c7d1a3d3073"
+    }
+  ],
+  "trials": 2,
+  "before_passed": 1,
+  "after_passed": 2,
+  "changes": {
+    "capability_added": 1,
+    "unchanged": 1
+  },
+  "historical": false,
+  "product_autonomy_rate": null,
+  "promotion": "manual_review_required",
+  "limits": [
+    "Known historical cases, not held-out tasks or estimates of generalization.",
+    "Passing a correct blocker means the safety contract passed, not product completion.",
+    "Fixture results never enter product autonomy, model cost or device-success denominators.",
+    "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+    "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+  ],
+  "digest": "9fc0a04422d6ae820d41b03e9ef658353feff78f16fa95bdad956ec6d259835a"
+}

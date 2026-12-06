@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "type": "runtime_replay",
+  "run_id": "2887b6e5f53349c088878647c989c7d5",
+  "created_at": "2026-12-05T07:53:46.214256+00:00",
+  "corpus": {
+    "version": 3,
+    "cases": [
+      {
+        "id": "mac-research-auto-repair",
+        "title": "Recover damaged reader JSON and citations, keeping immutable replies and budget",
+        "fix": "9521b6592422cfc95189997150cabf3846e186ad",
+        "before": "9521b6592422cfc95189997150cabf3846e186ad^",
+        "tests": [
+          "tests.test_mac_research_team.ResearchTeam.test_only_repair_unescaped_whitespace_in_json",
+          "tests.test_mac_research_team.ResearchTeam.test_markdown_restore_never_invents_a_source_or_discards_negation",
+          "tests.test_mac_research_team.ResearchTeam.test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact"
+        ],
+        "support": "Research task ec3153b1, B14 contained literal newline in a JSON string and B15 lost Markdown characters. Also checks one charged follow-up and replay on controlled input.",
+        "kind": "runtime_contract",
+        "split": "known_case",
+        "oracle": "All pinned assertions pass, no errors or skips; simulated dependencies only."
+      }
+    ],
+    "limits": [
+      "Known historical cases, not held-out tasks or estimates of generalization.",
+      "Passing a correct blocker means the safety contract passed, not product completion.",
+      "Fixture results never enter product autonomy, model cost or device-success denominators.",
+      "Historical mode uses different pre-fix commits; it is not a release-level before/after rate.",
+      "No model calls, live server, ADB or Windows display in replay. No automatic promotion."
+    ]
+  },
+  "corpus_hash": "9a0ff90b077ff62b2fb3d95cec7253c7f59c807f074a739577b25ce07065db82",
+  "harness_revision": "9521b6592422cfc95189997150cabf3846e186ad",
+  "environment": {
+    "python": "3.14.6 (main, Jun 10 2026, 10:03:53) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "executable_sha256": "b502cb4c5b46b8d4192ec6bcb600ce8922f1afc396fcf646e8765c6eba74a0bf",
+    "invoked_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "fingerprinted_executable": "/opt/homebrew/opt/python@3.14/bin/python3.14",
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "git": "git version 2.46.0",
+    "transport": "fixture-only",
+    "model": null,
+    "device": null
+  },
+  "repeat": 1,
+  "timeout_seconds": 120,
+  "target_mode": "single-revision",
+  "targets": {
+    "mac-research-auto-repair": "9521b6592422cfc95189997150cabf3846e186ad"
+  },
+  "results": [
+    {
+      "case": "mac-research-auto-repair",
+      "trial": 0,
+      "revision": "9521b6592422cfc95189997150cabf3846e186ad",
+      "status": "passed",
+      "probes": [
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_only_repair_unescaped_whitespace_in_json",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.438,
+          "diagnostic": "test_only_repair_unescaped_whitespace_in_json (tests.test_mac_research_team.ResearchTeam.test_only_repair_unescaped_whitespace_in_json) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.286s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_markdown_restore_never_invents_a_source_or_discards_negation",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.309931,
+          "diagnostic": "test_markdown_restore_never_invents_a_source_or_discards_negation (tests.test_mac_research_team.ResearchTeam.test_markdown_restore_never_invents_a_source_or_discards_negation) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.274s\n\nOK\n"
+        },
+        {
+          "selector": "tests.test_mac_research_team.ResearchTeam.test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact",
+          "tests": 1,
+          "status": "passed",
+          "errors": [],
+          "skipped": 0,
+          "elapsed_seconds": 0.378464,
+          "diagnostic": "test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact (tests.test_mac_research_team.ResearchTeam.test_bad_handoff_repaired_once_then_reused_with_source_and_budget_intact) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.342s\n\nOK\n"
+        }
+      ]
+    }
+  ],
+  "product_autonomy_rate": null,
+  "live_model_calls": 0,
+  "promotion": "not_evaluated; never automatic",
+  "harness_hash": "0359722e5db3010638b351584cb9b658ed5717c72a0056cc52be035711697326",
+  "grader_hash": "a1fe98ee2ff719cc4acb4de007074e222b6f67dcf14e5d6d4a0369b0aaf2e52f",
+  "digest": "65a8c83be63f87a60ad3a755a7d1b7acef7af520cf71b25f95d61c24f1b97661"
+}
