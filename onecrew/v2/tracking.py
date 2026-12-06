@@ -1981,7 +1981,7 @@ def _add_parts(conn, row, item, state_root):
     from . import tracking_parts
     parts = tracking_parts.view(conn, row['id'], row['project_id'])
     if parts:
-        item['parts'] = parts
+        item['parts'] = dict(parts, owner=tracking_parts.owner(conn, row['id']))
         return
     if item['tracking']['adapter'] == 'engine' or not item.get('milestones'): return
     rd = _Joined(state_root, row['project_id'], row['project_path'], conn)
@@ -1990,7 +1990,29 @@ def _add_parts(conn, row, item, state_root):
         contract = plans.load(rd, state, state['latest'])[0]
     except (LedgerError, OSError, ValueError, KeyError):
         return
-    item['parties'] = tracking_parts.parties(conn, row['id'], contract, item['milestones'], state['verdicts'], state['latest'])
+    item['parties'] = dict(tracking_parts.parties(conn, row['id'], contract, item['milestones'], state['verdicts'], state['latest']),
+                           owner=tracking_parts.owner(conn, row['id']))
+
+
+def reviews(state_root, selector, *, project_id=None, now=None):
+    """TRANGTHAT P4: every review recorded for the reviewer milestones of one plan, read from its ledger and the receipts in the store (the
+    question, the verdict, the file:line notes, the answer's words). Read-only; passed through the outbound guard."""
+    now = _now(now)
+    reader, source = _source(state_root)
+    if source['status'] != 'ok': raise LedgerError(source['detail'])
+    from ..snapshots import Snapshots
+    from . import tracking_parts
+    with reader.transaction() as conn:
+        if conn is None: raise LedgerError(tracking_text.t('Sổ không mở được.'))
+        row = _find(conn, reader, selector, project_id)
+        rd = _Joined(reader.state_root, row['project_id'], row['project_path'], conn)
+        try:
+            state = plans.derive(rd, conn, row['request_key'])
+            found = tracking_parts.reviews(conn, Snapshots(reader.state_root), state, plans.load(rd, state, state['latest'])[0], row['id'])
+        except (LedgerError, OSError, ValueError, KeyError):
+            found = []
+    return outward({'kind': 'onecrew-tracking-reviews', 'version': VERSION, 'generated_at': _iso(now), 'id': row['id'], 'plan': row['request_key'],
+                    'selector': row['request_key'], 'project_id': row['project_id'], 'reviews': found, 'read_only': True})
 
 
 def detail(state_root, selector, *, project_id=None, now=None, timeline_limit=200, reuse_seconds=0, comparison=True):

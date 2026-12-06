@@ -811,7 +811,7 @@ class TestTrangThat(unittest.TestCase):
     def test_plan_page_shows_the_parties(self):
         answer = self.party_answer()
         tree = self.block(self.detail_page(answer), 'data-cac-ben')
-        self.assertEqual(re.findall(r'<li data-ben="([\w-]+)"', tree), ['dieu-phoi', 'viet-ma', 'soat', 'may-kiem'])
+        self.assertEqual(re.findall(r'<li data-ben="([\w-]+)"', tree), ['ban', 'trao-doi', 'dieu-phoi', 'viet-ma', 'soat', 'may-kiem'])
         party = {name: self.block(tree, f'data-ben="{name}"') for name in ('dieu-phoi', 'viet-ma', 'soat', 'may-kiem')}
         for name, who in (('dieu-phoi', 'Điều phối'), ('viet-ma', 'Phiên viết mã'), ('soat', 'Claude soát'), ('may-kiem', 'Máy kiểm')):
             with self.subTest(party=name):
@@ -826,7 +826,7 @@ class TestTrangThat(unittest.TestCase):
         self.assertEqual([('class="rst' in party[x]) for x in ('dieu-phoi', 'viet-ma', 'soat', 'may-kiem')], [False, False, True, True])
         self.assertIn('M1 Đạt', self.text(party['soat']))
         self.assertIn('M2 chưa chạy', self.text(party['may-kiem']))
-        reviews = [self.text(x) for x in re.findall(r'<li data-lan>.*?</li>', party['soat'], re.S)]
+        reviews = [self.text(re.sub(r'<a .*?</a>', '', x)) for x in re.findall(r'<li data-lan>.*?</li>', party['soat'], re.S)]
         self.assertEqual([x.split(' · ', 1)[1] for x in reviews], ['M1 · Không kết luận', 'M1 · Đạt'])
         for name in ('soat', 'may-kiem'):
             self.assertIn('lời nhắn: chưa ghi trong sổ', self.text(party[name]))
@@ -848,7 +848,7 @@ class TestTrangThat(unittest.TestCase):
 
     def test_parties_without_messages_say_not_recorded(self):
         tree = self.block(self.detail_page(self.task_answer('P2')), 'data-cac-ben')        # proposed only
-        self.assertEqual(re.findall(r'<li data-ben="([\w-]+)"', tree), ['dieu-phoi', 'viet-ma', 'may-kiem'])
+        self.assertEqual(re.findall(r'<li data-ben="([\w-]+)"', tree), ['ban', 'trao-doi', 'dieu-phoi', 'viet-ma', 'may-kiem'])
         self.assertIn('chưa ghi trong sổ', self.text(self.block(tree, 'data-loi')))
         self.assertNotIn('data-loi-nhan', tree)
         self.assertIn('M1 chưa chạy', self.text(self.block(tree, 'data-ben="may-kiem"')))
@@ -887,11 +887,101 @@ class TestTrangThat(unittest.TestCase):
                 self.assertTrue('AI sessions' in words and 'Run' in words, words[:300])
                 self.assertEqual(VI.findall(words.lower()), [], words[:600])
         self.assertIn('Claude review', self.text(blocks['data-cac-ben']))
+        # P4: the blocks of you and the exchange, and the screen of a review, in English too
+        for name in ('ban', 'trao-doi'):
+            words = self.text(self.block(blocks['data-cac-ben'], f'data-ben="{name}"'))
+            self.assertEqual(VI.findall(re.sub(r'LOI-BAN-P3', '', words).lower()), [], words)
+        self.assertIn('messages with the lead: not recorded', self.text(blocks['data-cac-ben']))
+        with patch.object(page_js, 'PAGE', english):
+            screen = self.text(self.block(self.review_screen(self.reviews_answer('P3', '&lang=en'), 1), 'data-lan-soat'))
+        for word in ('Exchange of the Claude review', 'Questions and answers', 'Original words', 'Next'):
+            self.assertIn(word, screen)
+        self.assertEqual(VI.findall(screen.lower()), [], screen[:600])
         board = self.get('/overview?lang=en')
         self.assertIn('Tasks run in parts', board)
         card = self.text(self.block(board, 'data-the-luot'))
         for word in ('3 AI sessions', '3 runs', 'Last run check: Passed'):
             self.assertIn(word, card)
+
+    # ---- P4: you and the exchange, the screen of one review ----------------------------------------------------------------
+    def reviews_answer(self, name='P3', more=''):
+        return json.loads(self.get(f'/api/reviews?plan={name}&project_id={self.parties_world.ledger.project_id}{more}', self.parties_server))
+
+    def review_screen(self, answer, number):
+        return self.script(f'(renderReview(DATA,{json.dumps(str(number))}),box.innerHTML)', 'DATA', answer)
+
+    def test_owner_and_exchange_come_first(self):
+        tree = self.block(self.detail_page(self.party_answer()), 'data-cac-ben')
+        self.assertEqual(re.findall(r'<li data-ben="([\w-]+)"', tree), ['ban', 'trao-doi', 'dieu-phoi', 'viet-ma', 'soat', 'may-kiem'])
+        you = self.block(tree, 'data-ben="ban"')
+        self.assertIn('LOI-BAN-P3', you)
+        self.assertRegex(self.text(you), r'· duyệt bản 1')
+        exchange = self.text(self.block(tree, 'data-ben="trao-doi"'))
+        self.assertIn('phiên trò chuyện với bạn, chuyển lời bạn cho điều phối', exchange)
+        self.assertIn('lời nhắn với điều phối: chưa ghi trong sổ', exchange)
+        self.assertEqual(re.findall(r'NHAN-DP|TRA-DP', exchange), [], 'the exchange block holds nothing the ledger recorded')
+        # a plan that was run: the same two blocks stand before the lead in the tree of its parts
+        relay = self.block(self.detail_page(self.task_answer()), 'data-cay')
+        places = [relay.index(f'data-ben="{name}"') for name in ('ban', 'trao-doi', 'dieu-phoi')]
+        self.assertEqual(places, sorted(places))
+        self.assertIn('3 phiên AI', self.text(self.block(self.detail_page(self.task_answer()), 'data-dau-trang')), 'you and the exchange are not AI sessions')
+        # nothing said yet: said so
+        self.assertIn('chưa có lời bạn trong sổ', self.text(self.block(self.block(self.detail_page(self.task_answer('P2')), 'data-cac-ben'), 'data-ben="ban"')))
+
+    def test_review_exchange_screen(self):
+        answer = self.reviews_answer()
+        first, second = answer['reviews']
+        self.assertEqual([r['n'] for r in answer['reviews']], [1, 2])
+        self.assertEqual([r['result'] for r in answer['reviews']], ['inconclusive', 'pass'])
+        self.assertTrue(first['proven'] and second['proven'])
+        r1 = first['criteria'][0]
+        self.assertEqual((r1['id'], r1['verdict']), ('R1', 'inconclusive'))
+        self.assertIn('SOAT-HOI-R1', r1['question'])
+        self.assertEqual([(e['file'], e['line']) for e in r1['evidence']], [('a.txt', 2)])
+        self.assertIn('SOAT-GHI-1', r1['evidence'][0]['note'])
+        self.assertEqual([r['verdict'] for r in second['criteria']], ['pass', 'pass'])
+        self.assertEqual((first['previous'], first['next'], second['previous'], second['next']), (None, 2, 1, None))
+        self.assertEqual((first['provider'], first['milestone']), ('claude', 'M1'))
+        self.assertTrue(first['seconds'] is not None and first['started'] and first['model'])
+        self.assertEqual(first['tokens'], {'input': 10, 'output': 5, 'cache_write': 0, 'cache_read': 0})
+        self.assertIn('SOAT-GHI-1', first['answer'])
+        # the screen the page's own script draws
+        one, two = self.review_screen(answer, 1), self.review_screen(answer, 2)
+        screen = self.block(one, 'data-lan-soat')
+        for word in ('SOAT-HOI-R1', 'SOAT-GHI-1', 'a.txt:2'):
+            self.assertIn(word, screen)
+        words = self.text(screen)
+        for word in ('Nguyên văn', 'Hỏi và đáp', 'Không kết luận', 'Câu R1', 'Tiếp theo'):
+            self.assertIn(word, words)
+        self.assertNotIn('Trước đó', words)
+        self.assertIn('data-nguyen-van', screen)
+        later = re.search(r'data-tiep href="([^"]*)"', screen)
+        self.assertEqual(parse_qs(unescape(later[1]).lstrip('?'))['soat'], ['2'])
+        self.assertTrue('Trước đó' in self.text(self.block(two, 'data-lan-soat')) and 'Tiếp theo' not in self.text(self.block(two, 'data-lan-soat')))
+        self.assertIn('Đạt', self.text(self.block(two, 'data-lan-soat')))
+        # the parties block links each review to its screen, by the address the page itself reads
+        links = re.findall(r'<a class="lnk" data-lan-ben href="([^"]*)"', self.block(self.detail_page(self.party_answer()), 'data-cac-ben'))
+        self.assertEqual([parse_qs(unescape(x).lstrip('?')) for x in links],
+                         [{'plan': ['plan-ns:P3'], 'project_id': [self.parties_world.ledger.project_id], 'soat': [str(n)]} for n in (1, 2)])
+        # a number the ledger does not hold, and a plan without reviews
+        self.assertIn('Không có lần soát này trong sổ', self.text(self.block(self.review_screen(answer, 9), 'data-lan-soat')))
+        # the page address opens the screen: the page script reads it as a selection
+        self.assertEqual(self.script("selectionFromQuery(new URLSearchParams('plan=P3&project_id=x&soat=2'))", 'UNUSED', 0),
+                         {'plan': 'P3', 'project': 'x', 'so': '', 'review': '2'})
+        self.assertEqual(self.script("urlOf({plan:'P3',project:'x',so:'',review:'2'})", 'UNUSED', 0), '?plan=P3&project_id=x&soat=2')
+
+    def test_new_blocks_escape_recorded_words(self):
+        tree = self.block(self.detail_page(self.party_answer()), 'data-cac-ben')
+        you = self.block(tree, 'data-ben="ban"')
+        self.assertTrue('&lt;b&gt;dam' in you and '<b>dam' not in you, you)
+        screen = self.block(self.review_screen(self.reviews_answer(), 1), 'data-lan-soat')
+        self.assertTrue('&lt;img' in screen and '<img src=x' not in screen, screen[-600:])
+        # the words of the question and the answer too: nothing the ledger holds is markup
+        answer = self.reviews_answer()
+        answer['reviews'][0]['criteria'][0]['question'] = '<script>boom(1)</script>'
+        answer['reviews'][0]['answer'] = '<i>raw</i>'
+        marked = self.review_screen(answer, 1)
+        self.assertTrue('<script>boom' not in marked and '&lt;script&gt;boom' in marked and '<i>raw' not in marked, marked[-800:])
 
     # ---- controls ----------------------------------------------------------------------------------------------------------
     def test_vietnamese_is_still_the_default(self):
@@ -923,6 +1013,8 @@ class TestTrangThat(unittest.TestCase):
         self.get('/api/overview')
         self.party_answer()
         self.party_answer('&part=head')
+        self.reviews_answer()
+        self.get('/?plan=P3&soat=1', self.parties_server)
         tracking_dashboard.page(self.world.ledger.state_root)
         tracking_dashboard.page(self.parties_world.ledger.state_root)
         self.assertEqual(rows(), before)

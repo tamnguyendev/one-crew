@@ -107,6 +107,115 @@ def _party_state(view, ran):
     return 'recheck' if ran else 'none'
 
 
+def review_events(conn, task_id, providers):
+    """(number, payload, time) of every verdict recorded for one of the reviewer milestones in `providers` (milestone -> provider), oldest first.
+    The number is what the review screen is opened by; the parties block and the reviews answer count the same way."""
+    out = []
+    for payload, at in conn.execute("SELECT payload, created_at FROM events WHERE task_id=? AND kind='verdict.recorded' ORDER BY seq", (task_id,)):
+        row = json.loads(payload)
+        if row.get('milestone') in providers: out.append((len(out) + 1, row, at))
+    return out
+
+
+def _s(value, limit):
+    return value[:limit] if isinstance(value, str) else ''
+
+
+def owner(conn, task_id):
+    """What the reader said in this plan's own ledger, oldest first: the words of each approval and acceptance (with the revision, and the option
+    chosen when the reader chose one) and each question the reader answered. Nothing else is read."""
+    said = []
+    for kind, payload, at in conn.execute("SELECT kind, payload, created_at FROM events WHERE task_id=? AND kind IN ('plan.approved','plan.accepted') ORDER BY seq", (task_id,)):
+        row = json.loads(payload)
+        said.append({'at': at, 'what': 'approved' if kind == 'plan.approved' else 'accepted', 'revision': row.get('revision') if type(row.get('revision')) is int else None,
+                     'choice': _s(row.get('chosen'), 100) or None, 'text': _s(row.get('reference'), 500)})
+    for payload, answer, at in conn.execute("SELECT payload, answer, updated_at FROM requests WHERE task_id=? AND state='answered' ORDER BY updated_at, id", (task_id,)):
+        try: asked, given = json.loads(payload), json.loads(answer or 'null')
+        except ValueError: continue
+        said.append({'at': at, 'what': 'answered', 'revision': None, 'question': _s((asked or {}).get('question') if isinstance(asked, dict) else None, 300),
+                     'choice': _s((given or {}).get('choice') if isinstance(given, dict) else None, 100) or None,
+                     'text': _s((given or {}).get('text') if isinstance(given, dict) else None, 500)})
+    return sorted(said, key=lambda s: s['at'] or '')
+
+
+TOKEN_NAMES = (('input', ('input_tokens',)), ('output', ('output_tokens',)), ('cache_write', ('cache_creation_input_tokens',)),
+               ('cache_read', ('cache_read_input_tokens', 'cached_input_tokens')))
+
+
+def _tokens(usage):
+    """The token counts a provider reported for one review (the counters sit at the top of the usage or under one more key, by provider), or
+    None when it reported none."""
+    found = {}
+
+    def walk(value, depth):
+        if depth > 3 or not isinstance(value, dict): return
+        for name, keys in TOKEN_NAMES:
+            for key in keys:
+                if type(value.get(key)) is int and name not in found: found[name] = value[key]
+        for inner in value.values(): walk(inner, depth + 1)
+    walk(usage, 0)
+    return {name: found.get(name, 0) for name, _ in TOKEN_NAMES} if found else None
+
+
+def _receipt(store, state, row):
+    """The reviewer receipt a recorded verdict names, or None when it is not the one `verdict run` issued for that plan, revision and milestone
+    (the same binding the Work page checks): what is not proven is not shown."""
+    from ..ledger import LedgerError
+    key = row.get('receipt')
+    if not isinstance(key, str) or (row.get('revision'), row.get('milestone'), key) not in state['issued']: return None
+    try: body = json.loads(store.read_blob(key))
+    except (LedgerError, OSError, ValueError, TypeError): return None
+    wanted = {'kind': 'reviewer-receipt', 'plan': row.get('plan'), 'revision': row.get('revision'), 'plan_sha': row.get('plan_sha'),
+              'milestone': row.get('milestone'), 'artifact_sha': row.get('artifact_sha')}
+    if not isinstance(body, dict) or any(body.get(k) != v for k, v in wanted.items()): return None
+    return body if body.get('plan_sha') == (state['revisions'].get(row.get('revision')) or {}).get('sha') else None
+
+
+def _answered(store, body):
+    """The criteria of a receipt with the question the contract asked, the verdict and the file:line notes; and the answer's own words."""
+    from ..ledger import LedgerError
+    config = body.get('config') if isinstance(body.get('config'), dict) else {}
+    asked = {c.get('id'): c.get('question') for c in config.get('criteria') or [] if isinstance(c, dict)}
+    rows = []
+    for c in body.get('criteria') or []:
+        if not isinstance(c, dict): continue
+        rows.append({'id': _s(c.get('id'), 100), 'question': _s(asked.get(c.get('id')), 4000),
+                     'verdict': c.get('verdict') if c.get('verdict') in ('pass', 'fail', 'inconclusive') else None,
+                     'evidence': [{'file': _s(e.get('file'), 300), 'line': e.get('line') if type(e.get('line')) is int else None, 'note': _s(e.get('note'), 2000)}
+                                  for e in c.get('evidence') or [] if isinstance(e, dict)]})
+    raw = None
+    if isinstance(body.get('answer'), str):
+        try: raw = store.read_blob(body['answer']).decode('utf-8', 'replace')
+        except (LedgerError, OSError, ValueError, TypeError): raw = None
+    return rows, raw
+
+
+def reviews(conn, store, state, contract, task_id):
+    """Every review recorded for the reviewer milestones of a plan, oldest first: when, how long, who answered, the tokens, each question with its
+    verdict and file:line notes, the answer's own words (the first RAW_SHOWN characters), and the review before and after of the same milestone.
+    A review whose receipt is not proven is listed with its recorded result and nothing else."""
+    providers = {m['id']: (m['verifier'].get('config') or {}).get('provider') or '' for m in contract['milestones'] if m['verifier']['type'] == 'reviewer'}
+    out, before = [], {}
+    for n, row, at in review_events(conn, task_id, providers):
+        body = _receipt(store, state, row)
+        review = {'n': n, 'at': at, 'milestone': row['milestone'], 'revision': row.get('revision'), 'result': row.get('result'), 'proven': body is not None,
+                  'provider': _s((body or {}).get('provider') or row.get('provider') or providers[row['milestone']], 60) or None,
+                  'model': _s((body or {}).get('model') or row.get('model'), 100) or None, 'started': _s((body or {}).get('started'), 40) or None,
+                  'seconds': (body or {}).get('seconds') if type((body or {}).get('seconds')) in (int, float) else None,
+                  'tokens': _tokens((body or {}).get('usage')), 'criteria': [], 'answer': None, 'answer_cut': False,
+                  'previous': before.get(row['milestone']), 'next': None}
+        if body:
+            review['criteria'], raw = _answered(store, body)
+            if raw is not None: review['answer'], review['answer_cut'] = raw[:RAW_SHOWN], len(raw) > RAW_SHOWN
+        if review['previous']: out[review['previous'] - 1]['next'] = n
+        before[row['milestone']] = n
+        out.append(review)
+    return out
+
+
+RAW_SHOWN = 20000
+
+
 def parties(conn, task_id, contract, milestones, verdicts, revision):
     """The parties of a plan under contract that was not run as parts: one reviewer for each provider its reviewer milestones name, with every
     review recorded; its command milestones; and the messages the sessions bound to the plan sent and received, under the names the ledger
@@ -124,10 +233,8 @@ def parties(conn, task_id, contract, milestones, verdicts, revision):
             continue
         provider = provider_of[m['id']] = (m['verifier'].get('config') or {}).get('provider') or ''
         reviewers.setdefault(provider, {'provider': provider, 'milestones': [], 'reviews': []})['milestones'].append(state)
-    for payload, at in conn.execute("SELECT payload, created_at FROM events WHERE task_id=? AND kind='verdict.recorded' ORDER BY seq", (task_id,)):
-        row = json.loads(payload)
-        if row.get('milestone') in provider_of:
-            reviewers[provider_of[row['milestone']]]['reviews'].append({'at': at, 'milestone': row['milestone'], 'result': row.get('result')})
+    for n, row, at in review_events(conn, task_id, provider_of):
+        reviewers[provider_of[row['milestone']]]['reviews'].append({'n': n, 'at': at, 'milestone': row['milestone'], 'result': row.get('result')})
     messages = []
     for (payload,) in conn.execute("SELECT payload FROM events WHERE task_id=? AND kind='hook.exchange' "
                                    "AND json_extract(payload,'$.direction') IN ('send','receive') ORDER BY seq", (task_id,)):

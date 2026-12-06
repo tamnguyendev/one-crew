@@ -434,6 +434,9 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                                                 reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
                     value['server'] = {'pid': os.getpid(), 'instance': identity['instance'], 'read_ms': round((time.perf_counter() - started) * 1000, 1), 'poll_seconds': interval}
                     return self._send(HTTPStatus.OK, value)
+                if url.path == '/api/reviews':
+                    if not q.get('plan'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan')})
+                    return self._send(HTTPStatus.OK, tracking.reviews(root, q['plan'], project_id=scope))
                 if url.path == '/api/evidence':
                     if not q.get('plan') or not q.get('key'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan hoặc key')})
                     value = tracking.evidence(root, q['plan'], q['key'], project_id=scope)
@@ -1217,6 +1220,7 @@ main#main[data-runs="1"] #detail{max-width:1120px;margin:0 auto}main#main[data-r
 .b-relay{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:0 28px;list-style:none;margin:0;padding:0}.b-relay>li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:12px 0;border-top:3px solid var(--ink2)}
 .r-who{font-weight:650}.r-parts{list-style:none;align-self:stretch;margin:0;padding:0}.r-parts>li{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:6px 0 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}.r-parts>li:last-child{border-bottom:0}.r-parts b{flex:1 1 60%}.money{font-weight:650;font-variant-numeric:tabular-nums}
 .b-parties{list-style:none;margin:0;padding:0}.b-parties>li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:8px 0 10px 14px;border-left:3px solid var(--ink2);overflow-wrap:anywhere}.p-st{display:inline-flex;align-items:center;gap:4px}.p-talk,.p-list{list-style:none;align-self:stretch;margin:0;padding:0}.p-talk{max-height:420px;overflow:auto}
+.rv-qa{margin:0 0 16px;padding:4px 0 4px 14px;border-left:3px solid var(--ink2);overflow-wrap:anywhere}.rv-qa code{margin-right:8px}.rv-raw{margin:16px 0}#task-review pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;margin:6px 0}.rv-nav{display:flex;flex-wrap:wrap;gap:4px 24px}.rv-near{margin:0}
 .mx-wrap{overflow-x:auto}table.mx{width:100%;border-collapse:collapse;font-size:13px}table.mx th,table.mx td{padding:10px 12px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
 table.mx thead th{font-size:12px;color:var(--ink2);border-bottom:1px solid var(--ink2)}table.mx thead th span{display:block;font-weight:400}table.mx thead th.stop span{color:var(--pen)}table.mx td .c{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
 table.mx td.t,table.mx th.t{text-align:right}table.mx td.bad{background:var(--fail-bg)}table.mx tfoot th,table.mx tfoot td{border-bottom:0}table.mx tfoot tr.k th,table.mx tfoot tr.k td{border-top:1px solid var(--ink2)}
@@ -1377,13 +1381,13 @@ function short(p){p=String(p||'');var parts=p.split(/[\\\/]/).filter(Boolean);re
 function conn(cls,text){var c=$('#conn');c.className=cls;c.textContent=text;var h=$('#health');h.className='hstat '+cls;h.textContent=cls==='ok'?'':text}   // UIMOCK: the header says something only when the connection is not OK; the full line is under "i"
 function narrow(){return window.matchMedia('(max-width:899px)').matches}
 function setView(){var v=selected?'detail':'list';$('#main').setAttribute('data-view',v);document.body.setAttribute('data-view',v);navScope()}   // 13/11: the list's search and filters step aside on the detail page (kept, not reset)
-function sameSel(a,b){return !!a&&!!b&&!!a.job===!!b.job&&a.plan===b.plan&&(a.project||'')===(b.project||'')&&(a.so||'')===(b.so||'')}
+function sameSel(a,b){return !!a&&!!b&&!!a.job===!!b.job&&a.plan===b.plan&&(a.project||'')===(b.project||'')&&(a.so||'')===(b.so||'')&&(a.review||'')===(b.review||'')}
 function soOf(t){return t&&t.so&&!t.so.own?t.so.id:''}   // TRANGGOP: the ledger of a row of the merged list ('' = the page's own ledger)
 function soq(sel){return sel&&sel.so?'&so='+encodeURIComponent(sel.so):''}
-function urlOf(sel){return sel?(sel.job?'?task_id=':'?plan=')+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel):location.pathname}
+function urlOf(sel){return sel?(sel.job?'?task_id=':'?plan=')+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel)+(sel.review?'&soat='+encodeURIComponent(sel.review):''):location.pathname}
 function mine(){return detailData&&sameSel(detailFor,selected)?detailData:null}   // R4: the detail data only while it belongs to the CURRENT selection
 function detailState(){return !selected?'none':mine()?(detailError?'stale':'ok'):!deepWanted?'head':(detailError?'error':'loading')}   // 'head': the four tiles only (UIMOCK D4)
-function taskOf(sel){return sel&&!sel.job?tasks().find(function(t){return t.selector===sel.plan&&(!sel.project||t.project_id===sel.project)&&(sel.so||'')===soOf(t)})||null:null}
+function taskOf(sel){return sel&&!sel.job&&!sel.review?tasks().find(function(t){return t.selector===sel.plan&&(!sel.project||t.project_id===sel.project)&&(sel.so||'')===soOf(t)})||null:null}
 function nameOf(sel){var t=taskOf(sel);return t?t.plan:String(sel.plan||'').replace(/^plan(-ns)?:/,'')}
 function clockMs(ms){return ms?new Date(ms).toLocaleTimeString('vi-VN',TF):'?'}
 function iso(ms){return ms?new Date(ms).toISOString():null}
@@ -1772,7 +1776,13 @@ var RW={rwGoal:'Mục tiêu ghi trong sổ: ',rwAgents:' phiên AI',rwWorked:' l
   pTitle:'Các bên',pLead:'Việc này đi qua các bên dưới đây. Điều phối, phiên viết mã và bên soát là các phiên AI; máy kiểm chạy lệnh, không phải phiên AI.',pLeadDo:'đề xuất hợp đồng',
   pMsgs:'Lời nhắn của các phiên gắn việc',pWriter:'Phiên viết mã',pWriterDo:'làm phần việc theo hợp đồng',pReview:' soát',pReviewer:'Bên soát',pMachine:'Máy kiểm',pMachineDo:'Chạy các lệnh kiểm của hợp đồng',
   pMsg:'lời nhắn: ',pOlder:' lời nhắn cũ hơn xem ở trang Phiên',pNotRun:'chưa chạy',pWaitYou:'chờ bạn',pRecheck:'cần kiểm lại',pInconclusive:'Không kết luận',
-  pMain:'Phiên chính',pSub:'Agent con',pNew:'phiên mới',pPart:'Phần việc',pOther:'Phiên khác'};
+  pMain:'Phiên chính',pSub:'Agent con',pNew:'phiên mới',pPart:'Phần việc',pOther:'Phiên khác',
+  oBan:'Bạn',oBanNone:'chưa có lời bạn trong sổ',oApproved:'duyệt bản ',oChoice:', phương án ',oAccepted:'nghiệm thu',oAnswered:'đã trả lời câu hỏi: ',
+  oExchange:'Trao đổi',oExchangeDo:'phiên trò chuyện với bạn, chuyển lời bạn cho điều phối',oExchangeNone:'lời nhắn với điều phối: chưa ghi trong sổ',
+  sSee:'Xem trao đổi lần ',sCrumb:'Lần soát',sTitle:'Trao đổi của lần ',sNone:'Không có lần soát này trong sổ.',sAt:'ghi lúc ',sTook:'kéo dài ',sTokens:'token: ',
+  sQA:'Hỏi và đáp',sQ:'Câu ',sQFrom:'câu hỏi trong hợp đồng',sQRaw:'Câu hỏi (nguyên văn)',sReplied:' trả lời',sNoCite:'không nêu dòng mã',sRaw:'Nguyên văn',
+  sRawCut:'Đã cắt bớt: chỉ hiện phần đầu của câu trả lời.',sRawNone:'chưa ghi trong sổ',sPrev:'Trước đó',sNext:'Tiếp theo',sBackPlan:'‹ Về trang việc',
+  sStale:'Đang hiện dữ liệu cũ lúc ',sUnproven:'Biên nhận của lần soát này không đọc được hoặc không khớp với sổ, nên không hiện nội dung. Sổ chỉ ghi kết quả: ',sNoCriteria:'Biên nhận không ghi câu nào.'};
 function runCause(c){var m={interrupted:RW.cInterrupted,error:RW.cError,machine_restarted:RW.cRestart,controller_ended:RW.cController,unknown:RW.cUnknown};return c?m[c]||c:''}
 function runReason(c){var m={timeout:RW.xTimeout,deadline:RW.xDeadline,cancelled:RW.xCancelled,paused:RW.xPaused,output_limit:RW.xOutput,stopped_by_recovery:RW.xRecovery,merge_conflict:RW.xMerge};return c?m[c]||c:''}
 function runTok(t){if(!t)return RW.rwNone;var a=t.input||0,b=t.output||0,c=t.cache_write||0,e=t.cache_read||0;return (a+b+c+e)+RW.rwTok+' ('+RW.rwTin+a+', '+RW.rwTout+b+', '+RW.rwTcw+c+', '+RW.rwTcr+e+')'}
@@ -1812,7 +1822,7 @@ function runBlocks(d){
   var given=0,replies=0;p.runs.forEach(function(r){r.parts.forEach(function(x){if(x.attempt)given++;if(x.answered)replies++})});
   var range=RW.rwRunCap+(p.runs.length>1?'1–'+p.runs.length:'1')+' · '+p.agents+RW.rwAgents+'.';
   h+='<section class="b-sec" data-cay><h3 class="b-h">'+RW.rwWho+'</h3><p class="b-lead">'+range+' '+RW.rwWhoLead+'</p><ol class="b-relay">'
-    +'<li><span class="r-who">'+RW.rwLeadName+'</span><span>'+RW.rwGave+given+RW.rwTimes+replies+RW.rwReplies+'</span>'+link('&runs='+encodeURIComponent(d.id),RW.rwAll)+'</li>'
+    +ownerRows(p.owner||[],partyRow)+'<li data-ben="dieu-phoi"><span class="r-who">'+RW.rwLeadName+'</span><span>'+RW.rwGave+given+RW.rwTimes+replies+RW.rwReplies+'</span>'+link('&runs='+encodeURIComponent(d.id),RW.rwAll)+'</li>'
     +'<li><span class="r-who">'+p.agents+RW.rwAgents+'</span><ul class="r-parts">'+parts.map(function(n){
       return '<li data-phan="'+esc(n.id)+'"><b>'+esc(n.label)+'</b>'+runPartChip(n.state,n.run)+'<span class="money">'+esc(runMoney(runSpent(n.all)))+'</span>'+link('&runs='+encodeURIComponent(d.id)+'&part='+encodeURIComponent(n.id),RW.rwSee)+'</li>'}).join('')+'</ul></li></ol></section>';
   var head=p.runs.map(function(r){var words=[];
@@ -1848,21 +1858,59 @@ function partyState(m){var s={passed:['ok',RW.rwPass],failed:['fail',RW.rwFail],
   return '<span class="p-st">'+esc(m.id)+' '+runChip(s[0],s[1])+'</span>'}
 function reviewWord(r){return r==='pass'?RW.rwPass:r==='fail'?RW.rwFail:r==='inconclusive'?RW.pInconclusive:r||RW.rwUnknown}
 function reviewerName(provider){var n=String(provider||'');return n?n.charAt(0).toUpperCase()+n.slice(1)+RW.pReview:RW.pReviewer}
+// TRANGTHAT P4: what the reader said in the plan's ledger and the exchange with the lead (the ledger of the plan holds none of the exchange), then the
+// screen of one review. Every word taken from the ledger goes through esc().
+function partyRow(ben,who,body){return '<li data-ben="'+ben+'"><span class="r-who">'+esc(who)+'</span>'+body+'</li>'}
+function ownerWords(list){return list.map(function(s){
+  var head=clock(s.at)+' · '+(s.what==='approved'?RW.oApproved+(typeof s.revision==='number'?s.revision:'?')+(s.choice?RW.oChoice+s.choice:''):s.what==='accepted'?RW.oAccepted
+    :RW.oAnswered+(s.question||'')+(s.choice?' → '+s.choice:''));
+  return '<li data-loi-ban><p class="b-muc">'+esc(head)+'</p>'+(s.text?'<div class="chain-message">'+esc(s.text)+'</div>':'')+'</li>'}).join('')}
+function ownerRows(list,row){
+  return row('ban',RW.oBan,list.length?'<ul class="p-list">'+ownerWords(list)+'</ul>':'<span class="b-muc">'+RW.oBanNone+'</span>')
+    +row('trao-doi',RW.oExchange,'<span>'+RW.oExchangeDo+'</span><span class="b-muc">'+RW.oExchangeNone+'</span>')}
+function reviewAt(t){var d=new Date(t);return isNaN(d)?esc(t||'—'):d.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',hour12:false})}
+function reviewChip(r){return r==='pass'?runChip('ok',RW.rwPass):r==='fail'?runChip('fail',RW.rwFail):runChip('stop',reviewWord(r))}
+function reviewHref(d,n){return urlOf({plan:d.selector,project:d.project_id,so:typeof selected!=='undefined'&&selected?selected.so:''})+'&soat='+encodeURIComponent(n)}
+function reviewLink(d,r,word,mark){return '<a class="lnk" '+mark+' href="'+esc(reviewHref(d,r.n))+'">'+ic('robot','sm')+esc(word)+'</a>'}
+function reviewNear(d,n,word,mark){var r=n&&d.reviews.filter(function(x){return x.n===n})[0];
+  return r?'<p class="rv-near">'+reviewLink(d,r,word+': '+reviewerName(r.provider)+' '+reviewAt(r.at)+' · '+reviewWord(r.result),mark)+'</p>':''}
+function renderReview(d,want){
+  var r=d.reviews.filter(function(x){return String(x.n)===String(want)})[0],name=String(d.selector||'').replace(/^plan(-ns)?:/,''),planHref=urlOf({plan:d.selector,project:d.project_id,so:typeof selected!=='undefined'&&selected?selected.so:''});
+  var main=$('#main');if(main&&main.setAttribute)main.setAttribute('data-runs','1');
+  var h='<section id="task-review" data-lan-soat="'+esc(want)+'">'+crumbs(name,RW.sCrumb)+'<p class="b-muc"><a class="lnk" href="'+esc(planHref)+'">'+RW.sBackPlan+' '+esc(name)+'</a></p>';
+  if(detailError)h+='<div id="dstatus" class="dstatus stale" role="status" data-k="dstatus" data-state="stale" tabindex="-1">'+RW.sStale+clockMs(detailOkAt)+' · '+esc(detailError.message)+'. <span id="dnote">'+noteHtml()+'</span></div>';
+  if(!r){$('#detail').innerHTML=h+'<p class="act-empty">'+RW.sNone+'</p></section>';return}
+  var who=reviewerName(r.provider),answerer=r.provider?r.provider.charAt(0).toUpperCase()+r.provider.slice(1):RW.pReviewer;
+  h+='<div class="thead"><h2 id="dtitle" data-k="dtitle" tabindex="-1">'+RW.sTitle+esc(who+' '+reviewAt(r.at))+'</h2></div>'
+    +'<p class="b-kq">'+reviewChip(r.result)+'<span>'+RW.sAt+esc(clock(r.at))+' · '+RW.sTook+esc(runDur(r.seconds))+' · '+RW.sTokens+esc(runTok(r.tokens))+(r.model?' · '+esc(r.model):'')+'</span></p>'
+    +'<h3 class="b-h">'+RW.sQA+'</h3>';
+  if(!r.proven)h+='<p class="act-empty" data-chua-chung>'+RW.sUnproven+esc(reviewWord(r.result))+'.</p>';
+  else if(!r.criteria.length)h+='<p class="act-empty">'+RW.sNoCriteria+'</p>';
+  else h+=r.criteria.map(function(c){
+    return '<div class="rv-qa" data-cau="'+esc(c.id)+'"><p class="b-muc"><b>'+RW.sQ+esc(c.id)+'</b> · '+RW.sQFrom+'</p>'
+      +'<details class="nv"><summary>'+RW.sQRaw+'</summary><pre>'+esc(c.question)+'</pre></details>'
+      +'<p class="b-kq"><b>'+esc(answerer)+RW.sReplied+'</b>'+reviewChip(c.verdict)+c.evidence.map(function(e){return '<code>'+esc(e.file+(e.line===null?'':':'+e.line))+'</code>'}).join('')+(c.evidence.length?'':'<span class="b-muc">'+RW.sNoCite+'</span>')+'</p>'
+      +c.evidence.map(function(e){return e.note?'<div class="chain-message">'+esc(e.note)+'</div>':''}).join('')+'</div>'}).join('');
+  h+='<details class="nv rv-raw" data-nguyen-van><summary>'+RW.sRaw+'</summary>'+(r.answer===null?'<p class="b-muc">'+RW.sRawNone+'</p>':'<pre>'+esc(r.answer)+'</pre>'+(r.answer_cut?'<p class="b-muc">'+RW.sRawCut+'</p>':''))+'</details>'
+    +'<nav class="rv-nav">'+reviewNear(d,r.previous,RW.sPrev,'data-truoc')+reviewNear(d,r.next,RW.sNext,'data-tiep')+'</nav></section>';
+  $('#detail').innerHTML=h}
 function partiesBlock(d){
   var p=d.parties,q=urlOf({plan:d.selector,project:d.project_id,so:typeof selected!=='undefined'&&selected?selected.so:''}),quiet='<span class="b-muc">'+RW.pMsg+RW.rwNone+'</span>';
   var talk=p.messages.length?'<ol class="p-talk">'+p.messages.map(function(m){
       return '<li data-loi-nhan><p class="b-muc">'+esc(clock(m.at)+' · '+partyName(m.from)+' → '+partyName(m.to))+' · <a class="lnk" href="'+esc('/sessions'+q+'&session='+encodeURIComponent(m.key))+'">'
         +ic('robot','sm')+esc(RW.rwSee)+'</a></p><div class="chain-message">'+esc(m.text)+(m.more?'…':'')+'</div></li>'}).join('')+'</ol>'
     +(p.older?'<p class="b-muc">'+esc(p.older)+RW.pOlder+'</p>':''):'<p class="b-muc">'+RW.rwNone+'</p>';
-  function row(ben,who,body){return '<li data-ben="'+ben+'"><span class="r-who">'+esc(who)+'</span>'+body+'</li>'}
-  var rows=[row('dieu-phoi',RW.rwLeadName,'<span>'+RW.pLeadDo+'</span>'),'<li data-loi><span class="r-who">'+RW.pMsgs+'</span>'+talk+'</li>',row('viet-ma',RW.pWriter,'<span>'+RW.pWriterDo+'</span>')];
+  var row=partyRow;
+  var rows=[ownerRows(p.owner||[],row),row('dieu-phoi',RW.rwLeadName,'<span>'+RW.pLeadDo+'</span>'),'<li data-loi><span class="r-who">'+RW.pMsgs+'</span>'+talk+'</li>',row('viet-ma',RW.pWriter,'<span>'+RW.pWriterDo+'</span>')];
   p.reviewers.forEach(function(r){rows.push(row('soat',reviewerName(r.provider),'<span>'+r.milestones.map(partyState).join(' ')+'</span>'
-    +(r.reviews.length?'<ul class="p-list">'+r.reviews.map(function(v){return '<li data-lan>'+esc(clock(v.at)+' · '+v.milestone+' · '+reviewWord(v.result))+'</li>'}).join('')+'</ul>':'')+quiet))});
+    +(r.reviews.length?'<ul class="p-list">'+r.reviews.map(function(v){return '<li data-lan>'+esc(clock(v.at)+' · '+v.milestone+' · '+reviewWord(v.result))
+      +' <a class="lnk" data-lan-ben href="'+esc(q+'&soat='+encodeURIComponent(v.n))+'">'+ic('robot','sm')+esc(RW.sSee+reviewerName(r.provider)+' '+reviewAt(v.at))+'</a></li>'}).join('')+'</ul>':'')+quiet))});
   if(p.commands.length)rows.push(row('may-kiem',RW.pMachine,'<span>'+p.commands.map(partyState).join(' ')+'</span><span class="b-muc">'+RW.pMachineDo+'</span>'+quiet));
   return '<section class="b-sec" data-cac-ben><h3 class="b-h">'+RW.pTitle+'</h3><p class="b-lead">'+RW.pLead+'</p><ol class="b-parties">'+rows.join('')+'</ol></section>'}
 function renderDetail(d){   // UIMOCK: the task's head (title, a short line with icons), the four tiles, the reader's decisions, then "Xem sâu"
   var main=$('#main');if(main&&main.setAttribute)main.setAttribute('data-runs',d&&d.parts&&!(selected&&selected.job)?'1':'0');   // TRANGTHAT: a plan with runs takes the whole width
   if(selected&&selected.job){renderJobActivity(d);return}
+  if(selected&&selected.review){renderReview(d,selected.review);return}
   var P=d.evidence_index?prov(d):null;
   var h=[thead(d)];
   if(detailError&&mine())h.push('<div id="dstatus" class="dstatus stale" role="status" data-state="stale" data-k="dstatus" tabindex="-1">Chi tiết chưa cập nhật từ '+clockMs(detailOkAt)+': lỗi tải chi tiết ('+esc(detailError.message)+', lần thử gần nhất <span id="dlast">'+clockMs(detailError.last)+'</span>); đang hiện dữ liệu lúc '+(d.generated_at?clock(d.generated_at):clockMs(detailOkAt))+'. Mẫu lệnh trả lời bên dưới là của lúc đó: nếu câu hỏi đã được trả lời hoặc đổi bản, OneCrew từ chối lệnh nhờ --revision. <span id="dnote" data-cap="1">'+cap(noteHtml())+'</span>.</div>');
@@ -2076,7 +2124,7 @@ function restore(s){if(!s)return;Object.keys(s.open).forEach(function(k){var x=d
     else if(s.focus==='dstatus'||s.focus.indexOf('need:')===0){var tt=$('#dtitle');if(tt)tt.focus({preventScroll:true})}}   // P2: the status line is gone (the detail loaded) / the need card itself is gone (answered, new revision): the reader lands on the task heading, not at the top of the page
   var gs=document.querySelector('#detail .gscroll');if(gs&&s.gs)gs.scrollLeft=s.gs;
   $('#detailpane').scrollTop=s.pane;if(Math.abs(window.scrollY-s.win)>2)window.scrollTo(0,s.win)}
-function paint(d,sel,why){var s=snapshot();detailData=d;detailFor={plan:sel.plan,project:sel.project,so:sel.so,job:sel.job};renderDetail(d);restore(s);if(why==='select')afterSelect()}
+function paint(d,sel,why){var s=snapshot();detailData=d;detailFor={plan:sel.plan,project:sel.project,so:sel.so,job:sel.job,review:sel.review};renderDetail(d);restore(s);if(why==='select')afterSelect()}
 var listY=0,listReturnY=0;
 function reserveListScroll(y){
   // A filtered response can shorten the chips and footer while the detail is open.
@@ -2100,16 +2148,17 @@ function loadDetail(why){if(!selected)return;
   if(detailInflight&&sameSel(detailInflight.sel,selected))return;   // P2 (Codex, dev12): one read at a time for the selected task: a poll (or the same task selected again) waits for the read in flight instead of replacing it. Replacing a read slower than 20 s threw its answer away on every poll and left "đang tải" for ever; the read ends by itself: its answer, its failure or DETAIL_TIMEOUT
   if(why==='poll'&&detailTimeouts>=DETAIL_TRIES)return;             // DETAIL_TRIES reads in a row without an answer: no more automatic reads; the reader's "Thử lại", another selection or a reconnection starts again
   if(detailInflight){clearTimeout(detailInflight.timer);detailInflight.ctl.abort()}   // the read of a task no longer selected is cancelled; its answer or failure never touches the page (token + selection below)
-  var token=++detailToken,sel={plan:selected.plan,project:selected.project,so:selected.so,job:selected.job},ctl=new AbortController(),me={token:token,sel:sel,since:Date.now(),ctl:ctl,late:false};
+  var token=++detailToken,sel={plan:selected.plan,project:selected.project,so:selected.so,job:selected.job,review:selected.review},ctl=new AbortController(),me={token:token,sel:sel,since:Date.now(),ctl:ctl,late:false};
   me.timer=setTimeout(function(){me.late=true;ctl.abort()},DETAIL_TIMEOUT);detailInflight=me;if(detailError)refreshNote();
   function current(){return token===detailToken&&sameSel(sel,selected)}
   function settle(){clearTimeout(me.timer);if(detailInflight&&detailInflight.token===token)detailInflight=null}      // a reply OR a failure of a superseded request / a task no longer selected never touches the page
-  var api=(sel.job?'/api/activity?task_id=':'/api/task?plan=')+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel)+(sel.job?'':'&timeline=300');
+  var api=(sel.job?'/api/activity?task_id=':sel.review?'/api/reviews?plan=':'/api/task?plan=')+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel)+(sel.job||sel.review?'':'&timeline=300');
   fetch(api,{cache:'no-store',signal:ctl.signal})
   .then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(e){}return {ok:r.ok,status:r.status,j:j}})})
   .then(function(x){settle();if(!current())return;
       if(!x.ok||!x.j||typeof x.j!=='object')return detailFailed(sel,'HTTP '+x.status+(x.j&&x.j.error?': '+x.j.error:x.ok?': trả lời không đọc được':''));
       if(sel.job&&(x.j.task_id!==sel.plan||x.j.project_id!==sel.project||!Array.isArray(x.j.items)))return detailFailed(sel,'dữ liệu không khớp công việc đã chọn');
+      if(sel.review&&!Array.isArray(x.j.reviews))return detailFailed(sel,'dữ liệu không khớp công việc đã chọn');
       var prev=mine(),prevFor=detailFor,prevOk=detailOkAt,prevSeq=detailSeq,prevErr=detailError,prevNotes=staleNotes.slice(),prevKnown=Object.assign({},knownNeeds),prevCopied=copied;
       try{detailLoaded(sel,x.j,why);detailTimeouts=0}catch(e){if(!current())return;                 // only an answer the page shows ends a timeout series; a reply the page cannot show: the error path with everything as it was before it, never 'đang tải' forever
         detailData=prev;detailFor=prev?prevFor:null;detailOkAt=prevOk;detailSeq=prevSeq;detailError=prevErr;staleNotes=prevNotes;knownNeeds=prevKnown;copied=prevCopied;
@@ -2120,6 +2169,7 @@ function loadDetail(why){if(!selected)return;
 function detailLoaded(sel,j,why){var had=mine(),wasErr=!!detailError,seq=j.source&&j.source.last_seq;detailError=null;detailOkAt=Date.now();
   if(sel.job){var sig=JSON.stringify([j.title,j.execution,j.checkpoint,j.verification,j.acceptance,j.truncated,j.handoff,j.items]);
     if(!had||wasErr||detailSeq!==sig){detailSeq=sig;paint(j,sel,had?why:'select')}dind();return}
+  if(sel.review){var rsig=JSON.stringify(j.reviews);if(!had||wasErr||detailSeq!==rsig){detailSeq=rsig;paint(j,sel,had?why:'select')}dind();return}
   if(had&&!wasErr&&why!=='select'&&why!=='force'&&seq===detailSeq&&had.selector===j.selector&&had.project_id===j.project_id&&needsSig(had)===needsSig(j)){detailData=j;if(j.gantt&&j.gantt.axis&&(j.gantt.axis.extends_to_now||$('#gstale')))repaintGantt();dind();return}   // nothing moved in the ledger: keep what the reader is looking at; only the server clock parts of the timeline move (P2-A)
   detailSeq=seq;paint(j,sel,had||why==='deep'||why==='poll'?why:'select');dind()}      // recovery from a stale state re-renders once (warning and template marks go; snapshot/restore keep the reader's place)
 function detailFailed(sel,msg){var now=Date.now(),note=restNote(),changed=!detailError||detailError.message!==msg||detailError.note!==note,d=mine(),s;   // a new retry state (try 2/3, stopped) is shown too
@@ -2142,8 +2192,8 @@ function select(sel,opts){opts=opts||{};
       history.pushState({listY:listY},'',location.pathname+(filters.size?'?'+filters:''))}return}
   var other=!sameSel(selected,sel);if(other){workTab='overview';handoffView='feed'}detailTimeouts=0;      // a click on a task (the same one too) is the reader asking again: a new series of tries
   if(other){selEv=null;evState={};copied=null;detailSeq=null;selStep=null;gRange='current';gPinnedWindow=null;gFold={};staleNotes=[];knownNeeds={};detailData=null;detailFor=null;detailError=null;detailOkAt=null;detailTimeouts=0;headData=null;headFor=null;headSig=null;deepWanted=false;$('#detail').innerHTML=''}
-  selected={plan:sel.plan,project:sel.project||'',so:sel.so||'',focusDetail:!!opts.focusDetail};if(sel.job){selected.job=true;deepWanted=true}setView();render(true);
-  if(!mine()){if(headOf(selected))paintHead(true);else{pendingPane(selected);afterSelect()}if(!selected.job&&!taskOf(selected))loadHead(selected)}dind();   // UIMOCK D4: the tiles at once (list row) or after the light read     // another task: its heading + "đang tải" at once, never the previous task's content
+  selected={plan:sel.plan,project:sel.project||'',so:sel.so||'',focusDetail:!!opts.focusDetail};if(sel.job){selected.job=true;deepWanted=true}if(sel.review){selected.review=String(sel.review);deepWanted=true}setView();render(true);
+  if(!mine()){if(headOf(selected))paintHead(true);else{pendingPane(selected);afterSelect()}if(!selected.job&&!selected.review&&!taskOf(selected))loadHead(selected)}dind();   // UIMOCK D4: the tiles at once (list row) or after the light read     // another task: its heading + "đang tải" at once, never the previous task's content
   if(!opts.silent&&location.search!==urlOf(selected))history.pushState({plan:selected.plan,project:selected.project,so:selected.so,listY:listY},'',urlOf(selected));
   if(deepWanted)loadDetail('select')}
 function fetchList(done){var gen=listGen,ctl=new AbortController(),late=false,tm=setTimeout(function(){late=true;ctl.abort()},OVERVIEW_TIMEOUT);   // P2 (found with it): an overview read that never answers no longer freezes the page under a green badge
@@ -2214,7 +2264,8 @@ $('#q').addEventListener('input',function(){render(true);clearTimeout(qTimer);qT
 $('#proj').addEventListener('change',function(){var v=$('#proj').value;if(selected&&v&&selected.project){var t=tasks().filter(function(x){return x.project===v&&x.project_id===selected.project});if(!t.length){select(null);$('#detail').innerHTML='<div id="nodetail">Đã đổi sang project '+esc(short(v))+': chọn một task của project này.</div>'}}relist()});
 try{if('scrollRestoration' in history)history.scrollRestoration='manual'}catch(e){}   // UI58 MC: the page puts the list back where the reader left it (listY); the browser's own restore would move it to the top on "back"
 function selectionFromQuery(q){var job=q.get('task_id'),plan=q.get('plan'),project=q.get('project_id')||'';
-  if(job&&project)return {job:true,plan:job,project:project,so:q.get('so')||''};return plan?{plan:plan,project:project,so:q.get('so')||''}:null}
+  if(job&&project)return {job:true,plan:job,project:project,so:q.get('so')||''};if(!plan)return null;
+  var sel={plan:plan,project:project,so:q.get('so')||''};if(q.get('soat'))sel.review=q.get('soat');return sel}
 window.addEventListener('popstate',function(ev){var qs=new URLSearchParams(location.search),opts={silent:true,listY:ev.state&&ev.state.listY};
   select(selectionFromQuery(qs),opts)});
 window.gopRender=function(){render(true)};
