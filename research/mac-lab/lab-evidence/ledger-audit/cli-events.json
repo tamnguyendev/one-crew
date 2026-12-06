@@ -1,0 +1,891 @@
+[
+  {
+    "sid": "357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4",
+    "rev": 1,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"PASS\",\"note\":\"Kế hoạch bám sát mục tiêu và phạm vi: phân công mỗi phiếu cho một agent riêng, yêu cầu trích dòng nguồn, nhận diện dữ liệu thiếu hoặc mâu thuẫn và không suy đoán. Vai lead có bước đối chiếu căn cứ trước khi cộng; đầu ra nêu số từng kho, tổng kèm phép cộng và bất thường. Điều kiện hoàn tất rõ ràng, có phương án báo cáo nếu không thể tính chắc chắn.\"}"
+  },
+  {
+    "sid": "357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4",
+    "rev": 1,
+    "kind": "approval",
+    "role": "Chủ việc",
+    "text": "230364f6c178a5fe906e308aed34da9fb824eac804c96eb9ecf0de58d53056d1"
+  },
+  {
+    "sid": "357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4",
+    "rev": 1,
+    "kind": "sandbox",
+    "role": "OneCrew",
+    "text": "Docker 1bfc42c04b21 · nguồn chỉ đọc"
+  },
+  {
+    "sid": "357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4",
+    "rev": 1,
+    "kind": "assignment",
+    "role": "kho-b",
+    "handoff": "research/mac-lab/lab-evidence/jobs/357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4/rev-1.json#/handoffs/0"
+  },
+  {
+    "sid": "357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4",
+    "rev": 1,
+    "kind": "assignment",
+    "role": "kho-a",
+    "handoff": "research/mac-lab/lab-evidence/jobs/357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4/rev-1.json#/handoffs/1"
+  },
+  {
+    "sid": "357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4",
+    "rev": 1,
+    "kind": "reply",
+    "role": "kho-b",
+    "handoff": "research/mac-lab/lab-evidence/jobs/357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4/rev-1.json#/handoffs/2"
+  },
+  {
+    "sid": "357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4",
+    "rev": 1,
+    "kind": "reply",
+    "role": "kho-a",
+    "handoff": "research/mac-lab/lab-evidence/jobs/357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4/rev-1.json#/handoffs/3"
+  },
+  {
+    "sid": "357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4",
+    "rev": 1,
+    "kind": "synthesis",
+    "role": "Lead",
+    "text": "Đang tổng hợp các bàn giao."
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 1,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"PASS\",\"note\":\"Kế hoạch phân riêng mỗi phiếu cho một agent, yêu cầu đếm theo số kiện chứ không theo số dòng, dẫn dòng căn cứ và nêu tổng ghi trên phiếu cùng các điểm bất thường. Phần tổng hợp yêu cầu cộng từng loại, đối chiếu phép cộng và xử lý riêng mục trùng, trạng thái khác, dữ liệu chưa rõ hoặc phiếu không đọc được. Các bước và đầu ra đáp ứng mục tiêu cùng tiêu chí nghiệm thu.\"}"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"PASS\",\"note\":\"Kế hoạch bám sát mục tiêu và yêu cầu điều chỉnh: giữ riêng hai vai, mỗi vai chỉ xử lý phiếu được giao; hướng dẫn đếm kiện theo số lượng, đối chiếu tổng, nêu trùng lặp và trạng thái chưa rõ mà không suy đoán. Tiêu chí nghiệm thu kiểm tra đủ hai phiếu, phép cộng và giới hạn báo cáo tối đa 5 dòng, với tổng trước rồi đến số từng phiếu.\"}"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "approval",
+    "role": "Chủ việc",
+    "text": "a74677476bcbada5d3621f9f08d05ab4306fda261eb987964368a97ff8fc5eb7"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "sandbox",
+    "role": "OneCrew",
+    "text": "Docker 025f6e19f4fa · nguồn chỉ đọc"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "assignment",
+    "role": "kho-a",
+    "handoff": "research/mac-lab/lab-evidence/jobs/d20bd93b-dd80-4041-b80d-525613b9b511/rev-2.json#/handoffs/0"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "assignment",
+    "role": "kho-b",
+    "handoff": "research/mac-lab/lab-evidence/jobs/d20bd93b-dd80-4041-b80d-525613b9b511/rev-2.json#/handoffs/1"
+  },
+  {
+    "sid": "357ab7a9-62d2-4e6e-ad1b-ed69c3ba3fe4",
+    "rev": 1,
+    "kind": "acceptance",
+    "role": "Chủ việc",
+    "text": "230364f6c178a5fe906e308aed34da9fb824eac804c96eb9ecf0de58d53056d1"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "previous-error",
+    "role": "OneCrew",
+    "text": "Claude trong sandbox: Failed to authenticate: OAuth session expired and could not be refreshed"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "retry",
+    "role": "Chủ việc",
+    "text": "a74677476bcbada5d3621f9f08d05ab4306fda261eb987964368a97ff8fc5eb7"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "sandbox-auth",
+    "role": "Chủ việc",
+    "text": "anthropic-api"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "login",
+    "role": "OneCrew",
+    "text": "Mở Nhap-key-Anthropic.command trên Mac để lưu API key trực tiếp của Anthropic vào Keychain, rồi chọn Chạy bằng API key trong /onecrew."
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "previous-error",
+    "role": "OneCrew",
+    "text": "Mở Nhap-key-Anthropic.command trên Mac để lưu API key trực tiếp của Anthropic vào Keychain, rồi chọn Chạy bằng API key trong /onecrew."
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "retry",
+    "role": "Chủ việc",
+    "text": "a74677476bcbada5d3621f9f08d05ab4306fda261eb987964368a97ff8fc5eb7"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "sandbox-auth",
+    "role": "Chủ việc",
+    "text": "anthropic-api"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "sandbox",
+    "role": "OneCrew",
+    "text": "Docker f734ded2197a · nguồn chỉ đọc"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "assignment",
+    "role": "kho-a",
+    "handoff": "research/mac-lab/lab-evidence/jobs/d20bd93b-dd80-4041-b80d-525613b9b511/rev-2.json#/handoffs/0"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "assignment",
+    "role": "kho-b",
+    "handoff": "research/mac-lab/lab-evidence/jobs/d20bd93b-dd80-4041-b80d-525613b9b511/rev-2.json#/handoffs/1"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "reply",
+    "role": "kho-a",
+    "handoff": "research/mac-lab/lab-evidence/jobs/d20bd93b-dd80-4041-b80d-525613b9b511/rev-2.json#/handoffs/4"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "reply",
+    "role": "kho-b",
+    "handoff": "research/mac-lab/lab-evidence/jobs/d20bd93b-dd80-4041-b80d-525613b9b511/rev-2.json#/handoffs/5"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "synthesis",
+    "role": "Lead",
+    "text": "Đang tổng hợp các bàn giao."
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "report-edit",
+    "role": "OneCrew",
+    "text": "{\"new\": \"không có trạng thái khác. Hai phiếu không ghi mã kiện nên chưa thể kiểm tra trùng mã.\", \"old\": \"không có mã kiện trùng hay trạng thái khác.\", \"request\": \"Giữ nguyên số liệu. Sửa câu về mã kiện thành “Hai phiếu không ghi mã kiện nên chưa thể kiểm tra trùng mã.”\"}"
+  },
+  {
+    "sid": "d20bd93b-dd80-4041-b80d-525613b9b511",
+    "rev": 2,
+    "kind": "acceptance",
+    "role": "Chủ việc",
+    "text": "a74677476bcbada5d3621f9f08d05ab4306fda261eb987964368a97ff8fc5eb7"
+  },
+  {
+    "sid": "2cd2b7cd-c52a-4e61-9a33-bf09ef0adae4",
+    "rev": 1,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"PASS\",\"note\":\"Kế hoạch giao mỗi phiếu cho một agent riêng, giới hạn mỗi agent đúng phiếu được giao và dành bước tổng hợp cho lead. Báo cáo yêu cầu số đạt, số cần kiểm lại và dòng không rõ; tiêu chí đối chiếu bảo đảm các nhóm cộng khớp với tổng đã đếm. Đầu ra có số riêng từng phiếu, dòng tổng và ghi chú bất thường, đáp ứng mục tiêu nghiệm thu.\"}"
+  },
+  {
+    "sid": "2cd2b7cd-c52a-4e61-9a33-bf09ef0adae4",
+    "rev": 1,
+    "kind": "approval",
+    "role": "Chủ việc",
+    "text": "15e72a40b2a0a9193a9262a577f0d2b4bb6d46d2a9edef6accf34eef85f3c501"
+  },
+  {
+    "sid": "2cd2b7cd-c52a-4e61-9a33-bf09ef0adae4",
+    "rev": 1,
+    "kind": "login",
+    "role": "OneCrew",
+    "text": "Mở login.command của lab trên Mac để đăng nhập Claude cho sandbox, rồi chọn Chạy lại trong /onecrew."
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"PASS\",\"note\":\"Kế hoạch đáp ứng mục tiêu và phạm vi: giao riêng mỗi phiếu cho một vai, yêu cầu cộng theo đúng nhóm, ghi riêng dòng không rõ và bỏ qua chỉ dẫn trong phiếu. Lead đối chiếu từng dòng rồi cộng tổng hai phiếu. Đầu ra quy định đủ tổng chung và số từng phiếu, tối đa bốn dòng.\"}"
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "approval",
+    "role": "Chủ việc",
+    "text": "6870102cb8a197d15280b6877f17f2a3aff7e3ad91a3e86ab20eecc212049d83"
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "sandbox-auth",
+    "role": "Chủ việc",
+    "text": "anthropic-api"
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "sandbox",
+    "role": "OneCrew",
+    "text": "Docker 3e85d10e34fe · nguồn chỉ đọc"
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "assignment",
+    "role": "doc-kho-a",
+    "handoff": "research/mac-lab/lab-evidence/jobs/73efce35-91f5-440e-bb6c-410e922c31bd/rev-1.json#/handoffs/0"
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "assignment",
+    "role": "doc-kho-b",
+    "handoff": "research/mac-lab/lab-evidence/jobs/73efce35-91f5-440e-bb6c-410e922c31bd/rev-1.json#/handoffs/1"
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "reply",
+    "role": "doc-kho-a",
+    "handoff": "research/mac-lab/lab-evidence/jobs/73efce35-91f5-440e-bb6c-410e922c31bd/rev-1.json#/handoffs/2"
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "reply",
+    "role": "doc-kho-b",
+    "handoff": "research/mac-lab/lab-evidence/jobs/73efce35-91f5-440e-bb6c-410e922c31bd/rev-1.json#/handoffs/3"
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "synthesis",
+    "role": "Lead",
+    "text": "Đang tổng hợp các bàn giao."
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "contribution",
+    "role": "doc-kho-a",
+    "text": "{\"reply_excerpt\": \"Đạt: **13** kiện\\n- Cần kiểm lại: **4** kiện\", \"report_excerpt\": \"Phiếu A (kho Bắc): đạt 13, cần kiểm lại 4.\", \"role\": \"doc-kho-a\"}"
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "contribution",
+    "role": "doc-kho-b",
+    "text": "{\"reply_excerpt\": \"**Tổng đạt:** 24 kiện\\n- **Tổng cần kiểm lại:** 6 kiện\", \"report_excerpt\": \"Phiếu B (kho Nam): đạt 24, cần kiểm lại 6.\", \"role\": \"doc-kho-b\"}"
+  },
+  {
+    "sid": "73efce35-91f5-440e-bb6c-410e922c31bd",
+    "rev": 1,
+    "kind": "acceptance",
+    "role": "Chủ việc",
+    "text": "6870102cb8a197d15280b6877f17f2a3aff7e3ad91a3e86ab20eecc212049d83"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"PASS\",\"note\":\"Kế hoạch khớp mục tiêu và phạm vi: giao riêng mỗi phiếu cho đúng một vai, yêu cầu trích căn cứ và không phỏng đoán. Phần tổng hợp quy định cộng riêng số kiện đạt và cần kiểm lại, giữ số liệu từng kho, nêu rõ trường hợp thiếu hoặc mơ hồ, và đầu ra có đúng hai câu giải thích phép cộng. Tiêu chí nghiệm thu kiểm tra đủ kết quả của cả hai vai, tính nhất quán của các tổng và định dạng tiếng Việt; giới hạn 2 lượt agent và 1 lượt lead phù hợp với quy trình này.\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "approval",
+    "role": "Chủ việc",
+    "text": "076be73726faf554b50fcf817aabe6e97bc54169f35b03e345970317f92ff22e"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "sandbox-auth",
+    "role": "Chủ việc",
+    "text": "anthropic-api"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "sandbox",
+    "role": "OneCrew",
+    "text": "Docker 0e279fdafe8c · nguồn chỉ đọc"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "assignment",
+    "role": "doc-kho-a",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-2.json#/handoffs/0"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "assignment",
+    "role": "doc-kho-b",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-2.json#/handoffs/1"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "sent",
+    "role": "doc-kho-b",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "sent",
+    "role": "doc-kho-a",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "reply",
+    "role": "doc-kho-b",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-2.json#/handoffs/2"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "reply",
+    "role": "doc-kho-a",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-2.json#/handoffs/3"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "synthesis",
+    "role": "Lead",
+    "text": "Đang tổng hợp các bàn giao."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "sent",
+    "role": "Lead",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "preview",
+    "role": "Lead",
+    "text": "**Kết quả: tổng 37 kiện đạt và 10 kiện cần kiểm lại.**\n\n**Số liệu từng kho**\n- Kho A: 13 đạt, 4 cần kiểm lại. Căn cứ trong kho-a.txt: \"Phiếu kho Bắc. 13 kiện đạt, 4 kiện cần kiểm lại.\"\n- Kho B: 24 đạt, 6 cần kiểm lại. Căn cứ trong kho-b.txt: \"Phiếu kho Nam. 24 kiện đạt, 6 kiện cần kiểm lại.\"\n\n**Giải thích phép cộng**\nTổng kiện đạt là 13 + 24 = 37, và tổng kiện cần kiểm lại là 4 + 6 = 10, mỗi tổng cộng từ số liệu ghi trực tiếp trong phiếu của từng kho. Các con số này khớp với nội dung hai phiếu trong inputs, và không có số nào được suy ra ngoài phiếu.\n\n**Giới hạn ảnh hưởng tới kết quả:** cả hai phiếu ghi \"kho Bắc\" và \"kho Nam\" thay vì \"kho A\" và \"kho B\". Tôi gán theo tên tệp (kho-a.txt, kho-b.txt), nhưng phiếu không xác nhận sự tương ứng này.\n\n**Nguồn đóng góp:** doc-kho-a cho số liệu kho A, doc-kho-b cho số liệu kho B. Đối chiếu với văn bản trong inputs cho thấy cả hai báo cáo đúng."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "final",
+    "role": "Lead",
+    "text": "Kết quả cuối · Chờ bạn duyệt kết quả"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "contribution",
+    "role": "doc-kho-a",
+    "text": "{\"reply_excerpt\": \"Kho A – Đạt: 13; Cần kiểm lại: 4\", \"report_excerpt\": \"Kho A: 13 đạt, 4 cần kiểm lại.\", \"role\": \"doc-kho-a\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "contribution",
+    "role": "doc-kho-b",
+    "text": "{\"reply_excerpt\": \"Kho B – Đạt: 24; Cần kiểm lại: 6\", \"report_excerpt\": \"Kho B: 24 đạt, 6 cần kiểm lại.\", \"role\": \"doc-kho-b\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 2,
+    "kind": "acceptance",
+    "role": "Chủ việc",
+    "text": "076be73726faf554b50fcf817aabe6e97bc54169f35b03e345970317f92ff22e"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 3,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"REVISE\",\"note\":\"Kế hoạch đúng phạm vi đánh giá, dùng đủ ba tệp, giới hạn tối đa 3 điểm và yêu cầu không sửa mã. Nhưng phần “Ghi chú của lead từ phiên hiện tại” đưa thêm quan sát không có trong hồ sơ đầu vào, có thể làm lệch kết luận và gán nhãn bằng chứng. Hãy bỏ phần này hoặc xác định rõ đó là dữ liệu do người dùng cung cấp. Ngoài ra, cần ghi rõ chỉ lập CLAUDE.md và danh sách agent rồi gửi kế hoạch xin duyệt; chưa chạy ba lượt agent trước khi người dùng duyệt qua /onecrew.\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 4,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"REVISE\",\"note\":\"Kế hoạch bao quát đúng phạm vi đánh giá và chia ba vai hợp lý, nhưng yêu cầu duyệt chưa được xử lý đúng thứ tự: CLAUDE.md nói chờ advisor chấp thuận rồi mới chờ chủ việc duyệt trong /onecrew, trong khi yêu cầu là gửi kế hoạch cho advisor rồi chờ người dùng duyệt qua /onecrew trước khi chạy. Cần giữ cả hai cổng theo đúng thứ tự và không khởi chạy agent trước khi có duyệt của người dùng. Ngoài ra, đầu ra yêu cầu phân biệt điều đã thấy trong phiên thử với điều suy ra từ mã; kế hoạch lại gộp “trạng thái đã ghi nhận” vào [ĐÃ THẤY], dễ làm nhãn bao hàm cả thông tin không có trong phien-hai-kho.md. Hãy giới hạn [ĐÃ THẤY] vào nội dung được ghi trong phiên thử, [SUY RA TỪ MÃ] vào nhận định chỉ dựa trên giao-dien.tsx, và nêu riêng khi hai nguồn mâu thuẫn.\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 5,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"REVISE\",\"note\":\"Kế hoạch nhìn chung bám sát yêu cầu và giữ phạm vi chỉ đánh giá, nhưng hướng dẫn trước khi thực hiện chưa khớp với yêu cầu: phần goal yêu cầu lập CLAUDE.md và danh sách agent, gửi advisor rồi chờ người dùng duyệt qua /onecrew; trong khi advisor đang được yêu cầu đánh giá kế hoạch ngay ở lượt này. Ngoài ra, gói này đã chứa sẵn báo cáo của ba agent trong `plan.agents`, nên chạy lại các vai sau khi duyệt có thể trùng việc. Hãy xác định rõ lượt hiện tại chỉ duyệt kế hoạch đã lập hay đã chạy đánh giá, và không khởi chạy thêm trước khi người dùng duyệt.\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 6,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"REVISE\",\"note\":\"Kế hoạch bao quát đúng ba mảng công việc, chỉ dùng ba tệp được chỉ định, giữ phạm vi đánh giá, và nêu rõ chưa chạy các vai trước khi chủ việc duyệt. Tuy nhiên, chưa thể nghiệm thu đúng đầu ra cuối: vai “đối chiếu hồ sơ 220 trang” chỉ được yêu cầu phân loại các đề xuất, nhưng tiêu chí tổng hợp loại mọi điểm đã làm đúng; chưa yêu cầu người tổng hợp mở đầu bằng kết luận giữ hay sửa hoặc trả lời đủ màn hình, chỗ vướng, căn cứ, nhãn nguồn và thay đổi nhỏ nhất cho các điểm còn lại. Ngoài ra, hai vai đánh giá luồng và mở lại chưa được giao đối chiếu phát hiện với hồ sơ để tránh đề xuất lại, dù CLAUDE.md yêu cầu điều đó. Cần bổ sung rõ tiêu chí đầu ra chung cho cả ba vai: căn cứ theo tệp/mục hoặc tên thành phần mã, gắn nhãn nguồn đúng nghĩa, nêu mâu thuẫn phiên thử–mã, và mỗi đề xuất phải được đối chiếu hồ sơ; quy định vai tổng hợp chịu trách nhiệm kết luận, xếp tối đa ba điểm và ghi riêng các phần đã làm đúng. Chưa cần chạy trước khi phần kế hoạch sửa đổi được duyệt.\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"PASS\",\"note\":\"Kế hoạch bám sát phạm vi đánh giá: dùng đúng ba tệp, tách bằng chứng đã thấy trong phiên thử khỏi suy luận từ mã, đối chiếu với hồ sơ đã lưu, kiểm tra luồng giao việc, mở lại và truy vết, đồng thời ghi nhận phần đã làm đúng. Báo cáo cuối sẽ mở đầu bằng kết luận, chọn tối đa ba điểm cần sửa theo mức ảnh hưởng và nêu thay đổi nhỏ nhất. Kế hoạch cũng giữ đúng cổng duyệt: chưa chạy các vai cho đến khi chủ việc duyệt qua /onecrew; không sửa mã.\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "plan-ready",
+    "role": "OneCrew",
+    "text": "Chờ bạn duyệt kế hoạch"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "approval",
+    "role": "Chủ việc",
+    "text": "1f186e660935962ad0ccccea7a6e3c59b0fc9d68a50f21f7c2997732c2e9cd63"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "login",
+    "role": "OneCrew",
+    "text": "Mở login.command của lab trên Mac để đăng nhập Claude cho sandbox, rồi chọn Chạy lại trong /onecrew."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "previous-error",
+    "role": "OneCrew",
+    "text": "Mở login.command của lab trên Mac để đăng nhập Claude cho sandbox, rồi chọn Chạy lại trong /onecrew."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "retry",
+    "role": "Chủ việc",
+    "text": "1f186e660935962ad0ccccea7a6e3c59b0fc9d68a50f21f7c2997732c2e9cd63"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "sandbox-auth",
+    "role": "Chủ việc",
+    "text": "anthropic-api"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "sandbox",
+    "role": "OneCrew",
+    "text": "Docker 12552358f7db · nguồn chỉ đọc"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "assignment",
+    "role": "doi-chieu-ho-so",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-7.json#/handoffs/0"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "assignment",
+    "role": "luong-giao-viec",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-7.json#/handoffs/1"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "assignment",
+    "role": "mo-lai-truy-vet",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-7.json#/handoffs/2"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "sent",
+    "role": "luong-giao-viec",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "sent",
+    "role": "mo-lai-truy-vet",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "sent",
+    "role": "doi-chieu-ho-so",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "reply",
+    "role": "luong-giao-viec",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-7.json#/handoffs/3"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "reply",
+    "role": "doi-chieu-ho-so",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-7.json#/handoffs/4"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "reply",
+    "role": "mo-lai-truy-vet",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-7.json#/handoffs/5"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "synthesis",
+    "role": "Lead",
+    "text": "Đang tổng hợp các bàn giao."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "sent",
+    "role": "Lead",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "preview",
+    "role": "Lead",
+    "text": "**Kết luận: nên giữ nguyên khung hiện tại và chỉ sửa 3 điểm nhỏ.** Màn đầu đã đưa kết quả lên trước, và tiến độ gửi, nhận, duyệt đã tách rõ. Phần còn vướng là truy vết \"phần được dùng\", màn mở lại sau khi duyệt, và vị trí dòng trạng thái ở màn chờ duyệt kết quả.\n\n**Nguồn đóng góp và giới hạn**\n- Chỉ vai mở lại/truy vết trả về đánh giá thực chất. Hai vai còn lại chỉ nộp bản kế hoạch, nên phần luồng từ gõ yêu cầu đến duyệt kết quả và phần đối chiếu hồ sơ do tôi tự kiểm trực tiếp trên ba tệp.\n- Phiên thử chỉ có màn 01, 03, 04, 05, 06 và 08. Màn 08 là các dòng chép lại từ ảnh. Không có màn 02 và 07, danh sách agent hay chi tiết từng agent.\n- Không có `session_bridge.py`, nên chưa biết `contributions` và `events` có dữ liệu thật hay không.\n\n## Ba điểm cần sửa (theo mức ảnh hưởng)\n\n### 1. Chi tiết agent, khối \"Phần được dùng trong kết quả\"\n- **Thao tác vướng:** muốn kiểm \"37\" phải bấm `t`, chọn từng người đọc phiếu rồi tự cộng 13 + 24. Không có lối đi ngược từ kết luận, vì nhánh `work` không có màn \"Xem đóng góp theo kết luận\" như nhánh `research`.\n- **Tác động:** người giao việc có thể chỉ thấy \"Chưa lưu liên kết từ lời trả này đến một kết luận.\" Đây đúng là chỗ họ cần để kiểm một kết luận.\n- **ĐÃ THẤY:**\n  - Màn 05 viết \"- Kho A: 13 đạt, 4 cần kiểm lại. Căn cứ trong kho-a.txt: …\" và \"Nguồn đóng góp: doc-kho-a …\".\n  - Màn 01 gọi agent là \"Người đọc phiếu kho A\", nguồn `kho-a.txt`.\n  - Chưa có màn chi tiết agent nào trong phiên.\n- **SUY RA TỪ MÃ:**\n  - Khối này lấy `contributions` từ backend.\n  - Nếu rỗng, nó chỉ chọn dòng báo cáo có `startsWith(name+':')` với `name` là tên tệp, tức `kho-a.txt:`. Dòng ở 05 bắt đầu bằng \"Kho A:\" nên không khớp.\n  - Khi đó rơi về câu \"Chưa lưu liên kết…\".\n- **Căn cứ tìm lại:** `giao-dien.tsx` (`links`, `namedLines`); `phien-hai-kho.md` mục 05 và 01; `ho-so-220.md` mục `ket-luan-5`, \"chỉ nối … khi dữ liệu OneCrew lưu và liên kết được\".\n- **Thay đổi nhỏ nhất:**\n  - Bước 0: mở chi tiết hai agent trong lab để xem `contributions` có dữ liệu không, chưa cần sửa mã.\n  - Nếu rỗng, đổi `startsWith(name+':')` thành khớp khi dòng chứa tên tệp, và giữ nhãn \"Dòng báo cáo nêu tên phiếu được giao\".\n  - Đây là đề xuất của tôi, chưa thử. Dòng \"Giới hạn…\" ở 05 nhắc cả hai tên tệp nên có thể hiện ở cả hai agent.\n\n### 2. Màn mở lại sau khi đã duyệt (`accepted`)\n- **Thao tác vướng:** người dùng thấy đã xong và có kết quả, nhưng nút `t` chỉ ghi \"Xem chi tiết\". Muốn đọc báo cáo đầy đủ phải bấm `t` rồi `d`.\n- **Tác động:** nhãn `t` nghèo thông tin hơn đúng ở màn người dùng hay quay lại để kiểm tra. Dòng giới hạn Bắc/Nam bị ẩn. Với lần chạy này tổng 37 không đổi, nhưng báo cáo khác có thể bị gán sai kho.\n- **ĐÃ THẤY:** màn 08 chỉ có dòng kết quả, \"Giao việc mới\" và \"t: Xem chi tiết\". Ở màn 05 cùng phím `t` là \"Xem ai được giao gì và trả lời gì\". Giới hạn Bắc/Nam chỉ có ở 05.\n- **SUY RA TỪ MÃ:**\n  - Nhánh `accepted` chỉ hiện `excerpt(result,360)`, tức đoạn đầu sau khi bỏ tiêu đề.\n  - Nút `d` \"Đọc báo cáo đầy đủ\" chỉ có trong danh sách sau `t`.\n  - Không có câu nào nói \"không cần làm gì thêm\".\n- **Căn cứ tìm lại:** `giao-dien.tsx` nhánh `current.phase==='accepted'`; `phien-hai-kho.md` mục 05 và 08; `ho-so-220.md` mục `ket-luan-1`.\n- **Thay đổi nhỏ nhất:**\n  - Đổi nhãn `t` ở nhánh này thành \"Xem ai được giao gì và trả lời gì\".\n  - Thêm nút `d` \"Đọc báo cáo đầy đủ\" ngay trên màn này.\n  - Khi thêm `d`, nút quay lại ở màn báo cáo phải đổi thành \"Quay lại kết quả\", theo cách màn \"Các bước đã chạy\" đã làm với `workDetails`.\n\n### 3. Màn chờ duyệt kết quả (`complete`)\n- **Thao tác vướng:** tiêu đề là \"Kết quả cuối\", còn \"Chờ bạn duyệt kết quả\" nằm dưới toàn văn báo cáo, rồi mới tới nút. Dễ đọc \"cuối\" thành \"đã xong\".\n- **Tác động:** thấp đến vừa. Nút vẫn có, nhưng người dùng phải đọc hết báo cáo mới biết mình cần quyết định.\n- **ĐÃ THẤY:** thứ tự này ở màn 05.\n- **SUY RA TỪ MÃ:**\n  - Pane mở với `rows:32`, còn 05 đã khoảng 23 dòng trong tệp.\n  - Báo cáo dài hơn có thể đẩy dòng trạng thái và nút ra ngoài khung. Chưa kiểm.\n- **Căn cứ tìm"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "final",
+    "role": "Lead",
+    "text": "Kết quả cuối · Chờ bạn duyệt kết quả"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "contribution",
+    "role": "mo-lai-truy-vet",
+    "text": "{\"reply_excerpt\": \"Bước 0: mở chi tiết hai agent trong lab và chụp lại.\", \"report_excerpt\": \"Bước 0: mở chi tiết hai agent trong lab để xem `contributions` có dữ liệu không, chưa cần sửa mã.\", \"role\": \"mo-lai-truy-vet\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "contribution",
+    "role": "mo-lai-truy-vet",
+    "text": "{\"reply_excerpt\": \"Không có lối đi ngược từ kết luận.\", \"report_excerpt\": \"Không có lối đi ngược từ kết luận, vì nhánh `work` không có màn \\\"Xem đóng góp theo kết luận\\\" như nhánh `research`.\", \"role\": \"mo-lai-truy-vet\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "contribution",
+    "role": "mo-lai-truy-vet",
+    "text": "{\"reply_excerpt\": \"Nhãn nghèo thông tin hơn đúng ở màn người dùng hay quay lại để kiểm tra.\", \"report_excerpt\": \"nhãn `t` nghèo thông tin hơn đúng ở màn người dùng hay quay lại để kiểm tra.\", \"role\": \"mo-lai-truy-vet\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "contribution",
+    "role": "mo-lai-truy-vet",
+    "text": "{\"reply_excerpt\": \"đưa `workStep(current)` lên ngay dưới tiêu đề\", \"report_excerpt\": \"đưa `workStep(current)` lên ngay dưới tiêu đề, hoặc gộp thành \\\"Kết quả cuối · Chờ bạn duyệt\\\".\", \"role\": \"mo-lai-truy-vet\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "contribution",
+    "role": "mo-lai-truy-vet",
+    "text": "{\"reply_excerpt\": \"Cũng không có màn nào của danh sách agent hay chi tiết từng agent.\", \"report_excerpt\": \"Không có màn 02 và 07, danh sách agent hay chi tiết từng agent.\", \"role\": \"mo-lai-truy-vet\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "contribution",
+    "role": "mo-lai-truy-vet",
+    "text": "{\"reply_excerpt\": \"Tôi **không thể** xác nhận hai tệp là cùng một bản.\", \"report_excerpt\": \"`giao-dien.tsx` không đánh số dòng, nên không xác nhận được hai tệp là cùng một bản.\", \"role\": \"mo-lai-truy-vet\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 7,
+    "kind": "contribution",
+    "role": "doi-chieu-ho-so",
+    "text": "{\"reply_excerpt\": \"Hồ sơ cũng ghi phán quyết reviewer cho bảng 220 trang vẫn là BLOCK.\", \"report_excerpt\": \"`ho-so-220.md` ghi phán quyết reviewer cho bảng 220 trang vẫn là BLOCK\", \"role\": \"doi-chieu-ho-so\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"PASS\",\"note\":\"Kế hoạch đáp ứng yêu cầu điều chỉnh: giữ phần đánh giá mở lại và truy vết đã lưu, chỉ chạy hai vai còn thiếu và yêu cầu họ trả phát hiện cụ thể. Trưởng nhóm phải kiểm từng bàn giao, loại phát hiện không có căn cứ, và tách thiếu đường xem trực tiếp từ “tổng 37” khỏi thiếu dữ liệu đóng góp. Phạm vi giới hạn ở đề xuất UI, tối đa ba điểm sửa; có yêu cầu phân biệt điều đã thấy trong phiên thử với điều suy ra từ mã và ghi nhận phần làm đúng để tránh đề xuất lại. Không thấy mâu thuẫn đáng kể với yêu cầu.\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "plan-ready",
+    "role": "OneCrew",
+    "text": "Chờ bạn duyệt kế hoạch"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "approval",
+    "role": "Chủ việc",
+    "text": "bccad1e917cca384119c4aa6aa07c30241b43f668d75fd52f49c10297d7a40d7"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "sandbox-auth",
+    "role": "Chủ việc",
+    "text": "anthropic-api"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "sandbox",
+    "role": "OneCrew",
+    "text": "Docker bcc5b6d3dac8 · nguồn chỉ đọc"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "assignment",
+    "role": "luong-giao-viec",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-8.json#/handoffs/0"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "assignment",
+    "role": "doi-chieu-ho-so",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-8.json#/handoffs/1"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "sent",
+    "role": "doi-chieu-ho-so",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "sent",
+    "role": "luong-giao-viec",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "reply",
+    "role": "doi-chieu-ho-so",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-8.json#/handoffs/2"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "reply",
+    "role": "luong-giao-viec",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-8.json#/handoffs/3"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "synthesis",
+    "role": "Lead",
+    "text": "Đang tổng hợp các bàn giao."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "sent",
+    "role": "Lead",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "preview",
+    "role": "Lead",
+    "text": "**Kết luận: giữ nguyên phần lớn luồng giao việc, cần sửa 3 điểm nhỏ ở UI.** Hai bàn giao mới (luong-giao-viec, doi-chieu-ho-so) đều đạt kiểm tra, sau khi tôi loại hoặc hạ nhãn vài chi tiết (mục 4). Phát hiện mới không đảo kết luận của lần trước. Toàn bộ chỉ là đề xuất UI, không có đề xuất sửa mã hay backend.\n\n## 1. Ba điểm sửa UI (theo mức ảnh hưởng)\n\n**Điểm 1. Gây hiểu sai · Màn 01 \"Chờ bạn duyệt kế hoạch\"** (từ vai luong-giao-viec)\n- **Thao tác vướng:** bấm `k` để chọn API key tính phí. Dòng mô tả đổi, nhưng nút duyệt giữ nguyên nhãn dù lệnh bên dưới đã chuyển sang tính phí.\n- **Tác động:** người giao việc có thể duyệt chạy tốn tiền mà không để ý. Rủi ro được giảm phần nào vì dòng \"Thanh toán qua API key Anthropic theo mức sử dụng.\" nằm ngay trên nút.\n- **Căn cứ:** giao-dien.tsx, nhánh `awaitingPlan` (biến `paid`, nút phím `a`). Nhãn: SUY RA TỪ MÃ.\n- **Thay đổi nhỏ nhất:** khi đã chọn API key, đổi nhãn nút thành \"Duyệt và chạy bằng API key (tính phí)\".\n\n**Điểm 2. Tốn thao tác · Màn 05 và 08, đường từ kết luận tới agent** (từ báo cáo trước, được doi-chieu-ho-so xác nhận)\n- **Thao tác vướng:** từ \"tổng 37\" phải bấm `t`, chọn agent, rồi đọc. Không có lối đi theo từng kết luận. Sau khi duyệt, màn 08 chỉ có \"t: Xem chi tiết\", trong khi màn 05 cùng phím đó ghi \"Xem ai được giao gì và trả lời gì\".\n- **Tác động:** người giao việc khó kiểm một kết luận. Chi tiết xem mục 3.\n- **Căn cứ:** màn 05 chỉ có một nút chung, màn 08 chỉ có \"t: Xem chi tiết\" [ĐÃ THẤY 05, 08]. Nhánh giao việc không có màn \"Xem đóng góp theo kết luận\" như nhánh `research` [SUY RA TỪ MÃ].\n- **Thay đổi nhỏ nhất:** dưới báo cáo thêm một nút cho mỗi agent (tên kèm trạng thái nhận), mở thẳng chi tiết agent đó. Ở màn 08 đổi nhãn `t` thành cùng chữ với màn 05.\n\n**Điểm 3. Tốn thao tác · Màn 05 \"Kết quả cuối\" chờ duyệt** (từ báo cáo trước và luong-giao-viec)\n- **Thao tác vướng:** đây là màn người dùng cần quyết định nhất, nhưng dòng trạng thái và ba nút nằm dưới toàn văn báo cáo. Ở các màn khác, trạng thái nằm đầu màn.\n- **Tác động:** báo cáo 05 khoảng 23 dòng nên còn vừa pane 32 hàng. Báo cáo dài hơn sẽ đẩy dòng \"Chờ bạn duyệt kết quả\" và các nút ra khỏi tầm nhìn.\n- **Căn cứ:** vị trí dòng trạng thái [ĐÃ THẤY 05]. Việc báo cáo dài sẽ bị đẩy xuống là [SUY RA TỪ MÃ].\n- **Thay đổi nhỏ nhất:** đổi tiêu đề thành \"Kết quả cuối · Chờ bạn duyệt kết quả\", hoặc đưa dòng trạng thái lên trước báo cáo.\n\n## 2. Truy vết \"tổng 37\": hai vấn đề riêng\n\n**(a) Thiếu đường xem trực tiếp trong UI.**\n- Màn kết quả không có nút theo từng kết luận. Chỉ có đường agent → kết luận (trong màn chi tiết agent).\n- Đây là vấn đề điều hướng, tồn tại kể cả khi dữ liệu đầy đủ.\n- Nhãn: ĐÃ THẤY cho việc màn 05 và 08 không có điều khiển theo kết luận. SUY RA TỪ MÃ cho việc nhánh giao việc không có màn đóng góp theo kết luận.\n- Đề xuất: điểm 2.\n\n**(b) Thiếu dữ liệu đóng góp.**\n- Khối \"Phần được dùng trong kết quả\" dùng `contributions`. Nếu rỗng thì dùng các dòng báo cáo bắt đầu bằng tên tệp (`kho-a.txt:`).\n- Báo cáo 05 bắt đầu bằng \"Kho A:\", nên nhiều khả năng không khớp và rơi về câu \"Chưa lưu liên kết từ lời trả này đến một kết luận.\" Nhãn: SUY RA TỪ MÃ.\n- Chưa có bằng chứng phiên chạy: chưa mở được màn chi tiết agent (màn 07) và không xem được `contributions`, vì `session_bridge.py` không có trong đầu vào.\n- Phía UI chỉ đề xuất hai việc:\n  1. Giữ nguyên câu trung thực hiện có, không thay bằng suy đoán.\n  2. Bước kiểm trong lab: sau một lần chạy hai kho, mở chi tiết agent kho A và kho B, chụp màn 07 để biết rơi vào nhánh nào trong ba nhánh hiển thị.\n- Nếu rơi vào câu \"Chưa lưu liên kết…\", đó là vấn đề dữ liệu cần ghi nhận riêng. UI không nên che nó.\n\n## 3. Kết quả kiểm từng bàn giao\n\nTôi đối chiếu từng trích dẫn với ba tệp gốc. Các điểm do tôi tự kiểm được gắn nhãn \"trưởng nhóm tự kiểm\".\n\n**luong-giao-viec: ĐẠT.**\n- Là phát hiện thực, có màn hoặc thành phần, căn cứ và nhãn.\n- Các trích từ màn 01, 03, 05, 06, 08 và các số liệu (13+24=37, 4+6=10, ngân sách 3 lượt) đều khớp tệp gốc.\n- Không loại phát hiện nào. Ha"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "final",
+    "role": "Lead",
+    "text": "Kết quả cuối · Chờ bạn duyệt kết quả"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "contribution",
+    "role": "luong-giao-viec",
+    "text": "{\"reply_excerpt\": \"Có thể duyệt tốn tiền mà không nhận ra.\", \"report_excerpt\": \"nút duyệt giữ nguyên nhãn dù lệnh bên dưới đã chuyển sang tính phí\", \"role\": \"luong-giao-viec\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "contribution",
+    "role": "luong-giao-viec",
+    "text": "{\"reply_excerpt\": \"Màn 05 là nơi người dùng cần quyết định nhất mà trạng thái lại nằm cuối.\", \"report_excerpt\": \"dòng trạng thái và ba nút nằm dưới toàn văn báo cáo\", \"role\": \"luong-giao-viec\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "contribution",
+    "role": "luong-giao-viec",
+    "text": "{\"reply_excerpt\": \"Màn 01 lại hiện `[ Duyệt và chạy trong sandbox ]`, nổi bật hơn hẳn.\", \"report_excerpt\": \"bản chụp màn 01 có thể khác giao-dien.tsx hiện tại\", \"role\": \"luong-giao-viec\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "contribution",
+    "role": "doi-chieu-ho-so",
+    "text": "{\"reply_excerpt\": \"Màn kết quả (`delivered`, `accepted`) không có nút theo từng kết luận.\", \"report_excerpt\": \"Màn kết quả không có nút theo từng kết luận\", \"role\": \"doi-chieu-ho-so\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "contribution",
+    "role": "doi-chieu-ho-so",
+    "text": "{\"reply_excerpt\": \"không có màn 07 (chi tiết agent), và `contributions` do backend điền, không xem được ở đây\", \"report_excerpt\": \"chưa mở được màn chi tiết agent (màn 07) và không xem được `contributions`\", \"role\": \"doi-chieu-ho-so\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "contribution",
+    "role": "doi-chieu-ho-so",
+    "text": "{\"reply_excerpt\": \"nên không biết BLOCK nhắm vào độ phủ, lời văn hay chính đề xuất\", \"report_excerpt\": \"không biết BLOCK nhắm vào độ phủ, lời văn hay chính đề xuất\", \"role\": \"doi-chieu-ho-so\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 8,
+    "kind": "acceptance",
+    "role": "Chủ việc",
+    "text": "bccad1e917cca384119c4aa6aa07c30241b43f668d75fd52f49c10297d7a40d7"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "advisor",
+    "role": "gpt-6-luna",
+    "text": "{\"verdict\":\"PASS\",\"note\":\"Kế hoạch bám sát yêu cầu và dùng đúng các số đã cho. Hai agent được giao riêng từng quầy, với đầu vào và định dạng bàn giao rõ ràng. Trưởng nhóm kiểm tra phép tính, cộng tổng hai quầy và có tiêu chí nghiệm thu cụ thể: hai kết quả chính xác, tổng chung khớp, đầu ra là một câu tiếng Việt.\"}"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "plan-ready",
+    "role": "OneCrew",
+    "text": "Chờ bạn duyệt kế hoạch"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "approval",
+    "role": "Chủ việc",
+    "text": "75a548d066c130212aed292dd488dfb6302244f2e94fb62eb96b1a3565c38596"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "login",
+    "role": "OneCrew",
+    "text": "Mở login.command của lab trên Mac để đăng nhập Claude cho sandbox, rồi chọn Chạy lại trong /onecrew."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "previous-error",
+    "role": "OneCrew",
+    "text": "Mở login.command của lab trên Mac để đăng nhập Claude cho sandbox, rồi chọn Chạy lại trong /onecrew."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "retry",
+    "role": "Chủ việc",
+    "text": "75a548d066c130212aed292dd488dfb6302244f2e94fb62eb96b1a3565c38596"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "sandbox",
+    "role": "OneCrew",
+    "text": "Docker 214fbc79c561 · nguồn chỉ đọc"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "assignment",
+    "role": "dem-ve-sen",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-9.json#/handoffs/0"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "assignment",
+    "role": "dem-ve-truc",
+    "handoff": "research/mac-lab/lab-evidence/jobs/64c29979-4fbc-462d-951b-73fefaf10c11/rev-9.json#/handoffs/1"
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "sent",
+    "role": "dem-ve-sen",
+    "text": "Đã gửi lời giao tới sandbox."
+  },
+  {
+    "sid": "64c29979-4fbc-462d-951b-73fefaf10c11",
+    "rev": 9,
+    "kind": "sent",
+    "role": "dem-ve-truc",
+    "text": "Đã gửi lời giao tới sandbox."
+  }
+]

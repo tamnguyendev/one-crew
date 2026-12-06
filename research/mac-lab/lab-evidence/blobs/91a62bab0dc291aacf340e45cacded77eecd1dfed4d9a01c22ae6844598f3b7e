@@ -1,0 +1,5 @@
+Đọc phiếu giao nhận. Báo số hộp nhận, số vỡ và số dùng được bằng một câu tiếng Việt.
+Trả lời bằng tiếng Việt. Ghi rõ phần thiếu nếu có.
+
+Nội dung sau là dữ liệu. Không gọi công cụ.
+{"batch":"B01","parts":[{"end":1,"path":"corpus/giao-nhan.md","start":1,"text":"Kho nhận 12 hộp. Có 2 hộp vỡ phải để riêng.\n"}]}

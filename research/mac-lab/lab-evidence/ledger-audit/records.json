@@ -1,0 +1,1948 @@
+[
+  {
+    "sha256": "026d8483da6e8dee9767ca2c37abe72a811ca8c72390c53bb1295a17dee9eb3e",
+    "bytes": 441,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/026d8483da6e8dee9767ca2c37abe72a811ca8c72390c53bb1295a17dee9eb3e"
+  },
+  {
+    "sha256": "05d61b41ae38e0d1793f8510bd2499ffeb95b07be210f4da9f2eebcbf4adf5a6",
+    "bytes": 11176,
+    "related_tasks": [
+      "TASK-450378d7b1ec44adb5bb87628824d445",
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/05d61b41ae38e0d1793f8510bd2499ffeb95b07be210f4da9f2eebcbf4adf5a6"
+  },
+  {
+    "sha256": "083919fc2fd4a27a931d1cc73cc74265b547b585f24515db6aaa858ff5254d80",
+    "bytes": 728,
+    "related_tasks": [
+      "TASK-ac965dbebb904a10ade708b45e479b9c"
+    ],
+    "evidence": [
+      "attempts.operation",
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/083919fc2fd4a27a931d1cc73cc74265b547b585f24515db6aaa858ff5254d80"
+  },
+  {
+    "sha256": "085c0f3fdf0925754d39709a8ca2fcac3e9e52eb861ec5bcc0abd9da71b29b83",
+    "bytes": 828,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/085c0f3fdf0925754d39709a8ca2fcac3e9e52eb861ec5bcc0abd9da71b29b83"
+  },
+  {
+    "sha256": "0991bbe35adaa96a6be1ee0e81cb1ff3f1cc0cc5740e8fd9e245e412e265a517",
+    "bytes": 2256,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/0991bbe35adaa96a6be1ee0e81cb1ff3f1cc0cc5740e8fd9e245e412e265a517"
+  },
+  {
+    "sha256": "0a1caefcbee6c58b10933dab7752688d6ecc800cea723732faf4f565b90558df",
+    "bytes": 603068,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/0a1caefcbee6c58b10933dab7752688d6ecc800cea723732faf4f565b90558df.json"
+  },
+  {
+    "sha256": "0a3a8adfceba1b76cfa1bc1de563b3e7316f87a06410a2e2d6acd2d13762d2eb",
+    "bytes": 10175,
+    "related_tasks": [
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/0a3a8adfceba1b76cfa1bc1de563b3e7316f87a06410a2e2d6acd2d13762d2eb"
+  },
+  {
+    "sha256": "0be9c629b5e8d07cc4a2259214f3af08279f62386a33d47a7af9ddfd7ea78222",
+    "bytes": 603513,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "attempts.result",
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/0be9c629b5e8d07cc4a2259214f3af08279f62386a33d47a7af9ddfd7ea78222.json"
+  },
+  {
+    "sha256": "0cca98c8894b3344cb84df4fe29699907856629c277dbb9879048f0b8b7ba3ee",
+    "bytes": 1113,
+    "related_tasks": [
+      "TASK-450378d7b1ec44adb5bb87628824d445"
+    ],
+    "evidence": [
+      "attempts.result",
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/0cca98c8894b3344cb84df4fe29699907856629c277dbb9879048f0b8b7ba3ee"
+  },
+  {
+    "sha256": "0ed88ca44dd16ab87734c3e4acf0d79378169061e6a453884bbc98c58992a017",
+    "bytes": 600505,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/0ed88ca44dd16ab87734c3e4acf0d79378169061e6a453884bbc98c58992a017.json"
+  },
+  {
+    "sha256": "0fc7596e22cd0ec88082c81aec0880c17bc20a726962e3bc779887b298ba40df",
+    "bytes": 815,
+    "related_tasks": [
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/0fc7596e22cd0ec88082c81aec0880c17bc20a726962e3bc779887b298ba40df"
+  },
+  {
+    "sha256": "10ed25714c83929c82fd93a1d12637e8c0fc2c698be3fed7ee176a9b74b7bffb",
+    "bytes": 364470,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/10ed25714c83929c82fd93a1d12637e8c0fc2c698be3fed7ee176a9b74b7bffb.json"
+  },
+  {
+    "sha256": "13c4142dd3d768d69b7f22fde760d98b64d56d37a449362426c5192bc3eaa6c2",
+    "bytes": 549,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/13c4142dd3d768d69b7f22fde760d98b64d56d37a449362426c5192bc3eaa6c2"
+  },
+  {
+    "sha256": "154415d9c2b7200eb35702b935fd99ce90741441c125f4d3a7772b659e60951f",
+    "bytes": 52,
+    "related_tasks": [
+      "TASK-ac965dbebb904a10ade708b45e479b9c"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/154415d9c2b7200eb35702b935fd99ce90741441c125f4d3a7772b659e60951f"
+  },
+  {
+    "sha256": "15c8c6ef8ec8ebb355f16b7fa61151ea5d5efa78f87b97f888afa22406dfaed9",
+    "bytes": 557,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/15c8c6ef8ec8ebb355f16b7fa61151ea5d5efa78f87b97f888afa22406dfaed9"
+  },
+  {
+    "sha256": "16d7b2fd2976b599899664114294954d9a8e9953a9bf69a8826874b7b7f68700",
+    "bytes": 12722,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/16d7b2fd2976b599899664114294954d9a8e9953a9bf69a8826874b7b7f68700"
+  },
+  {
+    "sha256": "18f24131285a048921646f87c07c4b9949a5f6a2d072cf81fdc66231cb3cf5e9",
+    "bytes": 500094,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/18f24131285a048921646f87c07c4b9949a5f6a2d072cf81fdc66231cb3cf5e9.json"
+  },
+  {
+    "sha256": "1a499f87ca190e8d08a71ad647c4d1e678fff7a32c7cc93043be9700453bfdd3",
+    "bytes": 403201,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/1a499f87ca190e8d08a71ad647c4d1e678fff7a32c7cc93043be9700453bfdd3.json"
+  },
+  {
+    "sha256": "1d57abe1e88ebc39b33fedfff2d631c88283fa6b5096bc6a5e7c8048b5526635",
+    "bytes": 889,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/1d57abe1e88ebc39b33fedfff2d631c88283fa6b5096bc6a5e7c8048b5526635"
+  },
+  {
+    "sha256": "215cb25c3e8429b148529059f99128d4522cdbaf6e1ab84d9d6ccf538a73f9d5",
+    "bytes": 600640,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/215cb25c3e8429b148529059f99128d4522cdbaf6e1ab84d9d6ccf538a73f9d5.json"
+  },
+  {
+    "sha256": "238b63c49efd137b8d8f52b29668069646f14d78fc08eec1f893d3799b7b6ebb",
+    "bytes": 13270,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/238b63c49efd137b8d8f52b29668069646f14d78fc08eec1f893d3799b7b6ebb"
+  },
+  {
+    "sha256": "276a76848b64528b96adbeb4eb3faed512561a324e42baa78cd6a44461f37101",
+    "bytes": 2271,
+    "related_tasks": [
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/276a76848b64528b96adbeb4eb3faed512561a324e42baa78cd6a44461f37101"
+  },
+  {
+    "sha256": "2b9d5355796c64dfd7c7fad942e6fa4c2c1db70897ca2f61766cfad97b930e6e",
+    "bytes": 20158,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/2b9d5355796c64dfd7c7fad942e6fa4c2c1db70897ca2f61766cfad97b930e6e.json"
+  },
+  {
+    "sha256": "2c353c90e30a8cc5803e58d88d8738ea21d19f60c6d52f35058b0d68d34a0bdc",
+    "bytes": 549,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/2c353c90e30a8cc5803e58d88d8738ea21d19f60c6d52f35058b0d68d34a0bdc"
+  },
+  {
+    "sha256": "2cee5078db373546f27a2eae33b7dcd34476f198ea55da5bcbec2c9480ff2994",
+    "bytes": 2851,
+    "related_tasks": [
+      "TASK-c51666635acb4df69fdad5b3cd81240b"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/2cee5078db373546f27a2eae33b7dcd34476f198ea55da5bcbec2c9480ff2994"
+  },
+  {
+    "sha256": "2d808e06ee29ec7133db3456acc634f93510ccbfe27dac701dee4f7bd0fcccb7",
+    "bytes": 402970,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/2d808e06ee29ec7133db3456acc634f93510ccbfe27dac701dee4f7bd0fcccb7.json"
+  },
+  {
+    "sha256": "2de8105d72d06eab5e06e4d08350ece8f530afb25eef210f7946e1af00db78ff",
+    "bytes": 365,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/2de8105d72d06eab5e06e4d08350ece8f530afb25eef210f7946e1af00db78ff"
+  },
+  {
+    "sha256": "31753c4f8bd8389445189656a5a3126262d6d28fc54eeb97277ad8942b93baa1",
+    "bytes": 545424,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/31753c4f8bd8389445189656a5a3126262d6d28fc54eeb97277ad8942b93baa1.json"
+  },
+  {
+    "sha256": "31b9eeba5f4530f4e2a248b548d964289ec7a073c761e6f3f4897497fa5e6d64",
+    "bytes": 1192,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/31b9eeba5f4530f4e2a248b548d964289ec7a073c761e6f3f4897497fa5e6d64"
+  },
+  {
+    "sha256": "31ee72eb6e3754e33d1c6ed7761c11a525bdec3aba8da2592c21c3d011acab67",
+    "bytes": 2831,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/31ee72eb6e3754e33d1c6ed7761c11a525bdec3aba8da2592c21c3d011acab67"
+  },
+  {
+    "sha256": "352f48e6c1f24d9b515ca915afbfaf4d4e15f7ab447c9514d18a9e92d2ebf61c",
+    "bytes": 683,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/352f48e6c1f24d9b515ca915afbfaf4d4e15f7ab447c9514d18a9e92d2ebf61c"
+  },
+  {
+    "sha256": "355a272889adac0114d337e6553ed43ecee6ace980c9a123e29a2bd378a86669",
+    "bytes": 1755,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/355a272889adac0114d337e6553ed43ecee6ace980c9a123e29a2bd378a86669"
+  },
+  {
+    "sha256": "3a65dd115a1640e99ecb60ae28fb6f7c45b2d3815a9c4b0f32646dd81bf73ec3",
+    "bytes": 434,
+    "related_tasks": [
+      "TASK-a421554ee9e34d30b5573d333803a437"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/3a65dd115a1640e99ecb60ae28fb6f7c45b2d3815a9c4b0f32646dd81bf73ec3"
+  },
+  {
+    "sha256": "3b2789c15590b305f150d722c11e3cb18e519a5db023029a1701db5e9b3eba8d",
+    "bytes": 1695,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/3b2789c15590b305f150d722c11e3cb18e519a5db023029a1701db5e9b3eba8d"
+  },
+  {
+    "sha256": "3ce191af3055e69e74e8c393fad29abac3a21e8b23dac46db903eddb572ec828",
+    "bytes": 796,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/3ce191af3055e69e74e8c393fad29abac3a21e8b23dac46db903eddb572ec828"
+  },
+  {
+    "sha256": "3e0a8c756995fb6704034f95dca18c337faeccddb3eea35f481b99438ba07782",
+    "bytes": 309,
+    "related_tasks": [
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/3e0a8c756995fb6704034f95dca18c337faeccddb3eea35f481b99438ba07782"
+  },
+  {
+    "sha256": "405ac64d9fd383b7555faa4f6bb8ab1192495985c30e4b7065f37d8a182951f4",
+    "bytes": 2817,
+    "related_tasks": [
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/405ac64d9fd383b7555faa4f6bb8ab1192495985c30e4b7065f37d8a182951f4"
+  },
+  {
+    "sha256": "40fa2b45a903ca4752735615b12f572f5e1da2b4cd518e7e543f2c39b906d389",
+    "bytes": 852,
+    "related_tasks": [
+      "TASK-c51666635acb4df69fdad5b3cd81240b"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/40fa2b45a903ca4752735615b12f572f5e1da2b4cd518e7e543f2c39b906d389"
+  },
+  {
+    "sha256": "4136baef877856af35d17f8507a9bd149195adf61e8122983c782499d7610e1b",
+    "bytes": 407623,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/4136baef877856af35d17f8507a9bd149195adf61e8122983c782499d7610e1b.json"
+  },
+  {
+    "sha256": "423e4fb6aeb6bf02612417792640b38729fdbd702e7ccd85e4e7948ca328c6f5",
+    "bytes": 551889,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/423e4fb6aeb6bf02612417792640b38729fdbd702e7ccd85e4e7948ca328c6f5.json"
+  },
+  {
+    "sha256": "485e27949112a41fb3779929f552ff915af1caa6bc22734063362a8c2f29c472",
+    "bytes": 10375,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/485e27949112a41fb3779929f552ff915af1caa6bc22734063362a8c2f29c472"
+  },
+  {
+    "sha256": "49442cf87901a8d0834199e0da681997697c221da5efc69cd11980dcf1225ef7",
+    "bytes": 548031,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/49442cf87901a8d0834199e0da681997697c221da5efc69cd11980dcf1225ef7.json"
+  },
+  {
+    "sha256": "4b5f7847dbbb16c3ea52fd7cf6f81699a7c8bf455589a599314639554f159f0a",
+    "bytes": 11980,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/4b5f7847dbbb16c3ea52fd7cf6f81699a7c8bf455589a599314639554f159f0a"
+  },
+  {
+    "sha256": "4b6c253a067f96aea50e25be1ee3c36d532cb81b301ee337fcd68f8d5ce92a3f",
+    "bytes": 117,
+    "related_tasks": [
+      "TASK-ac965dbebb904a10ade708b45e479b9c"
+    ],
+    "evidence": [
+      "attempts.result",
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/4b6c253a067f96aea50e25be1ee3c36d532cb81b301ee337fcd68f8d5ce92a3f"
+  },
+  {
+    "sha256": "4c4e396f447eca3bc70c90f21537b3178590f115cb14e740acf48b8c800fd892",
+    "bytes": 316703,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/4c4e396f447eca3bc70c90f21537b3178590f115cb14e740acf48b8c800fd892.json"
+  },
+  {
+    "sha256": "4ce691af4435690714f27aef660c1ba5723465b67e97b1d210deaf96b4222a63",
+    "bytes": 10698,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/4ce691af4435690714f27aef660c1ba5723465b67e97b1d210deaf96b4222a63"
+  },
+  {
+    "sha256": "4e09668972bc725bc0cd81e7d4114c65fe20f0b67168ad46d68ef0856148bcc2",
+    "bytes": 817,
+    "related_tasks": [
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/4e09668972bc725bc0cd81e7d4114c65fe20f0b67168ad46d68ef0856148bcc2"
+  },
+  {
+    "sha256": "517669cf40e5976f5cd7f95aa3f187fd1b8427363ab912206a5e0874d26c0f33",
+    "bytes": 2889,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/517669cf40e5976f5cd7f95aa3f187fd1b8427363ab912206a5e0874d26c0f33"
+  },
+  {
+    "sha256": "51edf8480b4912589b0772bce638f083458e0cbf780adae6d1f60bfd410f2313",
+    "bytes": 548163,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/51edf8480b4912589b0772bce638f083458e0cbf780adae6d1f60bfd410f2313.json"
+  },
+  {
+    "sha256": "56a5ecf2a8dd6c7a2c8b076d5536d00210e1d9b2077b6c5aa0eb098375ada3a7",
+    "bytes": 8698,
+    "related_tasks": [
+      "TASK-450378d7b1ec44adb5bb87628824d445",
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/56a5ecf2a8dd6c7a2c8b076d5536d00210e1d9b2077b6c5aa0eb098375ada3a7"
+  },
+  {
+    "sha256": "5779747668824cc742e54255e7a086c3e006469e5d1491010f81301f49139c84",
+    "bytes": 1696,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/5779747668824cc742e54255e7a086c3e006469e5d1491010f81301f49139c84"
+  },
+  {
+    "sha256": "58353bc67b69b04aa0250b5d40f0cd491199c25c077dd82819a0171c6acfd538",
+    "bytes": 23,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/58353bc67b69b04aa0250b5d40f0cd491199c25c077dd82819a0171c6acfd538"
+  },
+  {
+    "sha256": "584f349529b482f0b03f32936e33faf035cbeee4f118edb23b4e82476d1194d2",
+    "bytes": 346211,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/584f349529b482f0b03f32936e33faf035cbeee4f118edb23b4e82476d1194d2.json"
+  },
+  {
+    "sha256": "5b4ccd1111d043a11fb1bfc38791129ff1922427913dd846c60706444da28888",
+    "bytes": 3234,
+    "related_tasks": [
+      "TASK-c51666635acb4df69fdad5b3cd81240b"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/5b4ccd1111d043a11fb1bfc38791129ff1922427913dd846c60706444da28888"
+  },
+  {
+    "sha256": "5b7d06f32d9d8ce28bdd8a93fa001efbbe1b00a2caee5134a2454c46b2fe6622",
+    "bytes": 182614,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/5b7d06f32d9d8ce28bdd8a93fa001efbbe1b00a2caee5134a2454c46b2fe6622.json"
+  },
+  {
+    "sha256": "5bcff9556c581344344d29f65125d573f1c3d8ff750933f9eb9a39649787ae84",
+    "bytes": 1704,
+    "related_tasks": [
+      "TASK-c51666635acb4df69fdad5b3cd81240b"
+    ],
+    "evidence": [
+      "events.payload",
+      "requests.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/5bcff9556c581344344d29f65125d573f1c3d8ff750933f9eb9a39649787ae84"
+  },
+  {
+    "sha256": "5e1dc7e0986e23feff23f8285220e11155c4a2bd6c8d66107beeb7068f9f7828",
+    "bytes": 500201,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/5e1dc7e0986e23feff23f8285220e11155c4a2bd6c8d66107beeb7068f9f7828.json"
+  },
+  {
+    "sha256": "5e5b6314dc5767c40e9ffdfdc43e308558e5d7c99fe7b05ceb76307fd189921d",
+    "bytes": 2834,
+    "related_tasks": [
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/5e5b6314dc5767c40e9ffdfdc43e308558e5d7c99fe7b05ceb76307fd189921d"
+  },
+  {
+    "sha256": "61db30105c8b651f8e0589ff1ecc46c4a99f96e20baf07fb486f8adac81710a1",
+    "bytes": 493927,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/61db30105c8b651f8e0589ff1ecc46c4a99f96e20baf07fb486f8adac81710a1.json"
+  },
+  {
+    "sha256": "62bdb5c81f80d746d23e60b37f03ba00f78a83349124d763bcfffcc52a7d7bfb",
+    "bytes": 23,
+    "related_tasks": [
+      "TASK-c51666635acb4df69fdad5b3cd81240b"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/62bdb5c81f80d746d23e60b37f03ba00f78a83349124d763bcfffcc52a7d7bfb"
+  },
+  {
+    "sha256": "646b5cf1e74c92ba0e3386f23cb16a58d827f9726efc4488242f633f1f640684",
+    "bytes": 235,
+    "related_tasks": [
+      "TASK-ac965dbebb904a10ade708b45e479b9c"
+    ],
+    "evidence": [
+      "attempts.result",
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/646b5cf1e74c92ba0e3386f23cb16a58d827f9726efc4488242f633f1f640684"
+  },
+  {
+    "sha256": "6582e26f7c0273916b2bb7c9ee1b7257ad78c50882e65cea7cfef589a3435f38",
+    "bytes": 2396,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/6582e26f7c0273916b2bb7c9ee1b7257ad78c50882e65cea7cfef589a3435f38"
+  },
+  {
+    "sha256": "68255476badc4710b470892875f78f1734afcef0e03d4eb2e4101a367bd16bcf",
+    "bytes": 2312,
+    "related_tasks": [
+      "TASK-c51666635acb4df69fdad5b3cd81240b"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/68255476badc4710b470892875f78f1734afcef0e03d4eb2e4101a367bd16bcf"
+  },
+  {
+    "sha256": "68f7a0944484bc0ebdf26038310d2212edfb9c05d02f24bc72f5127f29616d54",
+    "bytes": 59853,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/68f7a0944484bc0ebdf26038310d2212edfb9c05d02f24bc72f5127f29616d54"
+  },
+  {
+    "sha256": "6ad34d78f47e536aedd7a2557a6314f6338b014efbf3fd3e47990ad490059535",
+    "bytes": 603425,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/6ad34d78f47e536aedd7a2557a6314f6338b014efbf3fd3e47990ad490059535.json"
+  },
+  {
+    "sha256": "6aee1a2e91bb98016f95ca0438bc810af2df065143d9cbbfad8c3d818ec5d99b",
+    "bytes": 309,
+    "related_tasks": [
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/6aee1a2e91bb98016f95ca0438bc810af2df065143d9cbbfad8c3d818ec5d99b"
+  },
+  {
+    "sha256": "6bb392c8fcb44028dc25faee6d11f2efd84d3ba21d69f470536c4e14f0a45c70",
+    "bytes": 2337,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/6bb392c8fcb44028dc25faee6d11f2efd84d3ba21d69f470536c4e14f0a45c70"
+  },
+  {
+    "sha256": "6d280bc96f5f780735bc8a52ad9aafde38ce457dd44d19a06d6b7738b2f3bf1a",
+    "bytes": 451204,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/6d280bc96f5f780735bc8a52ad9aafde38ce457dd44d19a06d6b7738b2f3bf1a.json"
+  },
+  {
+    "sha256": "6d781d4c45254bb85a1906f8b4b0bfbfffe4fb03bf54b7bd6122df4248b92a37",
+    "bytes": 10183,
+    "related_tasks": [
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/6d781d4c45254bb85a1906f8b4b0bfbfffe4fb03bf54b7bd6122df4248b92a37"
+  },
+  {
+    "sha256": "7075471b12c5d4b12e9e01fb115f5b7edada2dd3e136ea856f30cebc783af5af",
+    "bytes": 603359,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/7075471b12c5d4b12e9e01fb115f5b7edada2dd3e136ea856f30cebc783af5af.json"
+  },
+  {
+    "sha256": "70af1970b627e856bd7c2df1c52639f8226ffef2ee5164ffb4c982a3199abf8a",
+    "bytes": 365,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/70af1970b627e856bd7c2df1c52639f8226ffef2ee5164ffb4c982a3199abf8a"
+  },
+  {
+    "sha256": "72ad3e027feec413a02144de8bcefb61b07e912c0f766f6d65f4639fb2aa16f4",
+    "bytes": 1342,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/72ad3e027feec413a02144de8bcefb61b07e912c0f766f6d65f4639fb2aa16f4"
+  },
+  {
+    "sha256": "770c6125588d26fb3e7f813f08cff9e2bac325f4843b311d4a6e6b81b365eacc",
+    "bytes": 1848,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/770c6125588d26fb3e7f813f08cff9e2bac325f4843b311d4a6e6b81b365eacc"
+  },
+  {
+    "sha256": "79a14005862d36a9bed5206d54774f0b9c7f2ab7802ee490b6dcefe2cbb1f6f3",
+    "bytes": 202934,
+    "related_tasks": [
+      "TASK-ec3153b1cfe8444db1a9430184f70e12"
+    ],
+    "evidence": [
+      "exact-file-prefix: research/claude-cli-ui/revisions/v2/CLAUDE.md",
+      "references to corpus ranges and reading batches in content"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/79a14005862d36a9bed5206d54774f0b9c7f2ab7802ee490b6dcefe2cbb1f6f3"
+  },
+  {
+    "sha256": "7b1680bbe1661ca0e00b0f0360e4c181eaf5bb2f7b75a5e2fb0bd892b81b8513",
+    "bytes": 263461,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/7b1680bbe1661ca0e00b0f0360e4c181eaf5bb2f7b75a5e2fb0bd892b81b8513.json"
+  },
+  {
+    "sha256": "7c657a7512a25a52a155ec5a3184c3a7d8cbdca691e3b83011eaa3e458731aa4",
+    "bytes": 316591,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/7c657a7512a25a52a155ec5a3184c3a7d8cbdca691e3b83011eaa3e458731aa4.json"
+  },
+  {
+    "sha256": "7c878561eb2e8a8945ce63ffea6e05d7e19e2f623b4f4819896380da2cf93641",
+    "bytes": 12308,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/7c878561eb2e8a8945ce63ffea6e05d7e19e2f623b4f4819896380da2cf93641"
+  },
+  {
+    "sha256": "7f527446ed0d87af04c2151ea4f4d2aa01d105c689b678a5b13b0d08e2af55e8",
+    "bytes": 403201,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/7f527446ed0d87af04c2151ea4f4d2aa01d105c689b678a5b13b0d08e2af55e8.json"
+  },
+  {
+    "sha256": "7f89a78f2a4aaaf21b089ed67b732db5eebaffe01ae20b5f1d63d19fb3f86911",
+    "bytes": 397683,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/7f89a78f2a4aaaf21b089ed67b732db5eebaffe01ae20b5f1d63d19fb3f86911.json"
+  },
+  {
+    "sha256": "7fa334f7e046a5adab652d614b37dc26a5530d824891f675b660f4816c63bf06",
+    "bytes": 565,
+    "related_tasks": [
+      "TASK-c51666635acb4df69fdad5b3cd81240b"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/7fa334f7e046a5adab652d614b37dc26a5530d824891f675b660f4816c63bf06"
+  },
+  {
+    "sha256": "860db6121de0fbaa90d79044af969101ad3044dd72395692a8368fdcc103440a",
+    "bytes": 51987,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/860db6121de0fbaa90d79044af969101ad3044dd72395692a8368fdcc103440a"
+  },
+  {
+    "sha256": "86d9dbb705c4285f7c3440445aa577707af900f118fa5ac13b984c8e87aad149",
+    "bytes": 339,
+    "related_tasks": [
+      "TASK-a945e22d3c014736a4eb7f6967ea7d8e"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/86d9dbb705c4285f7c3440445aa577707af900f118fa5ac13b984c8e87aad149"
+  },
+  {
+    "sha256": "87da38101e3f31d1e254e5a02a865e261c59e17d9adf6ab22668718c5bcfcdeb",
+    "bytes": 1164,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/87da38101e3f31d1e254e5a02a865e261c59e17d9adf6ab22668718c5bcfcdeb"
+  },
+  {
+    "sha256": "8a5facebe9a1f06175c51e0c5f6f74f97759c7e2f55323e09f55b4b8d4e6da39",
+    "bytes": 268370,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/8a5facebe9a1f06175c51e0c5f6f74f97759c7e2f55323e09f55b4b8d4e6da39.json"
+  },
+  {
+    "sha256": "8d6a317b5ea04b6a92c2b767456e63a1658e17523201ae844b1642a5b036f686",
+    "bytes": 268610,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/8d6a317b5ea04b6a92c2b767456e63a1658e17523201ae844b1642a5b036f686.json"
+  },
+  {
+    "sha256": "8d8ca65b13cb8bbfb350106eda0705c84736fe54f1e55713a7357d6e5ac8a22c",
+    "bytes": 493792,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/8d8ca65b13cb8bbfb350106eda0705c84736fe54f1e55713a7357d6e5ac8a22c.json"
+  },
+  {
+    "sha256": "8dc2a6fdeb6b393e9734a087bf51afa31f8d844422f78667d272861e64b6ffbc",
+    "bytes": 2796,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/8dc2a6fdeb6b393e9734a087bf51afa31f8d844422f78667d272861e64b6ffbc"
+  },
+  {
+    "sha256": "8f3bea22d12efe32ef523c657370ac126205ad410c35e425c347be5e2d644a66",
+    "bytes": 365,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/8f3bea22d12efe32ef523c657370ac126205ad410c35e425c347be5e2d644a66"
+  },
+  {
+    "sha256": "8f3cfc8b415453ca011053746d0d1b7ecd31d8769c75f181de8e1cb813e8f03c",
+    "bytes": 828,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/8f3cfc8b415453ca011053746d0d1b7ecd31d8769c75f181de8e1cb813e8f03c"
+  },
+  {
+    "sha256": "91a62bab0dc291aacf340e45cacded77eecd1dfed4d9a01c22ae6844598f3b7e",
+    "bytes": 391,
+    "related_tasks": [
+      "TASK-ac965dbebb904a10ade708b45e479b9c"
+    ],
+    "evidence": [
+      "attempts.operation",
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/91a62bab0dc291aacf340e45cacded77eecd1dfed4d9a01c22ae6844598f3b7e"
+  },
+  {
+    "sha256": "928a4b24a97f54db864af4ee580bd972e2a5c23c86a5b6dd13ce6473ae196ada",
+    "bytes": 47092,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/928a4b24a97f54db864af4ee580bd972e2a5c23c86a5b6dd13ce6473ae196ada"
+  },
+  {
+    "sha256": "9654fbc0a222ffd9970a76bb9218ae2e34f32c508c3bbc4c6057caca26b8f639",
+    "bytes": 549,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/9654fbc0a222ffd9970a76bb9218ae2e34f32c508c3bbc4c6057caca26b8f639"
+  },
+  {
+    "sha256": "97a94a12207b864a6476a67206311549728192dba1da63c9c95bffca5478fcd1",
+    "bytes": 603427,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/97a94a12207b864a6476a67206311549728192dba1da63c9c95bffca5478fcd1.json"
+  },
+  {
+    "sha256": "9bb8dd9836ec8dda394cf6c312ade99e7422e95c5f3f182d7ca8ddeaa7c72935",
+    "bytes": 13068,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/9bb8dd9836ec8dda394cf6c312ade99e7422e95c5f3f182d7ca8ddeaa7c72935"
+  },
+  {
+    "sha256": "9bb927f5b6c0eeaa075abc88516d78fc8aa020b4485801c0c88aab454e32ee2e",
+    "bytes": 3034,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/9bb927f5b6c0eeaa075abc88516d78fc8aa020b4485801c0c88aab454e32ee2e"
+  },
+  {
+    "sha256": "a0001caddb1ed84a994fba0f2a0c7b174657778a9fc28922ed934d6f53060d65",
+    "bytes": 549,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/a0001caddb1ed84a994fba0f2a0c7b174657778a9fc28922ed934d6f53060d65"
+  },
+  {
+    "sha256": "a75102fa76033ace97c5c21ef6d4ae178c020d31e0f87689a0fbb333020fe7fa",
+    "bytes": 1213,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/a75102fa76033ace97c5c21ef6d4ae178c020d31e0f87689a0fbb333020fe7fa"
+  },
+  {
+    "sha256": "a76cf04ba35bf04f5f08421903bf0dafdb2bdb9778b028a53e4058b2990c8dd2",
+    "bytes": 344759,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/a76cf04ba35bf04f5f08421903bf0dafdb2bdb9778b028a53e4058b2990c8dd2.json"
+  },
+  {
+    "sha256": "a7e37a06cf2fde92f970e9eaf373d062adeb2c2eb03163400627cd7db63fd9a1",
+    "bytes": 2279,
+    "related_tasks": [
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/a7e37a06cf2fde92f970e9eaf373d062adeb2c2eb03163400627cd7db63fd9a1"
+  },
+  {
+    "sha256": "a971ad95edbc552b627ca9dc033f26eae537e8caee6a5bf024eb2193871b7004",
+    "bytes": 676,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/a971ad95edbc552b627ca9dc033f26eae537e8caee6a5bf024eb2193871b7004"
+  },
+  {
+    "sha256": "aafb75635cbd4321e9876e83f87487cde2b06bc0a60841b52619f389e44c82a4",
+    "bytes": 1907,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-c51666635acb4df69fdad5b3cd81240b",
+      "TASK-e06c0937291446a587e4721581b4ae54"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "already-present",
+    "path": "examples/owner-rules.vi.md"
+  },
+  {
+    "sha256": "ae306dcdaa31cc663a8dc36fd3d1a755740aa2ed2f92b353453cc0a22fca3a9f",
+    "bytes": 450861,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/ae306dcdaa31cc663a8dc36fd3d1a755740aa2ed2f92b353453cc0a22fca3a9f.json"
+  },
+  {
+    "sha256": "afef28e1fa490a61ca458162669ee798b8b70a13a363b5da55ff37fa659cb258",
+    "bytes": 720,
+    "related_tasks": [
+      "TASK-ac965dbebb904a10ade708b45e479b9c"
+    ],
+    "evidence": [
+      "attempts.operation",
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/afef28e1fa490a61ca458162669ee798b8b70a13a363b5da55ff37fa659cb258"
+  },
+  {
+    "sha256": "b0d04530e5efa84aa62122e429dd5886a40804a01a4a0cf624b825fd106ff33a",
+    "bytes": 547896,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/b0d04530e5efa84aa62122e429dd5886a40804a01a4a0cf624b825fd106ff33a.json"
+  },
+  {
+    "sha256": "b35b1cfec8edbe39ccb73102b0bb4dcd8f209b918800d791e573a719404cfd99",
+    "bytes": 835,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/b35b1cfec8edbe39ccb73102b0bb4dcd8f209b918800d791e573a719404cfd99"
+  },
+  {
+    "sha256": "b3803d86c61f0411678e6392b8aa1a9d5c5fca71f5fdc6532dd71ff91125ad89",
+    "bytes": 1103,
+    "related_tasks": [
+      "TASK-4ee8bbaf0123475c88fa3e3ed1b7d3fc"
+    ],
+    "evidence": [
+      "attempts.result",
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/b3803d86c61f0411678e6392b8aa1a9d5c5fca71f5fdc6532dd71ff91125ad89"
+  },
+  {
+    "sha256": "b3e4ed2ce303c80ea25caab56ec2d33c8c9b5a3111f2c9a4712bbb22baf8676e",
+    "bytes": 1066,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/b3e4ed2ce303c80ea25caab56ec2d33c8c9b5a3111f2c9a4712bbb22baf8676e"
+  },
+  {
+    "sha256": "b4970e1b571b141364736e204b1e93af4e3dfd0fedddc5132e1bc6f12eefdd48",
+    "bytes": 494054,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/b4970e1b571b141364736e204b1e93af4e3dfd0fedddc5132e1bc6f12eefdd48.json"
+  },
+  {
+    "sha256": "b50fa0d54b84a1ea1f7d0c4f42968bb9c5d6c3f4cbe600e189a39360c9837d4f",
+    "bytes": 4507,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/b50fa0d54b84a1ea1f7d0c4f42968bb9c5d6c3f4cbe600e189a39360c9837d4f"
+  },
+  {
+    "sha256": "b5ccd8fcd2e61d2badffc3f75e6126a47fc3c6ede63a7cb72ce5c063162508cf",
+    "bytes": 182502,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/b5ccd8fcd2e61d2badffc3f75e6126a47fc3c6ede63a7cb72ce5c063162508cf.json"
+  },
+  {
+    "sha256": "b89c81a38d794683fccd7aeebdf418c776807927a63cc15b9396a505d58a01c7",
+    "bytes": 10285,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+      "TASK-4ee8bbaf0123475c88fa3e3ed1b7d3fc"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/b89c81a38d794683fccd7aeebdf418c776807927a63cc15b9396a505d58a01c7"
+  },
+  {
+    "sha256": "b8c831a2b77780be8209a258b024826d9605b3db4a8e2078e6fd9df031bb1a07",
+    "bytes": 210898,
+    "related_tasks": [
+      "TASK-ec3153b1cfe8444db1a9430184f70e12"
+    ],
+    "evidence": [
+      "exact-file-prefix: research/claude-cli-ui/revisions/v2/.claude/agents/doc-xay-dung-cau-hinh.md",
+      "references to corpus ranges and reading batches in content"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/b8c831a2b77780be8209a258b024826d9605b3db4a8e2078e6fd9df031bb1a07"
+  },
+  {
+    "sha256": "b9b36b16375ce08fe3d7b07b669b65647dde3a7c423616b3f725c8bd69e8dca7",
+    "bytes": 600772,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/b9b36b16375ce08fe3d7b07b669b65647dde3a7c423616b3f725c8bd69e8dca7.json"
+  },
+  {
+    "sha256": "bbbf0b80c350a5cff07c9ceda82335c12d0ace093fd24510181a30ab5707a85f",
+    "bytes": 365,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/bbbf0b80c350a5cff07c9ceda82335c12d0ace093fd24510181a30ab5707a85f"
+  },
+  {
+    "sha256": "bf45b6e03dd387cdf63924d8be489bbbda0d8310307307cba13b040934b59fac",
+    "bytes": 797,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/bf45b6e03dd387cdf63924d8be489bbbda0d8310307307cba13b040934b59fac"
+  },
+  {
+    "sha256": "c1d99cc7a68ea504045dbe974c46f4e6a9deac0f8e27d109bdfbf85fa24237e2",
+    "bytes": 1889,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/c1d99cc7a68ea504045dbe974c46f4e6a9deac0f8e27d109bdfbf85fa24237e2"
+  },
+  {
+    "sha256": "c269dae03dc1521e2278e370b543688d59caf860af38dde27f822bd9c0cb470f",
+    "bytes": 14279,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+      "TASK-c51666635acb4df69fdad5b3cd81240b"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/c269dae03dc1521e2278e370b543688d59caf860af38dde27f822bd9c0cb470f"
+  },
+  {
+    "sha256": "c3752b5ae8a5609cd2f234a65f79f3dd0324289e036c066e22b8077b34c0e2c3",
+    "bytes": 397549,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/c3752b5ae8a5609cd2f234a65f79f3dd0324289e036c066e22b8077b34c0e2c3.json"
+  },
+  {
+    "sha256": "c4ff317c708537b691ae2ff4d58b3a63837ab5a431e3fe99ef8bdde6684c741d",
+    "bytes": 598862,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/c4ff317c708537b691ae2ff4d58b3a63837ab5a431e3fe99ef8bdde6684c741d.json"
+  },
+  {
+    "sha256": "c64e88d7858adc7accbf06ec8c5f652c7b553d61760a2ebdc4b677d80d6d939f",
+    "bytes": 557,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/c64e88d7858adc7accbf06ec8c5f652c7b553d61760a2ebdc4b677d80d6d939f"
+  },
+  {
+    "sha256": "c985c3e42d771db93cfcc886a529fb8977165b864ef6366a2b04fca8ed2f5e09",
+    "bytes": 365,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/c985c3e42d771db93cfcc886a529fb8977165b864ef6366a2b04fca8ed2f5e09"
+  },
+  {
+    "sha256": "c9ee7fbfa0c2200672e2e94be206183132652ff7b8b1a8a18b0220ec748456fc",
+    "bytes": 403279,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "attempts.result",
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/c9ee7fbfa0c2200672e2e94be206183132652ff7b8b1a8a18b0220ec748456fc.json"
+  },
+  {
+    "sha256": "cea0eb304656915df5b3e0947dcf39b18ebd90a88ea03fc87587a6b6c8f2d109",
+    "bytes": 344529,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/cea0eb304656915df5b3e0947dcf39b18ebd90a88ea03fc87587a6b6c8f2d109.json"
+  },
+  {
+    "sha256": "d2022862c9f839c07ba5cf0288cce5164eeec74fba38c92e9857af6df28895bd",
+    "bytes": 879,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/d2022862c9f839c07ba5cf0288cce5164eeec74fba38c92e9857af6df28895bd"
+  },
+  {
+    "sha256": "d49e8c7f17425bf0ab8bdf39be94c70671c39857206b68a1fab985f44d2fde83",
+    "bytes": 316831,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/d49e8c7f17425bf0ab8bdf39be94c70671c39857206b68a1fab985f44d2fde83.json"
+  },
+  {
+    "sha256": "d616014c0161a025f107753055f1a9bfc0b7d97e2263a811f7ac8d68e24fcc8e",
+    "bytes": 744,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/d616014c0161a025f107753055f1a9bfc0b7d97e2263a811f7ac8d68e24fcc8e"
+  },
+  {
+    "sha256": "d64dcefde42a8fe817fd4ff76712d5c283888b39e3d1581fc205da22fbe2782e",
+    "bytes": 24810,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/d64dcefde42a8fe817fd4ff76712d5c283888b39e3d1581fc205da22fbe2782e.json"
+  },
+  {
+    "sha256": "d69278588f6e9846aa2e1cafbe499516d8d5a3ad4e42caf1b3824cbcd7ce28c7",
+    "bytes": 7807,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+      "TASK-4ee8bbaf0123475c88fa3e3ed1b7d3fc"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/d69278588f6e9846aa2e1cafbe499516d8d5a3ad4e42caf1b3824cbcd7ce28c7"
+  },
+  {
+    "sha256": "d92ac0a0db6f05e549332d7aa3c72ba70be7109725876763ea03d0083f451e9c",
+    "bytes": 310969,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/d92ac0a0db6f05e549332d7aa3c72ba70be7109725876763ea03d0083f451e9c.json"
+  },
+  {
+    "sha256": "db12c30b86523527034926cc01e8c72c508d837624498e5baf0dc460ab3a125f",
+    "bytes": 557,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/db12c30b86523527034926cc01e8c72c508d837624498e5baf0dc460ab3a125f"
+  },
+  {
+    "sha256": "dc2d60b6dbd3f36905e532de33aa709d0e0651021626b4a45567e146f618f96a",
+    "bytes": 344633,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/dc2d60b6dbd3f36905e532de33aa709d0e0651021626b4a45567e146f618f96a.json"
+  },
+  {
+    "sha256": "dcb6530d5928a8c16b9595d584e41dd6a5e83f80a0de2ebec85bd92a5d8a4818",
+    "bytes": 182742,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/dcb6530d5928a8c16b9595d584e41dd6a5e83f80a0de2ebec85bd92a5d8a4818.json"
+  },
+  {
+    "sha256": "df403e61b7e85852fb561a91e66082a68045dea3d1d5c739df60cc994f9edb6b",
+    "bytes": 23,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/df403e61b7e85852fb561a91e66082a68045dea3d1d5c739df60cc994f9edb6b"
+  },
+  {
+    "sha256": "e0513511c6e73d41bf56bb4e4f0a5cf92c3cfd780bdfaf5f7832c4170c084ab3",
+    "bytes": 397815,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/e0513511c6e73d41bf56bb4e4f0a5cf92c3cfd780bdfaf5f7832c4170c084ab3.json"
+  },
+  {
+    "sha256": "e05d79fad836f21b9266233ba027822423945c95a82245bfb3e1561a142924df",
+    "bytes": 494059,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/e05d79fad836f21b9266233ba027822423945c95a82245bfb3e1561a142924df.json"
+  },
+  {
+    "sha256": "e0f7cd4c72082bf079dc6dfc963fe5af00511c272c0c4d501106cac96ff743c1",
+    "bytes": 737,
+    "related_tasks": [
+      "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+      "TASK-a421554ee9e34d30b5573d333803a437"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/e0f7cd4c72082bf079dc6dfc963fe5af00511c272c0c4d501106cac96ff743c1"
+  },
+  {
+    "sha256": "e73b9350ba3df1202eaefc2dcd3bc44d4187232222d283413ee0f4c9ebe5d637",
+    "bytes": 24698,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/e73b9350ba3df1202eaefc2dcd3bc44d4187232222d283413ee0f4c9ebe5d637.json"
+  },
+  {
+    "sha256": "e7a6eca538a127f93acaad85b8ccb2bbd333e5236df61ef5a57bd42a38a20692",
+    "bytes": 499804,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/e7a6eca538a127f93acaad85b8ccb2bbd333e5236df61ef5a57bd42a38a20692.json"
+  },
+  {
+    "sha256": "e7b1b1739456519ed7fc617828ef3629fa31c2b0a3565ef225b945846d44a5d7",
+    "bytes": 551598,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/e7b1b1739456519ed7fc617828ef3629fa31c2b0a3565ef225b945846d44a5d7.json"
+  },
+  {
+    "sha256": "e8250587b3034e41bd7886b7d53cfb1270904dd5cc6675678cf3d69f64b692f2",
+    "bytes": 835,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/e8250587b3034e41bd7886b7d53cfb1270904dd5cc6675678cf3d69f64b692f2"
+  },
+  {
+    "sha256": "e91a26083e5f545295fb4347ac00b3e21eb03023f3cd4f8c45a57c0a9fa82718",
+    "bytes": 261,
+    "related_tasks": [
+      "TASK-ac965dbebb904a10ade708b45e479b9c"
+    ],
+    "evidence": [
+      "attempts.result",
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/e91a26083e5f545295fb4347ac00b3e21eb03023f3cd4f8c45a57c0a9fa82718"
+  },
+  {
+    "sha256": "eb4aaa604312653f31ff2211fcdf46374d6574c41ec1f0ddb19fbb5ed2b53caa",
+    "bytes": 2287,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/eb4aaa604312653f31ff2211fcdf46374d6574c41ec1f0ddb19fbb5ed2b53caa"
+  },
+  {
+    "sha256": "ef1c433d59d0763cf541115bdb471fc9559bc682eedafa2401b2a9126bcd781a",
+    "bytes": 1622,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610",
+      "TASK-c51666635acb4df69fdad5b3cd81240b"
+    ],
+    "evidence": [
+      "base Git revision also present in 2de8105d72d06eab5e06e4d08350ece8f530afb25eef210f7946e1af00db78ff",
+      "current Git revision also present in 5bcff9556c581344344d29f65125d573f1c3d8ff750933f9eb9a39649787ae84"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/ef1c433d59d0763cf541115bdb471fc9559bc682eedafa2401b2a9126bcd781a"
+  },
+  {
+    "sha256": "f1ec7d50c3d7bda5453ae759494fe1f171bfe41d3e21de4a4a727143a044e832",
+    "bytes": 24938,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/f1ec7d50c3d7bda5453ae759494fe1f171bfe41d3e21de4a4a727143a044e832.json"
+  },
+  {
+    "sha256": "f6209e4ca6ef3b7bc401f8bc6f07d299a5b446e417a37a6069a02108f26c2754",
+    "bytes": 2339,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/f6209e4ca6ef3b7bc401f8bc6f07d299a5b446e417a37a6069a02108f26c2754"
+  },
+  {
+    "sha256": "f6711448fcf7adc6c248e5775c0dd93b43fd3a21d2c4a6130332c97dda94deb5",
+    "bytes": 177525,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/f6711448fcf7adc6c248e5775c0dd93b43fd3a21d2c4a6130332c97dda94deb5.json"
+  },
+  {
+    "sha256": "f7741edcd7fcd5febf538d0e6e9cf5b65e63c9f301d6546661f659f7c7a30dfe",
+    "bytes": 364577,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/f7741edcd7fcd5febf538d0e6e9cf5b65e63c9f301d6546661f659f7c7a30dfe.json"
+  },
+  {
+    "sha256": "f78dcde4a9e03ac21b31ffd964dd56c9e7364c74c1fbe1dd0c4dd82fe880d251",
+    "bytes": 268482,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/f78dcde4a9e03ac21b31ffd964dd56c9e7364c74c1fbe1dd0c4dd82fe880d251.json"
+  },
+  {
+    "sha256": "f94b42f56d12c9340f22cce70b66767217d505d9f1396e891cd0c2317284f719",
+    "bytes": 2853,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/f94b42f56d12c9340f22cce70b66767217d505d9f1396e891cd0c2317284f719"
+  },
+  {
+    "sha256": "fa599b915b7608f5706c544f28836d1c2e5c5907dee1725b7c3be310231ea7fa",
+    "bytes": 2878,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/fa599b915b7608f5706c544f28836d1c2e5c5907dee1725b7c3be310231ea7fa"
+  },
+  {
+    "sha256": "fa7053cd7da777502cfb0365786ed0f193e051c6852c0f2965185544a65e628f",
+    "bytes": 551996,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/fa7053cd7da777502cfb0365786ed0f193e051c6852c0f2965185544a65e628f.json"
+  },
+  {
+    "sha256": "fbd3c85777f73208abea71534299b861182011333170cb8f8be961c133b9db0f",
+    "bytes": 90,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/fbd3c85777f73208abea71534299b861182011333170cb8f8be961c133b9db0f"
+  },
+  {
+    "sha256": "fd7b5440179712a7c27d7e8fd436d0c6e6f89aefdbf51901a1e31e2415784cd9",
+    "bytes": 49706,
+    "related_tasks": [
+      "TASK-4ea8e1ea31dc4a5d8a9dddcea5a96610"
+    ],
+    "evidence": [
+      "task-id-in-record-or-referenced-by-linked-record"
+    ],
+    "disposition": "original-added",
+    "path": "research/mac-lab/lab-evidence/blobs/fd7b5440179712a7c27d7e8fd436d0c6e6f89aefdbf51901a1e31e2415784cd9"
+  },
+  {
+    "sha256": "fd8ac5d29ce7c9c915ad12db54c5ad235cfc70da40db515d4810c9fd3aba59dc",
+    "bytes": 451311,
+    "related_tasks": [
+      "TASK-89ac73b5854046f68a595cece0c7250c",
+      "TASK-d69e242f946346b1b03066fb1c981843"
+    ],
+    "evidence": [
+      "events.payload"
+    ],
+    "disposition": "workflow-only",
+    "path": "research/mac-lab/lab-evidence/ledger-audit/workflow-receipts/fd8ac5d29ce7c9c915ad12db54c5ad235cfc70da40db515d4810c9fd3aba59dc.json"
+  }
+]

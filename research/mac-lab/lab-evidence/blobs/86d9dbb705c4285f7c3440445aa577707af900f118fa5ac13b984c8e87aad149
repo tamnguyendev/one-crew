@@ -1,0 +1,1 @@
+{"kind":"precondition-receipt","plan":"lesson4-docker-pilot","plan_sha":"201572f09f58f72db7eec961e1544a180ef87702d087c37915bf658e24380f4e","results":[{"check":"ref_resolves","detail":"91dba681fb90e3cde4460030c6222bae93f64fe3 -> 91dba681fb90e3cde4460030c6222bae93f64fe3","id":"P1","ok":true,"why":"Đúng commit bài học."}],"revision":1}

@@ -1,0 +1,19 @@
+{
+ "answers": [
+  {
+   "id": "Q1",
+   "verdict": "ok",
+   "note": "Items, owned, outputs khớp revision one; delta rỗng, không có sources. Lời gõ: Docker cục bộ, OneCrew tạo plan, đẩy vào container. Do AI chọn: thí điểm chỉ đọc, executor A, khoá POSIX, dùng lại đăng nhập Max. Original kind unknown: chưa rõ provenance."
+  },
+  {
+   "id": "Q2",
+   "verdict": "ok",
+   "note": "Không quyết định nào trái R1–R7. Không có bản RELEASE (R1), không phải tính năng giao diện (R6), mọi quyết định có lựa chọn thay thế và chi phí."
+  },
+  {
+   "id": "Q3",
+   "verdict": "ok",
+   "note": "Thứ tự M1 kiểm thử, M2 soát độc lập, M3 chủ sở hữu xem thí điểm thật. Không có bước phát hành trước khi thử, không trái R1 hay R6."
+  }
+ ]
+}

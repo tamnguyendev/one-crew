@@ -1,0 +1,19 @@
+{
+ "answers": [
+  {
+   "id": "Q1",
+   "verdict": "objection",
+   "note": "Owned paths unchanged. Original goal provenance is unknown. I3 (Codex develops in Mac lab copy), I6 (lesson-1.1, pinned commit, two roles) and O4 (4/4, 49/49 targets) changed in unsourced revisions 2–4. These are AI-authored. The owner reply only asked for a proposal (D6). R5/R7 need approval."
+  },
+  {
+   "id": "Q2",
+   "verdict": "ok",
+   "note": "No rule is contradicted. D6 changes the approach (Codex does development), but it is framed as a proposal awaiting owner approval, which is what R7 requires. R1 and R6 do not apply: there is no release build and no UI feature."
+  },
+  {
+   "id": "Q3",
+   "verdict": "ok",
+   "note": "The order is M1 local tests, then M2 independent review, then M3 real pilot viewed by the owner. There is no release before the trial, so R1 is not violated."
+  }
+ ]
+}

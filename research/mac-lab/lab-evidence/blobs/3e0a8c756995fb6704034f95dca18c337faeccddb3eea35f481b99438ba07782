@@ -1,0 +1,1 @@
+{"kind":"precondition-receipt","plan":"plan-ns:runner-tong-hop-v1","plan_sha":"037b325c786aaf85ee7c301a4a2e418f6a3ac81dde2090a0dd9222b718c6df16","results":[{"check":"path_exists","detail":"onecrew/v2/docker_executor.py exists","id":"P1","ok":true,"why":"Cần bản pilot đã làm trong lab."}],"revision":2}

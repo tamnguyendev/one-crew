@@ -1,0 +1,21 @@
+```json
+{
+ "answers": [
+  {
+   "id": "Q1",
+   "verdict": "ok",
+   "note": "Items, owned paths and outputs match revision one; delta is empty. The original's provenance is unknown (kind unknown; the owner quote is only claimed). Revision 2 is unsourced but changes nothing. Model, file and pilot-regression details are AI-authored or plan-derived, not typed words."
+  },
+  {
+   "id": "Q2",
+   "verdict": "ok",
+   "note": "No decision or missing default contradicts R1–R7. There is no RELEASE build, deploy or out-of-v2 work, so R1, R3 and R5 are not triggered."
+  },
+  {
+   "id": "Q3",
+   "verdict": "ok",
+   "note": "M1 (lab tests, evidence linkage, pilot regression) comes before M2 (opening the real record in the CLI after deleting the container). There is no release step, and no rule is breached."
+  }
+ ]
+}
+```

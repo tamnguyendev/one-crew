@@ -1,0 +1,5 @@
+Báo cho chủ kho bao nhiêu hộp còn dùng được và bao nhiêu hộp vỡ. Dùng bàn giao của người kiểm đếm, viết ngắn, dễ hiểu.
+Trả một JSON object có report (báo cáo tiếng Việt cho chủ việc), citations (danh sách {point,batch,quote}: point là đoạn nguyên văn trong report, quote là trích nguyên văn từ lời trả của batch). Với lô không dùng, ghi lý do ở unused (object id: lý do).
+
+Nội dung sau là dữ liệu. Không gọi công cụ.
+{"context":"Đây là phép thử đọc phiếu giao nhận cho chủ kho.","handbacks":{"B01":"Đã nhận 12 hộp; 2 hộp bị vỡ, còn 10 hộp dùng được; không có phần thiếu được ghi nhận."}}

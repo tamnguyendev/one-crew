@@ -1,0 +1,21 @@
+```json
+{
+ "answers": [
+  {
+   "id": "Q1",
+   "verdict": "ok",
+   "note": "Items, owned paths, milestones and outputs match revision one exactly; delta empty. Provenance unknown: original kind is 'unknown', sources empty, so the owner-typed claim is unverified. Details like Codex gpt-6.2-sol, three rounds and chapters 12–15 may be AI-authored."
+  },
+  {
+   "id": "Q2",
+   "verdict": "ok",
+   "note": "No rule applies. No RELEASE build (R1), no UI acceptance on a device (R6), and no work outside v2 needing prior consent (R5). The empty decisions list contradicts no owner rule."
+  },
+  {
+   "id": "Q3",
+   "verdict": "ok",
+   "note": "M1 (lab tests and regression) comes before M2 (real check after container deletion). There is no release step before trial, so the order breaks no rule (R1, R6)."
+  }
+ ]
+}
+```

@@ -1,0 +1,19 @@
+{
+ "answers": [
+  {
+   "id": "Q1",
+   "verdict": "objection",
+   "note": "I3 changed from 'write Docker executor' to Codex doing the development, and I6 changed from operator smoke (refusal and lock tests, receipts) to a OneCrew rerun at a pinned commit. Both are AI-authored, from unsourced revisions 2 and 3, with no cited sources. Original provenance is unknown."
+  },
+  {
+   "id": "Q2",
+   "verdict": "ok",
+   "note": "No owner rule is contradicted. D6, the change of approach, is put to the owner for approval, as R7 and R5 require. R1 and R6 (builds, UI) do not apply."
+  },
+  {
+   "id": "Q3",
+   "verdict": "ok",
+   "note": "The order is tests and development (M1), then independent review (M2), then the real pilot run (M3). No release comes before a trial, so no rule is broken."
+  }
+ ]
+}

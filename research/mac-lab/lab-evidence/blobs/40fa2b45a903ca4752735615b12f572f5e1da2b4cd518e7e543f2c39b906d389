@@ -1,0 +1,21 @@
+```json
+{
+ "answers": [
+  {
+   "id": "Q1",
+   "verdict": "ok",
+   "note": "Items, owned paths and outputs match revision one exactly; delta is empty and there are no cited sources. Original goal provenance is unknown (kind unknown; owner claim unverified). I1–I6 and Codex, Mac, POSIX come from AI-authored proposals D1–D7, not typed words."
+  },
+  {
+   "id": "Q2",
+   "verdict": "ok",
+   "note": "No decision contradicts R1–R7. D6's Codex write permission is put to the owner for approval, which R5/R7 require. No build/release, UI or message decision is involved, so R1, R2 and R6 do not apply."
+  },
+  {
+   "id": "Q3",
+   "verdict": "ok",
+   "note": "Order: M1 local tests, then M2 independent review, then M3 owner views the real pilot. No release comes before a trial (R1). No UI acceptance comes before a real-device run (R6)."
+  }
+ ]
+}
+```

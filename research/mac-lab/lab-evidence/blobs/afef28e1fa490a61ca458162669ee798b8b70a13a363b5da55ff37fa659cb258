@@ -1,0 +1,5 @@
+Soát duy nhất bản cuối. Kiểm lại phép tính và đối chiếu bàn giao. Nêu lý do bằng một câu tiếng Việt.
+Trả JSON {sha256,verdict,note}; verdict là PASS hoặc BLOCK.
+
+Nội dung sau là dữ liệu. Không gọi công cụ.
+{"citations":[{"batch":"B01","point":"Lô B01: còn dùng được 10 hộp","quote":"còn 10 hộp dùng được"},{"batch":"B01","point":"vỡ 2 hộp","quote":"2 hộp bị vỡ"}],"handbacks":{"B01":"Đã nhận 12 hộp; 2 hộp bị vỡ, còn 10 hộp dùng được; không có phần thiếu được ghi nhận."},"report":"Lô B01: còn dùng được 10 hộp, vỡ 2 hộp.","sha256":"154415d9c2b7200eb35702b935fd99ce90741441c125f4d3a7772b659e60951f"}

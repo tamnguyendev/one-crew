@@ -1,0 +1,21 @@
+test_default_listing_is_stable (test_v2_local_docker.LocalDocker.test_default_listing_is_stable) ... ok
+test_dirty_source (test_v2_local_docker.LocalDocker.test_dirty_source) ... ok
+test_failed_removal_is_held (test_v2_local_docker.LocalDocker.test_failed_removal_is_held) ... ok
+test_handback_receipt_is_not_a_reply (test_v2_local_docker.LocalDocker.test_handback_receipt_is_not_a_reply) ... ok
+test_history_survives_removal_and_replay (test_v2_local_docker.LocalDocker.test_history_survives_removal_and_replay) ... ok
+test_interrupt_persists_partial_host_evidence_and_freezes_container (test_v2_local_docker.LocalDocker.test_interrupt_persists_partial_host_evidence_and_freezes_container) ... ok
+test_interrupted_model_keeps_its_transcript (test_v2_local_docker.LocalDocker.test_interrupted_model_keeps_its_transcript) ... ok
+test_lock_cross_process (test_v2_local_docker.LocalDocker.test_lock_cross_process) ... ok
+test_missing_subscription (test_v2_local_docker.LocalDocker.test_missing_subscription) ... ok
+test_other_container_is_never_removed (test_v2_local_docker.LocalDocker.test_other_container_is_never_removed) ... ok
+test_preserves_long_unmodified_foreground_report (test_v2_local_docker.LocalDocker.test_preserves_long_unmodified_foreground_report) ... ok
+test_reader_uses_host_stdout_excludes_other_sessions (test_v2_local_docker.LocalDocker.test_reader_uses_host_stdout_excludes_other_sessions) ... ok
+test_save_failure_prevents_deletion (test_v2_local_docker.LocalDocker.test_save_failure_prevents_deletion) ... ok
+test_stale (test_v2_local_docker.LocalDocker.test_stale) ... ok
+test_unapproved (test_v2_local_docker.LocalDocker.test_unapproved) ... ok
+test_wrong_commit (test_v2_local_docker.LocalDocker.test_wrong_commit) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 23.681s
+
+OK

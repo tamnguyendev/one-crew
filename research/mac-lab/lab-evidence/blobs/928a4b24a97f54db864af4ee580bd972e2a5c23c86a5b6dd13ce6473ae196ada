@@ -1,0 +1,1069 @@
+diff --git a/onecrew/locking_core.py b/onecrew/locking_core.py
+index bae47f9..d0dbfde 100644
+--- a/onecrew/locking_core.py
++++ b/onecrew/locking_core.py
+@@ -1,12 +1,25 @@
+ """The existing v1 stable-file controller lock, shared without workflow engines."""
+ from contextlib import contextmanager
++import errno
++import os
+ import time
+ from .ledger import LedgerError, key_field
+ 
+ @contextmanager
+ def task_lock(ledger, task_id, wait=0.0):
+     # Stable file: never unlink a lock while another process could have it open.
+-    import msvcrt
++    if os.name == 'nt':
++        import msvcrt
++        def acquire(fd):
++            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
++        def release(fd):
++            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
++    else:
++        import fcntl
++        def acquire(fd):
++            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
++        def release(fd):
++            fcntl.flock(fd, fcntl.LOCK_UN)
+     path = ledger.state_root / 'locks' / (key_field(task_id) + '.lock')
+     path.parent.mkdir(parents=True, exist_ok=True)
+     with path.open('a+b') as stream:
+@@ -21,13 +34,14 @@ def task_lock(ledger, task_id, wait=0.0):
+         deadline = time.monotonic() + wait
+         while True:
+             try:
+-                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
++                acquire(stream.fileno())
+                 break
+             except OSError as error:
++                if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK): raise
+                 if time.monotonic() >= deadline: raise LedgerError('A controller already owns this task.') from error
+                 time.sleep(0.05)
+         try:
+             yield
+         finally:
+             stream.seek(0)
+-            msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
++            release(stream.fileno())
+diff --git a/onecrew/v2/docker_executor.py b/onecrew/v2/docker_executor.py
+new file mode 100644
+index 0000000..fd572d5
+--- /dev/null
++++ b/onecrew/v2/docker_executor.py
+@@ -0,0 +1,660 @@
++"""Foreground local Docker pilot for the pinned, read-only Task 4 workload.
++
++OneCrew owns admission, the one-shot attempt, transcript export and cleanup.
++The profile is limited to the lesson, image and dedicated login reviewed by the owner.
++"""
++import datetime as dt
++import inspect
++import json
++import shutil
++from pathlib import Path
++import re
++import subprocess
++import tempfile
++import uuid
++
++from ..budget_core import current as current_budget
++from ..control_core import Control, migrate
++from ..ledger import LedgerError, canonical
++from ..locking_core import task_lock
++from ..snapshots import Snapshots
++from . import executors, plan, plan_binding
++
++GRANT = "docker_local:lesson4_readonly_v1"
++PIN = "91dba681fb90e3cde4460030c6222bae93f64fe3"
++IMAGE = "onecrew-local-lab:claude-2.1.331"
++IMAGE_ID = "sha256:e5e23a29103a8fda7891b35ba1aa8b964ce011abccd04d2ae42518dcf6a9a3ed"
++VOLUME = "onecrew-readonly-lab-claude-home"
++MODEL = "claude-opus-5-5"
++
++PROMPT = """Trong repo chỉ đọc /workspace, làm một lần kiểm chứng Task 4 của SPEC.md. Trả lời ngắn gọn bằng tiếng Việt.
++Là main, dùng công cụ Agent của chính phiên này để giao tuần tự cho hai role đã định nghĩa trong .claude/agents:
++1. Gọi executor đúng một lần. Giao việc kiểm tra trực tiếp repr(format_vnd(1000)) bằng Python và chạy riêng python3 -B -m unittest tests.test_money -v. Yêu cầu báo giá trị thực tế, số test, dòng Ran và OK/FAILED. Đợi lời trả.
++2. Chuyển một kết quả cụ thể của executor vào lời giao cho reviewer và ghi rõ đó là lời báo cần kiểm chứng. Gọi reviewer đúng một lần. Yêu cầu đối chiếu độc lập SPEC.md Task 4 với mã nguồn. Dùng git log và git show để kiểm tra diff của Task 4 trong tests/test_filter.py. Tự chạy python3 -B -m unittest discover -v và trả PASS hoặc FIX kèm commit Task 4, số test, dòng Ran và OK/FAILED. Đợi lời trả.
++3. Main tự chạy python3 -B -m unittest discover -v để đối chiếu rồi kết luận.
++Giữ nguyên nguồn và test. Chỉ dùng dữ liệu tạm của unittest. Không viết mã, commit, mở worktree, dùng web hoặc gọi vai khác. Ưu tiên chạy subagent foreground để nhận lời trả trước khi giao bước sau."""
++
++
++ROLES = {"executor", "reviewer"}
++RECEIPT = "This agent's report was delivered to you as a message from "
++
++
++def rows(path):
++    if not path.is_file():
++        return []
++    with path.open(encoding="utf-8") as stream:
++        return [json.loads(line) for line in stream if line.strip()]
++
++
++def blocks(row):
++    value = (row.get("message") or {}).get("content")
++    return value if isinstance(value, list) else []
++
++
++def message_text(value):
++    if isinstance(value, str):
++        return value
++    return "\n".join(
++        b["text"]
++        for b in value or []
++        if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)
++    )
++
++
++def history(records, session_id):
++    calls, by_agent, candidates = {}, {}, []
++    unexpected = 0
++    for order, row in enumerate(records):
++        if row.get("sessionId") != session_id or row.get("isSidechain"):
++            continue
++        tool_result = row.get("toolUseResult")
++        if not isinstance(tool_result, dict):
++            tool_result = {}
++        for b in blocks(row):
++            if not isinstance(b, dict):
++                continue
++            if (
++                row.get("type") == "assistant"
++                and b.get("type") == "tool_use"
++                and b.get("name") in ("Agent", "Task")
++            ):
++                args = b.get("input", {})
++                if args.get("subagent_type") in ROLES and b.get("id"):
++                    calls[b["id"]] = {
++                        "role": args["subagent_type"],
++                        "text": args.get("prompt", ""),
++                        "order": order,
++                        "at": row.get("timestamp"),
++                        "id": b["id"],
++                    }
++                else:
++                    unexpected += 1
++            if row.get("type") == "user" and b.get("type") == "tool_result" and b.get("tool_use_id") in calls:
++                key = b["tool_use_id"]
++                child = tool_result.get("agentId")
++                if child:
++                    by_agent.setdefault(child, set()).add(key)
++                    calls[key]["agent_id"] = child
++                if not b.get("is_error") and tool_result.get("status") == "completed":
++                    value = message_text(tool_result.get("content") or b.get("content"))
++                    value = re.sub(
++                        r"<tools-used-before-summary>[\s\S]*?</tools-used-before-summary>", "", value
++                    ).strip()
++                    candidates.append((order, row, key, child, row.get("uuid") or key, "tool_result", value))
++        att = row.get("attachment") or {}
++        origin = att.get("origin") or {}
++        if att.get("type") != "queued_command":
++            continue
++        if (
++            origin.get("kind") == "peer"
++            and origin.get("handback") is True
++            and origin.get("senderTaskId")
++            and origin.get("from") == origin["senderTaskId"]
++            and origin.get("handbackToolUseId")
++            and isinstance(origin.get("handbackReportText"), str)
++        ):
++            candidates.append(
++                (
++                    order,
++                    row,
++                    None,
++                    origin["senderTaskId"],
++                    origin["handbackToolUseId"],
++                    "peer_handback",
++                    origin["handbackReportText"],
++                )
++            )
++        if origin.get("kind") == "task-notification" and origin.get("producer") == "session-task":
++            raw = att.get("prompt") or ""
++            header, _, result = raw.partition("<result>")
++            call = re.search(r"<tool-use-id>([^<]+)</tool-use-id>", header)
++            agent = re.search(r"<task-id>([^<]+)</task-id>", header)
++            if call and agent and "<status>completed</status>" in header and "</result>" in result:
++                candidates.append(
++                    (
++                        order,
++                        row,
++                        call[1],
++                        agent[1],
++                        row.get("uuid"),
++                        "task_notification",
++                        result.rsplit("</result>", 1)[0].strip(),
++                    )
++                )
++
++    events = [
++        {
++            "order": c["order"],
++            "at": c["at"],
++            "direction": "assignment",
++            "from": "main",
++            "to": c["role"],
++            "agent_id": c.get("agent_id"),
++            "call_id": c["id"],
++            "source": "Agent.tool_use",
++            "source_id": c["id"],
++            "text": c["text"],
++        }
++        for c in calls.values()
++    ]
++    replies, seen, receipts = [], set(), []
++    for order, row, call_id, agent_id, source_id, source, text in candidates:
++        linked = by_agent.get(agent_id, set())
++        if call_id is None and len(linked) == 1:
++            call_id = next(iter(linked))
++        call = calls.get(call_id)
++        if not call or not text or (agent_id and call.get("agent_id") not in (None, agent_id)):
++            continue
++        if text.strip().startswith(RECEIPT) and "SubagentHandback call" in text:
++            receipts.append({"call_id": call_id, "source": source, "status": "delivery_receipt_only"})
++            continue
++        signature = (source, call_id, source_id or row.get("uuid") or order)
++        if signature in seen:
++            continue
++        seen.add(signature)
++        replies.append(
++            {
++                "order": order,
++                "at": row.get("timestamp"),
++                "direction": "reply",
++                "from": call["role"],
++                "to": "main",
++                "agent_id": agent_id or call.get("agent_id"),
++                "call_id": call_id,
++                "source_id": source_id,
++                "source": source,
++                "text": text,
++            }
++        )
++    # Native handbacks are authoritative. A completion notification can mirror the same body.
++    peer_texts = {(r["call_id"], r["text"].strip()) for r in replies if r["source"] == "peer_handback"}
++    events.extend(
++        r
++        for r in replies
++        if r["source"] == "peer_handback" or (r["call_id"], r["text"].strip()) not in peer_texts
++    )
++    for event in events:
++        event["run_id"] = event["call_id"]
++        event["turn"] = 1 + sum(
++            c["role"] == calls[event["call_id"]]["role"] and c["order"] < calls[event["call_id"]]["order"]
++            for c in calls.values()
++        )
++    return {
++        "events": sorted(events, key=lambda x: x["order"]),
++        "receipts": receipts,
++        "calls": list(calls.values()),
++        "unexpected_agent_calls": unexpected,
++    }
++
++
++def bash_evidence(records):
++    commands, models = {}, set()
++    for row in records:
++        msg = row.get("message") or {}
++        if row.get("type") == "assistant" and msg.get("model"):
++            models.add(msg["model"])
++        for b in blocks(row):
++            if not isinstance(b, dict):
++                continue
++            if row.get("type") == "assistant" and b.get("type") == "tool_use" and b.get("name") == "Bash":
++                commands[b["id"]] = {
++                    "command": (b.get("input") or {}).get("command", ""),
++                    "tool_use_id": b["id"],
++                }
++            if (
++                row.get("type") == "user"
++                and b.get("type") == "tool_result"
++                and b.get("tool_use_id") in commands
++            ):
++                command = commands[b["tool_use_id"]]
++                text = message_text(b.get("content"))
++                command["reported_error"] = bool(b.get("is_error"))
++                command["suites"] = [
++                    {"tests": int(m[1]), "outcome": m[2]}
++                    for m in re.finditer(r"(?m)^Ran (\d+) tests? in [^\n]+\n\s*(OK|FAILED)\b", text)
++                ]
++                command["vnd_example_in_output"] = bool(re.search(r"(?m)^['\"]?1\.000 VND['\"]?\s*$", text))
++    return {"models": sorted(models), "bash": list(commands.values())}
++
++
++def native_export(session_id):
++    files = list((Path.home() / ".claude" / "projects").glob("*/" + session_id + ".jsonl"))
++    if len(files) != 1:
++        return {
++            "events": [],
++            "receipts": [],
++            "calls": [],
++            "evidence": {},
++            "trace_status": "main_transcript_missing",
++        }
++    records = rows(files[0])
++    out = history(records, session_id)
++    evidence = {
++        "main": bash_evidence(
++            [r for r in records if r.get("sessionId") == session_id and not r.get("isSidechain")]
++        )
++    }
++    for c in out["calls"]:
++        child = c.get("agent_id", "")
++        if child and re.fullmatch(r"[\w-]+", child):
++            transcript = files[0].parent / session_id / "subagents" / ("agent-" + child + ".jsonl")
++            evidence[c["id"]] = bash_evidence(
++                [r for r in rows(transcript) if r.get("sessionId") == session_id and r.get("agentId") == child]
++            )
++    return dict(out, evidence=evidence, trace_status="main_transcript_read")
++
++
++def assess(trace, final, sid, code):
++    calls, events, evidence = trace["calls"], trace["events"], trace["evidence"]
++    check = {
++        "session_finished": code == 0 and final.get("is_error") is False and final.get("session_id") == sid,
++        "only_requested_roles": trace.get("unexpected_agent_calls") == 0,
++        "sequential_roles": [c["role"] for c in calls] == ["executor", "reviewer"],
++    }
++    check["main_model"] = evidence.get("main", {}).get("models") == [MODEL]
++    for c in calls:
++        role = c["role"]
++        replies = [e for e in events if e["direction"] == "reply" and e["call_id"] == c["id"]]
++        check[role + "_reply"] = bool(replies)
++        models = evidence.get(c["id"], {}).get("models", [])
++        expected = {"executor": "claude-sonnet-5-5", "reviewer": "claude-haiku-5-5"}[role]
++        check[role + "_model"] = bool(models) and all(m == expected for m in models)
++        if role == "executor" and len(calls) == 2:
++            check["executor_replied_before_review"] = any(r["order"] < calls[1]["order"] for r in replies)
++        if role == "reviewer":
++            check["reviewer_verdict"] = any(re.search(r"\b(?:PASS|FIX)\b", r["text"]) for r in replies)
++            check["reviewer_passed"] = any(
++                re.search(r"(?im)^(?:[\s#*>\x60-]*|(?:kết luận|verdict)\s*:\s*[* ]*)PASS\b", r["text"])
++                for r in replies
++            )
++            check["executor_observation_in_brief"] = "1.000 VND" in c["text"] or bool(
++                re.search(r"\b4 (?:tests?|bài|kiểm thử)\b", c["text"], re.I)
++            )
++    for key, role, target, pattern in [
++        (
++            c["id"],
++            c["role"],
++            4 if c["role"] == "executor" else 49,
++            r"\bunittest\s+tests\.test_money\b" if c["role"] == "executor" else r"\bunittest\s+discover\b",
++        )
++        for c in calls
++    ] + [("main", "main", 49, r"\bunittest\s+discover\b")]:
++        commands = evidence.get(key, {}).get("bash", [])
++        check[role + "_verified_tests"] = any(
++            re.search(pattern, b["command"])
++            and not b.get("reported_error")
++            and {"tests": target, "outcome": "OK"} in b.get("suites", [])
++            for b in commands
++        )
++        if role == "executor":
++            check["executor_observed_value"] = any(b.get("vnd_example_in_output") for b in commands)
++    return {
++        "status": "PASS" if all(check.values()) else "INCOMPLETE",
++        "session_id": sid,
++        "cli_exit": code,
++        "cli_subtype": final.get("subtype"),
++        "final": str(final.get("result") or "")[:9000],
++        "checks": check,
++        "trace": trace,
++    }
++
++
++def command(argv, *, data=None, timeout=45, check=True):
++    try:
++        result = subprocess.run(argv, input=data, text=True, capture_output=True, timeout=timeout)
++    except subprocess.TimeoutExpired as error:
++        raise LedgerError(f"{argv[0]} timed out after {timeout} seconds.") from error
++    if check and result.returncode:
++        # Tool stderr can contain auth material. Preserve only operation and exit code.
++        raise LedgerError(f"{argv[0]} {argv[1]} exited {result.returncode}.")
++    return result
++
++
++def exporter():
++    functions = (rows, blocks, message_text, history, bash_evidence, native_export)
++    return (
++        "import json, re, sys\nfrom pathlib import Path\n"
++        + f"ROLES = {sorted(ROLES)!r}\nRECEIPT = {RECEIPT!r}\n"
++        + "\n".join(inspect.getsource(fn) for fn in functions)
++        + "\nprint(json.dumps(native_export(sys.argv[1])))\n"
++    )
++
++
++def validate_task(ledger, conn, selector, task_id):
++    task = ledger._task(conn, task_id)
++    state = plan_binding.state_for_task(ledger, conn, task)
++    binding = plan_binding.read(task)
++    if not binding or not state or selector not in (state["name"], state["selector"]):
++        raise LedgerError("Docker task requires a sealed binding to the selected approved plan.")
++    contract, _ = plan.load(ledger, state)
++    auth = contract.get("authority") or {}
++    target = contract["understanding"]["target"]
++    owned = json.loads(task["payload"]).get("owned_execution") or {}
++    work = owned.get("contract") or {}
++    if (
++        GRANT not in auth.get("granted_actions", [])
++        or auth.get("edit")
++        or not auth.get("commands")
++        or target["ref"] != PIN
++        or target["repo"] != "."
++        or task["request_key"] != state["name"]
++        or owned.get("mode") != "work"
++        or owned.get("provider") != "claude"
++        or owned.get("model") != MODEL
++        or owned.get("image") not in (None, IMAGE_ID)
++        or work.get("authority", {}).get("edit")
++        or not work.get("authority", {}).get("commands")
++        or work["scope"]["paths"]
++        or any(
++            work["authority"].get(k)
++            for k in ("unconfined_commands", "edit_tests", "local_branches", "apply_to_project")
++        )
++        or work["scope"]["repository"]
++        or work["goal"] != contract["understanding"]["restated_goal"]
++    ):
++        raise LedgerError(
++            "Task, source, role model or read-only Docker grant does not match the approved pilot."
++        )
++    budget = current_budget(conn, task)
++    remaining = (
++        dt.datetime.fromisoformat(budget["deadline"]) - dt.datetime.now(dt.timezone.utc)
++    ).total_seconds()
++    if remaining < 1:
++        raise LedgerError("Docker task deadline expired.")
++    return dict(task), binding, remaining
++
++
++def check_source(project):
++    git = ["git", "--no-optional-locks", "-C", str(project)]
++    # Approval exports this one untracked hook pointer. Git fetch never includes it in the snapshot.
++    changes = command(
++        git + ["status", "--porcelain=v1", "-z", "--ignored", "--untracked-files=all"]
++    ).stdout.split("\0")
++    hook = ".onecrew/active-plan.json"
++    if command(git + ["rev-parse", "HEAD"]).stdout.strip() != PIN or any(
++        entry not in ("", "?? " + hook, "!! " + hook) for entry in changes
++    ):
++        raise LedgerError("Read-only source is dirty or differs from the approved commit.")
++
++
++def snapshot(project, target):
++    git = ["git", "-c", "core.hooksPath=/dev/null", "-C", str(target)]
++    command(git + ["init", "-q"])
++    command(git + ["fetch", "-q", "--no-tags", str(project), PIN])
++    command(git + ["checkout", "-q", "--detach", PIN])
++    check_source(target)
++
++
++def history_by_task(ledger, task_id):
++    with ledger.transaction() as conn:
++        ledger._task(conn, task_id)
++        row = conn.execute(
++            "SELECT payload FROM events WHERE task_id=? AND kind='docker.pilot' ORDER BY seq DESC LIMIT 1",
++            (task_id,),
++        ).fetchone()
++    if not row:
++        raise LedgerError("No Docker pilot receipt for this task.")
++    key = json.loads(row["payload"])["blob"]
++    report = json.loads(Snapshots(ledger.state_root).read_blob(key))
++    if report["task_id"] != task_id:
++        raise LedgerError("Docker receipt task mismatch.")
++    return report
++
++
++def save(ledger, report):
++    blob = Snapshots(ledger.state_root).blob(canonical(report).encode())
++    with ledger.transaction(write=True) as conn:
++        ledger._event(
++            conn,
++            report["task_id"],
++            "docker.pilot",
++            {"attempt": report["attempt"], "status": report["status"], "blob": blob},
++        )
++    return blob
++
++
++class DockerExecutor(executors.Executor):
++    declaration = executors.Declaration("local-docker-readonly", "managed", ("start", "isolate"))
++
++    def start(self, ledger, control, task, binding, attempt):
++        aid, generation = attempt["id"], attempt["generation"]
++        name = "onecrew-" + aid.lower()
++        sid = str(uuid.uuid4())
++        report = {
++            "task_id": task["id"],
++            "attempt": aid,
++            "plan": binding,
++            "session_id": sid,
++            "source": PIN,
++            "container_name": name,
++            "status": "RESERVED",
++            "cleanup": "not_created",
++        }
++        save(ledger, report)
++        cid = None
++        creating = False
++        launched = False
++        completed = False
++        directory = tempfile.mkdtemp(prefix="onecrew-docker-")
++        try:
++            snapshot(ledger.project, Path(directory))
++            with ledger.transaction(write=True) as conn:
++                validate_task(ledger, conn, binding["selector"], task["id"])
++                check_source(ledger.project)
++                command(["docker", "volume", "inspect", VOLUME, "--format", "{{.Name}}"])
++                creating = True
++                result = command(
++                    [
++                        "docker",
++                        "create",
++                        "--pull=never",
++                        "--name",
++                        name,
++                        "--label",
++                        "onecrew.attempt=" + aid,
++                        "--read-only",
++                        "--user",
++                        "node",
++                        "--cap-drop=ALL",
++                        "--security-opt=no-new-privileges:true",
++                        "--pids-limit",
++                        "256",
++                        "--network",
++                        "bridge",
++                        "--tmpfs",
++                        "/tmp:mode=1777",
++                        "--tmpfs",
++                        "/home/node:uid=1000,gid=1000,mode=0700",
++                        "--env",
++                        "GIT_OPTIONAL_LOCKS=0",
++                        "--mount",
++                        f"type=bind,source={directory},target=/workspace,readonly",
++                        "--mount",
++                        f"type=volume,src={VOLUME},dst=/run/onecrew-login.json,volume-subpath=.claude/.credentials.json,readonly",
++                        "--workdir",
++                        "/workspace",
++                        IMAGE,
++                        "sleep",
++                        "infinity",
++                    ]
++                )
++            candidate = result.stdout.strip()
++            if not re.fullmatch(r"[0-9a-f]{64}", candidate):
++                raise LedgerError("Docker returned no full container identity.")
++            info = json.loads(command(["docker", "inspect", candidate]).stdout)[0]
++            if info["Id"] != candidate or info["Config"]["Labels"].get("onecrew.attempt") != aid:
++                raise LedgerError("Container ownership could not be verified.")
++            cid = candidate
++            report.update(container_id=cid, cleanup="pending", image=info["Image"])
++            mounts = {m["Destination"]: m for m in info["Mounts"]}
++            cfg = info["HostConfig"]
++            if (
++                info["Image"] != IMAGE_ID
++                or not cfg["ReadonlyRootfs"]
++                or cfg["NetworkMode"] != "bridge"
++                or info["Config"]["User"] != "node"
++                or cfg.get("Privileged")
++                or cfg.get("CapAdd")
++                or "ALL" not in cfg["CapDrop"]
++                or "no-new-privileges:true" not in cfg["SecurityOpt"]
++                or set(mounts) - {"/workspace", "/run/onecrew-login.json", "/home/node", "/tmp"}
++                or mounts["/workspace"]["Type"] != "bind"
++                or mounts["/workspace"]["RW"]
++                or mounts["/run/onecrew-login.json"].get("Name") != VOLUME
++                or mounts["/run/onecrew-login.json"]["RW"]
++            ):
++                raise LedgerError("Container image or sandbox differs from approved profile.")
++            report["sandbox"] = {
++                "source_readonly": True,
++                "rootfs_readonly": True,
++                "network": cfg["NetworkMode"],
++                "login_mount": VOLUME,
++                "user": "node",
++                "cap_drop": cfg["CapDrop"],
++            }
++            save(ledger, report)
++            command(["docker", "start", cid])
++            inside = ["docker", "exec", "-i", cid]
++            # The isolated copy is owned by the host user. Trust only its exact mount in this temporary home.
++            command(
++                inside
++                + [
++                    "sh",
++                    "-ec",
++                    "umask 077; mkdir -p ~/.claude; cp /run/onecrew-login.json ~/.claude/.credentials.json; git config --global --add safe.directory /workspace",
++                ]
++            )
++            head = command(inside + ["git", "rev-parse", "HEAD"]).stdout.strip()
++            if head != PIN:
++                raise LedgerError("Container sees another source commit.")
++            auth = json.loads(
++                command(inside + ["claude", "auth", "status", "--json"], check=False).stdout or "{}"
++            )
++            if not auth.get("loggedIn") or auth.get("authMethod") != "claude.ai":
++                raise LedgerError("Claude subscription login required.")
++            with ledger.transaction() as conn:
++                _, _, seconds = validate_task(ledger, conn, binding["selector"], task["id"])
++            control.launched(aid, generation, {"container_id": cid, "session_id": sid})
++            launched = True
++            tools = "Agent,Read,Grep,Glob,Bash"
++            run = command(
++                inside
++                + [
++                    "claude",
++                    "-p",
++                    "--model",
++                    MODEL,
++                    "--session-id",
++                    sid,
++                    "--output-format",
++                    "json",
++                    "--permission-mode",
++                    "dontAsk",
++                    "--strict-mcp-config",
++                    "--setting-sources",
++                    "project",
++                    "--tools",
++                    tools,
++                    "--allowedTools",
++                    tools,
++                ],
++                data=PROMPT,
++                timeout=min(seconds, 600),
++                check=False,
++            )
++            final = json.loads(run.stdout or "{}")
++            trace = json.loads(command(inside + ["python3", "-B", "-", sid], data=exporter()).stdout)
++            report.update(assess(trace, final, sid, run.returncode))
++            completed = trace.get("trace_status") == "main_transcript_read"
++            if not completed:
++                report["status"] = "INCOMPLETE"
++        except (OSError, ValueError, KeyError, LedgerError, KeyboardInterrupt) as error:
++            report.update(
++                status="INCOMPLETE",
++                error=str(error) if isinstance(error, LedgerError) else type(error).__name__,
++            )
++        finally:
++            if creating and not cid:
++                report.update(cleanup="unknown", status="INCOMPLETE")
++            # Store the trace before removing its only copy. A storage failure leaves the container for inspection.
++            verdict = report["status"]
++            if verdict == "PASS":
++                report["status"] = "AWAITING_CLEANUP"
++            save(ledger, report)
++            if launched and not completed:
++                # A timeout can leave Claude running in the container. Preserve its home and the snapshot.
++                report["cleanup"] = "held_for_evidence"
++            elif cid:
++                try:
++                    removed = command(["docker", "rm", "-f", cid], check=False)
++                    report["cleanup"] = (
++                        "removed"
++                        if removed.returncode == 0 and removed.stdout.strip() == cid
++                        else "unconfirmed"
++                    )
++                except (OSError, LedgerError):
++                    report["cleanup"] = "unconfirmed"
++            if report["cleanup"] == "removed":
++                report["status"] = verdict
++            if report["cleanup"] in ("not_created", "removed"):
++                shutil.rmtree(directory)
++            else:
++                report["snapshot_path"] = directory
++            if report["cleanup"] in ("unknown", "unconfirmed", "held_for_evidence"):
++                report["status"] = "INCOMPLETE"
++            receipt = save(ledger, report)
++            if report["cleanup"] in ("unknown", "unconfirmed", "held_for_evidence"):
++                control.unknown(aid, "Docker ownership or cleanup unconfirmed. Inspect " + name)
++            else:
++                control.finish(
++                    aid, generation, {"receipt": receipt, "status": report["status"]}, not_started=not launched
++                )
++                with ledger.transaction(write=True) as conn:
++                    conn.execute(
++                        "UPDATE executions SET status=? WHERE task_id=? AND status='queued'",
++                        ("completed" if completed and report["status"] == "PASS" else "failed", task["id"]),
++                    )
++        return report
++
++
++def run_task(ledger, selector, task_id):
++    with task_lock(ledger, task_id):
++        with ledger.transaction() as conn:
++            task, binding, _ = validate_task(ledger, conn, selector, task_id)
++        check_source(ledger.project)
++        migrate(ledger)
++        control = Control(ledger)
++        config = control.configure(
++            task_id, task["revision"], {"executor": DockerExecutor.declaration.name, "plan": binding}
++        )
++        fresh = []
++        attempt = control.reserve(
++            task_id,
++            config["revision"],
++            "docker-pilot-once",
++            {"unit": "docker-pilot"},
++            on_reserved=lambda conn, row: fresh.append(row["id"]),
++        )
++        if not fresh:
++            return history_by_task(ledger, task_id)
++        return executors.Dispatcher().send(DockerExecutor(), "start", ledger, control, task, binding, attempt)
+diff --git a/onecrew/v2/engine_cli.py b/onecrew/v2/engine_cli.py
+index 605c931..e097206 100644
+--- a/onecrew/v2/engine_cli.py
++++ b/onecrew/v2/engine_cli.py
+@@ -22,7 +22,9 @@ def main(argv=None, *, native_executor=_AUTO, checker=_AUTO, handoff=_AUTO):
+     for verb in ('state', 'ready', 'handoff', 'check-runs', 'review-trace'):
+         sub.add_parser(verb).add_argument('plan')
+     p = sub.add_parser('step'); p.add_argument('plan')
+-    p.add_argument('--managed', action='store_true', help='Use the existing managed executor journal and safe-point controls for this node.')
++    mode = p.add_mutually_exclusive_group()
++    mode.add_argument('--docker-task', metavar='TASK', help='Run one sealed local read-only Docker task in the foreground.')
++    mode.add_argument('--managed', action='store_true', help='Use the existing managed executor journal and safe-point controls for this node.')
+     p.add_argument('--checks', action='store_true', help='2.4-C (root capability execution-mode): first run the checks of a produced node that need '
+                                                          'no model (command/adapter milestones) through the connected checker; no child task, no attempt.')
+     p=sub.add_parser('batch');p.add_argument('plan');p.add_argument('--slots',type=int,choices=(1,2),default=2)
+@@ -49,8 +51,22 @@ def main(argv=None, *, native_executor=_AUTO, checker=_AUTO, handoff=_AUTO):
+                                              'exactly-once is not promised.')
+     p.add_argument('plan'); p.add_argument('run'); p.add_argument('--reason', required=True)
+     node_actions_cli.register(sub)
++    p = sub.add_parser('docker-history', help='Read durable Docker evidence by task id.')
++    p.add_argument('task')
+     opts = parser.parse_args(args)
+     try:
++        if opts.command == 'docker-history' or getattr(opts, 'docker_task', None):
++            from . import docker_executor
++            project = opts.project.resolve()
++            root = state_root_for(project, opts.state_root)
++            if opts.command == 'docker-history':
++                result = docker_executor.history_by_task(ReadOnlyLedger(project, root), opts.task)
++            else:
++                if opts.checks:
++                    raise LedgerError('--checks and --docker-task are separate operations.')
++                result = docker_executor.run_task(Ledger(project, root), opts.plan, opts.docker_task)
++            print(json.dumps(result, ensure_ascii=False, indent=2))
++            return 0 if result.get('status') == 'PASS' or opts.command == 'docker-history' else 2
+         if opts.command == 'step' and native_executor is _AUTO:
+             if opts.managed:
+                 from .managed_executor import ManagedExecutor
+diff --git a/onecrew/v2/executors.py b/onecrew/v2/executors.py
+index a981239..07b3347 100644
+--- a/onecrew/v2/executors.py
++++ b/onecrew/v2/executors.py
+@@ -358,7 +358,9 @@ def listing():
+     no note. Observation from outside (`observe`/`progress`) stays limited to REGISTRY."""
+     from ..common_executor import NativeExecutor
+     from .managed_executor import ManagedExecutor
++    from .docker_executor import DockerExecutor
+     rows = [d.view() for d in REGISTRY.values()]
++    rows.append(dict(DockerExecutor.declaration.view(), process={"contained_by": "local read-only Docker container per attempt"}))
+     rows.append(dict(ManagedExecutor.declaration.view(), process={
+         'contained_by': 'one named Windows Job per attempt (Supervisor), killed with its last handle',
+         'stop': 'a live controller honours the stop at once; a hung controller\'s tree is terminated by recover only after the stop request '
+diff --git a/tests/test_v2_local_docker.py b/tests/test_v2_local_docker.py
+new file mode 100644
+index 0000000..04fcc4e
+--- /dev/null
++++ b/tests/test_v2_local_docker.py
+@@ -0,0 +1,297 @@
++"""Mac pilot: real Git projects, OneCrew plan/budget/attempts and durable receipts,
++with a deterministic Docker transport. No model subscription needed for this suite."""
++import contextlib
++import io
++import json
++import shutil
++import subprocess
++import sys
++from unittest.mock import patch
++
++from onecrew.ledger import LedgerError
++from onecrew.locking_core import task_lock
++from onecrew.owned_intake import submit
++from onecrew.v2 import docker_executor as runner, engine_cli, plan
++from tests.v2_fixture import Fixture, plan_json
++
++
++class DockerTransport:
++    cid = "a" * 64
++
++    def __init__(self, original):
++        self.original = original
++        self.commands = []
++        self.sid = None
++        self.owner = True
++        self.login = True
++        self.interrupt = False
++        self.remove = True
++
++    def __call__(self, argv, **kwargs):
++        if argv[0] != "docker":
++            return self.original(argv, **kwargs)
++        self.commands.append(argv)
++        value, code = "", 0
++        if argv[1] == "create":
++            self.label = argv[argv.index("--label") + 1].split("=", 1)[1]
++            value = self.cid
++        elif argv[1] == "inspect":
++            value = json.dumps(
++                [
++                    {
++                        "Id": self.cid,
++                        "Image": runner.IMAGE_ID,
++                        "Config": {
++                            "Labels": {"onecrew.attempt": self.label if self.owner else "other"},
++                            "User": "node",
++                        },
++                        "Mounts": [
++                            {"Destination": "/workspace", "Type": "bind", "RW": False},
++                            {"Destination": "/run/onecrew-login.json", "Name": runner.VOLUME, "RW": False},
++                        ],
++                        "HostConfig": {
++                            "ReadonlyRootfs": True,
++                            "NetworkMode": "bridge",
++                            "CapDrop": ["ALL"],
++                            "SecurityOpt": ["no-new-privileges:true"],
++                        },
++                    }
++                ]
++            )
++        elif "--session-id" in argv:
++            if self.interrupt:
++                raise KeyboardInterrupt
++            self.sid = argv[argv.index("--session-id") + 1]
++            value = json.dumps({"session_id": self.sid, "is_error": False})
++        elif "rev-parse" in argv:
++            value = runner.PIN
++        elif "auth" in argv:
++            value = json.dumps({"loggedIn": self.login, "authMethod": "claude.ai"})
++        elif "python3" in argv:
++            value = json.dumps(self.trace())
++        elif argv[1] == "rm":
++            value, code = self.cid, 0 if self.remove else 1
++        return subprocess.CompletedProcess(argv, code, value, "")
++
++    def trace(self):
++        calls = [
++            {"role": "executor", "id": "e", "order": 1, "text": "test"},
++            {"role": "reviewer", "id": "r", "order": 3, "text": "Check 1.000 VND independently"},
++        ]
++
++        def evidence(model, suite, n):
++            return {
++                "models": [model],
++                "bash": [
++                    {
++                        "command": "python -m unittest " + suite,
++                        "suites": [{"tests": n, "outcome": "OK"}],
++                        "vnd_example_in_output": True,
++                    }
++                ],
++            }
++
++        return {
++            "calls": calls,
++            "events": [
++                {"direction": "reply", "order": 2, "call_id": "e", "text": "1.000 VND"},
++                {"direction": "reply", "order": 4, "call_id": "r", "text": "**PASS**"},
++            ],
++            "evidence": {
++                "main": evidence(runner.MODEL, "discover", 49),
++                "r": evidence("claude-haiku-5-5", "discover", 49),
++                "e": evidence("claude-sonnet-5-5", "tests.test_money", 4),
++            },
++            "unexpected_agent_calls": 0,
++            "trace_status": "main_transcript_read",
++        }
++
++
++class LocalDocker(Fixture):
++    def setUp(self):
++        super().setUp()
++        self.pin = self.git("rev-parse", "HEAD")
++        self.enterContextCompat(patch.object(runner, "PIN", self.pin))
++        self.transport = DockerTransport(runner.command)
++        self.enterContextCompat(patch.object(runner, "command", self.transport))
++        self.plan = plan_json(authority={"commands": True, "granted_actions": [runner.GRANT]})
++        self.plan["understanding"]["target"]["ref"] = self.pin
++        self.selector = "plan-ns:pilot"
++        self.work = {
++            "schema_version": 1,
++            "goal": self.plan["understanding"]["restated_goal"],
++            "acceptance": ["Public exchanges"],
++            "authority": {"commands": True},
++            "authorized_by": {"source": "test", "reference": "temporary fixture"},
++        }
++
++    def enterContextCompat(self, patcher):
++        patcher.start()
++        self.addCleanup(patcher.stop)
++
++    def job(self, approved=True):
++        if approved:
++            self.approved("pilot", self.plan)
++        else:
++            self.propose("pilot", self.plan)
++        return submit(
++            self.ledger,
++            None,
++            "pilot",
++            mode="work",
++            provider="claude",
++            model=runner.MODEL,
++            plan_selector=self.selector if approved else None,
++            max_calls=3,
++            max_seconds=600,
++            contract=self.work,
++        )["id"]
++
++    def run_job(self, task):
++        return runner.run_task(self.ledger, self.selector, task)
++
++    def test_unapproved(self):
++        task = self.job(False)
++        with self.assertRaises(LedgerError):
++            self.run_job(task)
++        self.assertEqual(self.transport.commands, [])
++
++    def test_stale(self):
++        task = self.job()
++        plan.amend(self.ledger, "pilot", dict(self.plan, title="Amended"), "New revision", "codex")
++        with self.assertRaises(LedgerError):
++            self.run_job(task)
++        self.assertEqual(self.transport.commands, [])
++
++    def test_wrong_commit(self):
++        task = self.job()
++        self.git("-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "new head")
++        with self.assertRaisesRegex(LedgerError, "commit"):
++            self.run_job(task)
++        self.assertEqual(self.transport.commands, [])
++
++    def test_dirty_source(self):
++        task = self.job()
++        (self.root / "a.txt").write_text("changed")
++        with self.assertRaisesRegex(LedgerError, "dirty"):
++            self.run_job(task)
++        self.assertEqual(self.transport.commands, [])
++
++    def test_lock_cross_process(self):
++        script = """from pathlib import Path
++from types import SimpleNamespace
++from onecrew.locking_core import task_lock
++from onecrew.ledger import LedgerError
++import sys
++try:
++    with task_lock(SimpleNamespace(state_root=Path(sys.argv[1])), 'pilot'): pass
++except LedgerError: sys.exit(3)
++"""
++        args = [sys.executable, "-B", "-c", script, str(self.ledger.state_root)]
++        with task_lock(self.ledger, "pilot"):
++            self.assertEqual(subprocess.run(args).returncode, 3)
++        self.assertEqual(subprocess.run(args).returncode, 0)
++
++    def test_history_survives_removal_and_replay(self):
++        task = self.job()
++        report = self.run_job(task)
++        self.assertEqual((report["status"], report["cleanup"]), ("PASS", "removed"), report)
++        self.assertEqual(self.run_job(task), report)
++        out = io.StringIO()
++        with contextlib.redirect_stdout(out):
++            code = engine_cli.main(
++                [
++                    "--project",
++                    str(self.root),
++                    "--state-root",
++                    str(self.ledger.state_root),
++                    "engine",
++                    "docker-history",
++                    task,
++                ]
++            )
++        self.assertEqual(code, 0, out.getvalue())
++        self.assertEqual(json.loads(out.getvalue()), report)
++        self.assertEqual(sum(c[1] == "create" for c in self.transport.commands), 1)
++        self.assertEqual(self.transport.commands[-1], ["docker", "rm", "-f", self.transport.cid])
++
++    def test_other_container_is_never_removed(self):
++        task = self.job()
++        self.transport.owner = False
++        report = self.run_job(task)
++        self.addCleanup(shutil.rmtree, report["snapshot_path"])
++        self.assertEqual(report["cleanup"], "unknown")
++        self.assertEqual(self.run_job(task), report)
++        self.assertFalse(any(c[1] in ("start", "rm") for c in self.transport.commands))
++
++    def test_failed_removal_is_held(self):
++        task = self.job()
++        self.transport.remove = False
++        report = self.run_job(task)
++        self.addCleanup(shutil.rmtree, report["snapshot_path"])
++        self.assertEqual((report["status"], report["cleanup"]), ("INCOMPLETE", "unconfirmed"))
++        self.assertEqual(self.run_job(task), report)
++        self.assertEqual(sum(c[1] == "rm" for c in self.transport.commands), 1)
++
++    def test_interrupted_model_keeps_its_transcript(self):
++        task = self.job()
++        self.transport.interrupt = True
++        report = self.run_job(task)
++        self.addCleanup(shutil.rmtree, report["snapshot_path"])
++        self.assertEqual(report["cleanup"], "held_for_evidence")
++        self.assertFalse(any(c[1] == "rm" for c in self.transport.commands))
++        self.assertEqual(self.run_job(task), report)
++
++    def test_missing_subscription(self):
++        task = self.job()
++        self.transport.login = False
++        report = self.run_job(task)
++        self.assertEqual((report["status"], report["cleanup"]), ("INCOMPLETE", "removed"))
++        self.assertFalse(any("--session-id" in c for c in self.transport.commands))
++
++    def test_handback_receipt_is_not_a_reply(self):
++        def message(t, content, **kw):
++            return dict(type=t, sessionId="s", message={"content": [content]}, **kw)
++
++        records = [
++            message(
++                "assistant",
++                {
++                    "type": "tool_use",
++                    "name": "Agent",
++                    "id": "call",
++                    "input": {"subagent_type": "executor", "prompt": "Question"},
++                },
++            ),
++            message(
++                "user",
++                {
++                    "type": "tool_result",
++                    "tool_use_id": "call",
++                    "content": runner.RECEIPT + "X (its SubagentHandback call).",
++                },
++                toolUseResult={"agentId": "child", "status": "completed"},
++            ),
++        ]
++        self.assertEqual(len(runner.history(records, "s")["events"]), 1)
++        records.append(
++            {
++                "sessionId": "s",
++                "attachment": {
++                    "type": "queued_command",
++                    "origin": {
++                        "kind": "peer",
++                        "handback": True,
++                        "senderTaskId": "child",
++                        "from": "child",
++                        "handbackToolUseId": "result",
++                        "handbackReportText": "Actual reply",
++                    },
++                },
++            }
++        )
++        events = runner.history(records, "s")["events"]
++        self.assertEqual(
++            [(e["text"], e["run_id"], e["turn"]) for e in events],
++            [("Question", "call", 1), ("Actual reply", "call", 1)],
++        )

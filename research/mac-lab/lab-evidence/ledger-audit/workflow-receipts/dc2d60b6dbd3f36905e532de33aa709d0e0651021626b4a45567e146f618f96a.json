@@ -1,0 +1,28 @@
+{
+  "task_id": "TASK-7dfc6ac85d2f48d8a0a53b2c7b2ab9b1",
+  "attempt": "ATT-d49c8cb061d9401482b5e53a8cc19d39",
+  "generation": 1,
+  "session_id": "2ce8f8ee-2ec6-46fe-9e52-9b75b706df50",
+  "cleanup": "held_for_evidence",
+  "status": "RESERVED",
+  "plan": {
+    "revision": 1,
+    "root_task_id": "TASK-a421554ee9e34d30b5573d333803a437",
+    "selector": "plan-ns:tong-hop-repair-1",
+    "sha": "93a96329bea3c8322c212424a103446545aa80d131809afb5c859ef85a944e1b"
+  },
+  "counts": {
+    "calls": 1,
+    "files": 4,
+    "reviews": 0
+  },
+  "trace_counts": {},
+  "calls": [
+    {
+      "role": "lead",
+      "model": "claude-opus-5-5",
+      "max_turns": 1
+    }
+  ],
+  "raw_sha256": "dc2d60b6dbd3f36905e532de33aa709d0e0651021626b4a45567e146f618f96a"
+}

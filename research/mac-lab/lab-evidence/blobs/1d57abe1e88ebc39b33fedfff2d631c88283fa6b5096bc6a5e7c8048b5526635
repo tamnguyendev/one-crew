@@ -1,0 +1,21 @@
+```json
+{
+ "answers": [
+  {
+   "id": "Q1",
+   "verdict": "objection",
+   "note": "Gốc (nguồn không rõ) và rev1 chỉ cần executor Docker và smoke Task 4. Rev2 không có nguồn: I3 giao Codex trên bản sao Mac; I6/O4 đổi Task 4 thành lesson-1.1, 4/4, 49/49, trái D1/D5. D6 dẫn REPLY nhưng sources rỗng. Phần còn lại là do người soạn chọn."
+  },
+  {
+   "id": "Q2",
+   "verdict": "objection",
+   "note": "R7/R5: rev2 đổi phương án (Codex làm thay executor) và đổi đối tượng thí điểm (Task 4 thành lesson-1.1). Không có quyết định nào cho việc đổi lesson-1.1. Duyệt cho D6 không có nguồn kiểm chứng."
+  },
+  {
+   "id": "Q3",
+   "verdict": "ok",
+   "note": "Thứ tự đúng: M1 kiểm thử, M2 soát độc lập, M3 thí điểm thật. Không có bản RELEASE nào đi trước lượt thử."
+  }
+ ]
+}
+```

@@ -26,4 +26,18 @@ Tải nhánh về, mở thư mục [demos](demos/) rồi mở tệp HTML bằng 
 
 ## Phạm vi lưu trữ
 
-Hai nguồn kiểm kê là cây thư mục `study/multi-agent` trên Mac và thư mục demo của phiên nghiên cứu. Bản công bố giữ riêng mã nguồn và tài liệu của dự án được dùng làm đầu vào, bản diff và lịch sử thô chứa nội dung dự án đó. SQLite vận hành, bản sao lưu, khóa tiến trình, cache, metadata Git và các blob nội bộ chưa nối được với hồ sơ nghiên cứu cũng nằm ngoài bản công bố.
+Hai nguồn kiểm kê là cây thư mục `study/multi-agent` trên Mac và thư mục demo của phiên nghiên cứu. Bản công bố giữ riêng mã nguồn và tài liệu của dự án được dùng làm đầu vào, bản diff và lịch sử thô chứa nội dung dự án đó. SQLite vận hành, bản sao lưu, khóa tiến trình, cache và metadata Git nằm ngoài bản công bố.
+
+## Đối chiếu 399 bản ghi của lab
+
+[Bảng đối chiếu 154 bản ghi bổ sung](lab-evidence/ledger-audit/records.json) ghi SHA-256 của bản gốc, các task liên quan, căn cứ quy thuộc và đường dẫn trên nhánh. Cộng với 245 bản ghi đã kiểm kê trước đó, cả 399 bản ghi trong kho snapshot của lab đều đã xác định được thuộc công việc nào.
+
+| Kết quả của lần đối chiếu bổ sung | Số bản ghi |
+| --- | ---: |
+| Bổ sung nguyên văn | 97 |
+| Nội dung đã có trên nhánh ở đường dẫn khác | 1 |
+| Công bố biên nhận OneCrew, giữ lịch sử thô chứa dữ liệu dự án khác tại lab | 56 |
+
+Ba bản ghi thiếu liên kết trực tiếp được đối chiếu bằng nội dung. Hai bản bắt đầu bằng đúng tệp kế hoạch hoặc tệp phân công của nghiên cứu UI 220 trang. Bản còn lại khớp tên tệp kiểm thử Docker và hai mã phiên bản Git trong các biên nhận khác của runner. Các task liệt kê trong bảng biểu thị quan hệ với bản ghi. Một bản ghi có thể xuất hiện trong nhiều lượt làm việc.
+
+[Nhật ký sự kiện theo task](lab-evidence/ledger-audit/task-events.json) lưu loại sự kiện, thời điểm và các mã snapshot tham chiếu. [Diễn tiến thử nghiệm Claude CLI](lab-evidence/ledger-audit/cli-events.json) trỏ tới bàn giao đã lưu khi một sự kiện là lời giao hoặc lời trả. [Nhật ký lỗi của lab](lab-evidence/ledger-audit/entry-errors.jsonl) chứa 13 bản ghi chẩn đoán.

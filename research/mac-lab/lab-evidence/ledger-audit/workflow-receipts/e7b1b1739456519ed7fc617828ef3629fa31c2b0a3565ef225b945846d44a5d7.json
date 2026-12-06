@@ -1,0 +1,93 @@
+{
+  "task_id": "TASK-d69e242f946346b1b03066fb1c981843",
+  "attempt": "ATT-d9ae9018ea0f45ab9928151bb2c677e4",
+  "generation": 1,
+  "session_id": "8a87162a-c355-44fb-8b02-e784ed355bec",
+  "cleanup": "held_for_evidence",
+  "status": "RESERVED",
+  "plan": {
+    "revision": 1,
+    "root_task_id": "TASK-89ac73b5854046f68a595cece0c7250c",
+    "selector": "plan-ns:tong-hop-he-thong-docker",
+    "sha": "8f72dd98322f4d4be348689b7a1f720788cb50b77ac7d79d404d5b3b68e849d6"
+  },
+  "counts": {
+    "calls": 10,
+    "files": 7,
+    "reviews": 2
+  },
+  "trace_counts": {
+    "calls": 4,
+    "events": 8,
+    "evidence": 4,
+    "unexpected_agent_calls": 0
+  },
+  "calls": [
+    {
+      "role": "main",
+      "model": "claude-opus-5-5",
+      "subtype": "success",
+      "exit_code": 0,
+      "turns": 1,
+      "max_turns": 1
+    },
+    {
+      "role": "reader-12",
+      "model": "claude-sonnet-5-5",
+      "subtype": "success",
+      "exit_code": 0,
+      "turns": 1,
+      "max_turns": 1
+    },
+    {
+      "role": "reader-13",
+      "model": "claude-sonnet-5-5",
+      "subtype": "success",
+      "exit_code": 0,
+      "turns": 1,
+      "max_turns": 1
+    },
+    {
+      "role": "reader-14",
+      "model": "claude-sonnet-5-5",
+      "subtype": "success",
+      "exit_code": 0,
+      "turns": 1,
+      "max_turns": 1
+    },
+    {
+      "role": "reader-15",
+      "model": "claude-sonnet-5-5",
+      "subtype": "success",
+      "exit_code": 0,
+      "turns": 1,
+      "max_turns": 1
+    },
+    {
+      "role": "writer",
+      "model": "claude-opus-5-5",
+      "max_turns": 3
+    },
+    {
+      "role": "writer",
+      "model": "claude-opus-5-5",
+      "max_turns": 3
+    },
+    {
+      "role": "reviewer",
+      "model": "gpt-6.2-sol",
+      "max_turns": 1
+    },
+    {
+      "role": "writer",
+      "model": "claude-opus-5-5",
+      "max_turns": 3
+    },
+    {
+      "role": "reviewer",
+      "model": "gpt-6.2-sol",
+      "max_turns": 1
+    }
+  ],
+  "raw_sha256": "e7b1b1739456519ed7fc617828ef3629fa31c2b0a3565ef225b945846d44a5d7"
+}

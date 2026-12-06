@@ -1,0 +1,21 @@
+```json
+{
+ "answers": [
+  {
+   "id": "Q1",
+   "verdict": "objection",
+   "note": "Original kind unknown, sources empty: only an author claim. Typed: branch, plan approval, run, delete container, view brief/trich_12.md/review in /onecrew. AI-added, uncited: I1/I2 rewrite, 55 rows, 8 sections, ≤180 lines, cutoff, Codex model, tools/kiem_tong_hop.py."
+  },
+  {
+   "id": "Q2",
+   "verdict": "ok",
+   "note": "No owner rule is contradicted. R1/R6 do not apply: no code, release build or UI. The deliverables go through this contract (R3). Out-of-scope work is listed in non_goals (R5)."
+  },
+  {
+   "id": "Q3",
+   "verdict": "ok",
+   "note": "The order is M1 write, then M2 review on the final version, then M3 reopen after container deletion. There is no release step and no UI sign-off, so R1/R6 are not violated."
+  }
+ ]
+}
+```
