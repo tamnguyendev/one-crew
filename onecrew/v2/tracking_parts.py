@@ -95,6 +95,52 @@ def part_view(conn, request_key, project_id):
             'part': part, 'title': (mine or {}).get('title'), 'talk': talk, 'root': root, 'selector': anchor[0], 'key': entry['key']}
 
 
+MESSAGES_SHOWN = 200
+
+
+def _party_state(view, ran):
+    """The state a party shows for one of its milestones: passed, failed, owner (stopped: it waits for the owner), unknown (not compared with
+    the project), recheck (it ran, and that no longer counts) or none (it never ran on this revision)."""
+    if view.get('state') in ('passed', 'failed'): return view['state']
+    if view.get('state') == 'stopped': return 'owner'
+    if view.get('current_unknown'): return 'unknown'
+    return 'recheck' if ran else 'none'
+
+
+def parties(conn, task_id, contract, milestones, verdicts, revision):
+    """The parties of a plan under contract that was not run as parts: one reviewer for each provider its reviewer milestones name, with every
+    review recorded; its command milestones; and the messages the sessions bound to the plan sent and received, under the names the ledger
+    recorded, the first 200 characters of each (the newest MESSAGES_SHOWN, oldest first)."""
+    from .tracking_sessions import _key
+    seen = {m['id']: m for m in milestones}
+    ran = {v.get('milestone') for v in verdicts if v.get('revision') == revision}
+    reviewers, commands, provider_of = {}, [], {}
+    for m in contract['milestones']:
+        kind, mine = m['verifier']['type'], seen.get(m['id'])
+        if mine is None or kind not in ('reviewer', 'command'): continue
+        state = {'id': m['id'], 'state': _party_state(mine, m['id'] in ran)}
+        if kind == 'command':
+            commands.append(state)
+            continue
+        provider = provider_of[m['id']] = (m['verifier'].get('config') or {}).get('provider') or ''
+        reviewers.setdefault(provider, {'provider': provider, 'milestones': [], 'reviews': []})['milestones'].append(state)
+    for payload, at in conn.execute("SELECT payload, created_at FROM events WHERE task_id=? AND kind='verdict.recorded' ORDER BY seq", (task_id,)):
+        row = json.loads(payload)
+        if row.get('milestone') in provider_of:
+            reviewers[provider_of[row['milestone']]]['reviews'].append({'at': at, 'milestone': row['milestone'], 'result': row.get('result')})
+    messages = []
+    for (payload,) in conn.execute("SELECT payload FROM events WHERE task_id=? AND kind='hook.exchange' "
+                                   "AND json_extract(payload,'$.direction') IN ('send','receive') ORDER BY seq", (task_id,)):
+        row = json.loads(payload)
+        text = row.get('text') or ''
+        messages.append({'at': row.get('observed_at'), 'from': {k: (row.get('from') or {}).get(k) for k in ('role', 'id', 'name')},
+                         'to': {k: (row.get('to') or {}).get(k) for k in ('role', 'id', 'name')},
+                         'text': text[:200], 'more': len(text) > 200 or bool(row.get('cut_from')), 'key': _key(row.get('session') or '')})
+    messages.sort(key=lambda m: m['at'] or '')
+    return {'reviewers': list(reviewers.values()), 'commands': commands, 'messages': messages[-MESSAGES_SHOWN:],
+            'older': max(0, len(messages) - MESSAGES_SHOWN)}
+
+
 def view(conn, root, project_id, words=True):
     """The runs of the plan whose anchor task is `root`, or None when no run was ever started on it. words=False: the records that hold a
     hand-over or a reply are not read, so every part comes without its `brief` and `answered` (for a page that may show neither)."""

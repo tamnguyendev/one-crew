@@ -1975,11 +1975,22 @@ def _find(conn, reader, selector, project_id):
     return rows[0]
 
 
-def _add_parts(conn, row, item):
-    """TRANGTHAT: `parts`, the runs of a plan that was run as parts. A task with no run gets no key: its answer is as before."""
+def _add_parts(conn, row, item, state_root):
+    """TRANGTHAT: `parts`, the runs of a plan that was run as parts; for a plan under contract with milestones and no run, `parties`, who the
+    work passes through. A root the engine runs, and a task without a readable contract, get neither."""
     from . import tracking_parts
     parts = tracking_parts.view(conn, row['id'], row['project_id'])
-    if parts: item['parts'] = parts
+    if parts:
+        item['parts'] = parts
+        return
+    if item['tracking']['adapter'] == 'engine' or not item.get('milestones'): return
+    rd = _Joined(state_root, row['project_id'], row['project_path'], conn)
+    try:
+        state = plans.derive(rd, conn, row['request_key'])
+        contract = plans.load(rd, state, state['latest'])[0]
+    except (LedgerError, OSError, ValueError, KeyError):
+        return
+    item['parties'] = tracking_parts.parties(conn, row['id'], contract, item['milestones'], state['verdicts'], state['latest'])
 
 
 def detail(state_root, selector, *, project_id=None, now=None, timeline_limit=200, reuse_seconds=0, comparison=True):
@@ -2002,7 +2013,7 @@ def _detail(state_root, selector, *, project_id=None, now=None, timeline_limit=2
             item = _item(reader, conn, row, now, full=True, timeline_limit=timeline_limit, observe=observe)
             item.update(kind='onecrew-tracking-detail', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
-            _add_parts(conn, row, item)
+            _add_parts(conn, row, item, reader.state_root)
             return item
     return _observed(read, now, reuse_seconds, stop=True, comparison=comparison)
 
@@ -2022,7 +2033,7 @@ def head(state_root, selector, *, project_id=None, now=None, reuse_seconds=0, co
             item = _item(reader, conn, row, now, observe=observe)
             item.update(kind='onecrew-tracking-head', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
-            _add_parts(conn, row, item)
+            _add_parts(conn, row, item, reader.state_root)
             return item
     return outward(_observed(read, now, reuse_seconds, comparison=comparison))
 

@@ -1216,6 +1216,7 @@ main#main[data-runs="1"] #detail{max-width:1120px;margin:0 auto}main#main[data-r
 .rst{display:inline-block;padding:1px 9px;border-radius:6px;font-size:13px;font-weight:600;white-space:nowrap}.rst.ok{background:var(--ok-bg);color:var(--ok)}.rst.fail{background:var(--fail-bg);color:var(--fail)}.rst.stop{background:var(--pen-bg);color:var(--pen)}.rst.idle{background:var(--idle-bg);color:var(--ink2)}
 .b-relay{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:0 28px;list-style:none;margin:0;padding:0}.b-relay>li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:12px 0;border-top:3px solid var(--ink2)}
 .r-who{font-weight:650}.r-parts{list-style:none;align-self:stretch;margin:0;padding:0}.r-parts>li{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:6px 0 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}.r-parts>li:last-child{border-bottom:0}.r-parts b{flex:1 1 60%}.money{font-weight:650;font-variant-numeric:tabular-nums}
+.b-parties{list-style:none;margin:0;padding:0}.b-parties>li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:8px 0 10px 14px;border-left:3px solid var(--ink2);overflow-wrap:anywhere}.p-st{display:inline-flex;align-items:center;gap:4px}.p-talk,.p-list{list-style:none;align-self:stretch;margin:0;padding:0}.p-talk{max-height:420px;overflow:auto}
 .mx-wrap{overflow-x:auto}table.mx{width:100%;border-collapse:collapse;font-size:13px}table.mx th,table.mx td{padding:10px 12px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
 table.mx thead th{font-size:12px;color:var(--ink2);border-bottom:1px solid var(--ink2)}table.mx thead th span{display:block;font-weight:400}table.mx thead th.stop span{color:var(--pen)}table.mx td .c{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
 table.mx td.t,table.mx th.t{text-align:right}table.mx td.bad{background:var(--fail-bg)}table.mx tfoot th,table.mx tfoot td{border-bottom:0}table.mx tfoot tr.k th,table.mx tfoot tr.k td{border-top:1px solid var(--ink2)}
@@ -1767,7 +1768,11 @@ var RW={rwGoal:'Mục tiêu ghi trong sổ: ',rwAgents:' phiên AI',rwWorked:' l
   rwRecovered:'đã khôi phục',rwRunStopped:'bị dừng',rwRunFailed:'không đạt',rwRunOpen:'chưa xong',rwCheckStopped:', lượt bị dừng',
   cInterrupted:'bị ngắt',cError:'lỗi bộ chạy',cRestart:'máy khởi động lại',cController:'tiến trình điều phối đã dừng',cUnknown:'không rõ',
   rwNoTalk:'Chưa ghi lời giao, lời trả của phần này trong sổ.',rwStderr:'lỗi phần việc ghi ra',nApprove:'duyệt',nAccept:'nghiệm thu',nRequest:'trả lời',nStopped:'quyết định sau khi dừng',nTry:'tự thử rồi ghi kết quả',nStuck:'xem lỗi',
-  xTimeout:'hết giờ',xDeadline:'quá hạn',xCancelled:'bị hủy',xPaused:'tạm dừng',xOutput:'quá giới hạn đầu ra',xRecovery:'bị dừng khi khôi phục',xMerge:'gộp bị xung đột'};
+  xTimeout:'hết giờ',xDeadline:'quá hạn',xCancelled:'bị hủy',xPaused:'tạm dừng',xOutput:'quá giới hạn đầu ra',xRecovery:'bị dừng khi khôi phục',xMerge:'gộp bị xung đột',
+  pTitle:'Các bên',pLead:'Việc này đi qua các bên dưới đây. Điều phối, phiên viết mã và bên soát là các phiên AI; máy kiểm chạy lệnh, không phải phiên AI.',pLeadDo:'đề xuất hợp đồng',
+  pMsgs:'Lời nhắn của các phiên gắn việc',pWriter:'Phiên viết mã',pWriterDo:'làm phần việc theo hợp đồng',pReview:' soát',pReviewer:'Bên soát',pMachine:'Máy kiểm',pMachineDo:'Chạy các lệnh kiểm của hợp đồng',
+  pMsg:'lời nhắn: ',pOlder:' lời nhắn cũ hơn xem ở trang Phiên',pNotRun:'chưa chạy',pWaitYou:'chờ bạn',pRecheck:'cần kiểm lại',pInconclusive:'Không kết luận',
+  pMain:'Phiên chính',pSub:'Agent con',pNew:'phiên mới',pPart:'Phần việc',pOther:'Phiên khác'};
 function runCause(c){var m={interrupted:RW.cInterrupted,error:RW.cError,machine_restarted:RW.cRestart,controller_ended:RW.cController,unknown:RW.cUnknown};return c?m[c]||c:''}
 function runReason(c){var m={timeout:RW.xTimeout,deadline:RW.xDeadline,cancelled:RW.xCancelled,paused:RW.xPaused,output_limit:RW.xOutput,stopped_by_recovery:RW.xRecovery,merge_conflict:RW.xMerge};return c?m[c]||c:''}
 function runTok(t){if(!t)return RW.rwNone;var a=t.input||0,b=t.output||0,c=t.cache_write||0,e=t.cache_read||0;return (a+b+c+e)+RW.rwTok+' ('+RW.rwTin+a+', '+RW.rwTout+b+', '+RW.rwTcw+c+', '+RW.rwTcr+e+')'}
@@ -1833,6 +1838,28 @@ function runBlocks(d){
     +'<tbody>'+body+'</tbody><tfoot><tr class="k"><th scope="row">'+RW.rwCheck+'</th>'+checks+'<td class="e"></td></tr>'
     +'<tr class="sum"><th scope="row">'+RW.rwTotal+'</th><td class="mut" colspan="'+p.runs.length+'">'+note.map(esc).join('<br>')+'</td><td class="t" data-th="'+RW.rwTotal+'">'+esc(runMoney(p.spent))+'</td></tr></tfoot></table></div></section>';
   return h}
+// TRANGTHAT: the parties of a plan under contract that has no runs, in the order the work passes them. Names and messages are the ledger's
+// own, escaped; what the ledger does not hold is said as such.
+function partyName(p){
+  if(p.role==='lead')return RW.pMain;
+  var name=p.name||(p.role==='session'||p.role==='worker'?p.id:null),w=p.role==='subagent'?RW.pSub:p.role==='new_session'?RW.pNew:p.role==='worker'?RW.pPart:'';
+  return w?w+(name?' · '+name:''):name||RW.pOther}
+function partyState(m){var s={passed:['ok',RW.rwPass],failed:['fail',RW.rwFail],owner:['stop',RW.pWaitYou],none:['idle',RW.pNotRun],recheck:['idle',RW.pRecheck]}[m.state]||['idle',RW.rwUnknown];
+  return '<span class="p-st">'+esc(m.id)+' '+runChip(s[0],s[1])+'</span>'}
+function reviewWord(r){return r==='pass'?RW.rwPass:r==='fail'?RW.rwFail:r==='inconclusive'?RW.pInconclusive:r||RW.rwUnknown}
+function reviewerName(provider){var n=String(provider||'');return n?n.charAt(0).toUpperCase()+n.slice(1)+RW.pReview:RW.pReviewer}
+function partiesBlock(d){
+  var p=d.parties,q=urlOf({plan:d.selector,project:d.project_id,so:typeof selected!=='undefined'&&selected?selected.so:''}),quiet='<span class="b-muc">'+RW.pMsg+RW.rwNone+'</span>';
+  var talk=p.messages.length?'<ol class="p-talk">'+p.messages.map(function(m){
+      return '<li data-loi-nhan><p class="b-muc">'+esc(clock(m.at)+' · '+partyName(m.from)+' → '+partyName(m.to))+' · <a class="lnk" href="'+esc('/sessions'+q+'&session='+encodeURIComponent(m.key))+'">'
+        +ic('robot','sm')+esc(RW.rwSee)+'</a></p><div class="chain-message">'+esc(m.text)+(m.more?'…':'')+'</div></li>'}).join('')+'</ol>'
+    +(p.older?'<p class="b-muc">'+esc(p.older)+RW.pOlder+'</p>':''):'<p class="b-muc">'+RW.rwNone+'</p>';
+  function row(ben,who,body){return '<li data-ben="'+ben+'"><span class="r-who">'+esc(who)+'</span>'+body+'</li>'}
+  var rows=[row('dieu-phoi',RW.rwLeadName,'<span>'+RW.pLeadDo+'</span>'),'<li data-loi><span class="r-who">'+RW.pMsgs+'</span>'+talk+'</li>',row('viet-ma',RW.pWriter,'<span>'+RW.pWriterDo+'</span>')];
+  p.reviewers.forEach(function(r){rows.push(row('soat',reviewerName(r.provider),'<span>'+r.milestones.map(partyState).join(' ')+'</span>'
+    +(r.reviews.length?'<ul class="p-list">'+r.reviews.map(function(v){return '<li data-lan>'+esc(clock(v.at)+' · '+v.milestone+' · '+reviewWord(v.result))+'</li>'}).join('')+'</ul>':'')+quiet))});
+  if(p.commands.length)rows.push(row('may-kiem',RW.pMachine,'<span>'+p.commands.map(partyState).join(' ')+'</span><span class="b-muc">'+RW.pMachineDo+'</span>'+quiet));
+  return '<section class="b-sec" data-cac-ben><h3 class="b-h">'+RW.pTitle+'</h3><p class="b-lead">'+RW.pLead+'</p><ol class="b-parties">'+rows.join('')+'</ol></section>'}
 function renderDetail(d){   // UIMOCK: the task's head (title, a short line with icons), the four tiles, the reader's decisions, then "Xem sâu"
   var main=$('#main');if(main&&main.setAttribute)main.setAttribute('data-runs',d&&d.parts&&!(selected&&selected.job)?'1':'0');   // TRANGTHAT: a plan with runs takes the whole width
   if(selected&&selected.job){renderJobActivity(d);return}
@@ -1852,6 +1879,7 @@ function renderDetail(d){   // UIMOCK: the task's head (title, a short line with
   if(needs.length||staleNotes.length){h.push('<h3 id="needs">Quyết định cần bạn ('+needs.length+')</h3>');
     staleNotes.forEach(function(x){h.push('<div class="stale-need" data-k="stale:'+esc(x.key)+'" data-stale-id="'+esc(x.id||'')+'">Yêu cầu bạn đang đọc <b>'+esc(String(x.id||'').slice(0,12))+'…</b> ('+esc(x.title||'')+') '+esc(x.why)+'.<button type="button" class="stale-hide" data-key="'+esc(x.key)+'">ẩn</button></div>')});
     needs.forEach(function(n,i){h.push(needCard(n,i))})}
+  if(d.parties)h.push(partiesBlock(d));
   var children=Object.entries(d.nodes||{}).filter(function(entry){return entry[1].child});
   if(children.length&&d.project_id)h.push('<h3>Hoạt động của worker</h3>'+children.map(function(entry){
     return activityHref({id:entry[1].child,project_id:d.project_id,so:selected&&selected.so?{id:selected.so}:null},'Xem hoạt động · '+entry[0],entry[1].role)

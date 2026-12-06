@@ -14,6 +14,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -26,11 +27,15 @@ from urllib.parse import parse_qs
 
 from onecrew import process_core
 from onecrew.ledger import Ledger
-from onecrew.v2 import adapters, executors, plan as plans, session_observe, session_runner as runner
+from onecrew.v2 import adapters, executors, plan as plans, session_observe, session_runner as runner, verdict
+from onecrew.v2.verifiers import reviewer
 from tests import dev31_page_js as page_js
 from tests import test_bonoi as bonoi       # the module, not its test class: a class imported by name would be run again here
+from tests import test_v2_reviewer as soat  # the same: its fake `claude -p` and answers, not its test classes
 from tests.ngonngu_vi import keep_vietnamese
+from tests.test_trangen import VI
 from tests.test_ui33_task_first import Served
+from tests.v2_fixture import milestone, plan_json
 
 KEY = 'trangthat-test-key-' + 'k' * 24
 GOAL = 'Gộp ba tệp thử a, b, c'
@@ -170,6 +175,51 @@ class TestTrangThat(unittest.TestCase):
         cls.server = Served(world.ledger.state_root)
         cls.server.__enter__()
         cls.addClassCleanup(cls.server.__exit__, None, None, None)
+        cls.build_parties()
+
+    @classmethod
+    def build_parties(cls):
+        """Plan P3, in a project of its own: a reviewer, a command and an owner milestone; approved by the row plan.approve writes after the
+        owner's words; reviewed twice by a fake `claude -p` (first inconclusive, then pass); two messages of the coding session, through the
+        observe hook, as test_traodoi feeds them."""
+        cls.parties_world = world = World(cls.base / 'parties')
+        criteria = [dict(soat.CRITERIA[0], question='SOAT-HOI-R1: ' + soat.CRITERIA[0]['question']), soat.CRITERIA[1]]
+        value = plan_json(milestones=[soat.reviewer_milestone(criteria=criteria), milestone('M2'),
+                                      {'id': 'M3', 'title': 'Try it', 'verifier': {'type': 'owner-manual'}, 'covers': ['O1']}])
+        plans.propose(world.ledger, 'P3', value, 'codex')
+        base = plans._base_tracked(world.ledger)          # where a reviewer's diff starts, as plan.approve records it
+        with world.ledger.transaction(write=True) as conn:
+            state = plans.derive(world.ledger, conn, 'P3')
+            plans.emit(world.ledger, conn, state['task_id'], 'plan.approved', {
+                'plan': 'P3', 'revision': 1, 'sha': state['revisions'][1]['sha'], 'by': 'owner', 'reference': 'LOI-BAN-P3 <b>dam</b>',
+                'ticked': [], 'chosen': None, 'base_artifact': None, 'base_tracked': base})
+        fake = cls.base / 'fake-claude'
+        fake.mkdir()
+        (fake / 'claude.py').write_text(soat.FAKE, encoding='utf-8')
+        doubt = soat.row('R1', 'inconclusive')
+        doubt['evidence'][0]['note'] = 'SOAT-GHI-1 <img src=x onerror=alert(1)>'
+        with patch.object(reviewer, 'cli_argv', lambda env: [sys.executable, str(fake / 'claude.py')]):
+            for first, work in ((doubt, 'one\ntwo\n'), (soat.row('R1'), 'one\ntwo\nthree\n')):        # new work between the two reviews
+                (world.root / 'a.txt').write_text(work)
+                (fake / 'answer.txt').write_text(soat.answer(first, soat.row('R2')), encoding='utf-8')
+                verdict.run(world.ledger, 'P3', 'M1', world.root)
+        results = [p['result'] for _, p in world.events('P3', 'verdict.recorded')]
+        if results != ['inconclusive', 'pass']: raise AssertionError(f'set-up reviews: {results}')
+        target = {'project': world.ledger.project_path,'state_root': os.path.normcase(str(world.ledger.state_root.resolve())), 'plan': state['name'],
+                  'anchor': state['anchor'], 'task': state['task_id'], 'revision': 1}
+        cls.long_message = 'TRA-DP da nhan <img src=x onerror=alert(2)> ' + 'x' * 300 + ' HET-TIN'
+        with patch.object(session_observe, 'accepted', session_observe.key_id), patch.object(session_observe, '_binding', lambda event, session: target), \
+                contextlib.redirect_stderr(io.StringIO()):
+            for fields in ({'hook_event_name': 'UserPromptSubmit', 'prompt': '<cross-session-message from="local_dp" from-name="Điều phối">\n'
+                                                                           'NHAN-DP lam P3 theo hop dong\n</cross-session-message>'},
+                           {'hook_event_name': 'PreToolUse', 'tool_name': 'SendMessage', 'tool_use_id': 'tu-dp',
+                            'tool_input': {'to': 'local_dp', 'message': cls.long_message}},
+                           {'hook_event_name': 'Stop'}):          # the end of the turn: what the hook kept goes into the ledger
+                session_observe.observe(dict(fields, session_id='sess-code', cwd=os.getcwd()), KEY)
+        keep_vietnamese(world.ledger.state_root)
+        cls.parties_server = Served(world.ledger.state_root)
+        cls.parties_server.__enter__()
+        cls.addClassCleanup(cls.parties_server.__exit__, None, None, None)
 
     @classmethod
     def feed_lead_session(cls):
@@ -754,7 +804,99 @@ class TestTrangThat(unittest.TestCase):
         self.assertRegex(named, r'P2: [^·]*· duyệt')
         self.assertIn('Việc kẹt · xem lỗi', named)
 
+    # ---- P3: the parties of a plan under contract, the overview card, English ------------------------------------------------
+    def party_answer(self, more=''):
+        return json.loads(self.get(f'/api/task?plan=P3&project_id={self.parties_world.ledger.project_id}{more}', self.parties_server))
+
+    def test_plan_page_shows_the_parties(self):
+        answer = self.party_answer()
+        tree = self.block(self.detail_page(answer), 'data-cac-ben')
+        self.assertEqual(re.findall(r'<li data-ben="([\w-]+)"', tree), ['dieu-phoi', 'viet-ma', 'soat', 'may-kiem'])
+        party = {name: self.block(tree, f'data-ben="{name}"') for name in ('dieu-phoi', 'viet-ma', 'soat', 'may-kiem')}
+        for name, who in (('dieu-phoi', 'Điều phối'), ('viet-ma', 'Phiên viết mã'), ('soat', 'Claude soát'), ('may-kiem', 'Máy kiểm')):
+            with self.subTest(party=name):
+                self.assertTrue(self.text(party[name]).startswith(who), self.text(party[name]))
+        # the messages stand between the lead and the coding session, under the names the ledger recorded
+        places = [tree.index(x) for x in ('data-ben="dieu-phoi"', 'NHAN-DP', 'TRA-DP', 'data-ben="viet-ma"')]
+        self.assertEqual(places, sorted(places))
+        between = self.text(self.block(tree, 'data-loi'))
+        self.assertIn('Điều phối → Phiên chính', between)
+        self.assertIn('Phiên chính → local_dp', between)          # a receiver the ledger knows by its id only
+        # a state comes from the milestones; the lead and the coding session have none
+        self.assertEqual([('class="rst' in party[x]) for x in ('dieu-phoi', 'viet-ma', 'soat', 'may-kiem')], [False, False, True, True])
+        self.assertIn('M1 Đạt', self.text(party['soat']))
+        self.assertIn('M2 chưa chạy', self.text(party['may-kiem']))
+        reviews = [self.text(x) for x in re.findall(r'<li data-lan>.*?</li>', party['soat'], re.S)]
+        self.assertEqual([x.split(' · ', 1)[1] for x in reviews], ['M1 · Không kết luận', 'M1 · Đạt'])
+        for name in ('soat', 'may-kiem'):
+            self.assertIn('lời nhắn: chưa ghi trong sổ', self.text(party[name]))
+        # the light answer carries them too; the label is the provider the milestone names
+        self.assertEqual(self.party_answer('&part=head')['parties']['reviewers'], answer['parties']['reviewers'])
+        answer['parties']['reviewers'][0]['provider'] = 'codex'
+        self.assertIn('Codex soát', self.text(self.block(self.detail_page(answer), 'data-cac-ben')))
+
+    def test_party_messages_are_escaped_cut_and_linked(self):
+        answer = self.party_answer()
+        sent = answer['parties']['messages'][1]
+        self.assertEqual((len(sent['text']), sent['more']), (200, True))
+        self.assertNotIn('HET-TIN', json.dumps(answer['parties'], ensure_ascii=False))
+        between = self.block(self.block(self.detail_page(answer), 'data-cac-ben'), 'data-loi')
+        self.assertTrue('&lt;img src=x' in between and '<img src=x' not in between and 'xxx…</div>' in between, between[-400:])
+        links = re.findall(r'href="(/sessions\?[^"]*)"', between)
+        self.assertEqual([parse_qs(unescape(x).partition('?')[2])['session'] for x in links], [[sent['key']]] * 2)
+        self.assertIn('HET-TIN', self.get(unescape(links[0]), self.parties_server), 'the link opens the page that holds the whole message')
+
+    def test_parties_without_messages_say_not_recorded(self):
+        tree = self.block(self.detail_page(self.task_answer('P2')), 'data-cac-ben')        # proposed only
+        self.assertEqual(re.findall(r'<li data-ben="([\w-]+)"', tree), ['dieu-phoi', 'viet-ma', 'may-kiem'])
+        self.assertIn('chưa ghi trong sổ', self.text(self.block(tree, 'data-loi')))
+        self.assertNotIn('data-loi-nhan', tree)
+        self.assertIn('M1 chưa chạy', self.text(self.block(tree, 'data-ben="may-kiem"')))
+        # a plan that was run keeps the tree of its parts only
+        answer = self.task_answer()
+        self.assertNotIn('parties', answer)
+        self.assertNotIn('data-cac-ben', self.detail_page(answer))
+
+    def test_overview_card_for_runs(self):
+        from onecrew.v2 import tracking_dashboard
+        page = tracking_dashboard.page(self.world.ledger.state_root).decode('utf-8')
+        self.assertEqual(len(re.findall(r'<article [^>]*data-the-luot', page)), 1, 'only a plan that was run has a card')
+        card = self.block(page, 'data-the-luot')
+        words = self.text(card)
+        for word in ('P1', '3 phiên AI', '3 lượt', 'Kiểm lượt cuối: Đạt'):
+            with self.subTest(word=word):
+                self.assertIn(word, words)
+        self.assertRegex(card, r'href="/[^"]*plan=')
+        self.assertEqual(re.findall(r'(?:GIAO|TRA)-\w+', card), [])
+        other = tracking_dashboard.page(self.parties_world.ledger.state_root).decode('utf-8')     # no run in that ledger
+        self.assertNotIn('data-the-luot', other)
+        self.assertEqual(re.findall(r'NHAN-DP|TRA-DP|LOI-BAN', other), [])
+
+    def test_english_page_new_blocks_in_english(self):
+        from onecrew.v2 import tracking_text, tracking_web
+        english = tracking_text.page(tracking_web.PAGE)
+        runs = json.loads(self.get(f'/api/task?plan=P1&project_id={self.world.ledger.project_id}&lang=en'))
+        parties = self.party_answer('&lang=en')
+        with patch.object(page_js, 'PAGE', english):
+            first, second = self.detail_page(runs), self.detail_page(parties)
+        blocks = {name: self.block(first, name) for name in ('data-dau-trang', 'data-cay', 'data-luot')}
+        blocks['data-cac-ben'] = self.block(second, 'data-cac-ben')
+        for name, block in blocks.items():
+            with self.subTest(block=name):
+                words = self.text(re.sub(r'<li data-loi-nhan>.*?</li>', '', block, flags=re.S)).replace(GOAL, '')       # the ledger's own words
+                self.assertTrue('AI sessions' in words and 'Run' in words, words[:300])
+                self.assertEqual(VI.findall(words.lower()), [], words[:600])
+        self.assertIn('Claude review', self.text(blocks['data-cac-ben']))
+        board = self.get('/overview?lang=en')
+        self.assertIn('Tasks run in parts', board)
+        card = self.text(self.block(board, 'data-the-luot'))
+        for word in ('3 AI sessions', '3 runs', 'Last run check: Passed'):
+            self.assertIn(word, card)
+
     # ---- controls ----------------------------------------------------------------------------------------------------------
+    def test_vietnamese_is_still_the_default(self):
+        self.assertRegex(self.get('/'), r'<html[^>]*\blang="vi"')
+
     def test_bare_page_shows_no_brief_or_reply(self):
         """D8: without session= and without a runs= naming this task, no hand-over or reply of any run is on the page, in either language."""
         for query in ('', '&part=p1', '&runs=', '&runs=TASK-other', '&lang=en'):
@@ -768,16 +910,22 @@ class TestTrangThat(unittest.TestCase):
 
     def test_opening_pages_adds_no_ledger_rows(self):
         def rows():
-            with self.world.ledger.transaction() as conn:
-                return conn.execute('SELECT count(*), max(seq) FROM events').fetchone()[:]
-        before = tuple(rows())
+            out = []
+            for world in (self.world, self.parties_world):
+                with world.ledger.transaction() as conn:
+                    out.append(tuple(conn.execute('SELECT count(*), max(seq) FROM events').fetchone()))
+            return out
+        before = rows()
         from onecrew.v2 import tracking_dashboard
         self.every_run('&part=p1')
         self.sessions_page()
         self.child_activity(1, 'p1')
         self.get('/api/overview')
+        self.party_answer()
+        self.party_answer('&part=head')
         tracking_dashboard.page(self.world.ledger.state_root)
-        self.assertEqual(tuple(rows()), before)
+        tracking_dashboard.page(self.parties_world.ledger.state_root)
+        self.assertEqual(rows(), before)
 
     def test_task_without_runs_is_unchanged(self):
         answer = self.task_answer('P2')      # proposed only, never run

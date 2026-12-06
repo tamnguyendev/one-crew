@@ -619,6 +619,35 @@ def _plan_name(task):
     return name if not plan or name.startswith(plan) else f'{plan}: {name}'
 
 
+CHECK_WORDS = {'passed': 'Đạt', 'failed': 'Trượt', 'stopped': 'bị dừng', 'none': 'không chạy'}
+
+
+def _run_cards(state_root, tasks):
+    """TRANGTHAT: one card for each plan that was run as parts: its name, how many AI sessions, how many runs, how the last run's check ended.
+    Counts and states only: no word of a hand-over, a reply or a message."""
+    found = []
+    try:
+        reader, source = tracking._source(state_root)
+        if source['status'] != 'ok': return ''
+        with reader.transaction() as conn:
+            if conn is None: return ''
+            for task in tasks:
+                if not (task.get('id') and task.get('selector')): continue
+                view = tracking_parts.view(conn, task['id'], task['project_id'])
+                if view: found.append((task, view['agents'], len(view['runs']), view['runs'][-1]['check']['state']))
+    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error, LedgerError):
+        return ''
+    if not found: return ''
+    say = tracking_text.t
+    cards = ''.join(
+        f'<article class="panel ptile" data-the-luot><div class="phead"><h3><a href="{escape(href(plan=task["selector"], project_id=task["project_id"]))}">'
+        f'{icon("robot", "sm")}<span>{escape(_plan_name(task))}</span></a></h3></div>'
+        f'<p class="counts"><b>{say("{n} phiên AI").format(n=agents)}</b><span>· {say("{n} lượt").format(n=runs)}</span></p>'
+        f'<p class="small mut">{say("Kiểm lượt cuối: {kq}").format(kq=say(CHECK_WORDS.get(check, "chưa rõ"), "check"))}</p></article>'
+        for task, agents, runs, check in found)
+    return f'<section class="dsec" id="dash-runs"><h3 class="sec">{say("Việc chạy theo lượt")}</h3><div class="dgrid">{cards}</div></section>'
+
+
 def page(state_root, project_id=None, *, comparison=True, ledger_id=None):
     value = tracking._overview(state_root, project_id=project_id, reuse_seconds=tracking.REUSE_SECONDS, rhythm=True, comparison=comparison)
     # Git metadata and the host/lease stores are read only after the ledger transaction has closed.
@@ -676,7 +705,7 @@ def page(state_root, project_id=None, *, comparison=True, ledger_id=None):
         if unseen:
             body += (f'<p class="empty-st small">{icon("eye", "sm", "idle")}<span>'
                      + tracking_text.t('{n} việc chưa so với bản hiện tại. Số cần kiểm lại chỉ gồm việc đã so.').format(n=unseen) + '</span></p>')
-        body += '</section>' + worker_tasks_html(other_tasks, ledger_id)
+        body += '</section>' + _run_cards(state_root, tasks) + worker_tasks_html(other_tasks, ledger_id)
         body += (f'<section class="dsec" id="dash-live"><h3 class="sec">{tracking_text.t("Phiên và hướng đi")}</h3><div class="dgrid wide">'
                  + session_cards(state_root, tasks, session_tasks, chat, latest) + '</div></section>')
         if value['projects'] or not other_tasks:
