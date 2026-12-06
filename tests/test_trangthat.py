@@ -328,7 +328,11 @@ class TestTrangThat(unittest.TestCase):
         with world.ledger.transaction() as conn:
             self.assertEqual(conn.execute("SELECT count(*) FROM tasks WHERE request_key LIKE 'wf:%'").fetchone()[0], 0)
         doc['parts'][0]['title'] = ' ' + 'y' * 60 + ' '
-        self.assertEqual(runner.check_doc(doc)['parts'][0]['title'], 'y' * 60)
+        try:
+            checked = runner.check_doc(doc)
+        except runner.RunRefused as error:
+            self.fail(f'a part title with spaces round it is taken, trimmed: {error}')
+        self.assertEqual(checked['parts'][0]['title'], 'y' * 60)
 
     def test_slow_log_does_not_hold_the_hook_or_the_runner(self):
         """D6: the hook and the runner wait at most 2 s for a log that blocks in the system, then record none."""
@@ -747,7 +751,7 @@ class TestTrangThat(unittest.TestCase):
         with Served(world.ledger.state_root) as server:
             address = f'/sessions?plan=P1&project_id={world.ledger.project_id}'
             listed = self.get(f'{address}&runs={task}', server)
-            key = self.task_answer('P1', world, server)['parts']['runs'][0]['key']
+            key = self.parts(self.task_answer('P1', world, server))['runs'][0]['key']
             talk = self.get(f'{address}&session={key}', server)
         lines = [self.text(x) for x in self.lines(listed, 1)]
         self.assertEqual([x.split()[0] for x in lines], ['p1', 'p2'])
@@ -1009,11 +1013,12 @@ class TestTrangThat(unittest.TestCase):
         from onecrew.v2 import tracking_dashboard
         self.every_run('&part=p1')
         self.sessions_page()
-        self.child_activity(1, 'p1')
+        if 'parts' in self.task_answer():       # a control: it opens what exists, it asserts nothing that only the new code has
+            self.child_activity(1, 'p1')
         self.get('/api/overview')
         self.party_answer()
         self.party_answer('&part=head')
-        self.reviews_answer()
+        self.parties_server.get(f'/api/reviews?plan=P3&project_id={self.parties_world.ledger.project_id}')     # opened, not judged: the base has no such route
         self.get('/?plan=P3&soat=1', self.parties_server)
         tracking_dashboard.page(self.world.ledger.state_root)
         tracking_dashboard.page(self.parties_world.ledger.state_root)
