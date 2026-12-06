@@ -1,0 +1,176 @@
+{
+  "task": "TASK-ec3153b1cfe8444db1a9430184f70e12",
+  "packet": "e4249f8610018ee4d181c357f867d69fdf73988fbb465954df037480d95d2981",
+  "time": "2026-12-04T12:09:36.304209+00:00",
+  "old_receipt": "c7a20ec1b8a43850a7b86071350bea4a6b6dfd954edf028ae0fad1ac83c3020c",
+  "probes": [
+    {
+      "batch": "B26",
+      "attempt": "ATT-a2df309000564402af47577e6a6c3c26",
+      "raw_reply": "b37383c41ac48bf155e56b1767c367ec34d49fcb1d897fe19ccc882d29e0b8cc",
+      "seconds": 32.41,
+      "actual_input_tokens": 54597,
+      "changes": 6,
+      "citations": [
+        {
+          "path": "corpus/debug-your-config.md",
+          "reported": 12,
+          "resolved": 15,
+          "quote": "The `/context` command shows everything occupying the context window for the current session."
+        },
+        {
+          "path": "corpus/debug-your-config.md",
+          "reported": 26,
+          "resolved": 44,
+          "quote": "Settings merge across managed, user, project, and local scopes."
+        },
+        {
+          "path": "corpus/debug-your-config.md",
+          "reported": 54,
+          "resolved": 73,
+          "quote": "When you edit `settings.json`, the change takes effect in the running session after a brief file-stability delay"
+        },
+        {
+          "path": "corpus/debug-your-config.md",
+          "reported": 74,
+          "resolved": 79,
+          "quote": "Start with [`claude --safe-mode`](https://code.claude.com/docs/en/cli-reference#cli-flags), which launches a session with your customizations disabled, including:"
+        },
+        {
+          "path": "corpus/debug-your-config.md",
+          "reported": 119,
+          "resolved": 169,
+          "quote": "The built-in Explore and Plan agents skip `CLAUDE.md` at startup. A custom subagent loads it the same way the main conversation does, unless it has [`omitClaudeMd`](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields) set in its definition"
+        },
+        {
+          "path": "corpus/troubleshooting.md",
+          "reported": 177,
+          "resolved": 172,
+          "quote": "Then set `USE_BUILTIN_RIPGREP` to `0`, either in your shell [environment](https://code.claude.com/docs/en/env-vars.md) or in the `env` block of your [`settings.json`](https://code.claude.com/docs/en/settings-reference#all-settings):"
+        }
+      ]
+    },
+    {
+      "batch": "B63",
+      "attempt": "ATT-ea2bca77927649789cd787861a223a7d",
+      "raw_reply": "c2c69aa461a626b7f93e195fc063a9278bbcd34f2a0d99887ad711c46f26d248",
+      "seconds": 46.44,
+      "actual_input_tokens": 55873,
+      "changes": 15,
+      "citations": [
+        {
+          "path": "corpus/agent-sdk/session-storage.md",
+          "reported": 313,
+          "resolved": 314,
+          "quote": "`getSessionMessages({ sessionStore })` returns the linked message chain the agent would see on resume."
+        },
+        {
+          "path": "corpus/agent-sdk/session-storage.md",
+          "reported": 318,
+          "resolved": 318,
+          "quote": "`forkSession({ sessionStore })` reads the source entries, rewrites every `sessionId` field and remaps message UUIDs, then appends the transformed entries under a new key."
+        },
+        {
+          "path": "corpus/agent-sdk/session-storage.md",
+          "reported": 325,
+          "resolved": 326,
+          "quote": "The SDK never deletes from your store on its own."
+        },
+        {
+          "path": "corpus/agent-sdk/streaming-vs-single-mode.md",
+          "reported": 1,
+          "resolved": 5,
+          "quote": "# Send messages to a running agent"
+        },
+        {
+          "path": "corpus/agent-sdk/streaming-vs-single-mode.md",
+          "reported": 1,
+          "resolved": 206,
+          "quote": "To match a result to the messages it answers, set a `uuid` on each message you send, and read the result's [`user_message_uuids`](https://code.claude.com/docs/en/agent-sdk/typescript#user_message_uuids)."
+        },
+        {
+          "path": "corpus/agent-sdk/streaming-vs-single-mode.md",
+          "reported": 1,
+          "resolved": 225,
+          "quote": "When you call `interrupt()` during a response, that response ends with an `error_during_execution` result."
+        },
+        {
+          "path": "corpus/agent-sdk/user-input.md",
+          "reported": 1,
+          "resolved": 15,
+          "quote": "The callback can stay pending indefinitely."
+        },
+        {
+          "path": "corpus/agent-sdk/user-input.md",
+          "reported": 1,
+          "resolved": 13,
+          "quote": "For clarifying questions, Claude generates the questions and options. Your role is to present them to users and return their selections."
+        },
+        {
+          "path": "corpus/agent-sdk/user-input.md",
+          "reported": 1,
+          "resolved": 795,
+          "quote": "* **Subagents**: `AskUserQuestion` is not currently available in subagents spawned via the Agent tool"
+        },
+        {
+          "path": "corpus/agent-sdk/streaming-output.md",
+          "reported": 1,
+          "resolved": 84,
+          "quote": "Stream events are emitted for the main session only; token-level deltas from subagents aren't forwarded."
+        },
+        {
+          "path": "corpus/agent-sdk/streaming-output.md",
+          "reported": 1,
+          "resolved": 126,
+          "quote": "If `message_stop` arrives while a tool call's block is still open, treat that call's input as incomplete."
+        },
+        {
+          "path": "corpus/agent-sdk/structured-outputs.md",
+          "reported": 1,
+          "resolved": 9,
+          "quote": "If validation does not succeed within the retry limit, the result is an error instead of structured data; see [Error handling](#error-handling)."
+        },
+        {
+          "path": "corpus/agent-sdk/custom-tools.md",
+          "reported": 1,
+          "resolved": 41,
+          "quote": "The server runs in-process inside your application, not as a separate process."
+        },
+        {
+          "path": "corpus/agent-sdk/mcp.md",
+          "reported": 1,
+          "resolved": 724,
+          "quote": "The `status` field can be `\"pending\"`, `\"connected\"`, `\"failed\"`, `\"needs-auth\"`, or `\"disabled\"`."
+        },
+        {
+          "path": "corpus/agent-sdk/mcp.md",
+          "reported": 1,
+          "resolved": 726,
+          "quote": "In the init message, don't treat `\"pending\"` as a failure on its own."
+        },
+        {
+          "path": "corpus/agent-sdk/tool-search.md",
+          "reported": 1,
+          "resolved": 9,
+          "quote": "Tool search enables your agent to work with hundreds or thousands of tools by dynamically discovering and loading them on demand."
+        }
+      ]
+    }
+  ],
+  "verified": 22,
+  "corrected": 21,
+  "unchanged": 1,
+  "budget": {
+    "deadline": "2026-12-04T13:56:50.961022+00:00",
+    "limits": {
+      "max_calls": 100,
+      "max_seconds": 15686.030396
+    },
+    "revision": "5e7d540812246c93d8789307b8216b86ade0b231b911e52772f03fc2d9d00214",
+    "used_calls": 2,
+    "reserved_calls": 0
+  },
+  "blockers": [
+    "Chưa cấp quyền chạy bản 2."
+  ]
+}
