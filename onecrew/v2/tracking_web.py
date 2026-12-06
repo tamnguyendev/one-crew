@@ -1777,12 +1777,12 @@ var RW={rwGoal:'Mục tiêu ghi trong sổ: ',rwAgents:' phiên AI',rwWorked:' l
   pMsgs:'Lời nhắn của các phiên gắn việc',pWriter:'Phiên viết mã',pWriterDo:'làm phần việc theo hợp đồng',pReview:' soát',pReviewer:'Bên soát',pMachine:'Máy kiểm',pMachineDo:'Chạy các lệnh kiểm của hợp đồng',
   pMsg:'lời nhắn: ',pOlder:' lời nhắn cũ hơn xem ở trang Phiên',pNotRun:'chưa chạy',pWaitYou:'chờ bạn',pRecheck:'cần kiểm lại',pInconclusive:'Không kết luận',
   pMain:'Phiên chính',pSub:'Agent con',pNew:'phiên mới',pPart:'Phần việc',pOther:'Phiên khác',
-  oBan:'Bạn',oBanNone:'chưa có lời bạn trong sổ',oApproved:'duyệt bản ',oChoice:', phương án ',oAccepted:'nghiệm thu',oAnswered:'đã trả lời câu hỏi: ',
+  oBan:'Bạn',oBanNone:'lời bạn: chưa ghi trong sổ',oApproved:'duyệt bản ',oChoice:', phương án ',oAccepted:'nghiệm thu',oAnswered:'đã trả lời câu hỏi: ',
   oExchange:'Trao đổi',oExchangeDo:'phiên trò chuyện với bạn, chuyển lời bạn cho điều phối',oExchangeNone:'lời nhắn với điều phối: chưa ghi trong sổ',
-  sSee:'Xem trao đổi lần ',sCrumb:'Lần soát',sTitle:'Trao đổi của lần ',sNone:'Không có lần soát này trong sổ.',sAt:'ghi lúc ',sTook:'kéo dài ',sTokens:'token: ',
-  sQA:'Hỏi và đáp',sQ:'Câu ',sQFrom:'câu hỏi trong hợp đồng',sQRaw:'Câu hỏi (nguyên văn)',sReplied:' trả lời',sNoCite:'không nêu dòng mã',sRaw:'Nguyên văn',
+  sSee:'Xem trao đổi lần ',sCrumb:'Lần soát',sTitle:'Trao đổi của lần ',sNone:'lần soát này: chưa ghi trong sổ.',sAt:'ghi lúc ',sTook:'kéo dài ',sTokens:'token: ',
+  sQA:'Hỏi và đáp',sQ:'Câu ',sQFrom:'câu hỏi trong hợp đồng',sQRaw:'Câu hỏi (nguyên văn)',sReplied:' trả lời',sNoCite:'dòng mã: chưa ghi trong sổ',sRaw:'Nguyên văn',
   sRawCut:'Đã cắt bớt: chỉ hiện phần đầu của câu trả lời.',sRawNone:'chưa ghi trong sổ',sPrev:'Trước đó',sNext:'Tiếp theo',sBackPlan:'‹ Về trang việc',
-  sStale:'Đang hiện dữ liệu cũ lúc ',sUnproven:'Biên nhận của lần soát này không đọc được hoặc không khớp với sổ, nên không hiện nội dung. Sổ chỉ ghi kết quả: ',sNoCriteria:'Biên nhận không ghi câu nào.'};
+  sStale:'Đang hiện dữ liệu cũ lúc ',sUnproven:'nội dung lần soát này: chưa ghi trong sổ (biên nhận không đọc được hoặc không khớp với sổ). Sổ chỉ ghi kết quả: ',sNoCriteria:'câu hỏi và trả lời: chưa ghi trong sổ'};
 function runCause(c){var m={interrupted:RW.cInterrupted,error:RW.cError,machine_restarted:RW.cRestart,controller_ended:RW.cController,unknown:RW.cUnknown};return c?m[c]||c:''}
 function runReason(c){var m={timeout:RW.xTimeout,deadline:RW.xDeadline,cancelled:RW.xCancelled,paused:RW.xPaused,output_limit:RW.xOutput,stopped_by_recovery:RW.xRecovery,merge_conflict:RW.xMerge};return c?m[c]||c:''}
 function runTok(t){if(!t)return RW.rwNone;var a=t.input||0,b=t.output||0,c=t.cache_write||0,e=t.cache_read||0;return (a+b+c+e)+RW.rwTok+' ('+RW.rwTin+a+', '+RW.rwTout+b+', '+RW.rwTcw+c+', '+RW.rwTcr+e+')'}
@@ -1862,7 +1862,7 @@ function reviewerName(provider){var n=String(provider||'');return n?n.charAt(0).
 // screen of one review. Every word taken from the ledger goes through esc().
 function partyRow(ben,who,body){return '<li data-ben="'+ben+'"><span class="r-who">'+esc(who)+'</span>'+body+'</li>'}
 function ownerWords(list){return list.map(function(s){
-  var head=clock(s.at)+' · '+(s.what==='approved'?RW.oApproved+(typeof s.revision==='number'?s.revision:'?')+(s.choice?RW.oChoice+s.choice:''):s.what==='accepted'?RW.oAccepted
+  var head=clock(s.at)+' · '+(s.what==='approved'?RW.oApproved+(typeof s.revision==='number'?s.revision:RW.rwNone)+(s.choice?RW.oChoice+s.choice:''):s.what==='accepted'?RW.oAccepted
     :RW.oAnswered+(s.question||'')+(s.choice?' → '+s.choice:''));
   return '<li data-loi-ban><p class="b-muc">'+esc(head)+'</p>'+(s.text?'<div class="chain-message">'+esc(s.text)+'</div>':'')+'</li>'}).join('')}
 function ownerRows(list,row){

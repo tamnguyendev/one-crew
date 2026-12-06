@@ -926,7 +926,7 @@ class TestTrangThat(unittest.TestCase):
         self.assertEqual(places, sorted(places))
         self.assertIn('3 phiên AI', self.text(self.block(self.detail_page(self.task_answer()), 'data-dau-trang')), 'you and the exchange are not AI sessions')
         # nothing said yet: said so
-        self.assertIn('chưa có lời bạn trong sổ', self.text(self.block(self.block(self.detail_page(self.task_answer('P2')), 'data-cac-ben'), 'data-ben="ban"')))
+        self.assertIn('lời bạn: chưa ghi trong sổ', self.text(self.block(self.block(self.detail_page(self.task_answer('P2')), 'data-cac-ben'), 'data-ben="ban"')))
 
     def test_review_exchange_screen(self):
         answer = self.reviews_answer()
@@ -964,7 +964,7 @@ class TestTrangThat(unittest.TestCase):
         self.assertEqual([parse_qs(unescape(x).lstrip('?')) for x in links],
                          [{'plan': ['plan-ns:P3'], 'project_id': [self.parties_world.ledger.project_id], 'soat': [str(n)]} for n in (1, 2)])
         # a number the ledger does not hold, and a plan without reviews
-        self.assertIn('Không có lần soát này trong sổ', self.text(self.block(self.review_screen(answer, 9), 'data-lan-soat')))
+        self.assertIn('lần soát này: chưa ghi trong sổ', self.text(self.block(self.review_screen(answer, 9), 'data-lan-soat')))
         # the page address opens the screen: the page script reads it as a selection
         self.assertEqual(self.script("selectionFromQuery(new URLSearchParams('plan=P3&project_id=x&soat=2'))", 'UNUSED', 0),
                          {'plan': 'P3', 'project': 'x', 'so': '', 'review': '2'})
