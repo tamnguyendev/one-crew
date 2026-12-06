@@ -1,0 +1,1893 @@
+[
+  {
+    "id": "B01",
+    "role": "doc-bat-dau",
+    "input_bytes": 174836,
+    "parts": [
+      [
+        "corpus/overview.md",
+        1,
+        244
+      ],
+      [
+        "corpus/quickstart.md",
+        1,
+        321
+      ],
+      [
+        "corpus/changelog.md",
+        1,
+        1097
+      ]
+    ]
+  },
+  {
+    "id": "B02",
+    "role": "doc-bat-dau",
+    "input_bytes": 174893,
+    "parts": [
+      [
+        "corpus/changelog.md",
+        1098,
+        2500
+      ]
+    ]
+  },
+  {
+    "id": "B03",
+    "role": "doc-bat-dau",
+    "input_bytes": 174952,
+    "parts": [
+      [
+        "corpus/changelog.md",
+        2501,
+        3923
+      ]
+    ]
+  },
+  {
+    "id": "B04",
+    "role": "doc-bat-dau",
+    "input_bytes": 174872,
+    "parts": [
+      [
+        "corpus/changelog.md",
+        3924,
+        5308
+      ]
+    ]
+  },
+  {
+    "id": "B05",
+    "role": "doc-bat-dau",
+    "input_bytes": 174911,
+    "parts": [
+      [
+        "corpus/changelog.md",
+        5309,
+        6594
+      ]
+    ]
+  },
+  {
+    "id": "B06",
+    "role": "doc-bat-dau",
+    "input_bytes": 174917,
+    "parts": [
+      [
+        "corpus/changelog.md",
+        6595,
+        8027
+      ]
+    ]
+  },
+  {
+    "id": "B07",
+    "role": "doc-bat-dau",
+    "input_bytes": 174825,
+    "parts": [
+      [
+        "corpus/changelog.md",
+        8028,
+        10012
+      ]
+    ]
+  },
+  {
+    "id": "B08",
+    "role": "doc-bat-dau",
+    "input_bytes": 174924,
+    "parts": [
+      [
+        "corpus/changelog.md",
+        10013,
+        12107
+      ]
+    ]
+  },
+  {
+    "id": "B09",
+    "role": "doc-bat-dau",
+    "input_bytes": 174978,
+    "parts": [
+      [
+        "corpus/changelog.md",
+        12108,
+        14939
+      ]
+    ]
+  },
+  {
+    "id": "B10",
+    "role": "doc-bat-dau",
+    "input_bytes": 174911,
+    "parts": [
+      [
+        "corpus/changelog.md",
+        14940,
+        15764
+      ],
+      [
+        "corpus/how-claude-code-works.md",
+        1,
+        232
+      ],
+      [
+        "corpus/features-overview.md",
+        1,
+        364
+      ],
+      [
+        "corpus/claude-directory.md",
+        1,
+        496
+      ],
+      [
+        "corpus/context-window.md",
+        1,
+        112
+      ],
+      [
+        "corpus/prompt-caching.md",
+        1,
+        384
+      ],
+      [
+        "corpus/memory.md",
+        1,
+        17
+      ]
+    ]
+  },
+  {
+    "id": "B11",
+    "role": "doc-bat-dau",
+    "input_bytes": 174856,
+    "parts": [
+      [
+        "corpus/memory.md",
+        18,
+        669
+      ],
+      [
+        "corpus/sessions.md",
+        1,
+        313
+      ],
+      [
+        "corpus/common-workflows.md",
+        1,
+        517
+      ],
+      [
+        "corpus/prompt-library.md",
+        1,
+        70
+      ],
+      [
+        "corpus/best-practices.md",
+        1,
+        633
+      ],
+      [
+        "corpus/platforms.md",
+        1,
+        80
+      ],
+      [
+        "corpus/remote-control.md",
+        1,
+        17
+      ]
+    ]
+  },
+  {
+    "id": "B12",
+    "role": "doc-bat-dau",
+    "input_bytes": 174941,
+    "parts": [
+      [
+        "corpus/remote-control.md",
+        18,
+        573
+      ],
+      [
+        "corpus/claude-projects.md",
+        1,
+        638
+      ],
+      [
+        "corpus/mobile.md",
+        1,
+        87
+      ],
+      [
+        "corpus/chrome.md",
+        1,
+        356
+      ],
+      [
+        "corpus/computer-use.md",
+        1,
+        134
+      ]
+    ]
+  },
+  {
+    "id": "B13",
+    "role": "doc-bat-dau",
+    "input_bytes": 174832,
+    "parts": [
+      [
+        "corpus/computer-use.md",
+        135,
+        209
+      ],
+      [
+        "corpus/vs-code.md",
+        1,
+        1230
+      ],
+      [
+        "corpus/jetbrains.md",
+        1,
+        228
+      ],
+      [
+        "corpus/claude-tag.md",
+        1,
+        167
+      ],
+      [
+        "corpus/web-quickstart.md",
+        1,
+        279
+      ],
+      [
+        "corpus/claude-code-on-the-web.md",
+        1,
+        77
+      ]
+    ]
+  },
+  {
+    "id": "B14",
+    "role": "doc-bat-dau",
+    "input_bytes": 174979,
+    "parts": [
+      [
+        "corpus/claude-code-on-the-web.md",
+        78,
+        530
+      ],
+      [
+        "corpus/share-sessions.md",
+        1,
+        112
+      ],
+      [
+        "corpus/routines.md",
+        1,
+        545
+      ],
+      [
+        "corpus/desktop-quickstart.md",
+        1,
+        136
+      ],
+      [
+        "corpus/desktop.md",
+        1,
+        635
+      ]
+    ]
+  },
+  {
+    "id": "B15",
+    "role": "doc-bat-dau",
+    "input_bytes": 174760,
+    "parts": [
+      [
+        "corpus/desktop.md",
+        636,
+        2521
+      ]
+    ]
+  },
+  {
+    "id": "B16",
+    "role": "doc-bat-dau",
+    "input_bytes": 174846,
+    "parts": [
+      [
+        "corpus/desktop.md",
+        2522,
+        2909
+      ],
+      [
+        "corpus/desktop-linux.md",
+        1,
+        170
+      ],
+      [
+        "corpus/desktop-wsl.md",
+        1,
+        55
+      ],
+      [
+        "corpus/desktop-scheduled-tasks.md",
+        1,
+        202
+      ],
+      [
+        "corpus/desktop-ios-simulator.md",
+        1,
+        199
+      ],
+      [
+        "corpus/claude-ship.md",
+        1,
+        104
+      ],
+      [
+        "corpus/github-enterprise-server.md",
+        1,
+        246
+      ],
+      [
+        "corpus/code-review.md",
+        1,
+        115
+      ],
+      [
+        "corpus/code-review-setup.md",
+        1,
+        173
+      ],
+      [
+        "corpus/code-review-customize.md",
+        1,
+        246
+      ],
+      [
+        "corpus/code-review-pull-requests.md",
+        1,
+        138
+      ]
+    ]
+  },
+  {
+    "id": "B17",
+    "role": "doc-bat-dau",
+    "input_bytes": 174919,
+    "parts": [
+      [
+        "corpus/code-review-pull-requests.md",
+        139,
+        182
+      ],
+      [
+        "corpus/code-review-costs.md",
+        1,
+        79
+      ],
+      [
+        "corpus/code-review-troubleshooting.md",
+        1,
+        103
+      ],
+      [
+        "corpus/pr-steward.md",
+        1,
+        72
+      ],
+      [
+        "corpus/pr-steward-setup.md",
+        1,
+        211
+      ],
+      [
+        "corpus/pr-steward-pull-requests.md",
+        1,
+        247
+      ],
+      [
+        "corpus/pr-steward-security.md",
+        1,
+        69
+      ],
+      [
+        "corpus/pr-steward-troubleshooting.md",
+        1,
+        106
+      ],
+      [
+        "corpus/approvals.md",
+        1,
+        115
+      ],
+      [
+        "corpus/approvals-setup.md",
+        1,
+        202
+      ],
+      [
+        "corpus/approvals-pull-requests.md",
+        1,
+        136
+      ],
+      [
+        "corpus/approvals-github-rules.md",
+        1,
+        106
+      ],
+      [
+        "corpus/approvals-policy.md",
+        1,
+        413
+      ],
+      [
+        "corpus/approvals-classifiers.md",
+        1,
+        218
+      ]
+    ]
+  },
+  {
+    "id": "B18",
+    "role": "doc-bat-dau",
+    "input_bytes": 174749,
+    "parts": [
+      [
+        "corpus/approvals-classifiers.md",
+        219,
+        291
+      ],
+      [
+        "corpus/approvals-troubleshooting.md",
+        1,
+        113
+      ],
+      [
+        "corpus/ship-command.md",
+        1,
+        310
+      ],
+      [
+        "corpus/ship-command-troubleshooting.md",
+        1,
+        266
+      ],
+      [
+        "corpus/code-review-local.md",
+        1,
+        171
+      ],
+      [
+        "corpus/ultrareview.md",
+        1,
+        224
+      ],
+      [
+        "corpus/security-guidance.md",
+        1,
+        249
+      ],
+      [
+        "corpus/claude-security.md",
+        1,
+        363
+      ],
+      [
+        "corpus/github-actions.md",
+        1,
+        285
+      ]
+    ]
+  },
+  {
+    "id": "B19",
+    "role": "doc-bat-dau",
+    "input_bytes": 45759,
+    "parts": [
+      [
+        "corpus/github-actions.md",
+        286,
+        433
+      ],
+      [
+        "corpus/github-actions-cloud-providers.md",
+        1,
+        308
+      ],
+      [
+        "corpus/gitlab-ci-cd.md",
+        1,
+        431
+      ]
+    ]
+  },
+  {
+    "id": "B20",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174954,
+    "parts": [
+      [
+        "corpus/agents.md",
+        1,
+        68
+      ],
+      [
+        "corpus/sub-agents.md",
+        1,
+        1520
+      ],
+      [
+        "corpus/agent-view.md",
+        1,
+        542
+      ]
+    ]
+  },
+  {
+    "id": "B21",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174830,
+    "parts": [
+      [
+        "corpus/agent-view.md",
+        543,
+        1126
+      ],
+      [
+        "corpus/agent-teams.md",
+        1,
+        553
+      ],
+      [
+        "corpus/cross-session-messaging.md",
+        1,
+        353
+      ],
+      [
+        "corpus/workflows.md",
+        1,
+        14
+      ]
+    ]
+  },
+  {
+    "id": "B22",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174960,
+    "parts": [
+      [
+        "corpus/workflows.md",
+        15,
+        515
+      ],
+      [
+        "corpus/worktrees.md",
+        1,
+        441
+      ],
+      [
+        "corpus/mcp-quickstart.md",
+        1,
+        394
+      ],
+      [
+        "corpus/mcp.md",
+        1,
+        607
+      ]
+    ]
+  },
+  {
+    "id": "B23",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174737,
+    "parts": [
+      [
+        "corpus/mcp.md",
+        608,
+        2234
+      ],
+      [
+        "corpus/skills.md",
+        1,
+        406
+      ]
+    ]
+  },
+  {
+    "id": "B24",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174964,
+    "parts": [
+      [
+        "corpus/skills.md",
+        407,
+        1121
+      ],
+      [
+        "corpus/artifacts.md",
+        1,
+        510
+      ],
+      [
+        "corpus/hooks-guide.md",
+        1,
+        991
+      ]
+    ]
+  },
+  {
+    "id": "B25",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174968,
+    "parts": [
+      [
+        "corpus/hooks-guide.md",
+        992,
+        1085
+      ],
+      [
+        "corpus/channels.md",
+        1,
+        373
+      ],
+      [
+        "corpus/scheduled-tasks.md",
+        1,
+        254
+      ],
+      [
+        "corpus/goal.md",
+        1,
+        189
+      ],
+      [
+        "corpus/headless.md",
+        1,
+        435
+      ],
+      [
+        "corpus/deep-links.md",
+        1,
+        201
+      ],
+      [
+        "corpus/large-codebases.md",
+        1,
+        480
+      ],
+      [
+        "corpus/troubleshoot-install.md",
+        1,
+        264
+      ]
+    ]
+  },
+  {
+    "id": "B26",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174988,
+    "parts": [
+      [
+        "corpus/troubleshoot-install.md",
+        265,
+        1324
+      ],
+      [
+        "corpus/troubleshooting.md",
+        1,
+        209
+      ],
+      [
+        "corpus/debug-your-config.md",
+        1,
+        187
+      ],
+      [
+        "corpus/errors.md",
+        1,
+        498
+      ]
+    ]
+  },
+  {
+    "id": "B27",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174205,
+    "parts": [
+      [
+        "corpus/errors.md",
+        499,
+        2245
+      ]
+    ]
+  },
+  {
+    "id": "B28",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174709,
+    "parts": [
+      [
+        "corpus/errors.md",
+        2246,
+        4212
+      ]
+    ]
+  },
+  {
+    "id": "B29",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174771,
+    "parts": [
+      [
+        "corpus/errors.md",
+        4213,
+        6274
+      ]
+    ]
+  },
+  {
+    "id": "B30",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174530,
+    "parts": [
+      [
+        "corpus/errors.md",
+        6275,
+        6908
+      ],
+      [
+        "corpus/settings.md",
+        1,
+        362
+      ],
+      [
+        "corpus/settings-reference.md",
+        1,
+        456
+      ]
+    ]
+  },
+  {
+    "id": "B31",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174872,
+    "parts": [
+      [
+        "corpus/settings-reference.md",
+        457,
+        3024
+      ]
+    ]
+  },
+  {
+    "id": "B32",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174897,
+    "parts": [
+      [
+        "corpus/settings-reference.md",
+        3025,
+        5592
+      ]
+    ]
+  },
+  {
+    "id": "B33",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174846,
+    "parts": [
+      [
+        "corpus/settings-reference.md",
+        5593,
+        6278
+      ],
+      [
+        "corpus/settings-example.md",
+        1,
+        376
+      ],
+      [
+        "corpus/permissions.md",
+        1,
+        874
+      ],
+      [
+        "corpus/permission-modes.md",
+        1,
+        100
+      ]
+    ]
+  },
+  {
+    "id": "B34",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174850,
+    "parts": [
+      [
+        "corpus/permission-modes.md",
+        101,
+        1090
+      ],
+      [
+        "corpus/auto-mode-classifier-billing.md",
+        1,
+        66
+      ],
+      [
+        "corpus/sandboxing.md",
+        1,
+        613
+      ]
+    ]
+  },
+  {
+    "id": "B35",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174900,
+    "parts": [
+      [
+        "corpus/sandboxing.md",
+        614,
+        1152
+      ],
+      [
+        "corpus/sandbox-environments.md",
+        1,
+        190
+      ],
+      [
+        "corpus/cloud-environments.md",
+        1,
+        823
+      ],
+      [
+        "corpus/self-hosted-environments.md",
+        1,
+        150
+      ],
+      [
+        "corpus/self-hosted-environments-quickstart.md",
+        1,
+        137
+      ]
+    ]
+  },
+  {
+    "id": "B36",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174874,
+    "parts": [
+      [
+        "corpus/self-hosted-environments-quickstart.md",
+        138,
+        158
+      ],
+      [
+        "corpus/self-hosted-environments-deploy.md",
+        1,
+        1104
+      ],
+      [
+        "corpus/self-hosted-environments-configuration.md",
+        1,
+        321
+      ]
+    ]
+  },
+  {
+    "id": "B37",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174838,
+    "parts": [
+      [
+        "corpus/self-hosted-environments-configuration.md",
+        322,
+        947
+      ],
+      [
+        "corpus/self-hosted-environments-testing.md",
+        1,
+        251
+      ],
+      [
+        "corpus/self-hosted-environments-reference.md",
+        1,
+        462
+      ],
+      [
+        "corpus/self-hosted-environments-identity.md",
+        1,
+        250
+      ],
+      [
+        "corpus/model-config.md",
+        1,
+        117
+      ]
+    ]
+  },
+  {
+    "id": "B38",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174961,
+    "parts": [
+      [
+        "corpus/model-config.md",
+        118,
+        1263
+      ],
+      [
+        "corpus/fast-mode.md",
+        1,
+        270
+      ],
+      [
+        "corpus/advisor.md",
+        1,
+        206
+      ],
+      [
+        "corpus/code-mode.md",
+        1,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "B39",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 174835,
+    "parts": [
+      [
+        "corpus/code-mode.md",
+        3,
+        416
+      ],
+      [
+        "corpus/output-styles.md",
+        1,
+        204
+      ],
+      [
+        "corpus/terminal-config.md",
+        1,
+        371
+      ],
+      [
+        "corpus/fullscreen.md",
+        1,
+        330
+      ],
+      [
+        "corpus/accessibility.md",
+        1,
+        142
+      ],
+      [
+        "corpus/voice-dictation.md",
+        1,
+        248
+      ],
+      [
+        "corpus/statusline.md",
+        1,
+        390
+      ]
+    ]
+  },
+  {
+    "id": "B40",
+    "role": "doc-xay-dung-cau-hinh",
+    "input_bytes": 76806,
+    "parts": [
+      [
+        "corpus/statusline.md",
+        391,
+        1182
+      ],
+      [
+        "corpus/keybindings.md",
+        1,
+        731
+      ]
+    ]
+  },
+  {
+    "id": "B41",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174757,
+    "parts": [
+      [
+        "corpus/plugins/overview.md",
+        1,
+        127
+      ],
+      [
+        "corpus/plugins/install.md",
+        1,
+        390
+      ],
+      [
+        "corpus/plugins/anthropic-marketplaces.md",
+        1,
+        95
+      ],
+      [
+        "corpus/plugins/code-intelligence.md",
+        1,
+        133
+      ],
+      [
+        "corpus/plugins/security.md",
+        1,
+        164
+      ],
+      [
+        "corpus/plugins/create.md",
+        1,
+        385
+      ],
+      [
+        "corpus/plugins/components.md",
+        1,
+        646
+      ],
+      [
+        "corpus/plugins/dependencies.md",
+        1,
+        238
+      ],
+      [
+        "corpus/plugin-evals.md",
+        1,
+        112
+      ]
+    ]
+  },
+  {
+    "id": "B42",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174675,
+    "parts": [
+      [
+        "corpus/plugin-evals.md",
+        113,
+        779
+      ],
+      [
+        "corpus/plugins/publish.md",
+        1,
+        211
+      ],
+      [
+        "corpus/plugins/measure.md",
+        1,
+        169
+      ],
+      [
+        "corpus/plugins/cli-hints.md",
+        1,
+        124
+      ],
+      [
+        "corpus/plugins/mods/overview.md",
+        1,
+        264
+      ],
+      [
+        "corpus/plugins/mods/create.md",
+        1,
+        378
+      ],
+      [
+        "corpus/plugins/mods/reference.md",
+        1,
+        238
+      ],
+      [
+        "corpus/plugins/mods/interface.md",
+        1,
+        12
+      ]
+    ]
+  },
+  {
+    "id": "B43",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174914,
+    "parts": [
+      [
+        "corpus/plugins/mods/interface.md",
+        13,
+        1400
+      ],
+      [
+        "corpus/plugins/mods/gallery.md",
+        1,
+        419
+      ],
+      [
+        "corpus/plugins/mods/events.md",
+        1,
+        501
+      ],
+      [
+        "corpus/plugins/mods/api.md",
+        1,
+        333
+      ]
+    ]
+  },
+  {
+    "id": "B44",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174986,
+    "parts": [
+      [
+        "corpus/plugins/mods/api.md",
+        334,
+        472
+      ],
+      [
+        "corpus/plugins/mods/test.md",
+        1,
+        434
+      ],
+      [
+        "corpus/plugins/mods/troubleshoot.md",
+        1,
+        451
+      ],
+      [
+        "corpus/plugins/create-marketplace.md",
+        1,
+        234
+      ],
+      [
+        "corpus/plugins/host-marketplace.md",
+        1,
+        417
+      ],
+      [
+        "corpus/plugins/relevance.md",
+        1,
+        223
+      ],
+      [
+        "corpus/plugins/org.md",
+        1,
+        184
+      ]
+    ]
+  },
+  {
+    "id": "B45",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174970,
+    "parts": [
+      [
+        "corpus/plugins/org.md",
+        185,
+        431
+      ],
+      [
+        "corpus/plugins/mods/admin.md",
+        1,
+        496
+      ],
+      [
+        "corpus/plugins/troubleshooting.md",
+        1,
+        1228
+      ],
+      [
+        "corpus/plugins/loading.md",
+        1,
+        6
+      ]
+    ]
+  },
+  {
+    "id": "B46",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174886,
+    "parts": [
+      [
+        "corpus/plugins/loading.md",
+        7,
+        455
+      ],
+      [
+        "corpus/plugins/manifest-reference.md",
+        1,
+        695
+      ],
+      [
+        "corpus/plugins/marketplace-reference.md",
+        1,
+        537
+      ],
+      [
+        "corpus/plugins/cli-reference.md",
+        1,
+        446
+      ]
+    ]
+  },
+  {
+    "id": "B47",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174803,
+    "parts": [
+      [
+        "corpus/plugins/cli-reference.md",
+        447,
+        967
+      ],
+      [
+        "corpus/cli-reference.md",
+        1,
+        189
+      ],
+      [
+        "corpus/commands.md",
+        1,
+        196
+      ],
+      [
+        "corpus/env-vars.md",
+        1,
+        182
+      ]
+    ]
+  },
+  {
+    "id": "B48",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174812,
+    "parts": [
+      [
+        "corpus/env-vars.md",
+        183,
+        636
+      ],
+      [
+        "corpus/tools-reference.md",
+        1,
+        32
+      ]
+    ]
+  },
+  {
+    "id": "B49",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174995,
+    "parts": [
+      [
+        "corpus/tools-reference.md",
+        33,
+        865
+      ],
+      [
+        "corpus/interactive-mode.md",
+        1,
+        881
+      ],
+      [
+        "corpus/checkpointing.md",
+        1,
+        8
+      ]
+    ]
+  },
+  {
+    "id": "B50",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174576,
+    "parts": [
+      [
+        "corpus/checkpointing.md",
+        9,
+        111
+      ],
+      [
+        "corpus/hooks.md",
+        1,
+        2143
+      ]
+    ]
+  },
+  {
+    "id": "B51",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 174936,
+    "parts": [
+      [
+        "corpus/hooks.md",
+        2144,
+        4459
+      ],
+      [
+        "corpus/channels-reference.md",
+        1,
+        713
+      ]
+    ]
+  },
+  {
+    "id": "B52",
+    "role": "doc-plugin-tham-chieu",
+    "input_bytes": 34532,
+    "parts": [
+      [
+        "corpus/channels-reference.md",
+        714,
+        785
+      ],
+      [
+        "corpus/glossary.md",
+        1,
+        400
+      ]
+    ]
+  },
+  {
+    "id": "B53",
+    "role": "doc-quan-tri",
+    "input_bytes": 174942,
+    "parts": [
+      [
+        "corpus/admin-setup.md",
+        1,
+        240
+      ],
+      [
+        "corpus/setup.md",
+        1,
+        703
+      ],
+      [
+        "corpus/authentication.md",
+        1,
+        345
+      ],
+      [
+        "corpus/managed-settings.md",
+        1,
+        484
+      ]
+    ]
+  },
+  {
+    "id": "B54",
+    "role": "doc-quan-tri",
+    "input_bytes": 174936,
+    "parts": [
+      [
+        "corpus/managed-settings.md",
+        485,
+        489
+      ],
+      [
+        "corpus/server-managed-settings.md",
+        1,
+        489
+      ],
+      [
+        "corpus/managed-mcp.md",
+        1,
+        564
+      ],
+      [
+        "corpus/auto-mode-config.md",
+        1,
+        442
+      ],
+      [
+        "corpus/third-party-integrations.md",
+        1,
+        191
+      ],
+      [
+        "corpus/feature-availability.md",
+        1,
+        292
+      ]
+    ]
+  },
+  {
+    "id": "B55",
+    "role": "doc-quan-tri",
+    "input_bytes": 174827,
+    "parts": [
+      [
+        "corpus/feature-availability.md",
+        293,
+        384
+      ],
+      [
+        "corpus/amazon-bedrock.md",
+        1,
+        655
+      ],
+      [
+        "corpus/claude-platform-on-aws.md",
+        1,
+        185
+      ],
+      [
+        "corpus/claude-models-on-google-cloud-anthropic-managed.md",
+        1,
+        152
+      ],
+      [
+        "corpus/google-vertex-ai.md",
+        1,
+        312
+      ],
+      [
+        "corpus/microsoft-foundry.md",
+        1,
+        205
+      ],
+      [
+        "corpus/network-config.md",
+        1,
+        297
+      ],
+      [
+        "corpus/corporate-launcher.md",
+        1,
+        162
+      ],
+      [
+        "corpus/devcontainer.md",
+        1,
+        58
+      ]
+    ]
+  },
+  {
+    "id": "B56",
+    "role": "doc-quan-tri",
+    "input_bytes": 174945,
+    "parts": [
+      [
+        "corpus/devcontainer.md",
+        59,
+        197
+      ],
+      [
+        "corpus/gateways.md",
+        1,
+        74
+      ],
+      [
+        "corpus/claude-apps-gateway.md",
+        1,
+        553
+      ],
+      [
+        "corpus/claude-apps-gateway-config.md",
+        1,
+        1065
+      ]
+    ]
+  },
+  {
+    "id": "B57",
+    "role": "doc-quan-tri",
+    "input_bytes": 174884,
+    "parts": [
+      [
+        "corpus/claude-apps-gateway-config.md",
+        1066,
+        1949
+      ],
+      [
+        "corpus/claude-apps-gateway-spend-limits.md",
+        1,
+        184
+      ],
+      [
+        "corpus/claude-apps-gateway-deploy.md",
+        1,
+        550
+      ],
+      [
+        "corpus/claude-apps-gateway-on-aws.md",
+        1,
+        30
+      ]
+    ]
+  },
+  {
+    "id": "B58",
+    "role": "doc-quan-tri",
+    "input_bytes": 174757,
+    "parts": [
+      [
+        "corpus/claude-apps-gateway-on-aws.md",
+        31,
+        633
+      ],
+      [
+        "corpus/claude-apps-gateway-on-gcp.md",
+        1,
+        322
+      ],
+      [
+        "corpus/llm-gateway.md",
+        1,
+        62
+      ],
+      [
+        "corpus/llm-gateway-connect.md",
+        1,
+        538
+      ],
+      [
+        "corpus/llm-gateway-rollout.md",
+        1,
+        288
+      ],
+      [
+        "corpus/llm-gateway-protocol.md",
+        1,
+        148
+      ]
+    ]
+  },
+  {
+    "id": "B59",
+    "role": "doc-quan-tri",
+    "input_bytes": 174957,
+    "parts": [
+      [
+        "corpus/llm-gateway-protocol.md",
+        149,
+        403
+      ],
+      [
+        "corpus/monitoring-usage.md",
+        1,
+        1482
+      ]
+    ]
+  },
+  {
+    "id": "B60",
+    "role": "doc-quan-tri",
+    "input_bytes": 174983,
+    "parts": [
+      [
+        "corpus/monitoring-usage.md",
+        1483,
+        1913
+      ],
+      [
+        "corpus/costs.md",
+        1,
+        409
+      ],
+      [
+        "corpus/analytics.md",
+        1,
+        203
+      ],
+      [
+        "corpus/security.md",
+        1,
+        148
+      ],
+      [
+        "corpus/data-usage.md",
+        1,
+        139
+      ],
+      [
+        "corpus/zero-data-retention.md",
+        1,
+        87
+      ],
+      [
+        "corpus/hipaa-setup.md",
+        1,
+        279
+      ],
+      [
+        "corpus/communications-kit.md",
+        1,
+        1
+      ]
+    ]
+  },
+  {
+    "id": "B61",
+    "role": "doc-quan-tri",
+    "input_bytes": 45162,
+    "parts": [
+      [
+        "corpus/communications-kit.md",
+        2,
+        525
+      ],
+      [
+        "corpus/champion-kit.md",
+        1,
+        191
+      ],
+      [
+        "corpus/legal-and-compliance.md",
+        1,
+        75
+      ]
+    ]
+  },
+  {
+    "id": "B62",
+    "role": "doc-agent-sdk",
+    "input_bytes": 174766,
+    "parts": [
+      [
+        "corpus/agent-sdk/overview.md",
+        1,
+        92
+      ],
+      [
+        "corpus/agent-sdk/quickstart.md",
+        1,
+        358
+      ],
+      [
+        "corpus/agent-sdk/migration-guide.md",
+        1,
+        197
+      ],
+      [
+        "corpus/agent-sdk/troubleshooting.md",
+        1,
+        228
+      ],
+      [
+        "corpus/agent-sdk/configuration.md",
+        1,
+        290
+      ],
+      [
+        "corpus/agent-sdk/examples.md",
+        1,
+        31
+      ],
+      [
+        "corpus/agent-sdk/agent-loop.md",
+        1,
+        476
+      ],
+      [
+        "corpus/agent-sdk/claude-code-features.md",
+        1,
+        302
+      ],
+      [
+        "corpus/agent-sdk/sessions.md",
+        1,
+        413
+      ],
+      [
+        "corpus/agent-sdk/session-storage.md",
+        1,
+        309
+      ]
+    ]
+  },
+  {
+    "id": "B63",
+    "role": "doc-agent-sdk",
+    "input_bytes": 174974,
+    "parts": [
+      [
+        "corpus/agent-sdk/session-storage.md",
+        310,
+        353
+      ],
+      [
+        "corpus/agent-sdk/streaming-vs-single-mode.md",
+        1,
+        325
+      ],
+      [
+        "corpus/agent-sdk/user-input.md",
+        1,
+        826
+      ],
+      [
+        "corpus/agent-sdk/streaming-output.md",
+        1,
+        335
+      ],
+      [
+        "corpus/agent-sdk/structured-outputs.md",
+        1,
+        507
+      ],
+      [
+        "corpus/agent-sdk/custom-tools.md",
+        1,
+        924
+      ],
+      [
+        "corpus/agent-sdk/mcp.md",
+        1,
+        905
+      ],
+      [
+        "corpus/agent-sdk/tool-search.md",
+        1,
+        42
+      ]
+    ]
+  },
+  {
+    "id": "B64",
+    "role": "doc-agent-sdk",
+    "input_bytes": 174920,
+    "parts": [
+      [
+        "corpus/agent-sdk/tool-search.md",
+        43,
+        170
+      ],
+      [
+        "corpus/agent-sdk/subagents.md",
+        1,
+        748
+      ],
+      [
+        "corpus/agent-sdk/modifying-system-prompts.md",
+        1,
+        581
+      ],
+      [
+        "corpus/agent-sdk/skills.md",
+        1,
+        522
+      ],
+      [
+        "corpus/agent-sdk/plugins.md",
+        1,
+        349
+      ],
+      [
+        "corpus/agent-sdk/permissions.md",
+        1,
+        368
+      ],
+      [
+        "corpus/agent-sdk/hooks.md",
+        1,
+        178
+      ]
+    ]
+  },
+  {
+    "id": "B65",
+    "role": "doc-agent-sdk",
+    "input_bytes": 174865,
+    "parts": [
+      [
+        "corpus/agent-sdk/hooks.md",
+        179,
+        910
+      ],
+      [
+        "corpus/agent-sdk/file-checkpointing.md",
+        1,
+        678
+      ],
+      [
+        "corpus/agent-sdk/cost-tracking.md",
+        1,
+        395
+      ],
+      [
+        "corpus/agent-sdk/observability.md",
+        1,
+        254
+      ],
+      [
+        "corpus/agent-sdk/todo-tracking.md",
+        1,
+        375
+      ],
+      [
+        "corpus/agent-sdk/hosting.md",
+        1,
+        358
+      ],
+      [
+        "corpus/agent-sdk/secure-deployment.md",
+        1,
+        287
+      ]
+    ]
+  },
+  {
+    "id": "B66",
+    "role": "doc-agent-sdk",
+    "input_bytes": 174700,
+    "parts": [
+      [
+        "corpus/agent-sdk/secure-deployment.md",
+        288,
+        349
+      ],
+      [
+        "corpus/agent-sdk/typescript.md",
+        1,
+        2263
+      ]
+    ]
+  },
+  {
+    "id": "B67",
+    "role": "doc-agent-sdk",
+    "input_bytes": 174937,
+    "parts": [
+      [
+        "corpus/agent-sdk/typescript.md",
+        2264,
+        6328
+      ],
+      [
+        "corpus/agent-sdk/typescript-v2-preview.md",
+        1,
+        174
+      ]
+    ]
+  },
+  {
+    "id": "B68",
+    "role": "doc-agent-sdk",
+    "input_bytes": 172253,
+    "parts": [
+      [
+        "corpus/agent-sdk/typescript-v2-preview.md",
+        175,
+        396
+      ],
+      [
+        "corpus/agent-sdk/python.md",
+        1,
+        3768
+      ]
+    ]
+  }
+]

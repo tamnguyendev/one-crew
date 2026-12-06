@@ -1,0 +1,63 @@
+{
+  "answer": "Đã đọc đủ batch B31 của `corpus/settings-reference.md`, phần dòng 457–3024. Nội dung được cung cấp kết thúc ở tiêu đề `showClearContextOnPlanAccept`; không có nội dung tiếp theo của mục này trong batch.\n\n**Phát hiện — tài liệu nói trực tiếp**\n\n- **CLAUDE.md:** Cấu hình managed `claudeMd` chèn chỉ dẫn như một mục memory tổ chức, trước CLAUDE.md của người dùng và dự án. `claudeMdExcludes` lọc memory từ người dùng/dự án/local, không lọc policy CLAUDE.md được quản lý. (mục `claudeMd`, `claudeMdExcludes`; dòng 2414, 2444)\n- **Phân vai và khả năng hiển thị:** `modelPicker` có thể thay hoặc bổ sung danh sách model, nhưng chỉ đọc từ managed, `--settings`, user settings; project/local bị bỏ qua. `replaceBuiltInOptions` ẩn lineup khác; allowlist, quyền truy cập và khả năng phục vụ model vẫn lọc các hàng. (mục `modelPicker`; dòng 569–611)\n- `skillListingBudgetFraction` và `skillListingMaxDescChars` giới hạn phần mô tả skill mà Claude thấy, tác động khả năng Claude tự chọn skill; `/doctor` giúp kiểm tra mức dùng. (mục hai cấu hình skill listing; dòng 2620–2650)\n- `fileSuggestion` cho phép lệnh tùy chỉnh cấp gợi ý đường dẫn `@`; lệnh nhận JSON qua stdin, có giới hạn chờ 5 giây và tối đa 15 đường dẫn hiển thị. Có cổng điều kiện status line/file suggestion và một số nguồn chỉ chạy giá trị managed. (mục `fileSuggestion`; dòng 2843–2875)\n- **Quyền và điểm dừng:** `allowManagedPermissionRulesOnly` khiến managed settings là nguồn duy nhất cho rule allow/ask/deny; một số rule của session và `--disallowedTools` vẫn chỉ có thể thu hẹp quyền. `permissions.deny` vẫn áp dụng ở mọi permission mode; Read/Edit deny không phải chặn toàn diện lệnh shell, nên tài liệu hướng tới sandbox để cưỡng chế ở mức hệ điều hành. (mục `allowManagedPermissionRulesOnly`, `permissions.deny`; dòng 819–845, 1005–1009, 1173)\n- `denyInsteadOfPrompting` tự từ chối lời gọi cần duyệt để session không chờ người trả lời; đồng thời loại một số công cụ hỏi/duyệt và có thể vẫn chờ workspace trust hoặc duyệt MCP dự án. (mục `permissions.denyInsteadOfPrompting`; dòng 1175–1209)\n- Sandbox có thể fail closed bằng `failIfUnavailable`; song một số môi trường hosted có ngoại lệ. Các khóa sandbox, danh sách đường dẫn, network và credential có quy tắc nguồn, gộp và giới hạn theo nền tảng; proxy tùy chỉnh tiếp quản lọc traffic của nó. (mục `sandbox`; dòng 1292–1348, 1447–1472, 2062–2084, 2261–2319)\n- **Hiển thị giao diện:** `outputStyle` đổi vai trò/giọng/định dạng; `showThinkingSummaries` đổi phần suy nghĩ hiển thị; `axScreenReader`, `prefersReducedMotion`, `maxProseWidth`, prompt suggestions, file picker và các khóa giao diện khác thay đổi cách trình bày hoặc gợi ý. Một số khóa có điều kiện tài khoản/telemetry hoặc giới hạn nguồn cấu hình. (dòng 697–753, 2716–2725, 2940–2987)\n\n**Suy luận cho OneCrew:** Nếu OneCrew nhúng Claude Code hoặc triển khai cấu hình tổ chức, cần xác định chính xác nguồn settings nào được nạp, phiên bản Claude Code, nền tảng chạy và bề mặt duyệt có sẵn; các yếu tố này quyết định policy, quyền, gợi ý và giao diện thực tế. Đây là suy luận từ các điều kiện/giới hạn trong tài liệu, không phải mô tả OneCrew.\n\n**Chưa có bằng chứng trong batch:** Không có thông tin về cấu hình, phiên bản, tích hợp, chính sách hay giao diện OneCrew thật. Cần kiểm tra trên OneCrew: nguồn settings được nạp và thứ tự ưu tiên; CLAUDE.md/agent và cách agent nhận quyền; hành vi khi cần duyệt hoặc không có người duyệt; các khóa giao diện/gợi ý đang bật; phiên bản và runtime thực tế. Không suy rộng các chi tiết ngoài phần nguồn đã nhận.",
+  "coverage": [
+    [
+      "corpus/settings-reference.md",
+      457,
+      3024,
+      "đủ"
+    ]
+  ],
+  "evidence": [
+    [
+      "corpus/settings-reference.md",
+      2414,
+      "@e87dd153836b"
+    ],
+    [
+      "corpus/settings-reference.md",
+      2444,
+      "@08cd39196ad1"
+    ],
+    [
+      "corpus/settings-reference.md",
+      571,
+      "@9823d0efff3f"
+    ],
+    [
+      "corpus/settings-reference.md",
+      2622,
+      "@a7d73cfdd76e"
+    ],
+    [
+      "corpus/settings-reference.md",
+      2847,
+      "@17399d284ea7"
+    ],
+    [
+      "corpus/settings-reference.md",
+      1204,
+      "@d793b6716340"
+    ],
+    [
+      "corpus/settings-reference.md",
+      1177,
+      "@bbad7e5d8443"
+    ],
+    [
+      "corpus/settings-reference.md",
+      1341,
+      "@fad251e20ac9"
+    ],
+    [
+      "corpus/settings-reference.md",
+      697,
+      "@dcaebf2cd72c"
+    ],
+    [
+      "corpus/settings-reference.md",
+      2987,
+      "@97efc10f3db0"
+    ]
+  ]
+}

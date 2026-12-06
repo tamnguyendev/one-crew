@@ -1,0 +1,30 @@
+[
+  {
+    "batch": "B57",
+    "path": "corpus/claude-apps-gateway-spend-limits.md",
+    "start": 1,
+    "end": 184,
+    "status": "đủ",
+    "role": "doc-quan-tri",
+    "finding": "Phạm vi tài liệu là giới hạn chi tiêu cho người dùng qua Claude apps gateway: cấu hình admin API, ưu tiên áp dụng giới hạn, định giá ước tính, hành vi khi Postgres lỗi, hiển thị trong Claude Code, API và lưu giữ dữ liệu. Đây là mô tả hành vi của gateway Claude, không phải bằng chứng về màn kết quả, kế hoạch, chờ/lỗi hay truy vết giao/nhận trong giao diện OneCrew. Có thể xem các giới hạn này là đầu vào để đề xuất riêng cho OneCrew, nhưng đoạn này không mô tả tích hợp hoặc việc dùng nguồn trong OneCrew.",
+    "line": null,
+    "quote": "",
+    "unverified_quote": "The gateway returns `429` on their following requests",
+    "reply": "0f30b2d221cb15ec4a76f07964b6ecb8724680c08303d9296db0ce9be083bede",
+    "assignment": "8554264c47ce2abfbd4e925fc615f5e9e84f50ff43e9ea6f04c09df16951a22c"
+  },
+  {
+    "batch": "B60",
+    "path": "corpus/communications-kit.md",
+    "start": 1,
+    "end": 1,
+    "status": "một phần",
+    "role": "doc-quan-tri",
+    "finding": "Chỉ có dòng tiêu đề mục lục; khoảng này không cung cấp nội dung để đánh giá.",
+    "line": 1,
+    "quote": "## Documentation Index",
+    "unverified_quote": null,
+    "reply": "0f30b2d221cb15ec4a76f07964b6ecb8724680c08303d9296db0ce9be083bede",
+    "assignment": "8554264c47ce2abfbd4e925fc615f5e9e84f50ff43e9ea6f04c09df16951a22c"
+  }
+]

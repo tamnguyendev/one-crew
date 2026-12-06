@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "goal": "Nghiên cứu đầy đủ bộ tài liệu Claude Code tiếng Anh cùng Agent SDK và đề xuất một giao diện phù hợp nhất cho OneCrew, trong một task dùng phân công đã trình chủ việc.",
+  "scope": {
+    "repository": ".",
+    "paths": [
+      "result"
+    ]
+  },
+  "authority": {
+    "edit": true,
+    "commands": false,
+    "local_branches": [],
+    "apply_to_project": false,
+    "edit_tests": false
+  },
+  "acceptance": [
+    "Chỉ bắt đầu khi chủ việc duyệt bản phân công 1 có mã SHA-256 fef904feccdc24174447bdb891a32fa8ba69698f74679dd39bda5176b40cfba5.",
+    "Đọc toàn bộ 220 trang, ghi trạng thái từng trang và mọi thiếu sót. Lưu nguyên lời giao, lời trả của từng vai và chỉ rõ căn cứ nào đi vào từng kết luận.",
+    "So sánh các phương án; đề xuất một UI tiếng Việt cho bước duyệt trước khi chạy, kết quả khi mở /onecrew và truy về đóng góp. Có ví dụ minh họa, tình huống bị chặn và giới hạn.",
+    "Một lần kiểm tra độc lập trên bản báo cáo cuối."
+  ],
+  "preserve": [
+    "Giữ nguyên nguồn, bản phân công, mã và cấu hình sản phẩm. Chỉ bàn giao kết quả nghiên cứu."
+  ],
+  "authorized_by": {
+    "source": "Codex chat",
+    "reference": "04/12/2026 · yêu cầu lập CLAUDE.md và subagents, sau đó tạo một task nghiên cứu và đề xuất UI."
+  }
+}

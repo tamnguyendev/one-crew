@@ -1,0 +1,36 @@
+{
+  "id": "REQ-05aae2eb9fb14300a44c2a96b46d0474",
+  "task_id": "TASK-ec3153b1cfe8444db1a9430184f70e12",
+  "revision": "4554e8626f098bb334a73be18bc915551446593aba8badf072803491ddd34f52",
+  "previous_revision": null,
+  "version": 1,
+  "state": "pending",
+  "created_at": "2026-12-04T09:36:00.525770+00:00",
+  "updated_at": "2026-12-04T09:36:00.525770+00:00",
+  "question": {
+    "action": {
+      "parameters": {
+        "packet_sha256": "fef904feccdc24174447bdb891a32fa8ba69698f74679dd39bda5176b40cfba5",
+        "plan_revision": 1
+      },
+      "type": "research.assignment_review"
+    },
+    "impact": "Nghiên cứu trên bản sao chỉ đọc. Một báo cáo UI và một lần kiểm tra bản cuối. Bản lab hiện chưa có executor nhóm nghiên cứu dùng trực tiếp gói phân công này; duyệt nội dung không tự khởi chạy hay mở rộng quyền.",
+    "options": [
+      {
+        "id": "approve",
+        "label": "Duyệt phân công bản 1"
+      },
+      {
+        "id": "revise",
+        "label": "Sửa phân công trước"
+      }
+    ],
+    "question": "Bạn duyệt bản phân công nghiên cứu 1 gồm năm vai đọc đủ 220 trang và một vai kiểm tra độc lập để trình một đề xuất UI cho OneCrew, hay muốn sửa trước?",
+    "reason": "Chủ việc muốn xem CLAUDE.md và phân công trước khi thực thi.",
+    "recommendation": "approve",
+    "schema_version": 1
+  },
+  "answer": null,
+  "action_applied": false
+}

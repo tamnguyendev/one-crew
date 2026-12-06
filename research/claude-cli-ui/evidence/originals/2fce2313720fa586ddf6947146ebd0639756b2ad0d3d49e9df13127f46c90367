@@ -1,0 +1,239 @@
+# Đối chiếu hồ sơ sau lượt review bổ sung
+
+Kết quả kiểm bằng máy: 220 trang, 68 bàn giao cũ và 24 khoảng đọc bù trên 22 trang. Phán quyết của reviewer cho bản báo cáo này vẫn là BLOCK.
+
+Đã kiểm nội dung từng tệp theo SHA-256, kiểm thứ tự dòng và hai đầu của từng khoảng, rồi kiểm mã của lời giao và lời trả cho từng lô. Hai lượt đọc trực tiếp toàn trang của reviewer đã được đối chiếu với văn bản đánh số dòng trong yêu cầu gốc và lời trả đã lưu.
+
+[Danh mục 220 trang](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/sources.json>) · [Phân công 68 lô](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/revisions/v2/batches.json>) · [Sổ đọc và biên nhận](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/ket-qua-ban-2/doc-bu/doi-chieu-220-trang.json>) · [Phán quyết lượt 101](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/team-runner/ket-qua-ban-2/doc-bu/review-cuoi-101.json>)
+
+| Trang | Lô ban đầu | Khoảng thiếu ban đầu | Reviewer kiểm nguyên trang |
+|---|---|---|---|
+| [overview.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/overview.md>) | B01 | — | — |
+| [quickstart.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/quickstart.md>) | B01 | — | — |
+| [changelog.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/changelog.md>) | B01, B02, B03, B04, B05, B06, B07, B08, B09, B10 | B04 · 3924–5308, B08 · 10013–12107 | — |
+| [how-claude-code-works.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/how-claude-code-works.md>) | B10 | — | — |
+| [features-overview.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/features-overview.md>) | B10 | — | — |
+| [claude-directory.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-directory.md>) | B10 | — | — |
+| [context-window.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/context-window.md>) | B10 | — | — |
+| [prompt-caching.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/prompt-caching.md>) | B10 | — | — |
+| [memory.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/memory.md>) | B10, B11 | B10 · 1–17 | — |
+| [sessions.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/sessions.md>) | B11 | — | — |
+| [common-workflows.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/common-workflows.md>) | B11 | — | — |
+| [prompt-library.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/prompt-library.md>) | B11 | — | — |
+| [best-practices.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/best-practices.md>) | B11 | — | — |
+| [platforms.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/platforms.md>) | B11 | — | — |
+| [remote-control.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/remote-control.md>) | B11, B12 | — | — |
+| [claude-projects.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-projects.md>) | B12 | — | — |
+| [mobile.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/mobile.md>) | B12 | — | — |
+| [chrome.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/chrome.md>) | B12 | — | — |
+| [computer-use.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/computer-use.md>) | B12, B13 | B12 · 1–134 | — |
+| [vs-code.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/vs-code.md>) | B13 | — | — |
+| [jetbrains.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/jetbrains.md>) | B13 | — | — |
+| [claude-tag.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-tag.md>) | B13 | — | — |
+| [web-quickstart.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/web-quickstart.md>) | B13 | — | — |
+| [claude-code-on-the-web.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-code-on-the-web.md>) | B13, B14 | — | — |
+| [share-sessions.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/share-sessions.md>) | B14 | — | — |
+| [routines.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/routines.md>) | B14 | — | — |
+| [desktop-quickstart.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/desktop-quickstart.md>) | B14 | — | — |
+| [desktop.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/desktop.md>) | B14, B15, B16 | — | — |
+| [desktop-linux.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/desktop-linux.md>) | B16 | — | — |
+| [desktop-wsl.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/desktop-wsl.md>) | B16 | — | — |
+| [desktop-scheduled-tasks.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/desktop-scheduled-tasks.md>) | B16 | — | — |
+| [desktop-ios-simulator.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/desktop-ios-simulator.md>) | B16 | — | — |
+| [claude-ship.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-ship.md>) | B16 | — | — |
+| [github-enterprise-server.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/github-enterprise-server.md>) | B16 | — | — |
+| [code-review.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/code-review.md>) | B16 | — | — |
+| [code-review-setup.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/code-review-setup.md>) | B16 | — | — |
+| [code-review-customize.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/code-review-customize.md>) | B16 | — | — |
+| [code-review-pull-requests.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/code-review-pull-requests.md>) | B16, B17 | — | — |
+| [code-review-costs.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/code-review-costs.md>) | B17 | — | — |
+| [code-review-troubleshooting.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/code-review-troubleshooting.md>) | B17 | — | — |
+| [pr-steward.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/pr-steward.md>) | B17 | — | — |
+| [pr-steward-setup.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/pr-steward-setup.md>) | B17 | — | — |
+| [pr-steward-pull-requests.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/pr-steward-pull-requests.md>) | B17 | — | — |
+| [pr-steward-security.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/pr-steward-security.md>) | B17 | — | — |
+| [pr-steward-troubleshooting.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/pr-steward-troubleshooting.md>) | B17 | — | — |
+| [approvals.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/approvals.md>) | B17 | — | — |
+| [approvals-setup.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/approvals-setup.md>) | B17 | — | — |
+| [approvals-pull-requests.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/approvals-pull-requests.md>) | B17 | — | — |
+| [approvals-github-rules.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/approvals-github-rules.md>) | B17 | — | — |
+| [approvals-policy.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/approvals-policy.md>) | B17 | — | — |
+| [approvals-classifiers.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/approvals-classifiers.md>) | B17, B18 | — | — |
+| [approvals-troubleshooting.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/approvals-troubleshooting.md>) | B18 | — | — |
+| [ship-command.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/ship-command.md>) | B18 | — | — |
+| [ship-command-troubleshooting.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/ship-command-troubleshooting.md>) | B18 | — | — |
+| [code-review-local.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/code-review-local.md>) | B18 | — | — |
+| [ultrareview.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/ultrareview.md>) | B18 | — | — |
+| [security-guidance.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/security-guidance.md>) | B18 | — | — |
+| [claude-security.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-security.md>) | B18 | — | — |
+| [github-actions.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/github-actions.md>) | B18, B19 | — | — |
+| [github-actions-cloud-providers.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/github-actions-cloud-providers.md>) | B19 | — | — |
+| [gitlab-ci-cd.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/gitlab-ci-cd.md>) | B19 | — | — |
+| [agents.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agents.md>) | B20 | — | — |
+| [sub-agents.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/sub-agents.md>) | B20 | — | — |
+| [agent-view.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-view.md>) | B20, B21 | B20 · 1–542 | — |
+| [agent-teams.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-teams.md>) | B21 | — | — |
+| [cross-session-messaging.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/cross-session-messaging.md>) | B21 | — | — |
+| [workflows.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/workflows.md>) | B21, B22 | — | — |
+| [worktrees.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/worktrees.md>) | B22 | — | — |
+| [mcp-quickstart.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/mcp-quickstart.md>) | B22 | — | — |
+| [mcp.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/mcp.md>) | B22, B23 | — | — |
+| [skills.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/skills.md>) | B23, B24 | — | — |
+| [artifacts.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/artifacts.md>) | B24 | — | — |
+| [hooks-guide.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/hooks-guide.md>) | B24, B25 | — | — |
+| [channels.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/channels.md>) | B25 | — | — |
+| [scheduled-tasks.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/scheduled-tasks.md>) | B25 | — | — |
+| [goal.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/goal.md>) | B25 | — | — |
+| [headless.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/headless.md>) | B25 | — | — |
+| [deep-links.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/deep-links.md>) | B25 | — | — |
+| [large-codebases.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/large-codebases.md>) | B25 | — | — |
+| [troubleshoot-install.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/troubleshoot-install.md>) | B25, B26 | — | — |
+| [troubleshooting.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/troubleshooting.md>) | B26 | — | — |
+| [debug-your-config.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/debug-your-config.md>) | B26 | — | — |
+| [errors.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/errors.md>) | B26, B27, B28, B29, B30 | B28 · 2246–4212, B29 · 4213–6274 | — |
+| [settings.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/settings.md>) | B30 | — | — |
+| [settings-reference.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/settings-reference.md>) | B30, B31, B32, B33 | — | — |
+| [settings-example.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/settings-example.md>) | B33 | — | — |
+| [permissions.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/permissions.md>) | B33 | — | — |
+| [permission-modes.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/permission-modes.md>) | B33, B34 | — | — |
+| [auto-mode-classifier-billing.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/auto-mode-classifier-billing.md>) | B34 | — | — |
+| [sandboxing.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/sandboxing.md>) | B34, B35 | — | — |
+| [sandbox-environments.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/sandbox-environments.md>) | B35 | — | — |
+| [cloud-environments.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/cloud-environments.md>) | B35 | — | — |
+| [self-hosted-environments.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/self-hosted-environments.md>) | B35 | — | — |
+| [self-hosted-environments-quickstart.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/self-hosted-environments-quickstart.md>) | B35, B36 | — | — |
+| [self-hosted-environments-deploy.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/self-hosted-environments-deploy.md>) | B36 | B36 · 1–1104 | — |
+| [self-hosted-environments-configuration.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/self-hosted-environments-configuration.md>) | B36, B37 | — | — |
+| [self-hosted-environments-testing.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/self-hosted-environments-testing.md>) | B37 | — | — |
+| [self-hosted-environments-reference.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/self-hosted-environments-reference.md>) | B37 | — | — |
+| [self-hosted-environments-identity.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/self-hosted-environments-identity.md>) | B37 | — | — |
+| [model-config.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/model-config.md>) | B37, B38 | — | — |
+| [fast-mode.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/fast-mode.md>) | B38 | — | — |
+| [advisor.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/advisor.md>) | B38 | — | — |
+| [code-mode.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/code-mode.md>) | B38, B39 | — | — |
+| [output-styles.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/output-styles.md>) | B39 | — | — |
+| [terminal-config.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/terminal-config.md>) | B39 | — | — |
+| [fullscreen.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/fullscreen.md>) | B39 | — | — |
+| [accessibility.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/accessibility.md>) | B39 | — | — |
+| [voice-dictation.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/voice-dictation.md>) | B39 | — | — |
+| [statusline.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/statusline.md>) | B39, B40 | — | — |
+| [keybindings.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/keybindings.md>) | B40 | — | — |
+| [plugins/overview.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/overview.md>) | B41 | — | — |
+| [plugins/install.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/install.md>) | B41 | — | — |
+| [plugins/anthropic-marketplaces.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/anthropic-marketplaces.md>) | B41 | — | — |
+| [plugins/code-intelligence.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/code-intelligence.md>) | B41 | — | — |
+| [plugins/security.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/security.md>) | B41 | — | — |
+| [plugins/create.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/create.md>) | B41 | — | — |
+| [plugins/components.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/components.md>) | B41 | — | — |
+| [plugins/dependencies.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/dependencies.md>) | B41 | — | — |
+| [plugin-evals.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugin-evals.md>) | B41, B42 | — | — |
+| [plugins/publish.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/publish.md>) | B42 | — | — |
+| [plugins/measure.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/measure.md>) | B42 | — | — |
+| [plugins/cli-hints.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/cli-hints.md>) | B42 | — | — |
+| [plugins/mods/overview.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/mods/overview.md>) | B42 | — | — |
+| [plugins/mods/create.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/mods/create.md>) | B42 | — | — |
+| [plugins/mods/reference.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/mods/reference.md>) | B42 | — | — |
+| [plugins/mods/interface.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/mods/interface.md>) | B42, B43 | B42 · 1–12 | — |
+| [plugins/mods/gallery.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/mods/gallery.md>) | B43 | — | — |
+| [plugins/mods/events.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/mods/events.md>) | B43 | — | — |
+| [plugins/mods/api.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/mods/api.md>) | B43, B44 | — | — |
+| [plugins/mods/test.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/mods/test.md>) | B44 | — | — |
+| [plugins/mods/troubleshoot.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/mods/troubleshoot.md>) | B44 | — | — |
+| [plugins/create-marketplace.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/create-marketplace.md>) | B44 | — | — |
+| [plugins/host-marketplace.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/host-marketplace.md>) | B44 | — | — |
+| [plugins/relevance.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/relevance.md>) | B44 | — | — |
+| [plugins/org.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/org.md>) | B44, B45 | — | — |
+| [plugins/mods/admin.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/mods/admin.md>) | B45 | — | — |
+| [plugins/troubleshooting.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/troubleshooting.md>) | B45 | — | — |
+| [plugins/loading.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/loading.md>) | B45, B46 | — | — |
+| [plugins/manifest-reference.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/manifest-reference.md>) | B46 | — | — |
+| [plugins/marketplace-reference.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/marketplace-reference.md>) | B46 | — | — |
+| [plugins/cli-reference.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/plugins/cli-reference.md>) | B46, B47 | — | — |
+| [cli-reference.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/cli-reference.md>) | B47 | — | — |
+| [commands.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/commands.md>) | B47 | — | — |
+| [env-vars.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/env-vars.md>) | B47, B48 | B48 · 183–636 | — |
+| [tools-reference.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/tools-reference.md>) | B48, B49 | B49 · 33–865 | — |
+| [interactive-mode.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/interactive-mode.md>) | B49 | — | — |
+| [checkpointing.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/checkpointing.md>) | B49, B50 | B49 · 1–8 | — |
+| [hooks.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/hooks.md>) | B50, B51 | — | — |
+| [channels-reference.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/channels-reference.md>) | B51, B52 | — | — |
+| [glossary.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/glossary.md>) | B52 | — | — |
+| [admin-setup.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/admin-setup.md>) | B53 | — | — |
+| [setup.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/setup.md>) | B53 | — | — |
+| [authentication.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/authentication.md>) | B53 | — | — |
+| [managed-settings.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/managed-settings.md>) | B53, B54 | — | — |
+| [server-managed-settings.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/server-managed-settings.md>) | B54 | — | — |
+| [managed-mcp.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/managed-mcp.md>) | B54 | — | — |
+| [auto-mode-config.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/auto-mode-config.md>) | B54 | — | — |
+| [third-party-integrations.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/third-party-integrations.md>) | B54 | — | — |
+| [feature-availability.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/feature-availability.md>) | B54, B55 | — | — |
+| [amazon-bedrock.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/amazon-bedrock.md>) | B55 | — | — |
+| [claude-platform-on-aws.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-platform-on-aws.md>) | B55 | — | — |
+| [claude-models-on-google-cloud-anthropic-managed.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-models-on-google-cloud-anthropic-managed.md>) | B55 | — | — |
+| [google-vertex-ai.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/google-vertex-ai.md>) | B55 | — | — |
+| [microsoft-foundry.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/microsoft-foundry.md>) | B55 | — | — |
+| [network-config.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/network-config.md>) | B55 | — | — |
+| [corporate-launcher.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/corporate-launcher.md>) | B55 | — | — |
+| [devcontainer.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/devcontainer.md>) | B55, B56 | — | — |
+| [gateways.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/gateways.md>) | B56 | — | — |
+| [claude-apps-gateway.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-apps-gateway.md>) | B56 | — | — |
+| [claude-apps-gateway-config.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-apps-gateway-config.md>) | B56, B57 | — | — |
+| [claude-apps-gateway-spend-limits.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-apps-gateway-spend-limits.md>) | B57 | B57 · 1–184 | — |
+| [claude-apps-gateway-deploy.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-apps-gateway-deploy.md>) | B57 | — | — |
+| [claude-apps-gateway-on-aws.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-apps-gateway-on-aws.md>) | B57, B58 | — | — |
+| [claude-apps-gateway-on-gcp.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/claude-apps-gateway-on-gcp.md>) | B58 | — | — |
+| [llm-gateway.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/llm-gateway.md>) | B58 | — | — |
+| [llm-gateway-connect.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/llm-gateway-connect.md>) | B58 | — | — |
+| [llm-gateway-rollout.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/llm-gateway-rollout.md>) | B58 | — | — |
+| [llm-gateway-protocol.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/llm-gateway-protocol.md>) | B58, B59 | — | — |
+| [monitoring-usage.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/monitoring-usage.md>) | B59, B60 | — | — |
+| [costs.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/costs.md>) | B60 | — | — |
+| [analytics.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/analytics.md>) | B60 | — | — |
+| [security.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/security.md>) | B60 | — | — |
+| [data-usage.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/data-usage.md>) | B60 | — | — |
+| [zero-data-retention.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/zero-data-retention.md>) | B60 | — | — |
+| [hipaa-setup.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/hipaa-setup.md>) | B60 | — | — |
+| [communications-kit.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/communications-kit.md>) | B60, B61 | B60 · 1–1 | 1–525 |
+| [champion-kit.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/champion-kit.md>) | B61 | — | — |
+| [legal-and-compliance.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/legal-and-compliance.md>) | B61 | — | — |
+| [agent-sdk/overview.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/overview.md>) | B62 | — | — |
+| [agent-sdk/quickstart.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/quickstart.md>) | B62 | — | — |
+| [agent-sdk/migration-guide.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/migration-guide.md>) | B62 | — | — |
+| [agent-sdk/troubleshooting.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/troubleshooting.md>) | B62 | — | — |
+| [agent-sdk/configuration.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/configuration.md>) | B62 | — | — |
+| [agent-sdk/examples.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/examples.md>) | B62 | — | — |
+| [agent-sdk/agent-loop.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/agent-loop.md>) | B62 | — | — |
+| [agent-sdk/claude-code-features.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/claude-code-features.md>) | B62 | — | — |
+| [agent-sdk/sessions.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/sessions.md>) | B62 | — | — |
+| [agent-sdk/session-storage.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/session-storage.md>) | B62, B63 | B63 · 310–353 | — |
+| [agent-sdk/streaming-vs-single-mode.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/streaming-vs-single-mode.md>) | B63 | B63 · 1–325 | — |
+| [agent-sdk/user-input.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/user-input.md>) | B63 | B63 · 1–826 | — |
+| [agent-sdk/streaming-output.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/streaming-output.md>) | B63 | B63 · 1–335 | — |
+| [agent-sdk/structured-outputs.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/structured-outputs.md>) | B63 | B63 · 1–507 | — |
+| [agent-sdk/custom-tools.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/custom-tools.md>) | B63 | B63 · 1–924 | — |
+| [agent-sdk/mcp.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/mcp.md>) | B63 | B63 · 1–905 | — |
+| [agent-sdk/tool-search.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/tool-search.md>) | B63, B64 | B63 · 1–42 | — |
+| [agent-sdk/subagents.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/subagents.md>) | B64 | — | — |
+| [agent-sdk/modifying-system-prompts.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/modifying-system-prompts.md>) | B64 | — | — |
+| [agent-sdk/skills.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/skills.md>) | B64 | — | — |
+| [agent-sdk/plugins.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/plugins.md>) | B64 | — | — |
+| [agent-sdk/permissions.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/permissions.md>) | B64 | — | — |
+| [agent-sdk/hooks.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/hooks.md>) | B64, B65 | — | — |
+| [agent-sdk/file-checkpointing.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/file-checkpointing.md>) | B65 | — | — |
+| [agent-sdk/cost-tracking.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/cost-tracking.md>) | B65 | — | — |
+| [agent-sdk/observability.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/observability.md>) | B65 | — | — |
+| [agent-sdk/todo-tracking.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/todo-tracking.md>) | B65 | — | — |
+| [agent-sdk/hosting.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/hosting.md>) | B65 | — | — |
+| [agent-sdk/secure-deployment.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/secure-deployment.md>) | B65, B66 | — | — |
+| [agent-sdk/typescript.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/typescript.md>) | B66, B67 | B67 · 2264–6328 | — |
+| [agent-sdk/typescript-v2-preview.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/typescript-v2-preview.md>) | B67, B68 | B67 · 1–174 | 1–396 |
+| [agent-sdk/python.md](</Users/tamnt/workspace/onetech/study/multi-agent/onecrew-docker-lab/onecrew-plan/claude-docs-ui-research/corpus/agent-sdk/python.md>) | B68 | — | — |
+
+Mã SHA-256 của báo cáo
+17bea870ac6534855da587c8ecc2ab937550d04c7f17ebbfe1ee51f2b4010461
+
+Mã SHA-256 của sources.json
+b57851ad851ad77ad7b1854b208dc6f2a0a97c4805240a6fbe4b6a7cc2b3de46
+
+Mã SHA-256 của batches.json
+55efd01c206f7b8156108b2fc9e1e2f97257fede31c7a50002d475b72677cbcf

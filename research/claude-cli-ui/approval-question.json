@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "question": "Bạn duyệt bản phân công nghiên cứu 1 gồm năm vai đọc đủ 220 trang và một vai kiểm tra độc lập để trình một đề xuất UI cho OneCrew, hay muốn sửa trước?",
+  "reason": "Chủ việc muốn xem CLAUDE.md và phân công trước khi thực thi.",
+  "impact": "Nghiên cứu trên bản sao chỉ đọc. Một báo cáo UI và một lần kiểm tra bản cuối. Bản lab hiện chưa có executor nhóm nghiên cứu dùng trực tiếp gói phân công này; duyệt nội dung không tự khởi chạy hay mở rộng quyền.",
+  "options": [
+    {
+      "id": "approve",
+      "label": "Duyệt phân công bản 1"
+    },
+    {
+      "id": "revise",
+      "label": "Sửa phân công trước"
+    }
+  ],
+  "action": {
+    "type": "research.assignment_review",
+    "parameters": {
+      "plan_revision": 1,
+      "packet_sha256": "fef904feccdc24174447bdb891a32fa8ba69698f74679dd39bda5176b40cfba5"
+    }
+  },
+  "recommendation": "approve"
+}

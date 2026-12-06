@@ -1,0 +1,30 @@
+{
+  "id": "TASK-ec3153b1cfe8444db1a9430184f70e12",
+  "project_id": "97d1575126ba517663af3a00a34f0bd87111c52aa59f2cd4b1593314a8caeb6f",
+  "revision": "b6bdaf129a90700243402f7137c58a6adde98700678552b1435d04033f9c44d1",
+  "created_at": "2026-12-04T09:35:24.930626+00:00",
+  "deadline": "2026-12-04T11:35:24.930626+00:00",
+  "root_task_id": "TASK-ec3153b1cfe8444db1a9430184f70e12",
+  "title": "Nghiên cứu đầy đủ bộ tài liệu Claude Code tiếng Anh cùng Agent SDK và đề xuất một giao diện phù hợp nhất cho OneCrew, trong một task dùng phân công đã trình chủ việc.",
+  "spec_id": "GOAL",
+  "spec_revision": "702c2702845b2c25759bcaa79f99ee3d95e43d56a0f2c764693606bc128dbb41",
+  "grant_revision": "963584837b0385cd904ee1bd69b60871dff08f1e2967710e106a15116509409c",
+  "execution": "queued",
+  "waiting_reason": null,
+  "verification": "pending",
+  "acceptance": "not_requested",
+  "pending_requests": 0,
+  "dispatch_enabled": false,
+  "grant_status": "unverified_local",
+  "budget": {
+    "limits": {
+      "max_calls": 100,
+      "max_seconds": 7200
+    },
+    "deadline": "2026-12-04T11:35:24.930626+00:00",
+    "revision": "8a5ee8ca4473af1c1557692cd823e6be40d4061d3037ffff02565389ca8c357d",
+    "used_calls": 0,
+    "reserved_calls": 0
+  },
+  "deadline_expired": false
+}

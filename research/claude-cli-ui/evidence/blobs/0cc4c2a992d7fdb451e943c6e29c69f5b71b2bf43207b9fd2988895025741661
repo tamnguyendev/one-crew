@@ -1,0 +1,21 @@
+{
+  "answer": "B40 gồm hai khoảng nguồn, đều đủ. Tài liệu trực tiếp mô tả cách cấu hình và giới hạn của status line, cùng cấu hình phím tắt theo ngữ cảnh.\n\n- `corpus/statusline.md`: Status line chạy script nhận JSON qua stdin, có thể hiển thị model, mức dùng context, chi phí, giới hạn, Git và liên kết; các trường có thể vắng hoặc null. Script cần kết thúc mã 0 và xuất stdout; script chậm làm chậm cập nhật, có thể bị hủy nếu phát sinh lần cập nhật mới. Status line phụ thuộc workspace trust; `disableAllHooks` và `allowManagedHooksOnly` trong managed settings có thể giới hạn hoặc tắt cấu hình tùy phạm vi và chính sách. Dòng này dùng chung hàng với thông báo ngoài chế độ fullscreen; nội dung dài có thể bị cắt hoặc xuống dòng. OSC 8 tùy hỗ trợ terminal, SSH/tmux và nhận diện của Claude Code.\n- `corpus/keybindings.md`: `/keybindings` mở `~/.claude/keybindings.json`; cấu hình là các block gồm context và map phím-hành động, tự nạp lại khi thay đổi. Có nhiều context, gồm Chat, Confirmation, Agents, AbovePrompt, Pane và Plugin; một số binding dành cho quyền/confirmation, điều hướng agent và các phần giao diện mở rộng. Phím có thể bị unbind bằng `null`, nhưng phím dự trữ không thể remap; hành vi thay đổi theo renderer, terminal, chế độ vim và phiên bản. Agent view ưu tiên binding của Agents khi trùng phím; các mod có band/pane phía trên prompt và nhận phím theo context.\n\n**Ý nghĩa với OneCrew (suy luận):** Nếu OneCrew nhúng Claude Code hoặc hướng dẫn người dùng cấu hình giao diện, không nên giả định status line luôn hiện hay keybinding giống nhau trên mọi máy. Cần tính đến chính sách managed settings, workspace trust, phiên bản CLI, renderer và terminal; giao diện do mod mở rộng có thể cạnh tranh về focus/phím tắt.\n\n**Kiểm tra trên OneCrew thật:** Xác định phiên bản Claude Code và renderer được triển khai; kiểm tra managed settings (`disableAllHooks`, `allowManagedHooksOnly`, `statusLine`), luồng chấp nhận trust, và khả năng chạy status line. Thử keybindings trong các context thực tế, đặc biệt permission dialog, agent view, pane/mod, cùng các terminal và nền tảng được hỗ trợ. Nguồn không chứng minh OneCrew dùng Claude Code, các thiết lập nào đang áp dụng, hoặc giao diện OneCrew có mod/status line cụ thể.\n\n**Nguồn trực tiếp:** các giới hạn status line và keybindings được nêu trong hai tài liệu của Claude Code. **Suy luận:** các điểm trên về tác động đến OneCrew. **Chưa có bằng chứng:** cấu hình, phiên bản, renderer, terminal và chính sách thực tế của OneCrew. Không thấy mâu thuẫn trực tiếp giữa hai nguồn; mỗi nguồn nói về một phần giao diện khác nhau, với điều kiện và giới hạn riêng.",
+  "coverage": [
+    ["corpus/statusline.md", 391, 1182, "đủ"],
+    ["corpus/keybindings.md", 1, 731, "đủ"]
+  ],
+  "evidence": [
+    ["corpus/statusline.md", 834, "@d14f20069f7b"],
+    ["corpus/statusline.md", 1118, "@c3b53848d3a1"],
+    ["corpus/statusline.md", 1163, "@aad37a599a38"],
+    ["corpus/statusline.md", 1172, "@c91d635932df"],
+    ["corpus/statusline.md", 1178, "@7a7defa854de"],
+    ["corpus/keybindings.md", 9, "@037331da2a6f"],
+    ["corpus/keybindings.md", 17, "@58b55ef46112"],
+    ["corpus/keybindings.md", 47, "@dc5e2b9d0452"],
+    ["corpus/keybindings.md", 308, "@245501e74927"],
+    ["corpus/keybindings.md", 405, "@875a9cc9d85e"],
+    ["corpus/keybindings.md", 467, "@32f2a3971619"],
+    ["corpus/keybindings.md", 517, "@4046ee2ded00"]
+  ]
+}

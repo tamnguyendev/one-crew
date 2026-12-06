@@ -1,0 +1,39 @@
+{
+  "id": "REQ-05aae2eb9fb14300a44c2a96b46d0474",
+  "task_id": "TASK-ec3153b1cfe8444db1a9430184f70e12",
+  "revision": "e4f042e069535c361fd08cf8c0ce31bd9e0ce22690ea458346b9c0c6ca0b6c20",
+  "previous_revision": "4554e8626f098bb334a73be18bc915551446593aba8badf072803491ddd34f52",
+  "version": 2,
+  "state": "pending",
+  "created_at": "2026-12-04T09:36:00.525770+00:00",
+  "updated_at": "2026-12-04T09:46:14.891793+00:00",
+  "question": {
+    "action": {
+      "parameters": {
+        "advisor_receipt_sha256": "979a8bcdbc7634d21e5f0e00c34eedf056d03b603061154d7f7a423e58c7727f",
+        "execution_authorized": false,
+        "packet_sha256": "e4249f8610018ee4d181c357f867d69fdf73988fbb465954df037480d95d2981",
+        "plan_revision": 2
+      },
+      "type": "research.assignment_review"
+    },
+    "impact": "Quyết định chỉ duyệt nội dung kế hoạch. Quyền thực thi hiện gắn với bản 1 và lab chưa có bộ chạy nhóm nghiên cứu; không tự khởi chạy, tăng ngân sách hay dùng quyền của bản cũ.",
+    "options": [
+      {
+        "id": "approve",
+        "label": "Duyệt nội dung bản 2"
+      },
+      {
+        "id": "revise",
+        "label": "Yêu cầu sửa bản phân công"
+      }
+    ],
+    "question": "Bạn duyệt nội dung kế hoạch nghiên cứu bản 2 và phân công sau khi đã xem phản biện của advisor, hay muốn điều chỉnh?",
+    "reason": "Giữ nguyên task nghiên cứu. Bản 1 đã được phản biện và bản sửa đã được advisor kiểm lại. Chủ việc quyết định trước khi chạy.",
+    "recommendation": "approve",
+    "schema_version": 1
+  },
+  "answer": null,
+  "action_applied": false,
+  "controller_effect": null
+}

@@ -1,0 +1,35 @@
+{
+  "answer": "MỘT PHẦN — batch B17 gồm các khoảng được cung cấp dưới đây; nội dung đã nhận đầy đủ trong từng khoảng, nhưng không có đủ thông tin để kết luận về 19 batch của vai trò hoặc các phần ngoài B17.\n\nPhát hiện chính:\n- `code-review-pull-requests.md` (139–182): yêu cầu review thủ công phải đáp ứng điều kiện về quyền, PR đang mở và lệnh comment đúng định dạng; trạng thái xác nhận qua check run. Review sau đó có thể chỉ tập trung vào thay đổi mới. PR nháp và PR từ fork bị bỏ qua bởi review tự động; lệnh comment vẫn có thể dùng trong các điều kiện nêu rõ. (Mục “What a later review covers”, “Review drafts and pull requests from forks”; dòng bắt đầu “To confirm that Code Review accepted…”.)\n- `code-review-costs.md` (1–79): chi phí theo token, quy mô/độ phức tạp và tần suất; giới hạn chi tiêu áp dụng toàn tổ chức. Khi ngân sách hoặc credit không đủ, review bị bỏ qua; dashboard ước tính có thể khác hóa đơn. (Mục “Pricing”, “Limit your spend”, “View usage”.)\n- `code-review-troubleshooting.md` (1–103): check run và comment PR là bề mặt để theo dõi trạng thái, lỗi, ngân sách và phát hiện không hiển thị inline. Tài liệu hướng dẫn các bước kiểm tra và chạy lại.\n- `pr-steward.md` (1–72), `pr-steward-setup.md` (1–211), `pr-steward-pull-requests.md` (1–247): PR Steward có thể tự làm việc trên PR, đẩy commit và trả lời comment không cần hỏi trước. Người dùng thấy nhãn, comment tiến độ và commit; có thể hướng dẫn bằng comment, giới hạn bằng cài đặt, dừng bằng lệnh hoặc nhãn. Việc tự động bắt đầu tùy cấu hình, quyền, loại PR và tác giả. Cần branch rules để bảo vệ quy trình review; hướng dẫn thiết lập cũng nêu hạn mức chi tiêu, môi trường và credential.\n- `pr-steward-security.md` (1–69): tài liệu nói phiên chạy dùng auto mode, yêu cầu quyền bị từ chối; phiên đọc comment và file hướng dẫn theo các giới hạn được nêu. Anthropic-hosted có một số chặn thao tác, nhưng một số thao tác dựa vào GitHub branch rules. Giới hạn này không áp dụng nguyên trạng cho self-hosted.\n- `pr-steward-troubleshooting.md` (1–106): hướng dẫn chẩn đoán từ phản ứng comment, nhãn, cấu hình, trạng thái billing/môi trường và các comment giải thích. Một PR bị bỏ qua có thể do là draft, fork, bot, thiếu quyền hoặc marker tắt Steward.\n- `approvals.md` (1–115), `approvals-setup.md` (1–202), `approvals-pull-requests.md` (1–136), `approvals-github-rules.md` (1–106), `approvals-policy.md` (1–413), `approvals-classifiers.md` (1–218): Claude Approvals trình bày trạng thái trên check và comment PR dựa trên policy. Tài liệu khuyến nghị bắt đầu ở observe mode, đối chiếu kết quả với reviewer rồi mới enforce và yêu cầu check trong GitHub. Điều kiện, classifier, quyền, fork, nhánh, approvals cũ, merge queue và giới hạn chi phí ảnh hưởng kết quả. Check optional hoặc observe mode có thể không chặn merge; một số cấu hình còn cho phép merge mà không có người duyệt.\n\nTài liệu nói trực tiếp: các trạng thái giao diện, comment command, nhãn, trình tự thiết lập, điều kiện chạy, quyền và giới hạn nêu trên. Các nguồn cùng mô tả luồng phối hợp PR qua GitHub, nhưng Code Review báo cáo phát hiện; PR Steward có thể sửa và push; Approvals biểu thị yêu cầu phê duyệt. Đây là tổng hợp suy ra từ mô tả từng sản phẩm.\n\nChưa có bằng chứng trong batch về cách OneCrew ánh xạ các màn hình Claude/GitHub này sang giao diện OneCrew, hoặc OneCrew có chính các agent, check, nhãn và chính sách này hay không. Cần kiểm tra OneCrew thật: bề mặt người dùng thấy trạng thái và kết quả; có bước duyệt trước khi agent thực thi hoặc push không; thao tác nào chạy tự động; công việc nào chờ người dùng; cách dừng/hoàn tác; quyền, fork/draft, giới hạn ngân sách và môi trường. Không suy diễn rằng hành vi hoặc cài đặt của Claude áp dụng cho OneCrew.",
+  "coverage": [
+    ["corpus/code-review-pull-requests.md", 139, 182, "đủ"],
+    ["corpus/code-review-costs.md", 1, 79, "đủ"],
+    ["corpus/code-review-troubleshooting.md", 1, 103, "đủ"],
+    ["corpus/pr-steward.md", 1, 72, "đủ"],
+    ["corpus/pr-steward-setup.md", 1, 211, "đủ"],
+    ["corpus/pr-steward-pull-requests.md", 1, 247, "đủ"],
+    ["corpus/pr-steward-security.md", 1, 69, "đủ"],
+    ["corpus/pr-steward-troubleshooting.md", 1, 106, "đủ"],
+    ["corpus/approvals.md", 1, 115, "đủ"],
+    ["corpus/approvals-setup.md", 1, 202, "đủ"],
+    ["corpus/approvals-pull-requests.md", 1, 136, "đủ"],
+    ["corpus/approvals-github-rules.md", 1, 106, "đủ"],
+    ["corpus/approvals-policy.md", 1, 413, "đủ"],
+    ["corpus/approvals-classifiers.md", 1, 218, "đủ"]
+  ],
+  "evidence": [
+    ["corpus/code-review-pull-requests.md", 139, "You need write, maintain, or admin permission on the repository. Claude checks this with GitHub for each person who comments, and comments from bots don't start reviews."],
+    ["corpus/code-review-pull-requests.md", 139, "To confirm that Code Review accepted your review request, look for a **Claude Code Review** check run on the pull request with the title **Code review queued...**."],
+    ["corpus/code-review-costs.md", 1, "Code Review is billed on token usage through [usage credits](https://support.claude.com/en/articles/12429409-extra-usage-for-paid-claude-plans), separately from your plan's included usage."],
+    ["corpus/code-review-troubleshooting.md", 1, "To troubleshoot [Code Review](https://code.claude.com/docs/en/code-review.md) on a pull request, start with the **Claude Code Review** check run."],
+    ["corpus/pr-steward.md", 1, "While PR Steward watches a pull request, it pushes commits and replies to comments without asking first, and the pull request has the `claude-pr-steward-watching` label."],
+    ["corpus/pr-steward-pull-requests.md", 1, "PR Steward adds these labels, comments, and commits to a pull request:"],
+    ["corpus/pr-steward-security.md", 1, "| Permission prompts | The session is started in [auto mode](https://code.claude.com/docs/en/permission-modes.md#eliminate-prompts-with-auto-mode), and a request for permission is denied |"],
+    ["corpus/pr-steward-troubleshooting.md", 1, "| The pull request is a draft | Mark it ready for review. For work on drafts, see [**Include my draft PRs**](https://code.claude.com/docs/en/pr-steward-pull-requests.md#choose-what-pr-steward-works-on) |"],
+    ["corpus/approvals.md", 1, "Approvals adds a check named **Claude Approvals** to the pull requests that it evaluates."],
+    ["corpus/approvals-setup.md", 1, "To set up Approvals, start your policy in observe mode, where the **Claude Approvals** check shows what your policy would decide."],
+    ["corpus/approvals-pull-requests.md", 1, "Approvals evaluates your pull request after events such as a push or an approval."],
+    ["corpus/approvals-github-rules.md", 1, "The check blocks a merge only where you make it a required check in GitHub, and your branch rules decide what merges."],
+    ["corpus/approvals-policy.md", 1, "Approvals takes the strictest of the verdicts that apply: `blocks` outranks `comments`, which outranks `approves`, and every rule's seats have to be filled."],
+    ["corpus/approvals-classifiers.md", 1, "Each run that calls a model is [billed](#what-a-classifier-run-costs) to your organization's usage credits"]
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "sha256": "17bea870ac6534855da587c8ecc2ab937550d04c7f17ebbfe1ee51f2b4010461",
+  "verdict": "BLOCK",
+  "note": "Các kiểm tra độ phủ được bổ sung đủ căn cứ: đối chiếu độc lập xác nhận 220 trang, 68 bàn giao, 24 khoảng trên 22 trang; S14 (communications-kit.md, dòng 1–525) và S24 (typescript-v2-preview.md, dòng 1–396) được kiểm nguyên trang, nối đúng ranh giới B60→B61 và B67→B68. Sổ vẫn giữ trạng thái gốc “một phần” và ghi xác nhận reviewer riêng; không tính phần đọc thiếu ban đầu là đủ. Các kết luận chính có dòng nguồn, nối lời giao/lời trả, giới hạn rõ suy luận về OneCrew, nêu bàn giao không dùng và có tình huống chờ/lỗi. Chưa giao được vì các ví dụ dưới “Tách tiến độ gửi, nhận và duyệt” và “Phân biệt kết quả tạm và bản cuối” chưa gắn nhãn “DỮ LIỆU MINH HỌA”; thêm nhãn cho từng ví dụ. Báo cáo cũng chưa nêu rõ tình huống thiếu bằng chứng dẫn tới bị chặn; thêm một ví dụ UI minh họa trạng thái bị chặn khi thiếu bằng chứng, ghi rõ dữ liệu nào còn thiếu. Chưa kiểm trực tiếp giao diện OneCrew hay hành vi lúc chạy; không cần kết quả tính năng chưa triển khai để duyệt đề xuất này."
+}

@@ -1,0 +1,11 @@
+{
+  "submitted_sha256": "a938d4db9b90af248f9df8330e60deb8c324f28bb9f0b016aadcf928e7a5fa0f",
+  "reviewer_returned_sha256": "17bea870ac6534855da587c8ecc2ab937550d04c7f17ebbfe1ee51f2b4010461",
+  "release_approved": false,
+  "bound_to_submitted_revision": false,
+  "reviewer_response": {
+    "sha256": "17bea870ac6534855da587c8ecc2ab937550d04c7f17ebbfe1ee51f2b4010461",
+    "verdict": "BLOCK",
+    "note": "Hai điểm chặn ở lượt 102 đã được sửa: hai ví dụ trạng thái và ví dụ thiếu bằng chứng đều ghi DỮ LIỆU MINH HỌA. Sổ giữ trạng thái gốc “một phần” cho S14 và S24, thêm xác nhận reviewer nguyên trang; các ranh giới B60→B61 và B67→B68 khớp. Phép đếm 220 trang, 68 bàn giao và 24 khoảng đọc bù trên 22 trang nhất quán với dữ liệu cung cấp. Tuy nhiên, bản mới chưa ghi nhận việc xác nhận độc lập hai trang trong báo cáo và sổ đọc: bảng sổ kiểm vẫn liệt kê S14 ở khoảng 1–1 và S24 ở 1–174, còn tổng kết “đọc bù 24 khoảng dòng” không phân biệt 22 khoảng reader với 2 trang reviewer xác nhận. Vì vậy độ phủ của SHA mới chưa được trình bày nhất quán để giao duyệt. Đề nghị cập nhật sổ và tổng kết để thể hiện rõ trạng thái reader ban đầu, xác nhận reviewer bổ sung, và tổng độ phủ đã xác minh. SHA là giá trị được cung cấp; tôi không tự tính lại. Chưa kiểm độc lập được tệp báo cáo thực tế hay tính đúng của các digest nguồn; không kiểm giao diện OneCrew hoặc hành vi lúc chạy."
+  }
+}

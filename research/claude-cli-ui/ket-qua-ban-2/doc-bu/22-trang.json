@@ -1,0 +1,305 @@
+{
+  "task": "TASK-ec3153b1cfe8444db1a9430184f70e12",
+  "report": "55f3906733752c1e9430bc2b50894fdabbb86f343837bcf069aab204ddfe9803",
+  "packet": "e4249f8610018ee4d181c357f867d69fdf73988fbb465954df037480d95d2981",
+  "pages": {
+    "corpus/changelog.md": {
+      "group": "Getting started",
+      "sha256": "9b8463e8c853817c52df0ac3c913894658bca0482d0ac4d931b4367d60ff334f",
+      "ranges": [
+        {
+          "lot": "B04",
+          "start": 3924,
+          "end": 5308,
+          "status": "một phần"
+        },
+        {
+          "lot": "B08",
+          "start": 10013,
+          "end": 12107,
+          "status": "thiếu"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/changelog.md"
+    },
+    "corpus/memory.md": {
+      "group": "Getting started",
+      "sha256": "c9a0bf8cf37990625ad0a6d89e5a402d775e88455e531201caf563998e81875d",
+      "ranges": [
+        {
+          "lot": "B10",
+          "start": 1,
+          "end": 17,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/memory.md"
+    },
+    "corpus/computer-use.md": {
+      "group": "Getting started",
+      "sha256": "9eabbd1edaca8c70abe7c74ed4589cbe3f874f518cb90a17b90f7865e90a7394",
+      "ranges": [
+        {
+          "lot": "B12",
+          "start": 1,
+          "end": 134,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/computer-use.md"
+    },
+    "corpus/agent-view.md": {
+      "group": "Build with Claude Code",
+      "sha256": "46a9ae0bf3da2ed866f931f789dcacbf8f962a4eea2ea37361aaf6785a6d1372",
+      "ranges": [
+        {
+          "lot": "B20",
+          "start": 1,
+          "end": 542,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-view.md"
+    },
+    "corpus/errors.md": {
+      "group": "Build with Claude Code",
+      "sha256": "572c071cdfd2021ae6f6308ea56a5eb477b36c66c3c66c19c31becc22fb3e9c5",
+      "ranges": [
+        {
+          "lot": "B28",
+          "start": 2246,
+          "end": 4212,
+          "status": "một phần"
+        },
+        {
+          "lot": "B29",
+          "start": 4213,
+          "end": 6274,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/errors.md"
+    },
+    "corpus/plugins/mods/interface.md": {
+      "group": "Plugins",
+      "sha256": "958c3537b853285dd925c4976beecb3828db9ffe93ddfc03f89d7fb06e33b60b",
+      "ranges": [
+        {
+          "lot": "B42",
+          "start": 1,
+          "end": 12,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/plugins/mods/interface.md"
+    },
+    "corpus/claude-apps-gateway-spend-limits.md": {
+      "group": "Administration",
+      "sha256": "c6068636762a19e472d58ff1325b08700218854b353ddedf2e125838b67615ee",
+      "ranges": [
+        {
+          "lot": "B57",
+          "start": 1,
+          "end": 184,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/claude-apps-gateway-spend-limits.md"
+    },
+    "corpus/communications-kit.md": {
+      "group": "Administration",
+      "sha256": "c9a856a85ca4564f25c70bb1898fca7c6e46f9098aec52e4ba21b1aba2572638",
+      "ranges": [
+        {
+          "lot": "B60",
+          "start": 1,
+          "end": 1,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/communications-kit.md"
+    },
+    "corpus/self-hosted-environments-deploy.md": {
+      "group": "Configuration",
+      "sha256": "cecdfa80a9c3d013eb9c9ff05cb25ca46e0b266bd71d7e854cd9c9cc67f6efaa",
+      "ranges": [
+        {
+          "lot": "B36",
+          "start": 1,
+          "end": 1104,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/self-hosted-environments-deploy.md"
+    },
+    "corpus/env-vars.md": {
+      "group": "Reference",
+      "sha256": "b28490d31f7adffc658a65badc668e199a394697f63c102d14bfab6d5cb293b4",
+      "ranges": [
+        {
+          "lot": "B48",
+          "start": 183,
+          "end": 636,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/env-vars.md"
+    },
+    "corpus/tools-reference.md": {
+      "group": "Reference",
+      "sha256": "c1a5b885a2d4f3d4a233d87f79c24a66c5c3d52ae840f1353851c7ad87f22abf",
+      "ranges": [
+        {
+          "lot": "B49",
+          "start": 33,
+          "end": 865,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/tools-reference.md"
+    },
+    "corpus/checkpointing.md": {
+      "group": "Reference",
+      "sha256": "fc88bec6117f43e2db3dba83cba2decfca15c926a254e63b9baefd23616d8af5",
+      "ranges": [
+        {
+          "lot": "B49",
+          "start": 1,
+          "end": 8,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/checkpointing.md"
+    },
+    "corpus/agent-sdk/session-storage.md": {
+      "group": "Agent SDK",
+      "sha256": "aad8fcb8fc251ec9d040d0719b48f6b7bd95f7657b7fe33c72747751b6afe085",
+      "ranges": [
+        {
+          "lot": "B63",
+          "start": 310,
+          "end": 353,
+          "status": "lỗi"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-sdk/session-storage.md"
+    },
+    "corpus/agent-sdk/streaming-vs-single-mode.md": {
+      "group": "Agent SDK",
+      "sha256": "73778bdf1d0dd00fdf5df56a89daa9313eebe9c0fe03675a91d93aba652b35d2",
+      "ranges": [
+        {
+          "lot": "B63",
+          "start": 1,
+          "end": 325,
+          "status": "lỗi"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode.md"
+    },
+    "corpus/agent-sdk/user-input.md": {
+      "group": "Agent SDK",
+      "sha256": "082a1c1dd1b03ddac3c22713c4a009332839a5335abf6872d39d14c8d4243a38",
+      "ranges": [
+        {
+          "lot": "B63",
+          "start": 1,
+          "end": 826,
+          "status": "lỗi"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-sdk/user-input.md"
+    },
+    "corpus/agent-sdk/streaming-output.md": {
+      "group": "Agent SDK",
+      "sha256": "355c4b90fa6b286dd1ed7f94e08cfbcfc750e8616a7615d0e119a63e10a66309",
+      "ranges": [
+        {
+          "lot": "B63",
+          "start": 1,
+          "end": 335,
+          "status": "lỗi"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-sdk/streaming-output.md"
+    },
+    "corpus/agent-sdk/structured-outputs.md": {
+      "group": "Agent SDK",
+      "sha256": "e9e1254217642a03b1b5dc046b43102443b7c7cfcfc3c0590efb9468f8b5ae75",
+      "ranges": [
+        {
+          "lot": "B63",
+          "start": 1,
+          "end": 507,
+          "status": "lỗi"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-sdk/structured-outputs.md"
+    },
+    "corpus/agent-sdk/custom-tools.md": {
+      "group": "Agent SDK",
+      "sha256": "40608c8ab50d134103a2f6f5679a65357c84eb3c9f2c81f1389d28daaabb17a9",
+      "ranges": [
+        {
+          "lot": "B63",
+          "start": 1,
+          "end": 924,
+          "status": "lỗi"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-sdk/custom-tools.md"
+    },
+    "corpus/agent-sdk/mcp.md": {
+      "group": "Agent SDK",
+      "sha256": "7c6fd9dd82be0ac7a99b8f4b48dd216daa04ff737452e00cd9087a83e2b08191",
+      "ranges": [
+        {
+          "lot": "B63",
+          "start": 1,
+          "end": 905,
+          "status": "lỗi"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-sdk/mcp.md"
+    },
+    "corpus/agent-sdk/tool-search.md": {
+      "group": "Agent SDK",
+      "sha256": "53192262923b7b10fe3d4ebcd036e818b6389d51f1e5e491e6febaf5ee31f153",
+      "ranges": [
+        {
+          "lot": "B63",
+          "start": 1,
+          "end": 42,
+          "status": "lỗi"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-sdk/tool-search.md"
+    },
+    "corpus/agent-sdk/typescript.md": {
+      "group": "Agent SDK",
+      "sha256": "8be70c836b2fd14d722a3d237e0b16d750cc36fce7d43bc3b4a6eb4e43928ec6",
+      "ranges": [
+        {
+          "lot": "B67",
+          "start": 2264,
+          "end": 6328,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-sdk/typescript.md"
+    },
+    "corpus/agent-sdk/typescript-v2-preview.md": {
+      "group": "Agent SDK",
+      "sha256": "85c0e2f72d5e22d75c0d5e93e66f1262306de4b835fdaaab6ea6f667d9b15d82",
+      "ranges": [
+        {
+          "lot": "B67",
+          "start": 1,
+          "end": 174,
+          "status": "một phần"
+        }
+      ],
+      "url": "https://code.claude.com/docs/en/agent-sdk/typescript-v2-preview.md"
+    }
+  }
+}

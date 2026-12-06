@@ -1,0 +1,22 @@
+{
+  "answer": "B24 gồm đủ ba khoảng được giao: [corpus/skills.md](corpus/skills.md) 407–1121, [corpus/artifacts.md](corpus/artifacts.md) 1–510 và [corpus/hooks-guide.md](corpus/hooks-guide.md) 1–991.\n\n**Tài liệu nói trực tiếp**\n\n- Skills mở rộng Claude Code bằng hướng dẫn Markdown, đối số, tài liệu hỗ trợ, lệnh shell được chèn động và khả năng chạy trong subagent. Frontmatter điều khiển tên, mô tả, điều kiện kích hoạt, khả năng gọi tự động/thủ công và quyền công cụ. Skill có thể chia sẻ ở cấp dự án, plugin hoặc quản lý toàn tổ chức. [corpus/skills.md, mục Configure a skill with YAML/frontmatter, dòng 407–445; Share skills, 1033–1037]\n- Theo mặc định cả người dùng và Claude có thể gọi skill; `disable-model-invocation: true` chặn Claude tự gọi, còn `user-invocable: false` ẩn khỏi menu nhưng Claude vẫn có thể gọi. `/skills` và `skillOverrides` có thể đổi mức hiển thị; plugin skill không bị `skillOverrides` chi phối. Quyền `allowed-tools` chỉ có hiệu lực trong lượt gọi và vẫn chịu các giới hạn/quy tắc quản trị. [corpus/skills.md, mục Control who invokes a skill, 584–617; Pre-approve tools for a skill, 644–674; Override skill visibility from settings, 951–983]\n- Hook là cơ chế tự động hóa theo sự kiện, có thể chặn công cụ, ghi log, thêm ngữ cảnh hoặc xử lý yêu cầu quyền. Hook cấu hình ở settings, plugin, skill hoặc subagent; quyền và phạm vi phụ thuộc vị trí. Với `PreToolUse`, kết quả kết hợp theo thứ tự hạn chế `deny`, `defer`, `ask`, `allow`; `allow` vẫn không vượt deny/ask, còn `deny` có thể chặn cả trong bypass mode. `if` là bộ lọc best-effort, tài liệu khuyến nghị dùng hệ thống permission để thực thi allow/deny cứng. [corpus/hooks-guide.md, mục How hooks work, 468–520; Configure hook location, 822–840; Hooks and permission modes, 965–977]\n- Artifact là trang HTML tĩnh, đơn trang, không backend; có thể chứa tương tác và cập nhật tại cùng URL. CSP giới hạn tài nguyên ngoài. Việc xuất bản, khả năng connector, chia sẻ công khai và downloads chịu điều kiện về kế hoạch, đăng nhập, phiên bản, chính sách tổ chức và quyền/capability tương ứng. [corpus/artifacts.md, mục What an artifact is not, 30–32; Page constraints, 410–421; Availability, 431–443; Control public sharing, 474–478]\n- Hiển thị artifact chịu thiết kế dự án: Claude tìm design system trước, nhưng prompt có ưu tiên cao hơn cả design system. [corpus/artifacts.md, mục Improve the visual design, 308–324]\n\n**Suy luận cho OneCrew**\n\n- Nếu OneCrew dùng Claude Code, CLAUDE.md có thể cung cấp quy ước bền vững, chẳng hạn design tokens hoặc hướng dẫn dự án; skill phù hợp cho quy trình/lệnh tái sử dụng; hook phù hợp cho quy tắc cần chạy tự động. Đây là cách áp dụng mô tả nguồn, chưa xác nhận cấu hình OneCrew.\n- Artifact có thể hữu ích để trình bày dashboard hoặc phương án UI, nhưng không nên xem là ứng dụng OneCrew có backend hay mặc định có dữ liệu đồng nhất: connector thường dùng tài khoản người xem, cần họ cấp quyền và có thể không chạy với người xem công khai/ngoài tổ chức. [corpus/artifacts.md, mục How connector calls work for viewers, 225–239]\n\n**Chưa có bằng chứng / cần kiểm trên OneCrew thật**\n\nNguồn này không xác nhận OneCrew có CLAUDE.md, skills, agents, hooks, settings, design tokens, plugin hay artifact; cũng không cho biết phiên bản Claude Code, permission mode, chính sách quản trị, nhà cung cấp model hoặc cấu hình mạng của OneCrew. Cần kiểm tra trực tiếp các tệp cấu hình và giao diện `/status`, `/hooks`, `/skills`/`/config`; xác minh quyền, điểm dừng xin duyệt, tính sẵn có của artifact và kết quả hiển thị trên môi trường thật. Không suy ra rằng các ví dụ trong tài liệu đã được bật ở OneCrew.",
+  "coverage": [
+    ["corpus/skills.md", 407, 1121, "đủ"],
+    ["corpus/artifacts.md", 1, 510, "đủ"],
+    ["corpus/hooks-guide.md", 1, 991, "đủ"]
+  ],
+  "evidence": [
+    ["corpus/skills.md", 407, "@de0eb959c6f1"],
+    ["corpus/skills.md", 584, "@6c4c27605e8d"],
+    ["corpus/skills.md", 646, "@6008613e57c3"],
+    ["corpus/skills.md", 953, "@304e997e3b84"],
+    ["corpus/hooks-guide.md", 520, "@f5a97423ab80"],
+    ["corpus/hooks-guide.md", 814, "@c7c2e8f9cf44"],
+    ["corpus/hooks-guide.md", 977, "@2d5915c6dccf"],
+    ["corpus/artifacts.md", 32, "@b7cafb481020"],
+    ["corpus/artifacts.md", 229, "@6f24d1f75687"],
+    ["corpus/artifacts.md", 310, "@157f96429fa2"],
+    ["corpus/artifacts.md", 322, "@affdd1d96279"],
+    ["corpus/artifacts.md", 431, "@e7cbbb7fb7af"]
+  ]
+}

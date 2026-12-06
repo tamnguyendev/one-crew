@@ -1,0 +1,25 @@
+{
+  "answer": "MỘT PHẦN — đã nhận và đọc hết các đoạn được cung cấp trong batch B56. Không tự đọc thêm. Batch có vẻ gồm tài liệu Administration/Resources về gateway và dev container; không có căn cứ trong phần nhận được để xác nhận toàn bộ 9 batch hay toàn bộ tài liệu.\n\nPhát hiện trực tiếp từ nguồn:\n- Dev container có thể giữ token xác thực, cài đặt người dùng và lịch sử phiên trong `~/.claude`; `~/.claude.json` cũng chứa thông tin tài khoản, MCP cá nhân và tin cậy theo dự án. Mount volume giúp giữ các dữ liệu này qua rebuild. Đây là dữ liệu nhạy cảm cần tính đến khi triển khai lưu bền vững. [corpus/devcontainer.md, mục Persist authentication and settings across rebuilds, dòng 86–109]\n- Chính sách đặt trong Dockerfile/repository có thể bị người có quyền ghi sửa hoặc bỏ; tài liệu khuyến nghị server-managed settings hoặc MDM nếu cần tránh cách vượt qua này. [corpus/devcontainer.md, mục Enforce organization policy, dòng 113–122]\n- Tắt lưu lượng không thiết yếu cũng tắt việc lấy feature flag mà Remote Control và một số tính năng khác cần. [corpus/devcontainer.md, dòng 124–137]\n- Bỏ qua lời nhắc quyền cho phép Claude sửa file trong workspace bind-mount và truy cập những gì chính sách mạng cho phép. Có thể khóa chế độ bypass bằng managed settings. [corpus/devcontainer.md, mục Run without permission prompts, dòng 147–153]\n- Gateway có thể tập trung xác thực, ngân sách, theo dõi sử dụng và audit; gateway Claude Apps phân quyền model/chính sách theo nhóm IdP. Dữ liệu OTLP mặc định gồm số token, model, danh tính người dùng và độ trễ; logs/traces là lựa chọn theo từng đích. [corpus/gateways.md, dòng 9–30; corpus/claude-apps-gateway.md, dòng 32–42]\n- Gateway Claude Apps không ghi/lưu nội dung prompt hoặc completion theo mô tả tài liệu; telemetry phong phú hơn có thể gồm lệnh và đường dẫn tệp. Danh tính và telemetry được gửi tới collector do tổ chức cấu hình. [corpus/claude-apps-gateway.md, dòng 498–515]\n- Có chính sách lưu giữ rõ cho tính năng spend limit: audit mặc định 365 ngày, bộ đếm spend 13 tháng, email/tên/nhóm định danh 90 ngày kể từ lần thấy cuối; dữ liệu định danh là PII. [corpus/claude-apps-gateway-config.md, mục admin, dòng 910–920]\n- Gateway giới hạn model phía máy chủ và có thể áp dụng managed settings theo nhóm. WebSearch, Remote Control, một số lệnh cần feature flag và vài tối ưu không khả dụng trong gateway session; các giới hạn khác phụ thuộc phiên bản/cấu hình. [corpus/claude-apps-gateway.md, dòng 497–543]\n- Failover giữa nhà cung cấp đám mây hoặc API Anthropic trực tiếp làm thay đổi thỏa thuận, địa lý và điều khoản áp dụng cho request. [corpus/claude-apps-gateway-config.md, dòng 801–803]\n\nSuy luận cho OneCrew: nếu OneCrew triển khai persistence, gateway, log/telemetry hoặc chính sách nhóm, cần xác định rõ dữ liệu nào được lưu, thời hạn, người có thể xem, và cấu hình nào có thể bị người dùng/repository ghi đè. Đây là suy luận từ tài liệu tham khảo, không phải mô tả hiện trạng OneCrew.\n\nChưa có bằng chứng: cấu hình, quyền, gói dịch vụ hoặc khác biệt nền tảng thực tế của OneCrew; liệu OneCrew dùng Claude Apps gateway, lưu lịch sử hay telemetry như mô tả; và chính sách lưu giữ của OneCrew. Cần kiểm trên OneCrew thật các nguồn managed settings và thứ tự ưu tiên, đăng nhập/quyền thực tế, nơi lưu lịch sử và credential, log/telemetry đang bật cùng người nhận, thời hạn lưu/xóa, giới hạn theo gói/nền tảng và hành vi các tính năng bị gateway chặn.\n\nĐiều kiện/giới hạn: các giới hạn gateway và cách merge settings có thể phụ thuộc phiên bản CLI, gateway, Claude Desktop hoặc nguồn triển khai policy. Tài liệu cấu hình cũng nói chính sách parent settings có các ngoại lệ; không nên suy ra một lock đơn lẻ khóa mọi nguồn. Các đoạn nhận được chỉ đến dòng 1065 của `claude-apps-gateway-config.md`, nên phần sau đó và những batch còn lại chưa được đọc.",
+  "coverage": [
+    ["corpus/devcontainer.md", 59, 197, "đủ"],
+    ["corpus/gateways.md", 1, 74, "đủ"],
+    ["corpus/claude-apps-gateway.md", 1, 553, "đủ"],
+    ["corpus/claude-apps-gateway-config.md", 1, 1065, "đủ"]
+  ],
+  "evidence": [
+    ["corpus/devcontainer.md", 86, "@abcec9e97a54"],
+    ["corpus/devcontainer.md", 122, "@f83d1519af54"],
+    ["corpus/devcontainer.md", 133, "@d8008572a856"],
+    ["corpus/devcontainer.md", 151, "@a6d2cf69787b"],
+    ["corpus/gateways.md", 9, "@d88fe3aa2920"],
+    ["corpus/claude-apps-gateway.md", 35, "@1820dc34fbe7"],
+    ["corpus/claude-apps-gateway.md", 513, "@b5591dc57144"],
+    ["corpus/claude-apps-gateway-config.md", 916, "@0a332b447a76"],
+    ["corpus/claude-apps-gateway-config.md", 917, "@0b0de4bbc5f7"],
+    ["corpus/claude-apps-gateway-config.md", 918, "@f441e67cac1a"],
+    ["corpus/claude-apps-gateway.md", 530, "@5b8972d5abae"],
+    ["corpus/claude-apps-gateway.md", 531, "@b534506e427a"],
+    ["corpus/claude-apps-gateway-config.md", 801, "@e7715b4fb57f"],
+    ["corpus/claude-apps-gateway-config.md", 1028, "@51690693b3cb"]
+  ]
+}

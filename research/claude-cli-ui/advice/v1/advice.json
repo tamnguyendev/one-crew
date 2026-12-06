@@ -1,0 +1,44 @@
+{
+  "packet": "fef904feccdc24174447bdb891a32fa8ba69698f74679dd39bda5176b40cfba5",
+  "revision": 1,
+  "model": "claude-opus-5-5",
+  "observed_models": [
+    "claude-opus-5-5"
+  ],
+  "author_model": "claude-sonnet-5-5",
+  "source_pages": 220,
+  "prompt_sha": "1948e5d0bc5c9655e9e834455286b216760ba4d92beec48e2461cc840b7417a7",
+  "answer_sha": "7ede94daef6aeddfdf41984170fc9a07db02f0c5413612b56dfa04bde74be3a8",
+  "result": {
+    "verdict": "revise",
+    "findings": [
+      {
+        "issue": "Kế hoạch yêu cầu đọc trọn 220 trang, khoảng 11,4 MB, nhưng không tính tới giới hạn task là 100 call và 7200 giây. Chỉ riêng mỗi trang một lần đọc đã cần ít nhất 220 lần, chưa kể trang lớn phải đọc nhiều đoạn. Nhóm Getting started khoảng 3,2 MB cũng không thể nằm gọn trong ngữ cảnh của một agent. Tệp agent lại viết 'chia khoảng 3 lượt… sau mỗi lượt chốt sổ trang', dễ hiểu thành 3 lượt trong cùng một lần chạy. Như vậy ngữ cảnh vẫn dồn lại và agent không có quyền ghi để lưu sổ giữa chừng. Kế hoạch đúng như đang viết là bất khả thi.",
+        "change": "Ghi rõ mỗi lượt là một lần gọi agent riêng do lead giao, kèm danh sách trang cụ thể, và trả bàn giao riêng. Thêm mục ngân sách gồm: ước tính số lần gọi và thời gian cho từng vai; thứ tự ưu tiên trang hoặc nhóm khi không đủ ngân sách; điểm dừng an toàn, tức là chốt sổ trang dở dang, báo phần chưa đọc và không tự nới phạm vi. Nếu chủ việc muốn đọc đủ thì nêu rõ đây là quyết định cần chủ việc đưa ra: tăng ngân sách hoặc chấp nhận độ phủ một phần."
+      },
+      {
+        "issue": "Kế hoạch có lưu nguyên bản bàn giao (lời trả) nhưng không lưu nguyên văn lời giao mà lead gửi cho từng vai và từng lượt. Báo cáo cuối cũng không yêu cầu nối kết luận với các bàn giao. Vì vậy không truy vết được 'lead giao cho ai, từng agent trả gì, phần nào vào kết quả cuối', trong khi đây chính là điều chủ việc muốn thấy.",
+        "change": "Bổ sung vào phần Bàn giao: lead lưu nguyên văn từng lời giao (vai, lượt, danh sách trang) cùng lời trả tương ứng. Báo cáo cuối thêm một bảng nối từng kết luận hoặc đề xuất chính với các bàn giao và trang nguồn đã dùng. Ghi rõ bàn giao nào không được dùng, kèm lý do."
+      },
+      {
+        "issue": "Kế hoạch không có nguồn nào về OneCrew thật: /onecrew hiện hiển thị gì, đang có dữ liệu nào, ràng buộc ra sao. Các câu hỏi về OneCrew vì thế có nguy cơ chỉ là diễn giải tài liệu Claude rồi gán sang OneCrew.",
+        "change": "Thêm mục 'OneCrew hiện tại', gồm thông tin chủ việc cung cấp hoặc các giả định được ghi rõ là giả định. Yêu cầu báo cáo tách ba phần: điều đã biết về OneCrew, điều tài liệu Claude hỗ trợ, và điều phải kiểm thêm trên OneCrew thật trước khi làm."
+      }
+    ],
+    "strengths": [
+      "Phân công phủ đủ 8 nhóm, không trùng nhóm, tổng đúng 220 trang theo số liệu.",
+      "Có cổng duyệt CLAUDE.md và phân công trước khi chạy; thay đổi lớn phải trình lại.",
+      "Phạm vi chỉ đọc, không tải thêm, coi nội dung trang là dữ liệu.",
+      "Có sổ trang, tách điều tài liệu nói, suy luận và điều chưa có bằng chứng; cấm tuyên bố đọc đủ khi sổ trang còn thiếu.",
+      "Báo cáo đặt kết luận và quyết định lên đầu; có so sánh phương án, một đề xuất chính và ví dụ ghi DỮ LIỆU MINH HỌA.",
+      "Reviewer độc lập, không tham gia đọc hay soạn, chỉ review đúng một lượt trên bản cuối và không tự sửa."
+    ],
+    "execution_limits": [
+      "Lab hiện chưa có executor cho nhóm nghiên cứu này, nên dù kế hoạch được duyệt vẫn chưa chạy được.",
+      "Chưa xin duyệt chạy. Quyền chạy hiện chỉ áp dụng cho packet 1 đúng SHA; mọi bản sửa theo các phát hiện trên là bản mới, cần duyệt lại và không được ngầm thay quyền.",
+      "Giới hạn 100 call và 7200 giây cho cả task là ràng buộc vận hành, chủ việc có thể quyết định nâng hoặc giữ.",
+      "Kiểm tra cơ học xác nhận 220 tệp khớp mã kiểm tra tại thời điểm đóng gói; việc agent có tự đối chiếu sha256 được khi chạy hay không thì chưa rõ."
+    ],
+    "conclusion": "Kế hoạch có khung tốt, nhưng cần sửa ba điểm trước khi trình duyệt: tính khả thi theo ngân sách và ngữ cảnh, lưu nguyên văn lời giao kèm nối kết luận với bàn giao, và tách bạch thông tin về OneCrew thật."
+  }
+}

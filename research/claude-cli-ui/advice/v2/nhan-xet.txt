@@ -1,0 +1,24 @@
+Phản biện kế hoạch nghiên cứu, bản 2
+
+Bản v2 đã xử lý đủ ba góp ý trước và có thể trình chủ việc duyệt nội dung; các điều kiện khởi chạy vẫn chưa được kiểm chứng nhưng văn bản đã ghi rõ chúng.
+
+Đã kiểm
+- Số liệu khớp: tổng trang theo vai (61+49+40+38+32=220), tổng byte 11.390.605, 68 batch theo vai (19+21+12+9+7), bảng ngân sách cộng đúng 100 call và 7200 giây. Phần giữ lại 19 call cộng trần đọc 81 call bằng 100.
+- Đã xử lý góp ý về khả thi. Mỗi batch là một lần gọi riêng với context cô lập. Runner kiểm token trước mỗi lần gọi và không tự cắt nội dung. Có thứ tự đọc, có điểm dừng, có nhãn THIẾU và CHƯA REVIEW. Quyết định tăng hạn hay chấp nhận thiếu thuộc về chủ việc.
+- Đã xử lý góp ý về truy vết. Lời giao và mọi lời trả được lưu nguyên văn, không ghi đè. Trạng thái đủ, một phần, thiếu, lỗi có định nghĩa chặt. Bảng đối chiếu đi từ kết luận đến lời giao, lời trả, trang, dòng và vị trí trong báo cáo, kèm phần không dùng.
+- Đã xử lý góp ý về OneCrew thật. Có onecrew-context.md với dòng mã và SHA, có nêu giới hạn của bằng chứng. Báo cáo phải tách ba phần: điều đã biết, điều tài liệu hỗ trợ, điều phải kiểm trên OneCrew thật.
+- Bám đủ ba lời giao. Có CLAUDE.md và sub-agent. Có câu hỏi trước và sau thực thi, có câu hỏi truy vết theo đúng thứ tự người dùng muốn: kết quả trước, chi tiết sau. Có so sánh và một đề xuất chính, hoặc đề xuất tạm. Chỉ review một lượt trên đúng SHA bản chốt, và bản giao nguyên byte bản đã review.
+- Phân quyền rõ. Văn bản ghi đang chờ duyệt. Quyền của packet 1 không chuyển sang v2. Lead, runner và agent không tự cấp quyền. Đổi phân công thì phải trình lại.
+- Trường hợp thiếu bằng chứng được xử lý nhất quán: luôn tách tài liệu nói trực tiếp, suy luận, chưa có bằng chứng. Chỗ nguồn mâu thuẫn được nêu cả hai bên. Mục 8.7 có yêu cầu về hiển thị khi bị chặn, lỗi hoặc dở dang.
+
+Điều kiện thực thi còn mở
+- Lab chưa có executor cho nhóm nghiên cứu này. Duyệt nội dung không làm cho kế hoạch chạy được.
+- Quyền chạy hiện có chỉ áp cho packet 1. Chủ việc phải cấp quyền riêng cho đúng SHA của packet v2.
+- Chưa xác minh cách đếm call, gồm tool turn, gọi lại và agent con, cũng chưa xác minh cách đo thời gian. Nếu lead phải tốn một call để giao mỗi batch thì cần thêm 68 call và vượt trần, như văn bản đã tự nêu.
+- Chưa đếm token từng batch. Batch lớn nhất khoảng 175 nghìn byte, còn phải cộng chỉ dẫn, CLAUDE.md và phần đầu ra. Batch nào không vừa cửa sổ sẽ dừng lại và phải trình chia lại.
+- Các dự toán thời gian chưa được đo. Trung bình khoảng 70 giây mỗi batch, dự phòng 13 call nhưng chỉ có 150 giây cho trễ và gọi lại. Thông lượng thật, mức song song và giới hạn tốc độ có thể buộc phải dừng ở trạng thái THIẾU.
+- Chưa xác minh khả năng lưu nguyên văn lời giao, lời trả và sổ ngoài agent. Các vai đọc không có quyền ghi.
+- Phép đo trước khi chạy nếu có gọi mô hình thì cũng cần quyền và bị tính vào hạn mức.
+- Bằng chứng về OneCrew chỉ gồm ảnh được mô tả lại và trích đoạn mã của một phiên bản trên Mac. Hành vi khi chạy và mức dễ dùng phải kiểm riêng sau nghiên cứu.
+
+Trạng thái quyền theo sổ task: chủ việc chưa duyệt chạy bản nào. Hợp đồng task ban đầu ghi mã bản 1.

@@ -1,0 +1,16 @@
+{
+  "observed_models": [
+    "claude-sonnet-5-5"
+  ],
+  "revision": 2,
+  "prior_revision": 1,
+  "advisor_sha": "7f5e2a35d99d4a72dbbe7b791235eca494748418aa3aecaab6d7bbf9021d0920",
+  "answer_sha": "c28c06e84a31a77ef6c8edbaf628ed2d9f5547902f76849c112bb3ca31c99ad2",
+  "batches": {
+    "doc-bat-dau": 19,
+    "doc-xay-dung-cau-hinh": 21,
+    "doc-plugin-tham-chieu": 12,
+    "doc-quan-tri": 9,
+    "doc-agent-sdk": 7
+  }
+}

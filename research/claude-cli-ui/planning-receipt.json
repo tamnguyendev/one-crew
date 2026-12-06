@@ -1,0 +1,20 @@
+{
+  "provider": "claude",
+  "requested_model": "claude-sonnet-5-5",
+  "observed_models": [
+    "claude-sonnet-5-5"
+  ],
+  "purpose": "planning only",
+  "prompt_sha256": "7e4f5db9614d2f04d46e4eaf1802085a6237f3d85cbd8976e68a8258acb8345d",
+  "answer_sha256": "eeb86330c9ba999f40b149e280b3a1c4ac4b2132ff9fa8c3f708da61d6342a4d",
+  "groups": {
+    "Getting started": 61,
+    "Build with Claude Code": 22,
+    "Plugins": 31,
+    "Administration": 37,
+    "Configuration": 27,
+    "Reference": 9,
+    "Agent SDK": 32,
+    "Resources": 1
+  }
+}

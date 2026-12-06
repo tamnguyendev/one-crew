@@ -1,0 +1,24 @@
+{
+  "selector": "claude-docs-ui-research",
+  "revision": 2,
+  "roles": [
+    "doc-bat-dau",
+    "doc-xay-dung-cau-hinh",
+    "doc-plugin-tham-chieu",
+    "doc-quan-tri",
+    "doc-agent-sdk",
+    "kiem-tra-doc-lap"
+  ],
+  "files": {
+    "CLAUDE.md": "f0955c8dc7287ca60a40c5679c669ac8a3cbb73f51152be030ecb93e3f5d3aca",
+    "sources.json": "b57851ad851ad77ad7b1854b208dc6f2a0a97c4805240a6fbe4b6a7cc2b3de46",
+    ".claude/agents/doc-bat-dau.md": "c36d74e1c21c4313269e8090fe653dd755bbe96b28ec3051531b5d234a58f792",
+    ".claude/agents/doc-xay-dung-cau-hinh.md": "5668e9f768b8b4ac66ec4f07d2c1862d7123620c771781136596f6b3a2e8c2ec",
+    ".claude/agents/doc-plugin-tham-chieu.md": "5f86ff3917e2e308f106736e83fac5bcfc7a42e4bb9a09c91508c44e0441f5ab",
+    ".claude/agents/doc-quan-tri.md": "34b5fda624188b6ef8001e9aaab76540cb69a2dcadca487bf4de5ae712749402",
+    ".claude/agents/doc-agent-sdk.md": "a2c54158919ecbc549b451d32be0c324df1038c0543807a7d23c476e5b9c05f8",
+    ".claude/agents/kiem-tra-doc-lap.md": "dbd54b65ca10e02e01db2b828b292ec3a970ad8c26f24983736efba322d7f659",
+    "onecrew-context.md": "8df9b5dc77b3ad74dc541506f0862cbe35e67c4bdd2fb054be6397ce5b8626ff",
+    "batches.json": "55efd01c206f7b8156108b2fc9e1e2f97257fede31c7a50002d475b72677cbcf"
+  }
+}

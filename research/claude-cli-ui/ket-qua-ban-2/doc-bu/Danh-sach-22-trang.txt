@@ -1,0 +1,40 @@
+22 trang cần đọc bù trong bộ tài liệu Claude Code
+
+Đã khớp danh mục và nội dung của 220 tệp với bản lưu. Trong 68 bàn giao có 24 khoảng dòng chưa được xác nhận đầy đủ. Changelog và Errors mỗi trang có hai khoảng. Các khoảng khác của hai trang này đã có bàn giao.
+
+Bắt đầu
+  changelog.md — B04 dòng 3924–5308 (một phần), B08 dòng 10013–12107 (thiếu)
+  memory.md — B10 dòng 1–17 (một phần)
+  computer-use.md — B12 dòng 1–134 (một phần)
+
+Làm việc với Claude Code
+  agent-view.md — B20 dòng 1–542 (một phần)
+  errors.md — B28 dòng 2246–4212 (một phần), B29 dòng 4213–6274 (một phần)
+
+Plugin
+  plugins/mods/interface.md — B42 dòng 1–12 (một phần)
+
+Quản trị
+  claude-apps-gateway-spend-limits.md — B57 dòng 1–184 (một phần)
+  communications-kit.md — B60 dòng 1–1 (một phần)
+
+Cấu hình
+  self-hosted-environments-deploy.md — B36 dòng 1–1104 (một phần)
+
+Tra cứu
+  env-vars.md — B48 dòng 183–636 (một phần)
+  tools-reference.md — B49 dòng 33–865 (một phần)
+  checkpointing.md — B49 dòng 1–8 (một phần)
+
+Agent SDK
+  agent-sdk/session-storage.md — B63 dòng 310–353 (lỗi)
+  agent-sdk/streaming-vs-single-mode.md — B63 dòng 1–325 (lỗi)
+  agent-sdk/user-input.md — B63 dòng 1–826 (lỗi)
+  agent-sdk/streaming-output.md — B63 dòng 1–335 (lỗi)
+  agent-sdk/structured-outputs.md — B63 dòng 1–507 (lỗi)
+  agent-sdk/custom-tools.md — B63 dòng 1–924 (lỗi)
+  agent-sdk/mcp.md — B63 dòng 1–905 (lỗi)
+  agent-sdk/tool-search.md — B63 dòng 1–42 (lỗi)
+  agent-sdk/typescript.md — B67 dòng 2264–6328 (một phần)
+  agent-sdk/typescript-v2-preview.md — B67 dòng 1–174 (một phần)
+

@@ -1,0 +1,26 @@
+{
+  "answer": "Batch B61 — đã đọc đầy đủ cả ba khoảng được giao.\n\n**Phát hiện trực tiếp từ nguồn**\n\n- `corpus/communications-kit.md`, mục “Before you send” và FAQ: tài liệu hướng dẫn quản trị chuẩn bị rollout Claude Code, trong đó yêu cầu chuẩn bị liên kết về bảo mật và xử lý dữ liệu. Nội dung FAQ nói CLI gửi ngữ cảnh đến API của Anthropic để suy luận; gói Team hoặc Enterprise không dùng mã nguồn và prompt để huấn luyện mô hình. Tài liệu cũng nói việc đọc tệp trong thư mục làm việc không cần hỏi, theo trang Permissions. Đây là nội dung trong tài liệu hướng dẫn truyền thông, không phải xác nhận cấu hình OneCrew. (dòng 27, 503–504)\n- Cùng nguồn, mục “Permission modes”: Manual hỏi trước khi sửa tệp và với phần lớn lệnh shell; `acceptEdits` cho phép sửa tệp và lệnh hệ thống tệp thông dụng nhưng vẫn hỏi trước các lệnh shell khác; `plan` nghiên cứu và đề xuất thay đổi mà không sửa mã nguồn. Tài liệu mô tả `/rewind` có thể quay lại điểm trước đó, gồm cả thay đổi tệp, và checkpointing là tự động. (dòng 302–306, 323–325)\n- `corpus/champion-kit.md`, mục câu hỏi bảo mật: champion được hướng dẫn chuyển câu hỏi về bảo mật và xử lý dữ liệu cho quản trị viên vì chính sách triển khai và xử lý dữ liệu của tổ chức đã được cấu hình; không nên tự đưa ra câu trả lời. (dòng 114)\n- `corpus/legal-and-compliance.md`, mục pháp lý: cách sử dụng chịu Commercial Terms với Team, Enterprise và người dùng API; Consumer Terms với Free, Pro, Max và Ultra. Các điều kiện cung cấp Claude Code tích hợp trong sản phẩm gồm không sửa binary, không vô hiệu hóa phương thức xác thực, và không thanh toán hộ, bán lại hoặc trung gian hóa việc sử dụng cho người dùng cuối; mỗi người dùng phải xác thực bằng thông tin của họ. (dòng 15–16, 24–27)\n- Cùng nguồn, mục Healthcare compliance: phạm vi BAA phụ thuộc cấu hình HIPAA hoặc ZDR đủ điều kiện. Theo cấu hình HIPAA nêu ở đây, cloud sessions, Remote Control, Claude Code trong ứng dụng di động và lưu lượng qua nhà cung cấp đám mây bên thứ ba hoặc gateway không được bao phủ. ZDR không dành cho mọi tổ chức. (dòng 37–42)\n- Cùng nguồn, mục xác thực: OAuth dành cho người mua các gói Claude được liệt kê và sử dụng thông thường ứng dụng Anthropic; nhà phát triển sản phẩm tích hợp Claude, kể cả dùng Agent SDK, phải dùng API key qua Claude Console hoặc nhà cung cấp đám mây được hỗ trợ. Tài liệu cấm bên thứ ba cung cấp đăng nhập Claude.ai trong ứng dụng của họ hoặc thu thập, lưu trữ hay trung gian hóa thông tin đăng nhập/token phiên Claude.ai. Có ngoại lệ mô tả cho việc khách hàng tự quản lý API key hoặc thông tin nhà cung cấp để người dùng được phép sử dụng, với điều kiện tính phí đúng chủ sở hữu và không bán lại/trung gian hóa. (dòng 52–59)\n\n**Suy luận cho OneCrew**\n\nNếu OneCrew tích hợp hoặc phân phối Claude Code, phương thức đăng nhập, mô hình tính phí và bề mặt sản phẩm cần được đối chiếu với các điều kiện pháp lý nêu trên. Với dữ liệu nhạy cảm hoặc yêu cầu HIPAA, không thể suy ra phạm vi bảo vệ chỉ từ việc có BAA: cần xác định chính xác chế độ, tổ chức đã bật cấu hình nào và đường đi của phiên/lưu lượng.\n\n**Chưa có bằng chứng trong batch**\n\nBatch không xác nhận OneCrew dùng gói, nhà cung cấp suy luận, cấu hình xác thực, chính sách lưu giữ, quyền truy cập tệp, checkpointing hay cấu hình HIPAA/ZDR nào. Cũng không cung cấp chính sách OneCrew về ghi nhật ký, theo dõi người dùng, thời hạn lưu lịch sử, xóa dữ liệu, hoặc giới hạn tính năng theo gói/nền tảng. Cần kiểm các cấu hình và điều khoản OneCrew thật; không áp nguyên trạng tuyên bố về Claude Code thành cam kết của OneCrew.",
+  "coverage": [
+    ["corpus/communications-kit.md", 2, 525, "đủ"],
+    ["corpus/champion-kit.md", 1, 191, "đủ"],
+    ["corpus/legal-and-compliance.md", 1, 75, "đủ"]
+  ],
+  "evidence": [
+    ["corpus/communications-kit.md", 27, "@9a3535ca24a0"],
+    ["corpus/communications-kit.md", 503, "@cdf94453cdb7"],
+    ["corpus/communications-kit.md", 504, "@c56b953c1a54"],
+    ["corpus/communications-kit.md", 303, "@b1ae2daf9bdc"],
+    ["corpus/communications-kit.md", 306, "@5b6426580f8d"],
+    ["corpus/communications-kit.md", 324, "@2711fcf15ddd"],
+    ["corpus/champion-kit.md", 114, "@185646252f4a"],
+    ["corpus/legal-and-compliance.md", 15, "@2b5bf7dc7a3e"],
+    ["corpus/legal-and-compliance.md", 24, "@4223eb467e57"],
+    ["corpus/legal-and-compliance.md", 26, "@9364062a57cf"],
+    ["corpus/legal-and-compliance.md", 27, "@13c27a4b28ec"],
+    ["corpus/legal-and-compliance.md", 40, "@b6388a33f950"],
+    ["corpus/legal-and-compliance.md", 42, "@291e815bd907"],
+    ["corpus/legal-and-compliance.md", 54, "@424b28782c14"],
+    ["corpus/legal-and-compliance.md", 55, "@e30d487857ab"],
+    ["corpus/legal-and-compliance.md", 57, "@caf8783e252e"]
+  ]
+}

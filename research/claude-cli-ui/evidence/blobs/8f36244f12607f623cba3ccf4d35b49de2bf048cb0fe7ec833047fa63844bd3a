@@ -1,0 +1,32 @@
+{
+  "answer": "MỘT PHẦN — đã đọc đủ bốn khoảng được giao trong batch B33. Không có nội dung bị cắt trong các khoảng nhận được; không suy rộng sang phần còn lại của 21 batch.\n\n**Phát hiện trực tiếp từ tài liệu**\n\n- **Phân quyền và chờ duyệt:** quy tắc quyền do Claude Code thực thi; `CLAUDE.md` chỉ định hướng hành vi, không thay đổi quyền. Thứ tự là deny → ask → allow; deny thắng kể cả khi có allow cụ thể hơn. Ở Manual, nhiều thao tác sửa tệp, Bash và mạng cần duyệt; các chế độ khác thay đổi cơ chế, nhưng vẫn có hành động không chế độ nào tự duyệt. ([permissions.md](corpus/permissions.md), “Manage permissions”, “Permission modes”; [permission-modes.md](corpus/permission-modes.md), “Actions no mode auto-approves”)\n- **Hooks và điểm dừng:** PreToolUse chạy trước prompt, nhưng `allow` từ hook không bỏ qua quy tắc ask/deny; hook chặn còn thắng allow rule. Trong plan mode, hook không thể duyệt sửa tệp hay thao tác không chỉ đọc, ngoại trừ `ExitPlanMode` theo điều kiện mô tả. Có ngoại lệ theo cấu hình mod và môi trường; không nên coi kết quả này là một bảo đảm phổ quát ngoài các điều kiện nguồn nêu. ([permissions.md](corpus/permissions.md), “Extend permissions with hooks”, “Hook approvals in plan mode”)\n- **Tin cậy workspace ảnh hưởng cấu hình:** allow rules và `additionalDirectories` trong project settings chỉ có hiệu lực sau khi tin cậy thư mục. Với `claude -p`/SDK không có hộp thoại: một số cấu hình project như hooks và env vẫn được dùng, còn allow rules của project không được dùng khi chưa tin cậy; `.mcp.json` có thể được kết nối mà không hỏi trong `-p`/SDK theo bảng nguồn. Nguồn khuyến nghị cân nhắc `--setting-sources user`, `--bare` hoặc tắt hooks khi chạy mã không tin cậy. ([permissions.md](corpus/permissions.md), “Project allow rules and workspace trust”, “What runs before you trust a folder”)\n- **Mở rộng và phạm vi nạp:** `--add-dir` chủ yếu cấp quyền truy cập tệp, không biến thư mục thành gốc cấu hình đầy đủ. Có ngoại lệ: skills, commands, subagents; settings chỉ nạp `enabledPlugins` và `extraKnownMarketplaces`; CLAUDE.md và rules cần biến môi trường chỉ định. Khi `/cd`, Claude Code nạp cấu hình project mới, gồm CLAUDE.md, plugins, skills, subagents, hooks, MCP và env theo mô tả nguồn. ([permissions.md](corpus/permissions.md), “Additional directories grant file access, not configuration”, “Move the session to another directory”)\n- **Cấu hình hiển thị/giao diện:** các thiết lập global trong `~/.claude.json` có thể đổi mở agent view mặc định, kết nối IDE, bật Chrome mặc định, cách `/copy` chọn nội dung, hiển thị diff trong IDE hay terminal, footer PR, và nội dung đưa vào external editor. Một số hàng `/config` chỉ hiện trong điều kiện cụ thể như có IDE kết nối hoặc fullscreen rendering. ([settings-reference.md](corpus/settings-reference.md), “Global config settings”, các mục `autoConnectIde` đến `prStatusFooterEnabled`)\n- **Quản trị và phối hợp cấu hình:** ví dụ settings chỉ minh họa, không phải baseline khuyến nghị. Project allow rules và marketplace entries cần trust; managed settings có thể khóa quyền, MCP, marketplace, sandbox, phiên bản và thời hạn lưu. `managedSourcesBehavior` mặc định `first-wins`; `merge` kết hợp nguồn admin và cần mọi nguồn thấp hơn cũng do admin kiểm soát. `/status` cho biết setting sources. ([settings-example.md](corpus/settings-example.md), “A team's shared settings”, “An organization's managed settings”; [settings-reference.md](corpus/settings-reference.md), `managedSourcesBehavior`)\n\n**Suy luận cho OneCrew:** nên kiểm tra riêng cấu hình khởi chạy thật của OneCrew (CLI, SDK hay IDE), thư mục làm việc/trust, các nguồn settings và cách chúng được hợp nhất; sau đó xác minh prompt duyệt, hooks, MCP/plugins, CLAUDE.md và các tùy chỉnh giao diện trên đúng phiên bản đang dùng. Tài liệu Claude Code không chứng minh OneCrew dùng các cơ chế hoặc giá trị mặc định này.\n\n**Chưa có bằng chứng trong các khoảng này:** nội dung CLAUDE.md cụ thể của OneCrew, agent/phân vai đang triển khai, quyền thực tế, trạng thái chờ duyệt, các nguồn cấu hình đang được OneCrew nạp và giao diện OneCrew thực tế. Cần kiểm tra trên OneCrew thật; không suy đoán từ ví dụ tài liệu.",
+  "coverage": [
+    ["corpus/settings-reference.md", 5593, 6278, "đủ"],
+    ["corpus/settings-example.md", 1, 376, "đủ"],
+    ["corpus/permissions.md", 1, 874, "đủ"],
+    ["corpus/permission-modes.md", 1, 100, "đủ"]
+  ],
+  "evidence": [
+    ["corpus/permissions.md", 66, "@f344f075de4e"],
+    ["corpus/permissions.md", 56, "@8a508d5f525d"],
+    ["corpus/permissions.md", 664, "@2d279a1cd0bb"],
+    ["corpus/permissions.md", 692, "@28136ac06cb2"],
+    ["corpus/permissions.md", 814, "@039f06b14472"],
+    ["corpus/permissions.md", 846, "@8ebffb6b3730"],
+    ["corpus/permissions.md", 849, "@8345c0f4587c"],
+    ["corpus/permissions.md", 744, "@2c00b6015270"],
+    ["corpus/permissions.md", 752, "@efd2ee4abc44"],
+    ["corpus/permissions.md", 755, "@040b495bb2dd"],
+    ["corpus/permissions.md", 756, "@5740fd2019fc"],
+    ["corpus/settings-reference.md", 6144, "@0610f0df6247"],
+    ["corpus/settings-reference.md", 6162, "@9d1ba98ed6b7"],
+    ["corpus/settings-reference.md", 6087, "@d6972633e292"],
+    ["corpus/settings-reference.md", 6126, "@789281e78762"],
+    ["corpus/settings-reference.md", 6242, "@942fa5721514"],
+    ["corpus/settings-reference.md", 5834, "@791a68ba67e5"],
+    ["corpus/settings-reference.md", 5878, "@27ab49f02d86"],
+    ["corpus/settings-example.md", 15, "@02cd1b6dadeb"],
+    ["corpus/settings-example.md", 99, "@6c9e7c57ccf2"],
+    ["corpus/settings-example.md", 248, "@678606b606fd"]
+  ]
+}

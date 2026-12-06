@@ -1,0 +1,5 @@
+{
+  "sha256": "17bea870ac6534855da587c8ecc2ab937550d04c7f17ebbfe1ee51f2b4010461",
+  "verdict": "BLOCK",
+  "note": "Đã review SHA được cung cấp; không tự tính lại. Phát hiện mức cao: sổ đọc vẫn tính S14 và S24 là đủ dù trạng thái gốc là “một phần”; ghi chú reviewer_full_page xác nhận đã đọc đủ hai trang, nhưng chưa có đối chiếu độc lập với sources.json và batches.json để xác nhận tổng 220 trang, 24 khoảng và 68 bàn giao. Vì vậy chưa thể coi con số coverage đã được kiểm chứng. Đề nghị cập nhật sổ và đối chiếu hai tệp kiểm kê rồi mới phát hành. Các kết luận chính có căn cứ dẫn dòng; phần đề xuất tách rõ dữ kiện Claude với suy luận cho OneCrew, nêu giới hạn kiểm chứng và liệt kê bàn giao không dùng. Báo cáo có ví dụ DỮ LIỆU MINH HỌA, tình huống chờ và lỗi, và truy vết lời giao/lời trả tới kết luận. Chưa kiểm được nội dung thực tế của sources.json, batches.json, blobs liên kết và giao diện OneCrew; cũng không thể xác nhận bằng chứng ảnh hay hành vi chạy. Không sửa báo cáo."
+}
