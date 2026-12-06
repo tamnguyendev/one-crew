@@ -18,9 +18,11 @@ import tempfile
 import threading
 import time
 import unittest
+from html import unescape
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import parse_qs
 
 from onecrew import process_core
 from onecrew.ledger import Ledger
@@ -609,32 +611,100 @@ class TestTrangThat(unittest.TestCase):
                 self.assertTrue(any(re.fullmatch(rf'Lượt {number} · \d\d:\d\d · {result}', x) for x in links), links)
         self.assertEqual([x for x in links if re.search(r'r[0-9a-f]{8}', x)], [])
 
+    def lines(self, page, number):
+        """The part lines of one run in a runs= list."""
+        return re.findall(r'<li\b.*?</li>', self.block(page, f'data-nhom-luot="{number}"'), re.S)
+
+    def opened(self, page, number):
+        """(session, part) of each "Xem trao đổi" link of one run in a runs= list."""
+        found = re.findall(r'<a href="/sessions\?([^"]*)">Xem trao đổi</a>', self.block(page, f'data-nhom-luot="{number}"'))
+        queries = [parse_qs(unescape(x)) for x in found]
+        return [(q.get('session', [None])[0], q.get('part', [None])[0]) for q in queries]
+
     def test_sessions_all_runs_and_part_marks(self):
+        """runs=<task> is a list: one group for each run, a line for each part, a link to the run's own page; nothing that was said."""
+        runs = self.parts(self.task_answer())['runs']
         page = self.every_run()
         self.assertEqual(re.findall(r'data-nhom-luot="(\d+)"', page), ['1', '2', '3'])
         first = self.block(page, 'data-moi-luot')
         self.assertIn('Cả 3 lượt của P1', first)
         self.assertRegex(first, r'<a href="/sessions\?plan=P1&amp;project_id=[^"&]+">Tất cả</a>')
-        self.assertIn('All 3 runs of P1', self.every_run('&lang=en'))
+        english = self.every_run('&lang=en')
+        self.assertTrue('All 3 runs of P1' in english and 'See the exchange' in english)
+        for text in (page, english, self.every_run('&part=p3')):
+            self.assertEqual(re.findall(r'(?:GIAO|TRA)-\w+|data-chieu', text), [])
         self.assertNotIn('data-phan=', page)
-        items = self.exchanged(self.every_run('&part=p3'))
-        for tag, marked in (('GIAO-P3', True), ('TRA-P3', True), ('GIAO-P1', False), ('TRA-P2', False)):
-            with self.subTest(tag=tag):
-                found = [x for x in items if tag in x]
-                self.assertTrue(found)
-                self.assertEqual({'data-phan="p3"' in x for x in found}, {marked})
-        # the exchange of one run marks the part too; a part the run does not have is never written back
-        one = self.parts(self.task_answer())['runs'][0]
-        self.assertEqual({'data-phan="p1"' in x for x in self.exchanged(self.sessions_page(f'&session={one["key"]}&part=p1')) if 'GIAO-P1' in x}, {True})
-        self.assertNotIn('data-phan=', self.every_run('&part=%3Cimg%3E'))
-        self.assertNotIn('data-nhom-luot', self.sessions_page('&runs=TASK-other'))
-        self.assertNotIn('GIAO-P1', self.sessions_page('&runs=TASK-other'))
+        for number, result, parts in ((1, 'Đạt', ['p1', 'p2']), (2, 'bị dừng', ['p3']), (3, 'Đạt', ['p3'])):
+            with self.subTest(run=number):
+                self.assertRegex(self.text(self.block(page, f'data-nhom-luot="{number}"')), rf'Lượt {number} · \d\d:\d\d · {result} ')
+                self.assertEqual([self.text(x).split()[0] for x in self.lines(page, number)], parts)
+                self.assertEqual(self.opened(page, number), [(runs[number - 1]['key'], None)])
+        self.assertIn('chưa ghi trong sổ', self.text(self.lines(page, 2)[0]), 'a stopped part has no recorded money')
+        # part=: the lines of that part are marked and every link keeps it
+        marked = self.every_run('&part=p3')
+        for number, own in ((1, [False, False]), (2, [True]), (3, [True])):
+            with self.subTest(run=number, part='p3'):
+                self.assertEqual(['data-phan="p3"' in x for x in self.lines(marked, number)], own)
+                self.assertEqual(self.opened(marked, number), [(runs[number - 1]['key'], 'p3')])
+        # the page of one run marks the items of the part
+        for number, part, tags in ((1, 'p1', {'GIAO-P1': True, 'TRA-P1': True, 'GIAO-P2': False, 'TRA-P2': False}),
+                                   (3, 'p3', {'GIAO-P3': True, 'TRA-P3': True})):
+            items = self.exchanged(self.sessions_page(f'&session={runs[number - 1]["key"]}&part={part}'))
+            for tag, mine in tags.items():
+                with self.subTest(run=number, tag=tag):
+                    found = [x for x in items if tag in x]
+                    self.assertTrue(found)
+                    self.assertEqual({f'data-phan="{part}"' in x for x in found}, {mine})
+        # a part no run has is never written back; another task's id lists nothing
+        odd = self.every_run('&part=%3Cimg%3E')
+        self.assertNotIn('data-phan=', odd)
+        self.assertEqual({part for number in (1, 2, 3) for _, part in self.opened(odd, number)}, {None})
+        other = self.sessions_page('&runs=TASK-other')
+        self.assertNotIn('data-nhom-luot', other)
+        self.assertNotIn('GIAO-P1', other)
+
+    def test_sessions_list_reads_no_brief_or_reply(self):
+        """The list and the bare page do not even read what was said: what they are drawn from has no brief and no reply."""
+        from onecrew.v2 import tracking_parts
+        real, seen = tracking_parts.view, []
+
+        def spy(*args, **kwargs):
+            seen.append(real(*args, **kwargs))
+            return seen[-1]
+        with patch.object(tracking_parts, 'view', spy):
+            self.every_run('&part=p1')
+            self.sessions_page()
+        self.assertEqual(len(seen), 2)
+        self.assertEqual({(p['brief'], p['answered']) for value in seen for r in value['runs'] for p in r['parts']}, {(None, False)})
+        with self.world.ledger.transaction() as conn:       # the records do hold them: the other pages read them
+            whole = real(conn, self.world.state('P1')['task_id'], self.world.ledger.project_id)
+        self.assertTrue(all(p['brief'] for r in whole['runs'] for p in r['parts']))
 
     def test_sessions_money_and_order(self):
-        page = self.every_run()
-        self.assertIn('đã dùng 0,0035 USD', page)
-        first = self.block(page, 'data-nhom-luot="1"')
-        self.assertLess(first.index('GIAO-P1'), first.index('GIAO-P2'))
+        world = self.own_world()
+        world.plan('P1')
+        done = world.run('P1', world.doc(('p1', ['a.txt'], order('P1', write={'a.txt': 'two\n'})),
+                                         ('p2', ['b.txt'], order('P2', write={'b.txt': 'new\n'}))))
+        self.assertEqual(done['state'], 'done', done)
+        # as an adapter that counts money records it, in this case's own ledger: p1's finish and its reply once more, in USD
+        finished = self.only(world.events('P1', 'parts.part_finished'), part='p1')
+        reply = next(p for _, p in world.events('P1', 'hook.exchange') if p.get('direction') == 'return' and p['from']['id'] == 'p1')
+        task = world.state('P1')['task_id']
+        with world.ledger.transaction(write=True) as conn:
+            world.ledger._event(conn, task, 'parts.part_finished', dict(finished, spent=0.00345, unit='usd'))
+            world.ledger._event(conn, task, 'hook.exchange', dict(reply, keys=['usd-reply'], spent=0.00345, unit='usd'))
+        keep_vietnamese(world.ledger.state_root)
+        with Served(world.ledger.state_root) as server:
+            address = f'/sessions?plan=P1&project_id={world.ledger.project_id}'
+            listed = self.get(f'{address}&runs={task}', server)
+            key = self.task_answer('P1', world, server)['parts']['runs'][0]['key']
+            talk = self.get(f'{address}&session={key}', server)
+        lines = [self.text(x) for x in self.lines(listed, 1)]
+        self.assertEqual([x.split()[0] for x in lines], ['p1', 'p2'])
+        self.assertEqual(lines[0], 'p1 · đã dùng 0,0035 USD')
+        items = self.exchanged(talk)
+        self.assertLess(next(n for n, x in enumerate(items) if 'GIAO-P1' in x), next(n for n, x in enumerate(items) if 'GIAO-P2' in x))
+        self.assertTrue(any('đã dùng 0,0035 USD' in x for x in items))
         from onecrew.v2 import tracking_sessions
         rows = [{'direction': 'delegate', 'keys': [part], 'from': {'role': 'lead', 'id': None, 'name': None},
                  'to': {'role': 'worker', 'id': part, 'name': None}, 'observed_at': f'2026-12-03T10:00:{second}+00:00'}

@@ -137,8 +137,7 @@ def stats(rows):
     return {'steps': len(steps), 'commands': len(commands), 'edits': len(edits), 'agents': len(agents), 'errors': errors}
 
 
-def _read(state_root, selector, project_id, selected=None, every=None):
-    """`every` (TRANGTHAT): the id of this task, when the reader asked for every run of it (`runs=`)."""
+def _read(state_root, selector, project_id, selected=None):
     reader, source = tracking._source(state_root)
     if source['status'] != 'ok':
         raise LedgerError(tracking_text.t(source['detail']))
@@ -167,21 +166,17 @@ def _read(state_root, selector, project_id, selected=None, every=None):
                 raise LedgerError(tracking_text.t('Phiên chưa được ghi nhận cho việc này.'))
         records = conn.execute('SELECT kind, payload, created_at' + where + (" AND json_extract(payload,'$.session')=?" if session else '')
                                + ' ORDER BY seq', (*args, session) if session else args).fetchall()
-        view = tracking_parts.view(conn, task['id'], task['project_id'])
-        # D8 and design §3 (owner-approved): runs=<task> shows every run of that task; the bare page ('Tất cả', no session= and no runs=)
-        # shows no exchange content. `shown`: the sessions whose hand-overs and replies this address shows: the session of session=, else
-        # every run for a runs= naming this task, else none.
-        shown = [session] if session else [r['run'] for r in view['runs']] if view and every == task['id'] else []
+        view = tracking_parts.view(conn, task['id'], task['project_id'], words=False)       # TRANGTHAT: the runs, without what was said in them
         exchanges = [json.loads(e['payload']) for e in conn.execute(
-            "SELECT payload FROM events WHERE task_id=? AND kind=? AND json_extract(payload,'$.session') IN (" + ','.join('?' * len(shown))
-            + ") ORDER BY seq", (task['id'], exchange.KIND, *shown))] if shown else []
+            "SELECT payload FROM events WHERE task_id=? AND kind=? AND json_extract(payload,'$.session')=? ORDER BY seq",
+            (task['id'], exchange.KIND, session))] if session else []
     rows = sorted((_normal(e) for e in records), key=lambda r: r['time'])
-    return task, revision, sessions, session, rows, exchanges, view, shown
+    return task, revision, sessions, session, rows, exchanges, view
 
 
 def observed(state_root, selector, project_id):
     """The ledger's view of a task's latest observed session (no transcript): rows, counts and time range (the overview's card)."""
-    task, _revision, sessions, _session, rows, _exchanges, _view, _shown = _read(state_root, selector, project_id)
+    task, _revision, sessions, _session, rows, _exchanges, _view = _read(state_root, selector, project_id)
     sessions = [s for s in sessions if s['hooked']]
     if sessions:
         latest = sessions[0]['sid']
@@ -393,23 +388,43 @@ def _exchange_item(r, handed, marked=None):
             + (' · ' + _show(label) if label else '') + more + f'</span><p>{escape(text)}</p>{cut}</li>')
 
 
-def exchange_panel(records, run=None, part=None, listed=False):
+def exchange_panel(records, run=None, part=None):
     """The panel of the exchanges, or nothing at all when the session has none (an older ledger looks as it did). One chip for each writer
-    whose records are shown. `run` (TRANGTHAT): the run these records are of; `part`: the part to mark in it; `listed`: this panel is one of
-    the runs of a task, so it names its run and says so when the ledger holds nothing."""
+    whose records are shown. `run` (TRANGTHAT): the run these records are of; `part`: the part to mark in it."""
     ids = [p['part'] for p in run['parts']] if run else None
     items = exchange_items(records, ids)
-    if not items and not listed: return ''
+    if not items: return ''
     name = tracking_text.t('Trao đổi')
-    if listed: name += ' · ' + escape(_run_name(run))
     writers = dict.fromkeys(r['source'][:1].upper() + r['source'][1:] for r, _handed in items if isinstance(r.get('source'), str) and r['source'])
     chips = ''.join(chip(tracking_text.t('{nguon} ghi lại, chưa xác thực').format(nguon=who), 'wait') for who in writers)
     marked = part if ids and part in ids else None          # only a part id the ledger recorded is ever written back
-    body = ('<div class="steps-box"><ol class="plain slist">' + ''.join(_exchange_item(r, handed, marked) for r, handed in items) + '</ol></div>'
-            if items else f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>{tracking_text.t("chưa ghi trong sổ")}</span></p>')
-    number = f' data-nhom-luot="{run["number"]}"' if listed else ''
-    return (f'<section class="panel"{number} aria-label="{name}" style="margin-top:12px"><h3 class="ptitle">{icon("robot", "sm")}<span class="grow">{name}</span>'
-            f'{chips}</h3>{body}</section>')
+    return (f'<section class="panel" aria-label="{name}" style="margin-top:12px"><h3 class="ptitle">{icon("robot", "sm")}<span class="grow">{name}</span>'
+            f'{chips}</h3><div class="steps-box"><ol class="plain slist">' + ''.join(_exchange_item(r, handed, marked) for r, handed in items)
+            + '</ol></div></section>')
+
+
+def runs_list(runs, scope, name, part=None):
+    """TRANGTHAT (`runs=`): every run of a task, oldest first: its label, one line for each of its parts with the recorded money, and a link
+    to the run's own page (`session=`), which is where its exchange is. Nothing that was said in a run is passed in or written here.
+    `part`: a part id to mark in the runs that have it; every link keeps it."""
+    say = tracking_text.t
+    out = [f'<p class="range" data-moi-luot>{say("Cả {n} lượt của {name}").format(n=len(runs), name=escape(name))} · '
+           f'<a href="{_url("/sessions", **scope)}">{say("Tất cả")}</a></p>']
+    marked = part if any(p['part'] == part for r in runs for p in r['parts']) else None  # only a part id the ledger recorded is written back
+    for run in runs:
+        lines = []
+        for p in run['parts']:
+            spent = p.get('spent')
+            money = _spent(spent, p.get('unit')) if isinstance(spent, (int, float)) and not isinstance(spent, bool) else say('chưa ghi trong sổ')
+            own = f' data-phan="{escape(marked, quote=True)}" class="of-part"' if marked == p['part'] else ''
+            short = p['part'] + (' · ' + p['title'] if p.get('title') else '')
+            lines.append(f'<li{own}><span class="st1"><b>{_show(short)}</b> · {money}</span></li>')
+        label = escape(_run_name(run))
+        opened = _url('/sessions', **scope, session=run['key'], **({'part': marked} if marked else {}))
+        out.append(f'<section class="panel" data-nhom-luot="{run["number"]}" aria-label="{label}" style="margin-top:12px"><h3 class="ptitle">'
+                   f'{icon("robot", "sm")}<span class="grow">{label}</span><a href="{opened}">{say("Xem trao đổi")}</a></h3>'
+                   f'<ol class="plain slist">{"".join(lines)}</ol></section>')
+    return ''.join(out)
 
 
 STYLE = r'''
@@ -450,11 +465,11 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
 
 
 def page(state_root, selector, project_id, selected, *, comparison=True, runs=None, part=None):
-    """`runs` (TRANGTHAT): the id of this task, to show every run of it (a picked session comes first; any other value shows nothing more).
-    `part`: a part id of a run, to mark its items."""
-    task, revision, sessions, session, rows, exchanges, view, shown = _read(state_root, selector, project_id, selected, runs)
+    """`runs` (TRANGTHAT): the id of this task, to list its runs (a picked session comes first; any other value lists nothing).
+    `part`: a part id of a run, to mark its lines or items."""
+    task, revision, sessions, session, rows, exchanges, view = _read(state_root, selector, project_id, selected)
     by_run = {r['run']: r for r in view['runs']} if view else {}
-    every = [by_run[run] for run in shown] if session is None else []          # the runs a runs= address shows
+    listed = view['runs'] if view and session is None and runs == task['id'] else []         # the runs a runs= address lists
     name = plan_name(task['request_key'])
     scope = dict(plan=selector, project_id=task['project_id'])
     reading = None
@@ -500,7 +515,7 @@ def page(state_root, selector, project_id, selected, *, comparison=True, runs=No
                         + f'>{escape(_run_name(by_run[r["sid"]])) if r["sid"] in by_run else _show(r["sid"])}</a>' for r in sessions)
         picker = (f'<nav class="picker" aria-label="{say("Chọn phiên")}">{icon("eye", "sm")}<span class="mut">'
                   + say('{n} phiên', 'bar').format(n=len(sessions)) + ':</span><span class="segs">'
-                  f'<a href="{_url("/sessions", **scope)}"' + ('' if session or every else ' aria-current="page"') + f'>{say("Tất cả")}</a>{links}</span></nav>')
+                  f'<a href="{_url("/sessions", **scope)}"' + ('' if session or listed else ' aria-current="page"') + f'>{say("Tất cả")}</a>{links}</span></nav>')
     if empty:
         did = (f'<p class="empty-st">{icon("eyeoff", "sm", "idle")}<span>'
                + say('Chưa quan sát: không có bước nào của Claude được ghi cho việc này, nên chưa có làn phiên chính, agent con hay lệnh chạy ngầm.')
@@ -548,14 +563,9 @@ def page(state_root, selector, project_id, selected, *, comparison=True, runs=No
                  + say('{n} tóm tắt suy luận trong nhật ký; phần suy luận gốc bị che.').format(n=len(reading.summaries)) + '</p>' if reading is not None else ''))
     measures = say('Token, loại bước, suy luận')
     charts_panel = (f'<section class="panel" aria-label="{say("Biểu đồ")}"><h3 class="ptitle">{icon("chart", "sm")}<span class="grow">{measures}</span></h3>{charts}</section>')
-    # D8 and design §3 (owner-approved): runs=<task> shows every run of that task; the bare page ('Tất cả', no session= and no runs=) shows
-    # no exchange content.
-    if every:
-        exchanged = (f'<p class="range" data-moi-luot>{say("Cả {n} lượt của {name}").format(n=len(every), name=escape(name))} · '
-                     f'<a href="{_url("/sessions", **scope)}">{say("Tất cả")}</a></p>'
-                     + ''.join(exchange_panel([x for x in exchanges if x.get('session') == r['run']], r, part, listed=True) for r in every))
-    else:
-        exchanged = exchange_panel(exchanges, by_run.get(session), part)
+    # D8 and design §3 (revision 10): runs=<task> is a list of the task's runs; hand-overs and replies are read and shown only for a picked
+    # session= (neither the bare page nor a runs= address has any).
+    exchanged = runs_list(listed, scope, name, part) if listed else exchange_panel(exchanges, by_run.get(session), part)
     body = (f'<div class="pc">{head}<div class="strip" aria-label="{say("Tóm tắt phiên")}">{strip}</div>{picker}<div class="pgrid">{timeline}{side}</div>'
             f'{exchanged}<div class="prow">{tasks_panel}{charts_panel}</div></div>')
     return tracking_dashboard.document('Phiên Claude', 'sessions', body, STYLE, scope=scope, script=SCRIPT)

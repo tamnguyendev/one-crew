@@ -95,11 +95,13 @@ def part_view(conn, request_key, project_id):
             'part': part, 'title': (mine or {}).get('title'), 'talk': talk, 'root': root, 'selector': anchor[0], 'key': entry['key']}
 
 
-def view(conn, root, project_id):
-    """The runs of the plan whose anchor task is `root`, or None when no run was ever started on it."""
-    marks = ','.join('?' for _ in KINDS)
+def view(conn, root, project_id, words=True):
+    """The runs of the plan whose anchor task is `root`, or None when no run was ever started on it. words=False: the records that hold a
+    hand-over or a reply are not read, so every part comes without its `brief` and `answered` (for a page that may show neither)."""
+    kinds = KINDS if words else tuple(k for k in KINDS if k not in ('hook.exchange', 'parts.exchange'))
+    marks = ','.join('?' for _ in kinds)
     events = [(r[0], json.loads(r[1])) for r in conn.execute(f'SELECT kind, payload FROM events WHERE task_id=? AND kind IN ({marks}) ORDER BY seq',
-                                                              (root, *KINDS))]
+                                                              (root, *kinds))]
     started = _in_start_order([p for kind, p in events if kind == 'parts.started'])
     if not started: return None
     number = {p['run']: n for n, p in enumerate(started, 1)}
