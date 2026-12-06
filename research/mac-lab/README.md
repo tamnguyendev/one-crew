@@ -41,3 +41,19 @@ Hai nguồn kiểm kê là cây thư mục `study/multi-agent` trên Mac và th�
 Ba bản ghi thiếu liên kết trực tiếp được đối chiếu bằng nội dung. Hai bản bắt đầu bằng đúng tệp kế hoạch hoặc tệp phân công của nghiên cứu UI 220 trang. Bản còn lại khớp tên tệp kiểm thử Docker và hai mã phiên bản Git trong các biên nhận khác của runner. Các task liệt kê trong bảng biểu thị quan hệ với bản ghi. Một bản ghi có thể xuất hiện trong nhiều lượt làm việc.
 
 [Nhật ký sự kiện theo task](lab-evidence/ledger-audit/task-events.json) lưu loại sự kiện, thời điểm và các mã snapshot tham chiếu. [Diễn tiến thử nghiệm Claude CLI](lab-evidence/ledger-audit/cli-events.json) trỏ tới bàn giao đã lưu khi một sự kiện là lời giao hoặc lời trả. [Nhật ký lỗi của lab](lab-evidence/ledger-audit/entry-errors.jsonl) chứa 13 bản ghi chẩn đoán.
+
+### Chi tiết vận hành từ 56 bản thô
+
+[Phần bổ sung cho 56 biên nhận](lab-evidence/ledger-audit/workflow-details.json) dùng cùng mã SHA-256 với bản thô trong bảng đối chiếu. Mỗi mục là một thời điểm ghi nhận. 45 mục thuộc lần chạy ban đầu, 11 mục thuộc lượt sửa. Trong một lần chạy, các mốc về sau có thể chứa lại sự kiện ở mốc trước.
+
+| Bằng chứng từ bản thô | Lần chạy ban đầu | Lượt sửa |
+| --- | --- | --- |
+| Giao và nhận | Cả 4 lời giao khớp phân công của lead. Cả 4 lời trả khớp nội dung bàn giao đã lưu. | Dùng lại đúng 4 bàn giao của lần trước. Lịch sử giao và nhận kế thừa cũng khớp bản gốc. |
+| Mã thoát của các lần kiểm tra M1 | 1, 0, 0, 0 | 0 |
+| Mã thoát của các lần kiểm tra M2 | 1, 1, 1 | 0 |
+| Phán quyết của reviewer | Cả 3 vòng đều chặn. Runner dừng khi hết số vòng review. | Reviewer ghi “KHÔNG CHẶN”. Runner ghi nhận PASS. |
+| Thu hồi sandbox | Bản lưu trước khi thu hồi khớp kết quả và review ở mốc cuối. | Bản lưu trước khi thu hồi khớp kết quả và review ở mốc cuối. |
+
+Mã thoát 0 biểu thị phép kiểm thành công. Trong JSON, thứ tự phần tử của `dispatch.readers` tương ứng với `reader_call` tính từ 1. `offset_ms` đo thời gian từ sự kiện đầu của cùng lịch sử giao nhận. `observed_models` chỉ xuất hiện khi bản thô có ghi nhận model. `bound_to_snapshot_outputs` cho biết phiên bản mà reviewer đánh giá có khớp đầu ra tại **mốc đang xem** hay không. Một review cũ có thể trỏ đến phiên bản trước.
+
+Các phép so khớp nội dung, phiên bản và nguồn bàn giao đã được thực hiện trên Mac. Tệp công bố lưu thứ tự, vai, mã thoát, phán quyết và kết quả so khớp.

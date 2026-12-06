@@ -79,6 +79,10 @@
     "research/mac-lab/lab-evidence/ledger-audit/task-events.json",
     "6bb22d27bb88943c0252d2b1796ca913edf90bd85e77d4a8e518c721186a76ec"
   ],
+  "export/ledger-audit/workflow-details": [
+    "research/mac-lab/lab-evidence/ledger-audit/workflow-details.json",
+    "b4b677ea7435da8caf18673868d6ac5941d475b08036787c81a3040f950e3ce8"
+  ],
   "multi-agent/ban-tham-khao/lesson-1.1/.claude/agents/executor.md": [
     "research/mac-lab/multi-agent/ban-tham-khao/lesson-1.1/.claude/agents/executor.md",
     "fbbcf38430c373c913b8deae7e5bc692173fbae7f60d69a033ed548fccd39f97"
