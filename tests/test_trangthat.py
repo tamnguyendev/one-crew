@@ -562,6 +562,28 @@ class TestTrangThat(unittest.TestCase):
         light = json.loads(self.get(f'/api/task?plan=P1&project_id={self.world.ledger.project_id}&part=head'))
         self.assertIn('3 phiên AI', self.text(self.block(self.detail_page(light), 'data-dau-trang')))
 
+    def test_plan_with_runs_opens_on_the_runs_screen_without_the_deep_read(self):
+        """The list row of a plan has no runs. The page asks the light answer even then, and draws it as soon as it is there: the runs,
+        the tree and the table show at once, not only after the reader opens the deep sections."""
+        light = json.loads(self.get(f'/api/task?plan=P1&project_id={self.world.ledger.project_id}&part=head'))
+        overview = self.get('/api/overview')
+        start = (BOX + f'last={overview};var sel={{plan:{json.dumps(light["selector"])},project:{json.dumps(light["project_id"])},so:""}};selected=sel;')
+        self.assertTrue(page_js.run('taskOf(sel)&&!taskOf(sel).parts&&!taskOf(sel).parties', start), 'the list has a row of the plan, without runs')
+        row = page_js.run('(renderDetail(headOf(selected)),box.innerHTML)', start)
+        self.assertNotIn('data-dau-trang', row)        # the old four tiles: what a first look shows when the row alone is used
+        read = (start + f'var HEAD={json.dumps(light)};headData=HEAD;headFor={{plan:sel.plan,project:sel.project,so:sel.so}};')
+        html = page_js.run('(renderDetail(headOf(selected)),box.innerHTML)', read)
+        for attribute in ('data-dau-trang', 'data-cay', 'data-luot'):
+            with self.subTest(block=attribute):
+                self.assertIn(attribute, html)
+        self.assertIn('3 phiên AI', self.text(self.block(html, 'data-dau-trang')))
+        # selecting a task that has a list row still asks for the light answer
+        ask = (BOX + f'last={overview};history.replaceState=function(){{}};var CALLS=[];fetch=function(u){{CALLS.push(String(u));return new Promise(function(){{}})}};'
+               "var el={hidden:false,innerHTML:'',value:'',options:[],style:{},className:'',textContent:'',setAttribute:function(){},querySelector:function(){return el},add:function(){}};"
+               f'$=function(){{return el}};document.body=el;var sel={{plan:{json.dumps(light["selector"])},project:{json.dumps(light["project_id"])},so:""}};try{{select(sel,{{}})}}catch(e){{CALLS.push("ERR "+e)}}')
+        calls = page_js.run('CALLS', ask)
+        self.assertTrue(any('part=head' in c for c in calls), calls)
+
     def test_task_page_shows_who_gave_work_to_whom(self):
         tree = self.block(self.detail_page(self.task_answer()), 'data-cay')
         links = re.findall(r'href="(/sessions\?[^"]*)"', tree)

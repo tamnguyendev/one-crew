@@ -1424,14 +1424,14 @@ function heroHtml(){var n=groupCounts().need,rows=n?needRows():[];return '<div c
 function sbarHtml(){var c=groupCounts();return '<div class="sbar" role="img" aria-label="'+esc(FCHIPS.slice(0,5).map(function(f){return f[1]+' '+c[f[2]]}).join(', '))+'">'
   +FCHIPS.slice(0,5).filter(function(f){return c[f[2]]}).map(function(f){return '<button type="button" class="sb sb-'+f[2]+'" data-fchip="'+f[0]+'" style="flex-grow:'+c[f[2]]+'" title="'+esc(f[1]+': '+c[f[2]])+'" aria-label="'+esc(f[1]+': '+c[f[2]])+'"></button>'}).join('')+'</div>'}
 var headData=null,headFor=null,headToken=0,headSig=null,deepWanted=false;
-function headOf(sel){if(!sel)return null;var t=taskOf(sel);if(t)return t;return headData&&sameSel(headFor,sel)?headData:null}
+function headOf(sel){if(!sel)return null;var t=taskOf(sel),h=headData&&sameSel(headFor,sel)?headData:null;return h&&(h.parts||h.parties||!t)?h:t}      // TRANGTHAT: the light answer wins over the list row once it carries the runs / the parties (the list row has neither)
 function viewData(){return mine()||(selected?headOf(selected):null)}
 function paintHead(first){var h=headOf(selected);if(!h||mine())return;var s=first?null:snapshot();headSig=JSON.stringify(h);renderDetail(h);if(s)restore(s);if(first)afterSelect()}
 function loadHead(sel){var tok=++headToken;      // UIMOCK D4: the root as the list reads it, no timeline / evidence / comparison: the four tiles in well under a second
   fetch('/api/task?plan='+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel)+'&part=head',{cache:'no-store'})
   .then(function(r){return r.json().then(function(j){return [r.ok,j]})}).then(function(x){if(tok!==headToken||!sameSel(sel,selected))return;
     if(!x[0]||!x[1]||x[1].error){if(!headOf(sel)&&!mine()){deepWanted=true;loadDetail('select')}return}      // no head: the full read, as before
-    var first=!headOf(sel);headData=x[1];headFor={plan:sel.plan,project:sel.project,so:sel.so};if(!mine())paintHead(first)})
+    var first=!headOf(sel);headData=x[1];headFor={plan:sel.plan,project:sel.project,so:sel.so};if(!mine()&&(first||JSON.stringify(headOf(sel))!==headSig))paintHead(first)})
   .catch(function(){if(tok!==headToken||!sameSel(sel,selected))return;if(!headOf(sel)&&!mine()){deepWanted=true;loadDetail('select')}})}
 function wantDeep(){if(!selected||mine())return;if(deepWanted&&reading())return;deepWanted=true;var v=viewData();if(v){var s=snapshot();renderDetail(v);restore(s)}dind();loadDetail('deep')}
 function thead(d){var u=updatedOf(d),q=urlOf({plan:d.selector,project:d.project_id,so:selected&&selected.so});
@@ -2193,7 +2193,7 @@ function select(sel,opts){opts=opts||{};
   var other=!sameSel(selected,sel);if(other){workTab='overview';handoffView='feed'}detailTimeouts=0;      // a click on a task (the same one too) is the reader asking again: a new series of tries
   if(other){selEv=null;evState={};copied=null;detailSeq=null;selStep=null;gRange='current';gPinnedWindow=null;gFold={};staleNotes=[];knownNeeds={};detailData=null;detailFor=null;detailError=null;detailOkAt=null;detailTimeouts=0;headData=null;headFor=null;headSig=null;deepWanted=false;$('#detail').innerHTML=''}
   selected={plan:sel.plan,project:sel.project||'',so:sel.so||'',focusDetail:!!opts.focusDetail};if(sel.job){selected.job=true;deepWanted=true}if(sel.review){selected.review=String(sel.review);deepWanted=true}setView();render(true);
-  if(!mine()){if(headOf(selected))paintHead(true);else{pendingPane(selected);afterSelect()}if(!selected.job&&!selected.review&&!taskOf(selected))loadHead(selected)}dind();   // UIMOCK D4: the tiles at once (list row) or after the light read     // another task: its heading + "đang tải" at once, never the previous task's content
+  if(!mine()){if(headOf(selected))paintHead(true);else{pendingPane(selected);afterSelect()}if(!selected.job&&!selected.review)loadHead(selected)}dind();   // UIMOCK D4: the tiles at once (list row) or after the light read     // another task: its heading + "đang tải" at once, never the previous task's content
   if(!opts.silent&&location.search!==urlOf(selected))history.pushState({plan:selected.plan,project:selected.project,so:selected.so,listY:listY},'',urlOf(selected));
   if(deepWanted)loadDetail('select')}
 function fetchList(done){var gen=listGen,ctl=new AbortController(),late=false,tm=setTimeout(function(){late=true;ctl.abort()},OVERVIEW_TIMEOUT);   // P2 (found with it): an overview read that never answers no longer freezes the page under a green badge
@@ -2203,7 +2203,7 @@ function fetchList(done){var gen=listGen,ctl=new AbortController(),late=false,tm
     else if(j.list){listFloor=j.list.complete?0:j.list.floor;listMore=0}
     last=j;lastOk=Date.now();if(lostSince)detailTimeouts=0;lostSince=null;var s=j.source||{};    // reconnected: the detail of the selection is read again (a new, bounded series of tries)
     if(s.status!=='ok'){conn('src','NGUỒN '+(s.status||'?')+': '+(s.detail||''))}else{conn('ok','kết nối OK · dữ liệu lúc '+new Date(j.generated_at).toLocaleTimeString()+' · seq '+s.last_seq+' · đọc '+(j.server&&j.server.read_ms)+' ms')}
-    $('#src').textContent='Sổ: '+(s.ledger||'')+' · poll '+(INTERVAL/1000)+' s · wheel '+(j.server&&j.server.version||'?');render();if(selected){if(deepWanted||mine())loadDetail('poll');else if(headOf(selected)){if(!taskOf(selected))loadHead(selected);else if(JSON.stringify(headOf(selected))!==headSig)paintHead(false)}}
+    $('#src').textContent='Sổ: '+(s.ledger||'')+' · poll '+(INTERVAL/1000)+' s · wheel '+(j.server&&j.server.version||'?');render();if(selected){if(deepWanted||mine())loadDetail('poll');else if(headOf(selected)){if(!taskOf(selected)||headOf(selected)===headData)loadHead(selected);else if(JSON.stringify(headOf(selected))!==headSig)paintHead(false)}}
   }).catch(function(e){if(gen!==listGen)return;if(!last)$('#empty').textContent='Chưa đọc được sổ: mất kết nối với server theo dõi; trang tự thử lại.';if(!lostSince){lostSince=new Date();repaintGantt()}conn('bad','MẤT KẾT NỐI với server theo dõi từ '+lostSince.toLocaleTimeString()+(late?' (không trả lời trong '+OVERVIEW_TIMEOUT/60000+' phút)':'')+(lastOk?' — đang hiện dữ liệu cũ lúc '+new Date(lastOk).toLocaleTimeString():' — chưa có dữ liệu')+'; worker không bị ảnh hưởng; trang tự thử lại')})
   .then(function(){clearTimeout(tm);if(done)done()})}
 function poll(){fetchList(function(){setTimeout(poll,INTERVAL)})}
