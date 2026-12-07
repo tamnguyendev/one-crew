@@ -982,7 +982,9 @@ def spool_index(ledger_file):
     except sqlite3.Error as error:
         return 'WARN', 'doctor.spool_index', t('doctor.spool_index_busy', why=str(error))
     if present: return 'PASS', 'doctor.spool_index', t('doctor.spool_index_ok', events=events)
-    return 'WARN', 'doctor.spool_index', t('doctor.spool_index_missing', events=events)
+    # without an observation outbox nothing waits for the index yet (a fresh install): only then is its absence not a warning
+    used = (Path(ledger_file).parent / 'claude-observations').is_dir()
+    return 'WARN' if used else 'PASS', 'doctor.spool_index', t('doctor.spool_index_missing', events=events)
 
 
 def doctor_facts(project=None, state_root=None, exe=None, claude=claude_status):
