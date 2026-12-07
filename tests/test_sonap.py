@@ -330,6 +330,11 @@ class SoNap(unittest.TestCase):
             self.assertNotIn(ident, [n.get('id') for n in t['needs_user']], name)
             self.assertNotIn('request:' + ident, t['status']['source'], name)
             self.assertNotIn(ident, t['status']['reason'] + (t['current_step'] or ''), name)
+            line = t['situation']                             # the situation line names no old question: not its source, its text or its id
+            self.assertNotIn('needs_user:request', line['source'], name)
+            said = (line['reason'] or '') + (line['next'] or '')
+            self.assertNotIn(ident, said, name)
+            self.assertNotIn(QUESTION['question'], said, name)
         self.assertEqual([n for n in self.item('DONE')['needs_user']], [])
         notes = {r['id']: r.get('note') for r in tracking.detail(self.state, 'OLD', project_id=self.ledger.project_id)['requests']}
         self.assertEqual(notes[old], 'câu hỏi cũ, bản đã thay')
@@ -339,6 +344,8 @@ class SoNap(unittest.TestCase):
         self.assertIn(current, [n.get('id') for n in t['needs_user'] if n['kind'] == 'request'])
         self.assertEqual(t['status']['kind'], 'waiting')
         self.assertIn('request:' + current, t['status']['source'])
+        self.assertIn('needs_user:request', t['situation']['source'])      # the current question still leads the situation line
+        self.assertIn(QUESTION['question'], t['situation']['next'] or '')
         with self.ledger.transaction() as conn:              # the ledger keeps both old questions pending: only the page reads them as old
             states = dict(conn.execute('SELECT id, state FROM requests').fetchall())
         self.assertEqual((states[old], states[ended]), ('pending', 'pending'))

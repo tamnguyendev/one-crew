@@ -1574,7 +1574,7 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
         from . import verdict as verdicts
         checks = tracking_situation.milestone_checks(views, history, state['latest'], now, lambda run: verdicts.lost_reason(run, now, verdicts.process_alive))
     situation = tracking_situation.situation(state=state, views=views, checks=checks, engine_view=engine_view, attempts=attempts, active=active_rows,
-                                             requests=requests, needs=needs, acceptance=acceptance, level=level, has_started=has_started,
+                                             requests=asking, needs=needs, acceptance=acceptance, level=level, has_started=has_started,
                                              guidance=guidance, status_kind=kind, status_reason=reason, progress=progress)
     item = {'id': row['id'], 'plan': state['name'], 'selector': row['request_key'], 'project': row['project_path'], 'project_id': row['project_id'],
             'goal': _goal(contract, payload), 'title': clean(payload.get('title'), 200), 'owner_view': _owner_view(contract), 'contract_revision': state['latest'],
