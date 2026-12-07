@@ -650,10 +650,8 @@ def flush(ledger, key=None):
                     # other handler's dedup by spool_id keeps one event
                     _put_back(folder, held)
                     _write_side(batch, offset, damaged)
-            if damaged:
-                batch.rename(batch.with_suffix('.rejected'))
-                _side(batch).replace(batch.with_suffix('.done.rejected'))
-            else:
-                batch.unlink()
-                _side(batch).unlink(missing_ok=True)
+            # the side file only held the offset: it goes with its batch (a .rejected batch is whole, and old readers count *.rejected)
+            if damaged: batch.rename(batch.with_suffix('.rejected'))
+            else: batch.unlink()
+            _side(batch).unlink(missing_ok=True)
     return imported
