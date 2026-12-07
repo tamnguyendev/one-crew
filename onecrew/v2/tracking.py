@@ -252,12 +252,14 @@ def _rows(conn, project_id):
     return [dict(r) for r in conn.execute(sql + ' ORDER BY created_at, id', args)]
 
 
-def _events(conn, task_id, kinds=None):
+def _events(conn, task_id, kinds=None, raw=()):
+    """(seq, kind, payload, created_at) by seq; the payload of a kind in `raw` stays the ledger's text (SONAP: not decoded)."""
     sql = 'SELECT seq, kind, payload, created_at FROM events WHERE task_id=?'
     args = [task_id]
     if kinds:
         sql += f' AND kind IN ({",".join("?" for _ in kinds)})'; args += list(kinds)
-    return [(r['seq'], r['kind'], json.loads(r['payload']), r['created_at']) for r in conn.execute(sql + ' ORDER BY seq', args)]
+    return [(r['seq'], r['kind'], r['payload'] if r['kind'] in raw else json.loads(r['payload']), r['created_at'])
+            for r in conn.execute(sql + ' ORDER BY seq', args)]
 
 
 def _schema_version(conn):
@@ -1050,6 +1052,21 @@ def _outcome(state, kind, level):
     return None
 
 
+OLD_REVISION, OLD_ENDED = 'câu hỏi cũ, bản đã thay', 'câu hỏi cũ, việc đã kết thúc'
+
+
+def _old_requests(state, events, requests):
+    """SONAP S7: {id: note} of the pending questions that no longer wait for the owner: the plan was accepted or closed, or its latest revision
+    was written after the question. The requests table names no plan revision (its `revision` is the question's own hash), so the ledger order
+    tells: the seq of the question's last write (request.created / request.revised) against that of the plan's latest revision."""
+    pending = [r['id'] for r in requests if r['state'] == 'pending']
+    if not pending: return {}
+    if state['status'] in ('accepted', 'closed'): return dict.fromkeys(pending, tracking_text.t(OLD_ENDED))
+    written = [seq for seq, kind, p, at in events if kind in ('plan.proposed', 'plan.amended') and p.get('revision') == state['latest']]
+    asked = {p.get('id'): seq for seq, kind, p, at in events if kind in ('request.created', 'request.revised')}
+    return {i: tracking_text.t(OLD_REVISION) for i in pending if written and asked.get(i, written[-1]) < written[-1]}
+
+
 def _current_step(kind, state, engine_view, active, requests, nodes_progress):
     """One short line for the list: what the task is at right now (never a guess: each branch names the source it rests on)."""
     if state['status'] == 'accepted': return tracking_text.t('kết thúc: đã nghiệm thu')
@@ -1453,8 +1470,12 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
     if observe is None: observe = _Observations(now, final=True)
     state = plans.derive(rd, conn, row['request_key'])
     payload = json.loads(row['payload'])
-    events = _events(conn, row['id'])
-    events = [e for e in events if e[1] not in NOISE]
+    # SONAP S6: the overview reads an observation's payload only as the last event ('last_update'); every other use filters other kinds
+    raw = () if full else ('hook.observed',)
+    events = [e for e in _events(conn, row['id'], raw=raw) if e[1] not in NOISE]
+    if raw and events:
+        s, k, p, at = events[-1]
+        events = [(s, k, {}, at) if k in raw else (s, k, p, at) for s, k, p, at in events[:-1]] + [(s, k, json.loads(p) if k in raw else p, at)]
     try:
         contract, contract_error = plans.load(rd, state, state['latest'])[0], None
     except (LedgerError, OSError, ValueError) as error:
@@ -1493,6 +1514,8 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
     open_waits = [w for w in waits if w['open']]
     requests = [{'id': r['id'], 'revision': r['revision'], 'state': r['state'], 'created_at': r['created_at'], 'updated_at': r['updated_at'],
                  'question': json.loads(r['payload'])} for r in conn.execute('SELECT * FROM requests WHERE task_id=? ORDER BY created_at, id', (row['id'],))]
+    old = _old_requests(state, events, requests)
+    asking = [r for r in requests if r['id'] not in old]       # SONAP S7: an old question is shown, never counted as waiting for the owner
     from . import verdict
     try: runs = verdict.run_records(conn, row['id'])
     except (LedgerError, ValueError, KeyError): runs = []
@@ -1516,7 +1539,7 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
         from . import engine
         try: guidance = _guidance_words(engine.next_action(rd, state['selector'], conn=conn, view=engine_view, observe_project=False))
         except (LedgerError, OSError, ValueError, KeyError, TypeError): pass
-    kind, reason, sources = _status(state, engine_view, attempts, progress, open_waits, requests, views, runs, level, first_started, acceptance, guidance)
+    kind, reason, sources = _status(state, engine_view, attempts, progress, open_waits, asking, views, runs, level, first_started, acceptance, guidance)
     if guidance and guidance.get('delivery_limit') and state['status'] == 'approved' and kind != 'done':
         reason += tracking_text.t('; bàn giao: ') + guidance['delivery_limit']
     last = events[-1] if events else None
@@ -1543,7 +1566,7 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
     from . import step0
     advice_pending = contract and state['status'] == 'proposed' and step0.advice_pending(
         rd, contract, state['revisions'][state['latest']]['sha'], state['advice'].get(state['latest']))
-    needs = _needs_user(state, requests, views, level, engine_view, project=row['project_path'], state_root=str(reader.state_root),
+    needs = _needs_user(state, asking, views, level, engine_view, project=row['project_path'], state_root=str(reader.state_root),
                         contract=contract, acceptance=acceptance, comparison=observe.comparison, advice_pending=advice_pending)
     from . import tracking_situation
     checks = None
@@ -1570,7 +1593,7 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
             'status': {'kind': kind, 'label': tracking_text.t(OUTCOME_WORDS[outcome] if outcome else (STOPPED_WORD if stopped_now else WORDS[kind])), 'outcome': outcome, 'reason': clean(reason, 600), 'source': sources},
             'level': {'kind': level, 'label': tracking_text.t(LEVEL_WORDS[level])},
             'elapsed': _elapsed(state, events, now),
-            'current_step': clean((tracking_text.t(STOPPED_WORD) + ': ' + reason if stopped_now and state['status'] != 'stopped_with_report' else _current_step(kind, state, engine_view, active_rows, requests, progress)) or reason, 200),
+            'current_step': clean((tracking_text.t(STOPPED_WORD) + ': ' + reason if stopped_now and state['status'] != 'stopped_with_report' else _current_step(kind, state, engine_view, active_rows, asking, progress)) or reason, 200),
             'acceptance': acceptance,
             'next_action': guidance,
             'last_update': {'seq': last[0], 'kind': last[1], 'at': last[3], 'summary': clean(_summary(last[1], last[2]), 200)} if last else None,
@@ -1607,7 +1630,8 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
     item['nodes'] = nodes
     item['attempts'] = attempts
     item['requests'] = [{'id': r['id'], 'revision': r['revision'], 'state': r['state'], 'created_at': r['created_at'], 'updated_at': r['updated_at'],
-                         'question': clean((r['question'] or {}).get('question'), 300)} for r in requests]
+                         'question': clean((r['question'] or {}).get('question'), 300), **({'note': old[r['id']]} if r['id'] in old else {})}
+                        for r in requests]
     item['waits'] = [dict(w, reason=clean(w.get('reason'), 200)) for w in waits]
     item['notices'] = [{'seq': seq, 'at': at, 'category': clean(p.get('category'), 100), 'reason': clean(p.get('reason'), 300), 'user_action': clean(p.get('user_action'), 200),
                         'evidence': [clean(e, 120) for e in (p.get('evidence') or [])[:6]]} for seq, kind, p, at in events if kind == 'notice.exception']
@@ -2181,6 +2205,8 @@ def render_detail(value):
              f"Thời gian attempt (union): {_hms(t['measure'].get('attempts_wall_seconds'))} · chờ (union): {_hms(t['measure'].get('wait_seconds'))}"]
     if t.get('goal'): lines.append('Mục tiêu: ' + t['goal'])
     for n in t['needs_user']: lines.append('CẦN BẠN: ' + (n.get('question') or n['kind']) + (f"  → {n['reply_command']}" if n.get('reply_command') else ''))
+    for r in t.get('requests') or []:       # SONAP S7: an old question is shown with its note, never with a reply command
+        if r.get('note'): lines.append(f"CÂU HỎI CŨ ({r['note']}): {r['question'] or r['id']}")
     if t['nodes']:
         lines.append('Node:')
         for nid, r in t['nodes'].items():

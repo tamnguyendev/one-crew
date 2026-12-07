@@ -25,6 +25,7 @@ import itertools
 import json
 import os
 import re
+import time
 import uuid
 from pathlib import Path
 
@@ -492,6 +493,16 @@ def observe(event, key=None):
 
 TARGET_FIELDS = ('project', 'plan', 'revision', 'anchor', 'task')      # where an outbox row was bound; the door's record does not name them
 HELD_FLUSHES = 20     # a line that names another installed key is put back at most this many times, then dropped (its signature cannot be checked here)
+# SONAP: the Stop hook has 10 s. flush stops between chunks once FLUSH_SECONDS have passed and resumes a partial batch from its side file
+# <batch>.done; the index of the dedup query below is created inside its own INDEX_SECONDS (rolled back when late: nothing is imported then).
+FLUSH_SECONDS = 6
+INDEX_SECONDS = 4
+INDEX_STEPS = 1000    # SQLite virtual machine steps between two looks at the clock while the index is built
+CHUNK = 64
+SPOOL_INDEX = 'events_spool_id'
+INDEX_SQL = f"CREATE INDEX IF NOT EXISTS {SPOOL_INDEX} ON events(task_id, kind, json_extract(payload, '$.spool_id'))"
+DEDUP_SQL = "SELECT 1 FROM events WHERE task_id=? AND kind=? AND json_extract(payload,'$.spool_id')=?"    # the same expression: it uses the index
+_clock = time.monotonic
 
 
 def _opened(line, key, mine, known):
@@ -513,65 +524,136 @@ def _opened(line, key, mine, known):
     return r, False
 
 
-def flush(ledger, key=None):
-    """Import the outbox of this ledger's project. `key`: as for observe(); without an accepted key nothing is moved or imported (0)."""
+def _spool_index(ledger, deadline):
+    """Create the index of DEDUP_SQL in a short write transaction of its own. False when it could not be built before `deadline`: the
+    transaction is rolled back, so the ledger is unchanged."""
+    import sqlite3
+    with ledger.transaction() as conn:              # once it exists, no write lock is taken for it
+        if conn is not None and conn.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?", (SPOOL_INDEX,)).fetchone(): return True
+    try:
+        with ledger.transaction(write=True) as conn:
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?", (SPOOL_INDEX,)).fetchone(): return True
+            conn.set_progress_handler(lambda: 1 if _clock() > deadline else 0, INDEX_STEPS)
+            try:
+                conn.execute(INDEX_SQL)
+            finally:
+                conn.set_progress_handler(None, 0)      # never interrupt a later statement on this connection
+    except sqlite3.OperationalError as error:
+        if 'interrupt' in str(error).lower(): return False
+        raise
+    return True
+
+
+def _put_back(folder, lines):
+    """Append lines of another installed handler (another settings file) to pending.jsonl, where that handler's flush finds them."""
+    if not lines: return
+    with hook_cli.appending(folder / 'append.lock', wait=0.25, required=True):
+        with (folder / 'pending.jsonl').open('a+b') as stream:
+            if stream.tell():
+                stream.seek(-1, os.SEEK_END)
+                if stream.read(1) != b'\n': stream.write(b'\n')
+            stream.writelines(lines)
+
+
+def _side(batch):
+    return batch.with_suffix('.done')
+
+
+def _resume(batch):
+    """(byte offset already imported, damaged so far) from the side file of `batch`; (0, False) without a readable one."""
+    try:
+        value = json.loads(_side(batch).read_text(encoding='utf-8'))
+        offset, damaged = value['offset'], value['damaged']
+        if isinstance(offset, int) and not isinstance(offset, bool) and offset >= 0 and isinstance(damaged, bool): return offset, damaged
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return 0, False
+
+
+def _write_side(batch, offset, damaged):
+    """The side file, written atomically (a temporary file, then a replace)."""
+    temp = batch.with_suffix('.done.part')
+    temp.write_text(json.dumps({'offset': offset, 'damaged': damaged}), encoding='utf-8')
+    os.replace(temp, _side(batch))
+
+
+def _import_line(ledger, conn, line, key, mine, known, held):
+    """One outbox line inside the chunk's transaction: 1 when a row was written, 0 when not (already there, or a line of another installed
+    handler, which goes to `held`), None when the line is damaged."""
     from . import namespaces, plan
+    r, other = _opened(line, key, mine, known)
+    if r is None:
+        if other: held.append(other)
+        return 0 if other else None
+    try:
+        anchor = namespaces.resolve(ledger, conn, r['anchor'])
+        if not anchor or anchor['id'] != r['task'] or r['project'] != ledger.project_path:
+            raise ValueError('Observation target mismatch')
+        spool_id = r['spool_id']
+        if r.get('observation') in SESSION_INPUT_LABELS and r.get('source') != MACHINE_SOURCE:
+            r['source'] = SESSION_SOURCE  # also covers a sealed row in the older 'owner' spelling (unsealed lines never get here)
+    except (ValueError, KeyError, TypeError):
+        return None
+    kind = 'hook.observed'
+    if r.get('observation') == EXCHANGE:
+        del r['observation']
+        target = {k: r.pop(k) for k in TARGET_FIELDS if k in r}
+        try:             # the shared door checks the line, as it would one it prepared itself
+            return int(exchange.write(ledger, conn, anchor['id'], r, target))
+        except exchange.Refused:
+            return None
+    if r.get('observation') == USAGE:      # TRANGTHAT: its own kind, without the target it was bound by
+        kind = USAGE_KIND
+        for field in ('observation', *TARGET_FIELDS): r.pop(field, None)
+    if conn.execute(DEDUP_SQL, (anchor['id'], kind, spool_id)).fetchone(): return 0
+    plan.emit(ledger, conn, anchor['id'], kind, r)
+    return 1
+
+
+def flush(ledger, key=None):
+    """Import the outbox of this ledger's project. `key`: as for observe(); without an accepted key nothing is moved or imported (0).
+    SONAP: the import stops between chunks once FLUSH_SECONDS have passed (the rest waits for the next flush); returns the rows imported."""
+    start = _clock()
+    deadline = start + FLUSH_SECONDS
     mine = accepted(key)
     if not mine: return 0
     known = set(registered_keys().values())
     folder = _outbox(ledger.project, ledger.state_root)
     if not folder.is_dir(): return 0
-    imported, others = 0, []
+    imported = 0
     # A second drainer leaves the batch to the first. Appenders only wait for
     # the rename, never for SQLite. A crash leaves a replayable batch on disk.
     with hook_cli.appending(folder / 'import.lock', wait=0.05, required=True):
+        for side in [*folder.glob('*.done'), *folder.glob('*.done.part')]:      # left by a death after its batch ended, or by a 2.5.0.dev38 flush
+            if not (folder / (side.name.split('.')[0] + '.batch')).exists(): side.unlink(missing_ok=True)
+        if not (folder / 'pending.jsonl').exists() and not any(folder.glob('*.batch')): return 0
+        if not _spool_index(ledger, min(start + INDEX_SECONDS, deadline)): return 0     # late: the ledger is unchanged, the outbox waits
         with hook_cli.appending(folder / 'append.lock', wait=0.25, required=True):
             pending = folder / 'pending.jsonl'
             if pending.exists(): pending.rename(folder / (uuid.uuid4().hex + '.batch'))
         for batch in sorted(folder.glob('*.batch'), key=lambda p: p.stat().st_mtime_ns):
-            damaged = False
+            offset, damaged = _resume(batch)
             with batch.open('rb') as stream:
-                while lines := list(itertools.islice(stream, 64)):
+                stream.seek(offset)
+                while True:
+                    if _clock() >= deadline: return imported         # the batch and its side file wait for the next flush
+                    lines = list(itertools.islice(stream, CHUNK))
+                    if not lines: break
+                    held = []
                     with ledger.transaction(write=True) as conn:
                         for line in lines:
-                            r, held = _opened(line, key, mine, known)
-                            if r is None:
-                                if held: others.append(held)
-                                else: damaged = True
-                                continue
-                            try:
-                                anchor = namespaces.resolve(ledger, conn, r['anchor'])
-                                if not anchor or anchor['id'] != r['task'] or r['project'] != ledger.project_path:
-                                    raise ValueError('Observation target mismatch')
-                                spool_id = r['spool_id']
-                                if r.get('observation') in SESSION_INPUT_LABELS and r.get('source') != MACHINE_SOURCE:
-                                    r['source'] = SESSION_SOURCE  # also covers a sealed row in the older 'owner' spelling (unsealed lines never get here)
-                            except (ValueError, KeyError, TypeError):
-                                damaged = True
-                                continue
-                            kind = 'hook.observed'
-                            if r.get('observation') == EXCHANGE:
-                                del r['observation']
-                                target = {k: r.pop(k) for k in TARGET_FIELDS if k in r}
-                                try:             # the shared door checks the line, as it would one it prepared itself
-                                    imported += exchange.write(ledger, conn, anchor['id'], r, target)
-                                except exchange.Refused:
-                                    damaged = True
-                                continue
-                            if r.get('observation') == USAGE:      # TRANGTHAT: its own kind, without the target it was bound by
-                                kind = USAGE_KIND
-                                for field in ('observation', *TARGET_FIELDS): r.pop(field, None)
-                            if conn.execute('SELECT 1 FROM events WHERE task_id=? AND kind=? AND json_extract(payload,\'$.spool_id\')=?',
-                                            (anchor['id'], kind, spool_id)).fetchone(): continue
-                            plan.emit(ledger, conn, anchor['id'], kind, r)
-                            imported += 1
-            if damaged: batch.rename(batch.with_suffix('.rejected'))
-            else: batch.unlink()
-        if others:          # lines of another installed handler (another settings file) wait for that handler's flush
-            with hook_cli.appending(folder / 'append.lock', wait=0.25, required=True):
-                with (folder / 'pending.jsonl').open('a+b') as stream:
-                    if stream.tell():
-                        stream.seek(-1, os.SEEK_END)
-                        if stream.read(1) != b'\n': stream.write(b'\n')
-                    stream.writelines(others)
+                            done = _import_line(ledger, conn, line, key, mine, known, held)
+                            if done is None: damaged = True
+                            else: imported += done
+                    offset += sum(len(line) for line in lines)
+                    # held lines go back before the side file moves past them; a death in between puts them back twice, and the
+                    # other handler's dedup by spool_id keeps one event
+                    _put_back(folder, held)
+                    _write_side(batch, offset, damaged)
+            if damaged:
+                batch.rename(batch.with_suffix('.rejected'))
+                _side(batch).replace(batch.with_suffix('.done.rejected'))
+            else:
+                batch.unlink()
+                _side(batch).unlink(missing_ok=True)
     return imported

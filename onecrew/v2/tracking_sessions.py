@@ -38,6 +38,7 @@ READ_TOOLS = ('Read', 'Grep', 'Glob', 'LS', 'WebFetch', 'WebSearch', 'NotebookRe
 EDIT_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 SHELL_TOOLS = ('Bash', 'PowerShell')
 WINDOWS = (('1h', '1 giờ', 3600), ('6h', '6 giờ', 6 * 3600), ('all', 'Cả khung', None))
+LANE_CAP = 12       # SONAP: sub-agent lanes drawn at most; the others share one lane "Agent con khác (n)" (the step list below keeps every lane)
 
 
 def _key(session):
@@ -211,7 +212,19 @@ def lanes_svg(rows, window=None):
     t1 = max(times)
     t0 = max(min(times), t1 - window) if window else min(times)
     if t1 - t0 < 60: t0, t1 = t0 - 30, t1 + 30
-    lanes = sorted({lane_of(r) for r in rows}, key=_lane_order)
+    groups = defaultdict(list)       # SONAP: lane_of once per row (it redacts), rows kept in their order
+    for r in rows: groups[lane_of(r)].append(r)
+    lanes = sorted(groups, key=_lane_order)
+    fixed = (tracking_text.t('Phiên chính'), tracking_text.t('Lệnh nền'))
+    agents = [lane for lane in lanes if lane not in fixed]
+    if len(agents) > LANE_CAP:       # the LANE_CAP sub-agents with most steps keep a lane; the rest share one, after them
+        kept = set(sorted(agents, key=lambda lane: (-len(groups[lane]), _lane_order(lane)))[:LANE_CAP])
+        merged = [lane for lane in agents if lane not in kept]
+        other = tracking_text.t('Agent con khác ({n})').format(n=len(merged))
+        taken = {id(r) for lane in merged for r in groups[lane]}
+        groups[other] = [r for r in rows if id(r) in taken]
+        lanes = ([lane for lane in lanes if lane == fixed[0] or lane in kept] + [other]
+                 + [lane for lane in lanes if lane == fixed[1]])
     W, L0, R, top, lane_h = 1000, 170, 16, 26, 34
     H = top + lane_h * len(lanes) + 8
     x = lambda t: L0 + (t - t0) / (t1 - t0) * (W - L0 - R)
@@ -228,8 +241,7 @@ def lanes_svg(rows, window=None):
         y = top + i * lane_h + lane_h / 2
         g.append(f'<g class="lane-g"><rect class="lane-band" x="{L0 - 4}" y="{y - 11}" width="{W - L0 - R + 8}" height="22" rx="4"/>'
                  f'<text class="lname" x="4" y="{y + 4}">{escape(lane[:24] + ("…" if len(lane) > 24 else ""))}</text>')
-        for r in rows:
-            if lane_of(r) != lane: continue
+        for r in groups[lane]:
             t = _ms(r['time'])
             if t is None or t < t0: continue
             err = r.get('hook') == 'PostToolUseFailure'
