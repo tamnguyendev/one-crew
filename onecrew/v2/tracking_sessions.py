@@ -9,6 +9,7 @@ sessions. Without any observed session every frame stays and says "chưa quan s�
 """
 import datetime as dt
 import hashlib
+import heapq
 import json
 import re
 from collections import Counter, defaultdict
@@ -214,17 +215,18 @@ def lanes_svg(rows, window=None):
     if t1 - t0 < 60: t0, t1 = t0 - 30, t1 + 30
     groups = defaultdict(list)       # SONAP: lane_of once per row (it redacts), rows kept in their order
     for r in rows: groups[lane_of(r)].append(r)
-    lanes = sorted(groups, key=_lane_order)
     fixed = (tracking_text.t('Phiên chính'), tracking_text.t('Lệnh nền'))
-    agents = [lane for lane in lanes if lane not in fixed]
-    if len(agents) > LANE_CAP:       # the LANE_CAP sub-agents with most steps keep a lane; the rest share one, after them
-        kept = set(sorted(agents, key=lambda lane: (-len(groups[lane]), _lane_order(lane)))[:LANE_CAP])
-        merged = [lane for lane in agents if lane not in kept]
+    agents = [lane for lane in groups if lane not in fixed]
+    if len(agents) > LANE_CAP:       # the LANE_CAP sub-agents with most steps keep a lane (O(A log cap), no full sort); the rest share one, after them
+        kept = heapq.nsmallest(LANE_CAP, agents, key=lambda lane: (-len(groups[lane]), _lane_order(lane)))
+        chosen = set(kept)
+        merged = [lane for lane in agents if lane not in chosen]
         other = tracking_text.t('Agent con khác ({n})').format(n=len(merged))
         taken = {id(r) for lane in merged for r in groups[lane]}
         groups[other] = [r for r in rows if id(r) in taken]
-        lanes = ([lane for lane in lanes if lane == fixed[0] or lane in kept] + [other]
-                 + [lane for lane in lanes if lane == fixed[1]])
+        lanes = ([fixed[0]] if fixed[0] in groups else []) + sorted(kept, key=_lane_order) + [other] + ([fixed[1]] if fixed[1] in groups else [])
+    else:                            # at most LANE_CAP + 2 lanes: sorting them is cheap
+        lanes = sorted(groups, key=_lane_order)
     W, L0, R, top, lane_h = 1000, 170, 16, 26, 34
     H = top + lane_h * len(lanes) + 8
     x = lambda t: L0 + (t - t0) / (t1 - t0) * (W - L0 - R)

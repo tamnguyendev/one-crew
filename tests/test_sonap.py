@@ -215,6 +215,19 @@ class SoNap(unittest.TestCase):
         self.assertEqual(sum(1 for n in names if n.startswith('Agent con · ')), cap)
         self.assertIn(f'Agent con khác ({3000 - cap})', names)
 
+    # C: 40 sub-agents with tied step counts keep the same 12 lanes, in the same order, as the full sort did (most steps, then name)
+    def test_lanes_cap_keeps_same_choice(self):
+        cap = tracking_sessions.LANE_CAP
+        counts = {f'agent-{k:02d}': (k * 7) % 5 + 1 for k in range(40)}
+        rows, i = [row(0)], 1
+        for agent in sorted(counts, reverse=True):            # rows arrive in reverse name order: the choice must not follow arrival
+            for _ in range(counts[agent]):
+                rows.append(row(i, agent)); i += 1
+        background = row(i); background['observation'] = 'background_shell'; rows.append(background)
+        kept = sorted(sorted(counts, key=lambda a: (-counts[a], a))[:cap])
+        expected = ['Phiên chính'] + [f'Agent con · {a}' for a in kept] + [f'Agent con khác ({40 - cap})', 'Lệnh nền']
+        self.assertEqual(lane_names(tracking_sessions.lanes_svg(rows)), expected)
+
     # C: a session with two lanes draws the main session and its one sub-agent, in that order, with their labels
     def test_sessions_page_small_unchanged(self):
         self.propose('PAGE')
