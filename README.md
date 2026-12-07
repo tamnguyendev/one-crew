@@ -117,7 +117,7 @@ The ledger and dashboard are local. Model-backed work still uses the provider an
 | Area | Status |
 |---|---|
 | Contracts, wiki/context, verification, findings, diagnostics, and tracking UI | Included in the **dev38 beta** described here. |
-| Standing plans and delegation reminders, three roles, session hand-over summaries, a fixed address for the tracking page, sub-task role labels and short names | **Included since 2.5.0.dev34.** See [What's new in 2.5.0.dev34](#whats-new-in-250dev34), the [changelog](docs/CHANGELOG.md) and [current limitations](#current-limitations). |
+| Standing plans and delegation reminders, three roles, session hand-over summaries, a fixed address for the tracking page, sub-task role labels and short names | **Included since 2.5.0.dev34.** See [What's new in 2.5.0.dev34](#whats-new-in-250dev34), the [changelog](docs/CHANGELOG.en.md) and [current limitations](#current-limitations). |
 | Reading multiple repositories in one task (MR-R) | **Separate experimental release:** [dev28-mrr.4](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev28-mrr.4). Read-only source use, not arbitrary multi-repo editing; its release notes report no real-model trial. |
 | Claude Code plugin (CP-1) | Separate from the Python wheel. Do not assume installing this release installs a marketplace plugin. |
 | Background-work tracking, one review per request, shared-resource leases, skill delivery | **Included in dev31.** Optional hook events (`hook install --print --background`) let the dashboard show subagents and background commands the host reports; a check request is reviewed and charged once; heavy resources you declare are held across sessions, plans, and ledgers on the machine; an approved, pinned skill can be delivered to a native worker. `onecrew track background` lists the observed subagents and background commands (read-only). Known limits: the [dev31 release notes](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev31), issues [#55](https://github.com/tamnguyendev/one-crew/issues/55), [#32](https://github.com/tamnguyendev/one-crew/issues/32). Roadmap work parked on 2026-11-23 (closed as not planned): [#36](https://github.com/tamnguyendev/one-crew/issues/36), [#41](https://github.com/tamnguyendev/one-crew/issues/41). |
@@ -175,7 +175,7 @@ A contract may set `"standing": true` for a long-running coordinator session. A 
 
 `onecrew init --remind on` adds a separate PreToolUse entry, `hook remind`. Under a standing plan, it records a `reminded` line when a delegation (Agent, Task, SendMessage, start_session, send_message) lacks an item of the owner's template `<state-root>/plans/mau-giao-viec.md`. It also tells Claude which items are missing. It only reminds and never blocks, and the reminder arrives after the tool has run. `init --remind off` removes the entry. `init --remind on` writes the template when it is missing, one item per line as `- name: keyword, keyword`; matching is by keyword only, so it shows that a heading is present, not that what follows is right.
 
-The owner's way out is `onecrew owner enforce <plan> --mode log`. Deleting the project's hook block is not a way out: the user-scope hook still finds the plan through its copy in the state root. Details (Vietnamese): [docs/BAT-DAU-LAI.vi.md](docs/BAT-DAU-LAI.vi.md), section 8.
+The owner's way out is `onecrew owner enforce <plan> --mode log`. Deleting the project's hook block is not a way out: the user-scope hook still finds the plan through its copy in the state root. Details: [docs/RESUMING-WORK.en.md](docs/RESUMING-WORK.en.md), section 8.
 
 ### A fixed address for the tracking page
 
@@ -199,15 +199,15 @@ A ledger may choose its own port in a `tracking.json` file placed directly in th
 - `"phien_claude_thu_muc": [...]` lists the Claude transcript folders the page may read for session names, hand-over details and the `BƯỚC: …` lines agents write before a step. Those lines are shown as unverified and count for nothing. No folder is read unless listed; text is masked by pattern, which is not a guarantee.
 - Without `--so` and these keys the page is unchanged.
 
-Details (Vietnamese): [docs/trang-gop.vi.md](docs/trang-gop.vi.md).
+Details: [docs/multi-ledger-dashboard.en.md](docs/multi-ledger-dashboard.en.md).
 
 ### Three roles: owner, exchange session, coordinator
 
-The "3 vai" model separates talking with the owner from coordinating the work. Under a standing plan, words the owner types straight into the coordinator session get a reminder to log them and tell the exchange session; it never blocks, and its `reminded` line (rule `owner_prompt`) does not contain the typed words. The reminder comes from the `hook prompt` entry that `onecrew init` already writes (no `--remind on` needed). Text that starts with an app wrapper (another session's message, a system notice) is not reminded. Edit the reminder text in `<state-root>/plans/mau-loi-chu.md`; an empty file turns it off. The older budget keyword reminder (`prompt_keywords`) now follows the same source rule on every plan, standing or not. Role templates (Vietnamese and English) are in [docs/vai3/](docs/vai3/); details in [docs/GETTING-STARTED.en.md](docs/GETTING-STARTED.en.md) and section 9 of [docs/BAT-DAU-LAI.vi.md](docs/BAT-DAU-LAI.vi.md).
+The "3 vai" model separates talking with the owner from coordinating the work. Under a standing plan, words the owner types straight into the coordinator session get a reminder to log them and tell the exchange session; it never blocks, and its `reminded` line (rule `owner_prompt`) does not contain the typed words. The reminder comes from the `hook prompt` entry that `onecrew init` already writes (no `--remind on` needed). Text that starts with an app wrapper (another session's message, a system notice) is not reminded. Edit the reminder text in `<state-root>/plans/mau-loi-chu.md`; an empty file turns it off. The older budget keyword reminder (`prompt_keywords`) now follows the same source rule on every plan, standing or not. See the [English role templates](docs/guides/README.en.md#session-roles) or the [project templates](docs/vai3/); details in [docs/GETTING-STARTED.en.md](docs/GETTING-STARTED.en.md) and section 9 of [docs/RESUMING-WORK.en.md](docs/RESUMING-WORK.en.md).
 
 ### Role labels and short names for sub-tasks
 
-A sub-task of an internal plan may carry a role label (`"role": "backend"`) and a short name for people (`"title"`, one line, at most 80 characters). Both are for display on the tracking page and change nothing about how the sub-task is run or checked. The page shows them in a "Danh sách task" block with status words and a one-line summary taken from ledger figures only; each row opens on the whole goal. Without `"title"`, the page names the sub-task itself: the short opening of its goal when that is readable, otherwise a name built from its work that starts with the action (folder read, number of files, file written). The task detail's table of sub-tasks uses the same names. An optional role table (`roles` in the file given to `onecrew engine revise`) only reports sub-tasks that write outside their role's area; it never blocks. See [docs/nhan-vai.vi.md](docs/nhan-vai.vi.md) (Vietnamese).
+A sub-task of an internal plan may carry a role label (`"role": "backend"`) and a short name for people (`"title"`, one line, at most 80 characters). Both are for display on the tracking page and change nothing about how the sub-task is run or checked. The page shows them in a "Danh sách task" block with status words and a one-line summary taken from ledger figures only; each row opens on the whole goal. Without `"title"`, the page names the sub-task itself: the short opening of its goal when that is readable, otherwise a name built from its work that starts with the action (folder read, number of files, file written). The task detail's table of sub-tasks uses the same names. An optional role table (`roles` in the file given to `onecrew engine revise`) only reports sub-tasks that write outside their role's area; it never blocks. See [docs/subtask-role-labels.en.md](docs/subtask-role-labels.en.md).
 
 ### Session observation (optional)
 
@@ -215,7 +215,7 @@ A sub-task of an internal plan may carry a role label (`"role": "backend"`) and 
 
 ### Closing old plans
 
-`onecrew owner close <plan> --reference "…"` (an owner command; `--dry-run` writes nothing) closes a proposed, approved or stopped plan without deleting anything, and the hooks stop holding the repository to it. See [docs/dong-viec.vi.md](docs/dong-viec.vi.md) (Vietnamese).
+`onecrew owner close <plan> --reference "…"` (an owner command; `--dry-run` writes nothing) closes a proposed, approved or stopped plan without deleting anything, and the hooks stop holding the repository to it. See [docs/closing-tasks.en.md](docs/closing-tasks.en.md).
 
 ## Current limitations
 
@@ -226,18 +226,19 @@ A sub-task of an internal plan may carry a role label (`"role": "backend"`) and 
 - **Budgets depend on the execution path.** Contract `max_calls` applies to calls managed by OneCrew; it does not meter every call made by a Claude Code session under hooks.
 - **Checks have a cost.** Repository snapshots and environment checks can be expensive on large trees. This beta does not guarantee shorter development time or complete test coverage.
 - **Provider validation is limited.** Mechanical checks and fixtures do not prove a real-provider workflow. Check the evidence for the release and adapter you use.
-- **Language coverage is incomplete.** This README and the getting-started guide are in English. The tracking pages open in English; the "English · Tiếng Việt" switch at the top of each page changes the language and the browser remembers it, and `lang=en` or `lang=vi` in the address always wins. What people or other programs wrote (task titles, goals, your questions, checker output, reviewer text) is shown as written, and the command line stays Vietnamese. Setting `ONECREW_LANG=en` does not translate the whole product, and many release notes and detailed guides remain Vietnamese.
+- **Language coverage is incomplete.** This README and the getting-started guide are in English. The tracking pages open in English; the "English · Tiếng Việt" switch at the top of each page changes the language and the browser remembers it, and `lang=en` or `lang=vi` in the address always wins. What people or other programs wrote (task titles, goals, your questions, checker output, reviewer text) is shown as written, and the command line stays Vietnamese. Setting `ONECREW_LANG=en` does not translate the whole product.
 
-The [known-issues list](docs/obs2/su-dung/LOI-DA-BIET.vi.md) contains additional version-specific details (Vietnamese).
+The [known-issues list](docs/obs2/user-guide/KNOWN-ISSUES.en.md) contains additional version-specific details.
 
 ## Documentation
 
+- [Current architecture](docs/architecture/README.en.md) · [Development roadmap](docs/roadmap/README.en.md) · [Full documentation index](docs/README.md)
 - [Getting started](docs/GETTING-STARTED.en.md) — installation, first task, troubleshooting, upgrades, and removal.
-- [Changelog](docs/CHANGELOG.md) — release history.
+- [Changelog](docs/CHANGELOG.en.md) — release history.
 - [English first-task template](examples/hello-onecrew.template.json) — schema-v2 sample with a content check; fill its provenance before proposing it.
-- [Core and package boundaries](docs/v2-core.vi.md) — detailed reference, Vietnamese.
-- [Tracking guide](docs/obs2/su-dung/DANH-SACH-CONG-VIEC.vi.md) — detailed UI guide, Vietnamese, written for dev28; the page layout changed in dev33.
-- [Historical architecture](docs/LICH-SU.vi.md) — earlier v1 workflows. Checkout-only `job`/`work`/`delivery` commands are not the installed v2 quickstart.
+- [Core and package boundaries](docs/v2-core.en.md) — detailed reference.
+- [Tracking guide](docs/obs2/user-guide/TASK-LIST.en.md) — detailed UI guide, written for dev28; the page layout changed in dev33.
+- [Historical architecture](docs/HISTORY.en.md) — earlier v1 workflows. Checkout-only `job`/`work`/`delivery` commands are not the installed v2 quickstart.
 
 ## Feedback and contributions
 

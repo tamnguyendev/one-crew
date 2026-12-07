@@ -1,0 +1,56 @@
+Outcome: COMPLETE
+Reason: all milestones passed
+Outstanding work: none
+Action required from you: none
+
+REPORT: job10-fix-open-link — revision 2/2, status accepted, size S
+Title: «Job 10 (CTS): fix the ‘Open on this phone’ button, which crashes while looking up ScaffoldMessenger,
+  build 1.0.15 and install it on the Samsung phone»
+Project: d:\onecrewruns\cts-port\app\flutter_vimes
+
+1. Output status
+  O1 MET [M1=pass M2=pass] «tapping 'Open on this phone' calls the launcher with registrationUrl even when
+      no ScaffoldMessenger exists above the dialog; on failure the message 'Could not open the browser. Scan the QR code with another phone.' is shown in the dialog (or via the messenger when one exists), never crashing»
+  O2 MET [M1=pass] «a widget test pumps the button WITHOUT a ScaffoldMessenger (no MaterialApp/Scaffold
+      ancestor) and asserts the stubbed launcher is called once with the exact Uri; the job-7 tests still
+      pass; flutter analyze has 0 errors; version 1.0.15+159»
+  O3 MET [M2=pass] «the registration URL still never reaches print, logs, Text, tooltip, SnackBar or exception
+      messages»
+  O4 MET [M3=pass] «the Samsung runs versionName 1.0.15 as a DEBUG build (owner: debug for trials, release
+      only when everything is done), verified by adb dumpsys through the check script with the debug flag; APK
+      path and SHA256 in the report»
+
+2. Milestones and verdicts
+  M1 pass · by command · a02cd52 · repairs 0/1 · «flutter analyze (0 errors) and all test/features/signature tests
+      pass on the clean worktree at HEAD»
+  M2 pass · by reviewer · a02cd52 · repairs 0/1 · «an independent reviewer confirms the launch no longer depends
+      on a ScaffoldMessenger, the new test really lacks one, and the URL is not leaked»
+  M3 pass · by command · a02cd52 · repairs 0/1 · «the device runs debug 1.0.15 (adb dumpsys: versionName=1.0.15,
+      DEBUGGABLE)»
+
+3. Time spent against budget
+  29 minutes elapsed (from 2026-10-19 00:54 to 2026-10-19 01:23, local time) / budget: 150 minutes
+  Command count: unknown
+
+4. Blocked actions
+  awaiting verification: 7 · out of scope: 2 · other: 1
+  out of scope: «createState is not in the owned scope. Plan job10-fix-open-link revision 1: you may change
+      lib/features/signature/presentation/patient_cert_registration_dialog.dart, test/features/signature,
+      pubspec.yaml, build. To change this list, ask the owner: write the new revision and run `onecrew plan
+      amend job10-fix-open-link --file <revised plan.json> --reason "<why>" --author claude`; the owner
+      approves »
+  out of scope: «The command writes to "@; git log --oneline -1 $py=", a path the hook cannot resolve; write
+      to a literal path inside the owned scope.»
+
+5. Questions
+  owner question allowance used: 0/1
+  no questions
+
+6. Activity outside enforcement
+  1 commit between 2026-10-19 00:55 → 2026-10-19 01:23; 1 matched a receipt
+  no suspect commits
+
+7. Deferred items
+  should-have items without a passing milestone: none
+  attention limit exceeded: 0 times
+  open unknowns: none
