@@ -73,7 +73,7 @@ class UserHookLifecycle(UserHookBase):
         entry = next(e for e in data['hooks']['PreToolUse'] if any(h.get('args') for h in e['hooks']))
         self.assertEqual(set(entry['matcher'].split('|')), {'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell'})
         self.assertEqual((data['theme'], data['permissions'], data['hooks']['Stop']),
-                         (SEED['theme'], dict(SEED['permissions'], deny=hook_cli.OBSERVATION_DENY_RULES), SEED['hooks']['Stop']))
+                         (SEED['theme'], dict(SEED['permissions'], deny=hook_cli.user_deny_rules(self.settings.resolve())), SEED['hooks']['Stop']))
         self.assertIn(SEED['hooks']['PreToolUse'][0], data['hooks']['PreToolUse'])
         self.assertEqual(set(data['hooks']), {'PreToolUse', 'Stop'})                 # no Stop / SessionStart / UserPromptSubmit of ours
 
