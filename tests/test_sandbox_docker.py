@@ -461,7 +461,10 @@ class SandboxDocker(unittest.TestCase):
                 f'print({MODULE!r} in sys.modules)\n')
         env = {'PATH': os.path.dirname(sys.executable)}       # the case's own small environment, not the process's: what Python needs
         if os.name == 'nt':     # Windows needs these two to start Python and its shell libraries (without SYSTEMDRIVE they write caches
-            env['SYSTEMROOT'] = os.environ.get('SYSTEMROOT', 'C:\\Windows')       # under a literal %SystemDrive% folder in the cwd)
+            import ctypes       # under a literal %SystemDrive% folder in the cwd); the Windows folder comes from the system, not os.environ
+            buf = ctypes.create_unicode_buffer(260)
+            size = ctypes.windll.kernel32.GetWindowsDirectoryW(buf, 260)
+            env['SYSTEMROOT'] = buf.value if 0 < size < 260 else r'C:\Windows'
             env['SYSTEMDRIVE'] = os.path.splitdrive(env['SYSTEMROOT'])[0] or 'C:'
         done = subprocess.run([sys.executable, '-I', '-c', code, str(ROOT)], capture_output=True, text=True, cwd=str(self.tmp), timeout=300,
                               env=env)

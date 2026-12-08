@@ -556,7 +556,7 @@ class DockerSession:
             found = {}
         for kind, _, removal in self.LISTINGS:      # containers first: a volume or network in use cannot be removed
             if found.get(kind):
-                try:
+                try:            # the IDs come only from the `--filter label=<run label>` listing in labelled()
                     b.write(self.runner, removal + found[kind])
                 except SandboxDockerError as error:
                     problems.append(str(error))
