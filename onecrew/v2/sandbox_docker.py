@@ -4,9 +4,10 @@ stop / wait).
 
 Isolation (decision D2): images by ID only; every container runs with --cap-drop ALL, no-new-privileges, a non-root --user (the server
 user's uid, refused when 0), memory and pids limits and the label onecrew.sbx=<run>; the lead's only network is an --internal network
-whose one way out is the allow-list proxy container; no --privileged, no docker.sock, no published port. The working folder goes to the
-server as a tar on stdin, into a folder named after the run; readonly_files go beside it, mounted :ro outside /work. close() removes by
-the run's label (containers, networks) and the run's folder, then counts what is left: anything above 0 is an error.
+whose one way out is the allow-list proxy container; no --privileged, no docker.sock, no published port. Nothing is written to the server
+host's own files: the working folder goes as a tar on stdin (docker cp) into a docker volume labelled with the run, the readonly_files into
+a second labelled volume mounted :ro outside /work. close() removes containers, networks and volumes listed by the run's label only, then
+counts what is left: anything above 0 is an error.
 
 The Claude key (decision D3) is read once from environ[TOKEN_VARIABLE] and removed from that mapping at once. It travels on the stdin of
 exactly one runner call, the start of the lead (docker exec -i): its first stdin line, which the start script reads into a shell
@@ -19,6 +20,7 @@ its failure raises SandboxDockerError.
 
 Registration (decision D1): at the end of this module, sandbox_run is loaded BY NAME and `docker` registered; only a missing sandbox_run
 itself is skipped (the base of this contract has no part A), any other import error propagates."""
+import hashlib
 import importlib
 import io
 import json
@@ -62,14 +64,21 @@ WINDOWS_RESERVED = re.compile(r'(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?')
 # sh's read takes stdin byte by byte up to the newline, so nothing after the key line is consumed.
 START_SCRIPT = (f'IFS= read -r k || exit 97; [ -n "$k" ] || exit 97; {LEAD_TOKEN_VARIABLE}=$k; unset k; '
                 f'export {LEAD_TOKEN_VARIABLE}; exec "$@"')
-EXISTS_SCRIPT = 'if [ -e "$1" ]; then echo 1; else echo 0; fi'
-# read-only commands, by their first words (or the exact sh -c script); only these are ever sent a second time, and never with stdin data
+# read-only commands, by their first words; only these are ever sent a second time, and never with stdin data (so `docker cp` here is
+# only the copy OUT of a container, `docker cp <container>:/work -`; the copy in always carries its tar as stdin data)
 READ_ONLY = (('pwd',), ('id', '-u'), ('id', '-g'), ('df',), ('docker', 'image', 'inspect'), ('docker', 'ps'), ('docker', 'network', 'ls'),
-             ('docker', 'logs'), ('tar', '-c'))
-READ_ONLY_SCRIPTS = frozenset({EXISTS_SCRIPT})
+             ('docker', 'volume', 'ls'), ('docker', 'logs'), ('docker', 'cp'))
+# what a label listing may return before it is passed to a removal (a docker ID or one of this module's names, never an option)
+LISTED = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}')
 # never sent in a docker run / exec / create (a second guard behind the argv this module builds)
 FORBIDDEN_RUN = re.compile(r'^(--privileged|-p|--publish|-P|--publish-all|--cap-add|--device|--pid|--ipc|--uts|--userns)(=|$)|docker\.sock'
-                           r'|^--(network|net)=?(host|container:)')
+                           r'|^--(network|net)=?(host|container:)|^(--security-opt|-v|--volume|--mount)=')
+# the same guard for the two-word form `--flag value`: these flags may only take these values
+FORBIDDEN_PAIR = {'--network': lambda v: v == 'host' or v.startswith('container:'), '--net': lambda v: v == 'host' or v.startswith('container:'),
+                  '--security-opt': lambda v: v != 'no-new-privileges',
+                  '-v': lambda v: v.startswith(('/', '.', '~')) or 'docker.sock' in v,        # named (labelled) volumes only, no host path
+                  '--volume': lambda v: True, '--mount': lambda v: True}
+LEAD_DNS = '127.0.0.1'      # the lead's embedded DNS forwards nowhere: names outside the sandbox resolve only through the proxy
 
 log_default = logging.getLogger('onecrew.sandbox_docker')
 
@@ -82,7 +91,6 @@ def read_only(argv, data=None):
     """True when argv is on the read-only list (and carries no stdin data): the only commands sent a second time after a failure."""
     if data is not None: return False
     words = tuple(str(w) for w in argv)
-    if words[:2] == ('sh', '-c'): return len(words) > 2 and words[2] in READ_ONLY_SCRIPTS
     return any(words[:len(p)] == p for p in READ_ONLY)
 
 
@@ -144,6 +152,15 @@ class DockerBackend:
         self._runner = runner
         self._log = log if log is not None else log_default.info
         self._facts = None
+        self._spent = None      # after the key was sent: (its length, its sha256), so scrub still finds it; never the text itself
+
+    def take_key(self):
+        """The key text for the ONE runner call that sends it: from here on the backend holds no key (a later launch or open refuses),
+        only its length and sha256 so that scrub() still hides it in any text."""
+        text = self._key.text()
+        self._key = None
+        self._spent = (len(text), hashlib.sha256(text.encode('utf-8')).digest())
+        return text
 
     # ---- configuration -------------------------------------------------------------------------------------------------------------
     def config_path(self):
@@ -177,6 +194,16 @@ class DockerBackend:
     def scrub(self, text):
         text = str(text)
         if self._key is not None and self._key.text(): text = text.replace(self._key.text(), '<key>')
+        if self._spent:         # the key was sent and dropped: find it by length and sha256
+            size, digest = self._spent
+            parts, i, begin = [], 0, 0
+            while i + size <= len(text):
+                if hashlib.sha256(text[i:i + size].encode('utf-8')).digest() == digest:
+                    parts += [text[begin:i], '<key>']
+                    i = begin = i + size
+                else:
+                    i += 1
+            text = ''.join(parts) + text[begin:]
         return text
 
     def say(self, text):
@@ -214,6 +241,9 @@ class DockerBackend:
                     f'(this process has {marker} set)')
         config, reason = self.load_config()
         if reason: return reason
+        if self._spent is not None:
+            return (f'the Claude key of this backend was already sent to a lead (it is used once): set {TOKEN_VARIABLE} again in your '
+                    'own PowerShell window and start a new run')
         if self._key is None or not self._key.text():
             return f'no Claude key: set {TOKEN_VARIABLE} in your own PowerShell window for this run'
         runner = self.runner(config)
@@ -228,6 +258,7 @@ class DockerBackend:
             if code != 0 or not out.strip().isdigit(): return f'the server did not give the user id (id {flag}, exit {code})'
             ids.append(int(out.strip()))
         if ids[0] == 0: return 'the server user is root (uid 0): the sandbox runs only as a non-root user of the docker group'
+        if ids[1] == 0: return 'the server user\'s group is root (gid 0): the sandbox runs only with a non-root group'
         for key in ('image_id', 'proxy_image_id'):
             code, out, err = self.call(runner, ['docker', 'image', 'inspect', '--format', '{{.Id}}', config[key]], timeout=60)
             found = out.decode('utf-8', 'replace').strip()
@@ -248,6 +279,8 @@ class DockerBackend:
         reason = self.available()       # the image IDs and the floor are checked before every open
         if reason: raise SandboxDockerError('sandbox unavailable: ' + reason)
         names = dict(readonly_files or {})
+        key = self._key.text()
+        if any(key in str(n) for n in names): raise SandboxDockerError('a readonly file name holds the key: refused')
         bad = [n for n in names if not RO_NAME.fullmatch(str(n))]
         if bad: raise self.error(f'readonly file names must match {RO_NAME.pattern}: {bad[:3]}')
         session = DockerSession(self, self._facts, Path(workdir), {str(n): Path(p) for n, p in names.items()})
@@ -299,7 +332,9 @@ def check_run(argv, target, scrub=str):
     """Refuse a docker run/exec argv whose docker options (the words before `target`, the image or the container) would weaken the
     isolation: a guard behind the argv built below; the command run inside the container is not docker's and is not checked."""
     words = list(map(str, argv))
-    bad = [w for w in words[:words.index(target)] if FORBIDDEN_RUN.search(w)]
+    options = words[:words.index(target)]
+    bad = [w for w in options if FORBIDDEN_RUN.search(w)]
+    bad += [f'{flag} {value}' for flag, value in zip(options, options[1:]) if flag in FORBIDDEN_PAIR and FORBIDDEN_PAIR[flag](value)]
     if bad: raise SandboxDockerError(scrub(f'refused docker arguments: {bad[:3]}'))
     return argv
 
@@ -327,7 +362,9 @@ def tree_files(root):
 
 
 class DockerSession:
-    """One sandbox: names onecrew-sbx-<run>-in / -out / -proxy / -lead, all labelled onecrew.sbx=<run>; server folder <home>/onecrew-sbx/<run>."""
+    """One sandbox. Everything it puts on the server is a docker object labelled onecrew.sbx=<run>: the networks onecrew-sbx-<run>-in /
+    -out, the volumes -work / -ro, the containers -files (created, never started: it holds both volumes for docker cp in and out), -proxy
+    and -lead. No file or folder of the server host is written, so close() removes by the label only."""
 
     def __init__(self, backend, facts, workdir, readonly_files):
         self.backend, self.facts = backend, facts
@@ -335,11 +372,10 @@ class DockerSession:
         self.run = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(3)
         self.label = f'{LABEL}={self.run}'
         self.prefix = f'onecrew-sbx-{self.run}'
-        self.base = str(PurePosixPath(facts['home']) / 'onecrew-sbx')
-        self.folder = f'{self.base}/{self.run}'
         self.workdir, self.readonly_files = workdir, readonly_files
         self.network_in, self.network_out = self.prefix + '-in', self.prefix + '-out'
-        self.proxy, self.lead = self.prefix + '-proxy', self.prefix + '-lead'
+        self.volume_work, self.volume_ro = self.prefix + '-work', self.prefix + '-ro'
+        self.files, self.proxy, self.lead = self.prefix + '-files', self.prefix + '-proxy', self.prefix + '-lead'
         self.user = f'{facts["uid"]}:{facts["gid"]}'
         self.closed = False
         self.leads = []
@@ -347,23 +383,46 @@ class DockerSession:
     def ro_path(self, name):
         return f'{RO_MOUNT}/{name}'
 
-    def upload(self):
-        """The working folder (work/) and the read-only files (ro/) as one tar on stdin into the run's server folder."""
+    def tar_of(self, entries, writable):
+        """A tar for `docker cp -a - <container>:<folder>`: a "." entry for the folder itself, then (path, name) entries, all owned by the
+        server user (uid:gid), so the non-root lead can write /work; the read-only files are 0444 in 0555 folders (and mounted :ro)."""
+        uid, gid = self.facts['uid'], self.facts['gid']
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode='w', format=tarfile.PAX_FORMAT) as tar:
-            for path, name in tree_files(self.workdir):
-                tar.add(str(path), arcname='work/' + name, recursive=False)
-            for name, path in sorted(self.readonly_files.items()):
-                if not path.is_file(): raise self.backend.error(f'readonly file {name} is not a file: {path}')
-                tar.add(str(path), arcname='ro/' + name, recursive=False)
+            def put(info, source=None):
+                info.uid, info.gid, info.uname, info.gname = uid, gid, '', ''
+                if info.isdir(): info.mode = 0o755 if writable else 0o555
+                else: info.mode = (0o755 if info.mode & 0o111 else 0o644) if writable else 0o444
+                tar.addfile(info, source)
+            top = tarfile.TarInfo('.')
+            top.type = tarfile.DIRTYPE
+            put(top)
+            for path, name in entries:
+                info = tar.gettarinfo(str(path), arcname=name)
+                if info.isdir(): put(info)
+                elif info.isfile():
+                    with open(path, 'rb') as source: put(info, source)
         return buf.getvalue()
+
+    def upload(self):
+        """(tar of the working folder, tar of the read-only files) for the two docker cp calls of start()."""
+        for name, path in sorted(self.readonly_files.items()):
+            if not path.is_file(): raise self.backend.error(f'readonly file {name} is not a file: {path}')
+        return (self.tar_of(tree_files(self.workdir), writable=True),
+                self.tar_of(sorted((path, name) for name, path in self.readonly_files.items()), writable=False))
 
     def start(self):
         b, run = self.backend, self.runner
-        b.write(run, ['mkdir', '-p', '-m', '700', self.base])
-        b.write(run, ['mkdir', '-m', '700', self.folder])
-        b.write(run, ['mkdir', '-p', self.folder + '/work', self.folder + '/ro'])
-        b.write(run, ['tar', '-x', '--no-same-owner', '-C', self.folder], data=self.upload())     # ro/ is read-only by its :ro mount
+        work, ro = self.upload()
+        for volume in (self.volume_work, self.volume_ro):
+            b.write(run, ['docker', 'volume', 'create', '--label', self.label, volume])
+        b.write(run, check_run(['docker', 'create', '--name', self.files, '--label', self.label, '--network', 'none', '--read-only',
+                                '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', self.user,
+                                '--memory', '64m', '--memory-swap', '64m', '--pids-limit', '16',
+                                '-v', f'{self.volume_work}:{WORK_MOUNT}', '-v', f'{self.volume_ro}:{RO_MOUNT}',
+                                self.config['image_id'], 'true'], self.config['image_id']))
+        b.write(run, ['docker', 'cp', '-a', '-', f'{self.files}:{WORK_MOUNT}'], data=work)
+        b.write(run, ['docker', 'cp', '-a', '-', f'{self.files}:{RO_MOUNT}'], data=ro)
         b.write(run, ['docker', 'network', 'create', '--internal', '--label', self.label,
                       '-o', 'com.docker.network.bridge.inhibit_ipv4=true', self.network_in])
         b.write(run, ['docker', 'network', 'create', '--label', self.label, self.network_out])
@@ -377,10 +436,11 @@ class DockerSession:
         env = [y for v in PROXY_ENV for y in ('-e', f'{v}={PROXY_URL}')] + ['-e', f'NO_PROXY={NO_PROXY}', '-e', f'no_proxy={NO_PROXY}',
                                                                              '-e', f'HOME={assets.LEAD_USER_HOME}']
         b.write(run, check_run(['docker', 'run', '-d', '--init', '--name', self.lead, '--label', self.label, '--network', self.network_in,
+                                '--dns', LEAD_DNS,
                                 '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', self.user,
                                 '--memory', self.config['memory'], '--memory-swap', self.config['memory'],
                                 '--pids-limit', str(self.config['pids']), '--tmpfs', '/tmp:rw,exec,nosuid,size=4g', *env,
-                                '-v', f'{self.folder}/work:{WORK_MOUNT}', '-v', f'{self.folder}/ro:{RO_MOUNT}:ro', '-w', WORK_MOUNT,
+                                '-v', f'{self.volume_work}:{WORK_MOUNT}', '-v', f'{self.volume_ro}:{RO_MOUNT}:ro', '-w', WORK_MOUNT,
                                 self.config['image_id'], 'sleep', 'infinity'], self.config['image_id']))
 
     def wait_proxy(self, tries=40, pause=0.5):
@@ -396,8 +456,11 @@ class DockerSession:
         if self.closed: raise b.error('the sandbox is closed')
         if self.leads: raise b.error('one lead per sandbox: stop() ends the whole lead container')
         key = b._key.text() if b._key is not None else ''
-        if not key: raise b.error(f'no Claude key ({TOKEN_VARIABLE})')
+        if not key:
+            raise b.error(f'the Claude key ({TOKEN_VARIABLE}) was already sent by this backend: it is used once' if b._spent is not None
+                          else f'no Claude key ({TOKEN_VARIABLE})')
         if '\n' in key or '\r' in key or '\0' in key: raise b.error(f'the Claude key ({TOKEN_VARIABLE}) must be one line')
+        if any(key in str(w) for w in argv): raise SandboxDockerError('the lead argv holds the key: refused')   # before any message names a word
         words = []
         for word in map(str, argv):
             unknown = [n for n in RO_REFERENCE.findall(word) if n not in self.readonly_files]
@@ -406,17 +469,21 @@ class DockerSession:
         if any(key in w for w in words): raise b.error('the lead argv holds the key: refused')
         pairs = []
         for name, value in (env or {}).items():
-            if name in AI_SESSION_MARKERS or name in (TOKEN_VARIABLE, LEAD_TOKEN_VARIABLE):
+            if name in AI_SESSION_MARKERS or name in (TOKEN_VARIABLE, LEAD_TOKEN_VARIABLE):     # dropped whole: never reaches argv
                 b.say(f'lead variable {name} left out'); continue
+            # the name and the value both go into argv (-e NAME=VALUE): either one holding the key is refused, and the message names neither
+            if key in str(name) or key in str(value): raise SandboxDockerError('a lead variable holds the key in its name or value: refused')
             if not ENV_NAME.fullmatch(str(name)): raise b.error(f'lead variable name refused: {name!r}')
-            if key in str(value): raise b.error(f'lead variable {name} holds the key: refused')
             pairs += ['-e', f'{name}={value}']
         # every check before the key leaves this process; the key then travels only as stdin of this one start, so nothing is left to remove
         command = check_run(['docker', 'exec', '-i', '-w', WORK_MOUNT, *pairs, self.lead, 'sh', '-c', START_SCRIPT, 'lead', *words],
                             self.lead, b.scrub)
+        if any(key in w for w in command): raise SandboxDockerError('the lead command holds the key: refused')
         b.say('$ ' + ' '.join(shlex.quote(w) for w in command[:12]) + (' ...' if len(command) > 12 else '') + ' (key on stdin)')
+        data = (b.take_key() + '\n').encode('utf-8')     # single use: from here the backend holds no key, whatever this call does
+        del key
         try:
-            proc = self.runner.start(command, data=(key + '\n').encode('utf-8'))
+            proc = self.runner.start(command, data=data)
         except Exception as error:      # the runner's own failure: only its type, since its text could echo stdin
             raise b.error(f'the lead did not start: {type(error).__name__}') from None
         lead = LeadProcess(self, proc, limit_s)
@@ -424,16 +491,21 @@ class DockerSession:
         return lead
 
     def fetch(self, into):
-        """The working folder back into `into`: regular files and folders only (links, devices and unsafe names are skipped)."""
-        code, out, err = self.backend.call(self.runner, ['tar', '-c', '-C', self.folder + '/work', '.'], timeout=1800)
+        """The working folder back into `into`, read from the -work volume through the -files container (docker cp <c>:/work -, a tar
+        of work/...): regular files and folders only (links, devices, unsafe names and anything outside work/ are skipped)."""
+        code, out, err = self.backend.call(self.runner, ['docker', 'cp', f'{self.files}:{WORK_MOUNT}', '-'], timeout=1800)
         if code != 0: raise self.backend.error(f'fetch failed (exit {code}): {err[-200:]}')
         into = Path(into)
         into.mkdir(parents=True, exist_ok=True)
         real_into = os.path.realpath(into)
+        top = WORK_MOUNT.strip('/')
         skipped = []
         with tarfile.open(fileobj=io.BytesIO(out)) as tar:
             for member in tar:
                 parts = [p for p in PurePosixPath(member.name).parts if p not in ('', '.')]
+                if parts[:1] != [top] or member.name.startswith('/'):
+                    skipped.append(member.name); continue
+                parts = parts[1:]
                 if not parts: continue
                 if (member.name.startswith('/') or '..' in parts or ':' in member.name or '\\' in member.name
                         or any(WINDOWS_RESERVED.fullmatch(p) or p.endswith(('.', ' ')) for p in parts)):
@@ -452,42 +524,47 @@ class DockerSession:
                     skipped.append(member.name)
         if skipped: self.backend.say(f'fetch skipped {len(skipped)} entries that are not regular files: {skipped[:5]}')
 
+    LISTINGS = (('containers', ['docker', 'ps', '-aq', '--filter'], ['docker', 'rm', '-f']),      # no -v: no volume is removed unlisted
+                ('networks', ['docker', 'network', 'ls', '-q', '--filter'], ['docker', 'network', 'rm']),
+                ('volumes', ['docker', 'volume', 'ls', '-q', '--filter'], ['docker', 'volume', 'rm']))
+
     def labelled(self):
-        """(container IDs, network IDs, run folder present) for this run's label; raises when a listing fails."""
-        b = self.backend
-        found = []
-        for argv in (['docker', 'ps', '-aq', '--filter', f'label={self.label}'], ['docker', 'network', 'ls', '-q', '--filter', f'label={self.label}']):
-            code, out, err = b.call(self.runner, argv, timeout=120)
-            if code != 0: raise SandboxDockerError(f'cannot list {argv[1]} by label {self.label} (exit {code}): {err[-200:]}')
-            found.append(out.decode('utf-8', 'replace').split())
-        code, out, err = b.call(self.runner, ['sh', '-c', EXISTS_SCRIPT, 'sh', self.folder], timeout=60)
-        if code != 0 or out.strip() not in (b'0', b'1'): raise SandboxDockerError(f'cannot see the run folder (exit {code}): {err[-200:]}')
-        return found[0], found[1], out.strip() == b'1'
+        """{kind: [ID or name, ...]} of this run's containers, networks and volumes, each listed by `--filter label=<the run label>`
+        only; raises when a listing fails or returns something that is not an ID or a name."""
+        found = {}
+        for kind, listing, _ in self.LISTINGS:
+            code, out, err = self.backend.call(self.runner, listing + [f'label={self.label}'], timeout=120)
+            if code != 0: raise SandboxDockerError(f'cannot list {kind} by label {self.label} (exit {code}): {err[-200:]}')
+            words = out.decode('utf-8', 'replace').split()
+            if not all(LISTED.fullmatch(w) for w in words):
+                raise SandboxDockerError(f'the {kind} listing by label {self.label} returned an unexpected word')
+            found[kind] = words
+        return found
 
     def close(self):
-        """Remove the run's containers, networks and folder by its label and name, then count: 0 left, or SandboxDockerError with the
-        count. A second call after a clean close does nothing."""
+        """Remove the run's containers, then networks, then volumes: each removal gets only what the listing by the run label returned
+        (nothing on the server is removed by a path or a name of its own). Then count all three again: 0 left, or SandboxDockerError
+        with the counts. A second call after a clean close does nothing."""
         if self.closed: return
         b = self.backend
         for lead in self.leads: lead.end_local()
-        problems, folder = [], True         # a failed listing still removes the run folder (rm -rf of a missing folder is fine)
+        problems = []
         try:
-            containers, networks, folder = self.labelled()
-            if containers: b.write(self.runner, ['docker', 'rm', '-fv', *containers])
-            if networks: b.write(self.runner, ['docker', 'network', 'rm', *networks])
+            found = self.labelled()
         except SandboxDockerError as error:
             problems.append(str(error))
-        if folder:      # the lead may leave read-only folders (a module cache): make them writable for their owner, then remove
-            for argv in (['chmod', '-R', 'u+w', self.folder], ['rm', '-rf', '--one-file-system', self.folder]):
+            found = {}
+        for kind, _, removal in self.LISTINGS:      # containers first: a volume or network in use cannot be removed
+            if found.get(kind):
                 try:
-                    b.write(self.runner, argv)
+                    b.write(self.runner, removal + found[kind])
                 except SandboxDockerError as error:
                     problems.append(str(error))
-        containers, networks, folder = self.labelled()
-        left = len(containers) + len(networks) + int(folder)
+        found = self.labelled()
+        left = sum(len(v) for v in found.values())
         if left:
-            raise SandboxDockerError(f'{left} item(s) with label {self.label} still on the server after close '
-                                     f'({len(containers)} containers, {len(networks)} networks, folder {int(folder)})'
+            raise SandboxDockerError(f'{left} item(s) with label {self.label} still on the server after close ('
+                                     + ', '.join(f'{len(found[kind])} {kind}' for kind, _, _ in self.LISTINGS) + ')'
                                      + (f'; {problems[0][:200]}' if problems else ''))
         self.closed = True
         b.say(f'closed {self.run}: 0 items left with label {self.label}')

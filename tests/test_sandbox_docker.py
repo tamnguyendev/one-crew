@@ -76,11 +76,11 @@ class FakeRunner:
         if w[:2] == ['docker', 'logs']: return 0, b'READY 3128 allow: api.anthropic.com pypi.org\n', b''
         if w[:2] == ['docker', 'ps']: return 0, b'' if 'containers' in self.removed else b'c1\nc2\n', b''
         if w[:3] == ['docker', 'network', 'ls']: return 0, b'' if 'networks' in self.removed else b'n1\nn2\n', b''
-        if w[:2] == ['sh', '-c']: return 0, b'0\n' if 'folder' in self.removed else b'1\n', b''
-        if w[:2] == ['tar', '-c']: return 0, self.tar, b''
+        if w[:3] == ['docker', 'volume', 'ls']: return 0, b'' if 'volumes' in self.removed else b'v1\nv2\n', b''
+        if w[:2] == ['docker', 'cp'] and data is None: return 0, self.tar, b''
         if w[:2] == ['docker', 'rm']: self.removed.add('containers')
         if w[:3] == ['docker', 'network', 'rm']: self.removed.add('networks')
-        if w[:2] == ['rm', '-rf']: self.removed.add('folder')
+        if w[:3] == ['docker', 'volume', 'rm']: self.removed.add('volumes')
         return 0, b'id\n', b''
 
     def start(self, argv, data=None):
@@ -327,10 +327,14 @@ class SandboxDocker(unittest.TestCase):
         self.assertEqual((len(work), len(ro)), (1, 1))
         target = ro[0].rsplit(':', 2)[1]
         self.assertFalse(target == '/work' or target.startswith('/work/'))
-        upload = [data for argv, data in runner.calls if argv[:2] == ['tar', '-x']]
-        names = tarfile.open(fileobj=io.BytesIO(upload[0])).getnames()
-        self.assertIn('ro/rules', names)
-        self.assertIn('work/a.txt', names)
+        copies = {argv[-1].rsplit(':', 1)[1]: data for argv, data in runner.calls if argv[:4] == ['docker', 'cp', '-a', '-']}
+        self.assertEqual(sorted(copies), ['/ro', '/work'])
+        ro_tar = tarfile.open(fileobj=io.BytesIO(copies['/ro']))
+        self.assertIn('rules', ro_tar.getnames())
+        self.assertFalse([m.name for m in ro_tar if m.isfile() and m.mode & 0o222])
+        work_tar = tarfile.open(fileobj=io.BytesIO(copies['/work']))
+        self.assertIn('a.txt', work_tar.getnames())
+        self.assertEqual({(m.uid, m.gid) for m in work_tar}, {(1500, 1500)})
         with self.assertRaises(sd.SandboxDockerError):
             session.launch(['claude', '{ro:other}'], {}, None)
         self.assertEqual(runner.starts, [])
@@ -386,10 +390,10 @@ class SandboxDocker(unittest.TestCase):
         sd = self.load()
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode='w') as tar:
-            for name, data in (('./a.txt', b'one'), ('./sub/b.txt', b'two'), ('../escape.txt', b'bad')):
+            for name, data in (('work/a.txt', b'one'), ('work/sub/b.txt', b'two'), ('work/../escape.txt', b'bad'), ('other.txt', b'bad')):
                 info = tarfile.TarInfo(name); info.size = len(data); tar.addfile(info, io.BytesIO(data))
-            link = tarfile.TarInfo('./link'); link.type, link.linkname = tarfile.SYMTYPE, '/etc/passwd'; tar.addfile(link)
-            hard = tarfile.TarInfo('./hard'); hard.type, hard.linkname = tarfile.LNKTYPE, './a.txt'; tar.addfile(hard)
+            link = tarfile.TarInfo('work/link'); link.type, link.linkname = tarfile.SYMTYPE, '/etc/passwd'; tar.addfile(link)
+            hard = tarfile.TarInfo('work/hard'); hard.type, hard.linkname = tarfile.LNKTYPE, 'work/a.txt'; tar.addfile(hard)
         runner = FakeRunner(tar=buf.getvalue())
         b, session = self.opened(sd, runner=runner)
         into = self.tmp / 'back' / 'w'
@@ -399,23 +403,30 @@ class SandboxDocker(unittest.TestCase):
         self.assertFalse(os.path.lexists(into / 'link'))
         self.assertFalse(os.path.lexists(into / 'hard'))
         self.assertFalse((self.tmp / 'back' / 'escape.txt').exists())
-        self.assertEqual(runner.argvs('tar', '-c'), [['tar', '-c', '-C', session.folder + '/work', '.']])
+        self.assertFalse((into / 'other.txt').exists())
+        self.assertEqual([a for a, d in runner.calls if a[:2] == ['docker', 'cp'] and d is None], [['docker', 'cp', session.files + ':/work', '-']])
 
     # cleanup
     def test_close_removes_by_label_and_counts(self):
-        # close(): removal by the run's label (containers, networks) and of the run's folder, then a count that must be 0;
-        # something left is an error with the count
+        # close(): containers, networks and volumes listed by the run's label only, each removal gets exactly what its listing returned,
+        # then a count of all three that must be 0; nothing is ever made or removed on the server by a path; something left is an error
         sd = self.load()
-        runner = FakeRunner()
+        empty = io.BytesIO()
+        tarfile.open(fileobj=empty, mode='w').close()
+        runner = FakeRunner(lines=[b'{}\n'], tar=empty.getvalue())
         b, session = self.opened(sd, runner=runner)
+        session.launch(['claude'], {}, None).stop()
+        session.fetch(self.tmp / 'back')
         session.close()
         label = f'label=onecrew.sbx={session.run}'
         self.assertEqual(runner.argvs('docker', 'ps'), [['docker', 'ps', '-aq', '--filter', label]] * 2)
         self.assertEqual(runner.argvs('docker', 'network', 'ls'), [['docker', 'network', 'ls', '-q', '--filter', label]] * 2)
-        self.assertEqual(runner.argvs('docker', 'rm'), [['docker', 'rm', '-fv', 'c1', 'c2']])
-        self.assertEqual(runner.argvs('docker', 'network', 'rm'), [['docker', 'network', 'rm', 'n1', 'n2']])
-        self.assertEqual(runner.argvs('rm', '-rf'), [['rm', '-rf', '--one-file-system', session.folder]])
-        self.assertTrue(session.folder.endswith('/' + session.run))
+        self.assertEqual(runner.argvs('docker', 'volume', 'ls'), [['docker', 'volume', 'ls', '-q', '--filter', label]] * 2)
+        removals = [a for a, _ in runner.calls if 'rm' in a[:3] or 'prune' in a]
+        self.assertEqual(removals, [['docker', 'rm', '-f', 'c1', 'c2'], ['docker', 'network', 'rm', 'n1', 'n2'],
+                                    ['docker', 'volume', 'rm', 'v1', 'v2']])
+        self.assertFalse([a for a, _ in runner.calls if a[0] != 'docker' and a[0] not in ('pwd', 'id', 'df')])
+        for argv in runner.argvs('docker', 'volume', 'create'): self.assertIn(f'onecrew.sbx={session.run}', after(argv, '--label'))
         stuck = FakeRunner({('docker', 'ps'): [(0, b'c9\n', b'')] * 3})
         b, session = self.opened(sd, runner=stuck)
         with self.assertRaises(sd.SandboxDockerError) as caught:
@@ -448,7 +459,10 @@ class SandboxDocker(unittest.TestCase):
         # importing onecrew.v2.cli does not load onecrew.v2.sandbox_docker: the backend is loaded on demand only
         code = ('import sys\nsys.path.insert(0, sys.argv[1])\nimport onecrew.v2.cli\n'
                 f'print({MODULE!r} in sys.modules)\n')
-        done = subprocess.run([sys.executable, '-I', '-c', code, str(ROOT)], capture_output=True, text=True, cwd=str(ROOT), timeout=300)
+        env = {'PATH': os.path.dirname(sys.executable)}       # the case's own small environment, not the process's: what Python needs
+        if os.name == 'nt': env['SYSTEMROOT'] = os.environ.get('SYSTEMROOT', 'C:\\Windows')
+        done = subprocess.run([sys.executable, '-I', '-c', code, str(ROOT)], capture_output=True, text=True, cwd=str(ROOT), timeout=300,
+                              env=env)
         self.assertEqual(done.returncode, 0, done.stderr[-600:])
         self.assertEqual(done.stdout.strip().splitlines()[-1], 'False')
 
@@ -499,14 +513,49 @@ class SandboxDocker(unittest.TestCase):
         self.assertEqual(runner3.starts, [])
 
     def test_refused_lead_variable_never_reaches_the_key(self):
-        # a refused docker option or variable name is found before the key is sent; its text holds no key
+        # a lead variable whose NAME or VALUE holds the key is refused before the key is sent; the text holds no key
         sd = self.load()
         runner = FakeRunner()
         b, session = self.opened(sd, runner=runner)
-        with self.assertRaises(sd.SandboxDockerError) as caught:
-            session.launch(['claude'], {KEY: 'x'}, None)
-        self.assertNotIn(KEY, str(caught.exception))
+        for env in ({KEY: 'x'}, {'LANG': 'a' + KEY}, {'K_' + KEY.replace('-', '_'): 'x'}):
+            if 'K_' in next(iter(env)): b._key = sd._Key(KEY.replace('-', '_'))       # a key that would make a valid variable name
+            with self.assertRaises(sd.SandboxDockerError) as caught:
+                session.launch(['claude'], env, None)
+            self.assertNotIn(b._key.text(), str(caught.exception))
+            self.assertNotIn(KEY, str(caught.exception))
+            self.assertIsNotNone(b._key)        # refused before sending: the key was not spent
+        self.assertEqual(runner.starts, [])
         self.assertFalse([data for argv, data in runner.calls if data is not None and KEY.encode() in data])
+
+    def test_key_sent_once_per_backend(self):
+        # the key is single use: after the one runner call that carries it (even a failed one) the backend holds no key; a second
+        # launch, in the same session or another one of the same backend, and a later open() refuse with a reason and send nothing
+        sd = self.load()
+        runner = FakeRunner()
+        b, first = self.opened(sd, runner=runner)
+        second = b.open(self.work, {})
+        first.launch(['claude'], {}, None)
+        self.assertIsNone(b._key)
+        self.assertNotIn(KEY, repr(vars(b)))
+        with self.assertRaises(sd.SandboxDockerError) as caught:
+            second.launch(['claude'], {}, None)
+        self.assertIn('once', str(caught.exception))
+        with self.assertRaises(sd.SandboxDockerError) as caught:
+            b.open(self.work, {})
+        self.assertIn('once', str(caught.exception))
+        self.assertIn('once', b.available() or '')
+        self.assertEqual(len(runner.starts), 1)
+        self.assertEqual(len([d for a, d in runner.calls if d is not None and KEY.encode() in d]), 1)
+        broken = FakeRunner()
+        b, session = self.opened(sd, runner=broken)
+        broken.start = lambda argv, data=None: (_ for _ in ()).throw(OSError('ssh gone'))
+        with self.assertRaises(sd.SandboxDockerError):
+            session.launch(['claude'], {}, None)
+        self.assertIsNone(b._key)
+        with self.assertRaises(sd.SandboxDockerError) as caught:
+            session.launch(['claude'], {}, None)
+        self.assertIn('once', str(caught.exception))
+        self.assertEqual(b.scrub('x' + KEY + 'y'), 'x<key>y')       # still hidden in any later text
 
     def test_stop_twice_and_close_after_failed_close(self):
         # stop() a second time sends nothing; a close() that found items left can be called again and finishes the cleanup
@@ -530,6 +579,23 @@ class SandboxDocker(unittest.TestCase):
         with self.assertRaises(sd.SandboxDockerError):
             b.open(self.work, {})
         self.assertEqual(runner.calls, [])
+
+    def test_guard_two_word_options_root_group_and_dns(self):
+        # the second guard refuses the two-word forms too (host network, other security options, host-path or extra mounts); a server user
+        # whose group is root is refused; the lead's DNS forwards nowhere and every mount is a named volume
+        sd = self.load()
+        for options in (['--network', 'host'], ['--net', 'container:x'], ['--security-opt', 'seccomp=unconfined'], ['-v', '/:/host'],
+                        ['-v', '/var/run/docker.sock:/s'], ['--mount', 'type=bind,src=/,dst=/h'], ['--security-opt=apparmor=unconfined']):
+            with self.assertRaises(sd.SandboxDockerError, msg=options):
+                sd.check_run(['docker', 'run', *options, LEAD_ID, 'true'], LEAD_ID)
+        runner = FakeRunner({('id', '-g'): [(0, b'0\n', b'')]})
+        self.assertIn('gid 0', self.backend(sd, runner=runner).available() or '')
+        runner = FakeRunner()
+        b, session = self.opened(sd, runner=runner)
+        lead = self.lead_run(runner)
+        self.assertEqual(after(lead, '--dns'), ['127.0.0.1'])
+        for argv in runner.argvs('docker', 'run') + runner.argvs('docker', 'create'):
+            for mount in after(argv, '-v'): self.assertTrue(mount.startswith(session.prefix + '-'), mount)
 
     def test_build_script_writes_and_removes_nothing(self):
         # the server build script feeds each Dockerfile to `docker build -` on stdin: outside the Dockerfile texts it makes no folder or

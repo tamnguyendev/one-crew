@@ -16,8 +16,8 @@ _BASE = 'ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd89
 # Non-root user: ids are build arguments, 0 is refused, the user gets a passwd/group line with home /tmp.
 _USER_LAYER = r'''ARG UID
 ARG GID
-RUN test "${UID:-0}" -gt 0 && test "${GID:-0}" -gt 0; \
-    echo "lead:x:${UID}:${GID}:onecrew lead:/tmp:/bin/sh" >> /etc/passwd; echo "lead:x:${GID}:" >> /etc/group
+RUN test "${UID:-0}" -gt 0 && test "${GID:-0}" -gt 0 && \
+    echo "lead:x:${UID}:${GID}:onecrew lead:/tmp:/bin/sh" >> /etc/passwd && echo "lead:x:${GID}:" >> /etc/group
 '''
 
 LEAD_DOCKERFILE = '# Lead image: pinned Claude Code, node, git, python3, curl. Runs as a non-root user given at build time.\nFROM ' + _BASE + r'''
@@ -26,12 +26,11 @@ ARG NODE_VER=v22.23.5
 ARG CLAUDE_VER=2.1.333
 RUN set -eux; export DEBIAN_FRONTEND=noninteractive; \
     apt-get update; apt-get install -y --no-install-recommends ca-certificates curl git python3 xz-utils; \
-    rm -rf /var/lib/apt/lists/*; \
-    cd /tmp; curl -fsSLO "https://nodejs.org/dist/${NODE_VER}/node-${NODE_VER}-linux-x64.tar.xz"; \
+    mkdir -p /opt/onecrew-download; cd /opt/onecrew-download; \
+    curl -fsSLO "https://nodejs.org/dist/${NODE_VER}/node-${NODE_VER}-linux-x64.tar.xz"; \
     curl -fsSL "https://nodejs.org/dist/${NODE_VER}/SHASUMS256.txt" | grep " node-${NODE_VER}-linux-x64.tar.xz\$" | sha256sum -c -; \
     tar -xJf "node-${NODE_VER}-linux-x64.tar.xz" -C /usr/local --strip-components=1 --exclude='*/CHANGELOG.md' --exclude='*/README.md'; \
-    rm -f "node-${NODE_VER}-linux-x64.tar.xz"; \
-    npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_VER}"; npm cache clean --force; rm -rf /root/.npm; \
+    npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_VER}"; \
     git config --system safe.directory '*'; \
     node --version; claude --version; git --version; python3 --version; curl --version | head -1
 ''' + _USER_LAYER + r'''USER ${UID}:${GID}
@@ -160,8 +159,7 @@ _PROXY_SHA = hashlib.sha256(PROXY_PY.encode('utf-8')).hexdigest()
 PROXY_DOCKERFILE = ('# Proxy image: python3 and the allow-list proxy only. Runs as a non-root user given at build time.\nFROM ' + _BASE + r'''
 LABEL onecrew.sbx.image=proxy
 RUN set -eux; export DEBIAN_FRONTEND=noninteractive; \
-    apt-get update; apt-get install -y --no-install-recommends python3 ca-certificates; \
-    rm -rf /var/lib/apt/lists/*
+    apt-get update; apt-get install -y --no-install-recommends python3 ca-certificates
 RUN set -eu; mkdir -p /opt/onecrew; \
     echo ''' + "'" + _PROXY_B64 + "'" + r''' | base64 -d > ''' + PROXY_PATH + r'''; \
     echo "''' + _PROXY_SHA + '  ' + PROXY_PATH + r'''" | sha256sum -c -; chmod 0644 ''' + PROXY_PATH + r'''; \
