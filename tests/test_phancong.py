@@ -31,9 +31,9 @@ from onecrew.v2 import active_plan, cli, contract as contracts, hook_cli, lint, 
 from tests import test_bonoi as bonoi       # the module, not its class: a class imported by name would be run again here
 from tests.v2_fixture import AUTHOR, DECISION, plan_json, sourced
 
-# validate(sourced(plan_json(), decisions=[DECISION])) measured on the base 430b973 (test_bonoi's PLAIN_SHA was taken on a8ae4d1 and no
-# longer matches the base, so this control pins the base's own value)
-PLAIN_SHA_BASE = 'da257f49974611b34a234a25359a04438bfb719a29f4d9389e5caec9e3ac3a4a'
+# validate(sourced(plan_json(), decisions=[DECISION])): the sample contract names the python that runs the tests, so this sha
+# depends on that python, as test_bonoi's PLAIN_SHA does; the control reuses that constant
+PLAIN_SHA_BASE = bonoi.PLAIN_SHA
 FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'phancong_stream_mau.jsonl'
 GUIDE = '# Hướng dẫn của việc\nChỉ sửa a.txt. Câu riêng của hướng dẫn: ĐỌC-KỸ-7731.\n'
 BLOCK = {'guide': GUIDE,
