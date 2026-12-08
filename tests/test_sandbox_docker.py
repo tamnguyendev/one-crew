@@ -460,8 +460,10 @@ class SandboxDocker(unittest.TestCase):
         code = ('import sys\nsys.path.insert(0, sys.argv[1])\nimport onecrew.v2.cli\n'
                 f'print({MODULE!r} in sys.modules)\n')
         env = {'PATH': os.path.dirname(sys.executable)}       # the case's own small environment, not the process's: what Python needs
-        if os.name == 'nt': env['SYSTEMROOT'] = os.environ.get('SYSTEMROOT', 'C:\\Windows')
-        done = subprocess.run([sys.executable, '-I', '-c', code, str(ROOT)], capture_output=True, text=True, cwd=str(ROOT), timeout=300,
+        if os.name == 'nt':     # Windows needs these two to start Python and its shell libraries (without SYSTEMDRIVE they write caches
+            env['SYSTEMROOT'] = os.environ.get('SYSTEMROOT', 'C:\\Windows')       # under a literal %SystemDrive% folder in the cwd)
+            env['SYSTEMDRIVE'] = os.path.splitdrive(env['SYSTEMROOT'])[0] or 'C:'
+        done = subprocess.run([sys.executable, '-I', '-c', code, str(ROOT)], capture_output=True, text=True, cwd=str(self.tmp), timeout=300,
                               env=env)
         self.assertEqual(done.returncode, 0, done.stderr[-600:])
         self.assertEqual(done.stdout.strip().splitlines()[-1], 'False')
