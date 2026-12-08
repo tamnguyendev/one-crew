@@ -3,6 +3,8 @@
 Holds the lead image Dockerfile, the proxy image Dockerfile, the allow-list proxy code and a POSIX sh script that builds both images
 on the server. The texts are adapted from the accepted THUSBX measurement; they name no machine and no path of any machine.
 This module only provides text. It never runs docker or ssh."""
+import base64
+import hashlib
 
 PROXY_PATH = '/opt/onecrew/proxy.py'   # where proxy.py lives inside the proxy image
 PROXY_PORT = 3128
@@ -35,15 +37,6 @@ RUN set -eux; export DEBIAN_FRONTEND=noninteractive; \
 ''' + _USER_LAYER + r'''USER ${UID}:${GID}
 ENV DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 HOME=/tmp
 WORKDIR /work
-'''
-
-PROXY_DOCKERFILE = '# Proxy image: python3 and the allow-list proxy only. Runs as a non-root user given at build time.\nFROM ' + _BASE + r'''
-LABEL onecrew.sbx.image=proxy
-RUN set -eux; export DEBIAN_FRONTEND=noninteractive; \
-    apt-get update; apt-get install -y --no-install-recommends python3 ca-certificates; \
-    rm -rf /var/lib/apt/lists/*
-COPY proxy.py /opt/onecrew/proxy.py
-''' + _USER_LAYER + r'''USER ${UID}:${GID}
 '''
 
 PROXY_PY = r'''# Allow-list CONNECT proxy. Python standard library only.
@@ -159,13 +152,30 @@ if __name__ == '__main__':
     asyncio.run(main())
 '''
 
+# proxy.py goes INSIDE the proxy Dockerfile (base64 text, checked by its sha256), so the image needs no build context: the build script
+# feeds each Dockerfile to `docker build -` on stdin and writes no file and no folder on the server (nothing to remove by path).
+_PROXY_B64 = base64.b64encode(PROXY_PY.encode('utf-8')).decode('ascii')
+_PROXY_SHA = hashlib.sha256(PROXY_PY.encode('utf-8')).hexdigest()
+
+PROXY_DOCKERFILE = ('# Proxy image: python3 and the allow-list proxy only. Runs as a non-root user given at build time.\nFROM ' + _BASE + r'''
+LABEL onecrew.sbx.image=proxy
+RUN set -eux; export DEBIAN_FRONTEND=noninteractive; \
+    apt-get update; apt-get install -y --no-install-recommends python3 ca-certificates; \
+    rm -rf /var/lib/apt/lists/*
+RUN set -eu; mkdir -p /opt/onecrew; \
+    echo ''' + "'" + _PROXY_B64 + "'" + r''' | base64 -d > ''' + PROXY_PATH + r'''; \
+    echo "''' + _PROXY_SHA + '  ' + PROXY_PATH + r'''" | sha256sum -c -; chmod 0644 ''' + PROXY_PATH + r'''; \
+    python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" ''' + PROXY_PATH + '\n' + _USER_LAYER + r'''USER ${UID}:${GID}
+''')
+
 _EOF = 'ONECREW_EOF'
 if any(_EOF in _text for _text in (LEAD_DOCKERFILE, PROXY_DOCKERFILE, PROXY_PY)):
     raise ValueError('an asset text contains the heredoc delimiter')
 
 _HEAD = r'''#!/bin/sh
 # Builds the OneCrew sandbox images (lead and proxy) as the current docker-group user. Usage: sh -s [min_free_GiB] (default 20).
-# Removes only its own temporary folder. Prints two lines: lead_image_id <id> and proxy_image_id <id>.
+# Each Dockerfile reaches `docker build -` on stdin (no build context): the script writes no file or folder, so it removes nothing.
+# Prints two lines: lead_image_id <id> and proxy_image_id <id>.
 set -eu
 if [ "$(id -u)" = 0 ]; then echo "refusing to run as root" >&2; exit 1; fi
 floor="${1:-20}"
@@ -173,13 +183,8 @@ case "$floor" in ''|*[!0-9]*) echo "floor must be a whole number of GiB" >&2; ex
 avail="$(df -B1 --output=avail "$HOME" | tail -n 1 | tr -d ' ')"
 case "$avail" in ''|*[!0-9]*) echo "cannot read free space of HOME" >&2; exit 1;; esac
 if [ "$avail" -lt $((floor * 1073741824)) ]; then echo "stop: less than $floor GiB free in HOME" >&2; exit 1; fi
-dir="$(mktemp -d)"
-trap 'rm -rf "$dir"' EXIT
-mkdir "$dir/lead" "$dir/proxy"
-'''
-
-_TAIL = r'''build_one() {
-  built="$(docker build --label onecrew.sbx.image="$1" --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" -q -f "$dir/$1/Dockerfile" "$dir/$1")"
+build_one() {
+  built="$(docker build --label onecrew.sbx.image="$1" --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" -q -)"
   id="$(docker image inspect --format '{{.Id}}' "$built")"
   case "$id" in sha256:*) ;; *) echo "unexpected image id for $1" >&2; exit 1;; esac
   rest="${id#sha256:}"
@@ -187,18 +192,18 @@ _TAIL = r'''build_one() {
   [ "${#rest}" = 64 ] || { echo "unexpected image id length for $1" >&2; exit 1; }
   RESULT="$id"
 }
-build_one lead; lead_id="$RESULT"
-build_one proxy; proxy_id="$RESULT"
-echo "lead_image_id $lead_id"
+'''
+
+_TAIL = r'''echo "lead_image_id $lead_id"
 echo "proxy_image_id $proxy_id"
 '''
 
 
-def _put(path, text):
-    return "cat > \"$dir/%s\" <<'%s'\n%s%s\n" % (path, _EOF, text, _EOF)
+def _build(name, dockerfile):
+    """One build: the Dockerfile is the heredoc on the stdin of build_one (docker build -), never a file."""
+    return "build_one %s <<'%s'\n%s%s\n%s_id=\"$RESULT\"\n" % (name, _EOF, dockerfile, _EOF, name)
 
 
 def build_script() -> str:
-    """The sh script that builds both images on the server; text only."""
-    return (_HEAD + _put('lead/Dockerfile', LEAD_DOCKERFILE) + _put('proxy/Dockerfile', PROXY_DOCKERFILE)
-            + _put('proxy/proxy.py', PROXY_PY) + _TAIL)
+    """The sh script that builds both images on the server; text only. It writes no file, so it removes nothing."""
+    return _HEAD + _build('lead', LEAD_DOCKERFILE) + _build('proxy', PROXY_DOCKERFILE) + _TAIL

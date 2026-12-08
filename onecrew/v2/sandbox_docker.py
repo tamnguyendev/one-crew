@@ -9,8 +9,9 @@ server as a tar on stdin, into a folder named after the run; readonly_files go b
 the run's label (containers, networks) and the run's folder, then counts what is left: anything above 0 is an error.
 
 The Claude key (decision D3) is read once from environ[TOKEN_VARIABLE] and removed from that mapping at once. It travels on the stdin of
-exactly one runner call, which writes it to a file on the lead container's tmpfs; the lead's start script reads that file into
-CLAUDE_CODE_OAUTH_TOKEN of the claude process and deletes it. It is never in an argv, a -e/--env, a file name, a log line or an error.
+exactly one runner call, the start of the lead (docker exec -i): its first stdin line, which the start script reads into a shell
+variable, exports as CLAUDE_CODE_OAUTH_TOKEN of the claude process and unsets, then exec's claude. It never touches a file (no key file
+on the server or in the container), and is never in an argv, a -e/--env, a file name, a log line or an error.
 available() refuses, without calling the server, inside an AI session (AI_SESSION_MARKERS) and when the key is missing.
 
 Retries live here, not in the runner: a listed read-only command that fails is sent once more; a write command is never sent twice and
@@ -41,7 +42,6 @@ CONFIG_KEYS = ('host', 'user', 'key_file', 'image_id', 'proxy_image_id', 'allow'
 LABEL = 'onecrew.sbx'
 GIB = 1024 ** 3
 LEAD_TOKEN_VARIABLE = 'CLAUDE_CODE_OAUTH_TOKEN'
-KEY_FILE_IN_CONTAINER = '/tmp/.onecrew-lead-key'       # on the lead container's tmpfs; removed by the start script before claude starts
 WORK_MOUNT, RO_MOUNT = '/work', '/ro'
 PROXY_URL = f'http://proxy:{assets.PROXY_PORT}'
 PROXY_ENV = ('HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy')
@@ -57,10 +57,11 @@ SERVER_HOME = re.compile(r'/[A-Za-z0-9_./-]*')
 RO_REFERENCE = re.compile(r'\{ro:([^{}]*)\}')
 WINDOWS_RESERVED = re.compile(r'(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?')
 
-# the start script of the lead (sh -c SCRIPT lead <argv...>): the key file becomes the claude process's variable, then is deleted
-START_SCRIPT = (f'k={KEY_FILE_IN_CONTAINER}; {LEAD_TOKEN_VARIABLE}="$(cat "$k")" || exit 97; rm -f "$k"; '
+# the start script of the lead (docker exec -i ... sh -c SCRIPT lead <argv...>): the first stdin line (the key, never a file) becomes the
+# claude process's variable, the shell's own copy is unset, and claude replaces the shell; the rest of stdin (nothing) goes to claude.
+# sh's read takes stdin byte by byte up to the newline, so nothing after the key line is consumed.
+START_SCRIPT = (f'IFS= read -r k || exit 97; [ -n "$k" ] || exit 97; {LEAD_TOKEN_VARIABLE}=$k; unset k; '
                 f'export {LEAD_TOKEN_VARIABLE}; exec "$@"')
-KEY_SCRIPT = f'umask 077 && cat > {KEY_FILE_IN_CONTAINER}'
 EXISTS_SCRIPT = 'if [ -e "$1" ]; then echo 1; else echo 0; fi'
 # read-only commands, by their first words (or the exact sh -c script); only these are ever sent a second time, and never with stdin data
 READ_ONLY = (('pwd',), ('id', '-u'), ('id', '-g'), ('df',), ('docker', 'image', 'inspect'), ('docker', 'ps'), ('docker', 'network', 'ls'),
@@ -390,12 +391,13 @@ class DockerSession:
         raise SandboxDockerError(f'the proxy {self.proxy} did not say {assets.PROXY_READY}')
 
     def launch(self, argv, env, limit_s):
-        """Start the lead in the container: the key goes on the stdin of exactly one call (into the tmpfs file), then the lead starts."""
+        """Start the lead in the container: the key goes as the first stdin line of this one call (the start), never into a file."""
         b = self.backend
         if self.closed: raise b.error('the sandbox is closed')
         if self.leads: raise b.error('one lead per sandbox: stop() ends the whole lead container')
         key = b._key.text() if b._key is not None else ''
         if not key: raise b.error(f'no Claude key ({TOKEN_VARIABLE})')
+        if '\n' in key or '\r' in key or '\0' in key: raise b.error(f'the Claude key ({TOKEN_VARIABLE}) must be one line')
         words = []
         for word in map(str, argv):
             unknown = [n for n in RO_REFERENCE.findall(word) if n not in self.readonly_files]
@@ -409,16 +411,14 @@ class DockerSession:
             if not ENV_NAME.fullmatch(str(name)): raise b.error(f'lead variable name refused: {name!r}')
             if key in str(value): raise b.error(f'lead variable {name} holds the key: refused')
             pairs += ['-e', f'{name}={value}']
-        # every check before the key leaves this process; after it, any failure removes the key file again
-        command = check_run(['docker', 'exec', '-w', WORK_MOUNT, *pairs, self.lead, 'sh', '-c', START_SCRIPT, 'lead', *words], self.lead,
-                            b.scrub)
-        b.write(self.runner, ['docker', 'exec', '-i', self.lead, 'sh', '-c', KEY_SCRIPT], data=key.encode('utf-8'))
-        b.say('$ ' + ' '.join(shlex.quote(w) for w in command[:12]) + (' ...' if len(command) > 12 else ''))
+        # every check before the key leaves this process; the key then travels only as stdin of this one start, so nothing is left to remove
+        command = check_run(['docker', 'exec', '-i', '-w', WORK_MOUNT, *pairs, self.lead, 'sh', '-c', START_SCRIPT, 'lead', *words],
+                            self.lead, b.scrub)
+        b.say('$ ' + ' '.join(shlex.quote(w) for w in command[:12]) + (' ...' if len(command) > 12 else '') + ' (key on stdin)')
         try:
-            proc = self.runner.start(command)
-        except Exception as error:
-            code, _, _ = b.call(self.runner, ['docker', 'exec', self.lead, 'rm', '-f', KEY_FILE_IN_CONTAINER], timeout=120)
-            raise b.error(f'the lead did not start: {type(error).__name__} (key file removed: {code == 0})') from None
+            proc = self.runner.start(command, data=(key + '\n').encode('utf-8'))
+        except Exception as error:      # the runner's own failure: only its type, since its text could echo stdin
+            raise b.error(f'the lead did not start: {type(error).__name__}') from None
         lead = LeadProcess(self, proc, limit_s)
         self.leads.append(lead)
         return lead

@@ -467,16 +467,36 @@ class SandboxDocker(unittest.TestCase):
         self.assertEqual(seen[1][1]['input'], b'payload')
         self.assertNotIn('stdin', seen[1][1])
 
-    def test_key_file_removed_when_lead_does_not_start(self):
-        # the key was written but the lead's start fails: the key file is removed again and the error holds no key
+    def test_key_never_in_a_file(self):
+        # the key is the first stdin line of the lead's start itself (docker exec -i), read into a variable: no call writes or removes a
+        # key file; a failed start leaves nothing behind and its error holds no key; a key of more than one line is refused before sending
         sd = self.load()
         runner = FakeRunner()
         b, session = self.opened(sd, runner=runner)
-        runner.start = lambda argv, data=None: (_ for _ in ()).throw(OSError('ssh gone ' + KEY))
+        before = len(runner.calls)
+        session.launch(['claude', '-p', 'x'], {}, None)
+        self.assertEqual(len(runner.calls), before + 1)
+        argv, data = runner.calls[-1]
+        self.assertEqual(argv[:3], ['docker', 'exec', '-i'])
+        self.assertEqual(data, (KEY + '\n').encode())
+        script = argv[argv.index('-c') + 1]
+        self.assertIn('read -r', script)
+        self.assertFalse([w for w in ('cat ', '>', 'rm ', '/tmp/') if w in script], script)
+        runner2 = FakeRunner()
+        b2, session2 = self.opened(sd, runner=runner2)
+        runner2.start = lambda argv, data=None: (_ for _ in ()).throw(OSError('ssh gone ' + KEY))
+        before = len(runner2.calls)
         with self.assertRaises(sd.SandboxDockerError) as caught:
-            session.launch(['claude'], {}, None)
+            session2.launch(['claude'], {}, None)
         self.assertNotIn(KEY, str(caught.exception))
-        self.assertEqual(runner.calls[-1][0][-3:], ['rm', '-f', sd.KEY_FILE_IN_CONTAINER])
+        self.assertEqual(len(runner2.calls), before)
+        runner3 = FakeRunner()
+        b3, session3 = self.opened(sd, runner=runner3)
+        b3._key = sd._Key(KEY + '\nsecond')
+        with self.assertRaises(sd.SandboxDockerError) as caught:
+            session3.launch(['claude'], {}, None)
+        self.assertNotIn(KEY, str(caught.exception))
+        self.assertEqual(runner3.starts, [])
 
     def test_refused_lead_variable_never_reaches_the_key(self):
         # a refused docker option or variable name is found before the key is sent; its text holds no key
@@ -510,6 +530,25 @@ class SandboxDocker(unittest.TestCase):
         with self.assertRaises(sd.SandboxDockerError):
             b.open(self.work, {})
         self.assertEqual(runner.calls, [])
+
+    def test_build_script_writes_and_removes_nothing(self):
+        # the server build script feeds each Dockerfile to `docker build -` on stdin: outside the Dockerfile texts it makes no folder or
+        # file and removes nothing by path; proxy.py is inside the proxy Dockerfile, checked by its sha256
+        import base64, hashlib, re
+        sd = self.load()
+        a = sd.assets
+        script = a.build_script()
+        outside = re.sub(r"<<'ONECREW_EOF'\n.*?\nONECREW_EOF\n", '<<HEREDOC\n', script, flags=re.S)
+        self.assertEqual(outside.count('<<HEREDOC'), 2)
+        for word in ('mktemp', 'rm ', 'trap', 'mkdir', 'cat >', '$dir', ' -f '):
+            self.assertNotIn(word, outside)
+        self.assertIn("build_one lead <<'ONECREW_EOF'\n" + a.LEAD_DOCKERFILE + 'ONECREW_EOF\n', script)
+        self.assertIn("build_one proxy <<'ONECREW_EOF'\n" + a.PROXY_DOCKERFILE + 'ONECREW_EOF\n', script)
+        self.assertIn('-q -)"', outside)
+        self.assertNotIn('COPY', a.PROXY_DOCKERFILE)
+        embedded = re.search(r"echo '([A-Za-z0-9+/=]+)' \| base64 -d", a.PROXY_DOCKERFILE).group(1)
+        self.assertEqual(base64.b64decode(embedded).decode('utf-8'), a.PROXY_PY)
+        self.assertIn(hashlib.sha256(a.PROXY_PY.encode('utf-8')).hexdigest(), a.PROXY_DOCKERFILE)
 
 
 if __name__ == '__main__':
