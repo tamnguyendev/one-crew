@@ -1073,6 +1073,9 @@ def _present_request(f):
         lines += _wrap(line)
     from . import execution
     if execution.owner_line(c): lines += _wrap(execution.owner_line(c))      # BONOI: how the work runs
+    if c.get('assignment'):                     # PHANCONG (D1): summary, view folder (written again when missing or different), sha; never the text
+        from . import assignment
+        for line in assignment.card_lines(f['state_root'], f['row']['project_id'], f['name'], f['revision'], c['assignment']): lines += _wrap(line)
     lines += _wrap('Không làm: ' + (shown['not_doing'] if shown.get('not_doing') else '; '.join(c['non_goals']) or 'không ghi'))
     if shown.get('guard'): lines += _wrap('Giữ nguyên: ' + shown['guard'])
     return lines
@@ -1231,6 +1234,105 @@ def _format_forecast(out):
     for item in out['additional']:
         lines += _wrap(f'Phát sinh {item["key"]} ({item["category"]}, {item["disposition"]}): {item["reason"]}', '', '  ')
     return lines + warnings
+
+
+# ---- PHANCONG: the final report of a sandbox run (I6) -----------------------------------------------------------------------------------
+
+ASSIGN_WORDS = {
+    'vi': {'head': 'BÁO CÁO PHÂN CÔNG: {plan} — lượt {run}', 'none': 'Chưa có lượt chạy nào trong sandbox.', 'state': 'Kết cục: {v}',
+           'done': 'lượt đã xong (mọi trợ lý con đã báo, có kết quả sau lần báo cuối)', 'stopped': 'đã dừng vì chạm trần',
+           'incomplete': 'chưa xong: luồng hết trước khi lượt xong', 'outside_scope': 'xong nhưng có tệp ngoài phạm vi',
+           'limit': 'Trần đã chạm: {v}', 'no_limit': 'Trần đã chạm: không', 'time': 'thời gian', 'usage': 'hạn mức', 'model': 'model',
+           'last': 'Lời cuối của lead: «{v}»', 'no_last': 'Lời cuối của lead: chưa có', 'cost': 'Chi phí (result cuối, cộng dồn): {v} USD; token đếm được: {t}',
+           'no_cost': 'Chi phí: luồng không có số liệu; token đếm được: {t}', 'calls': 'Số lần gọi và model theo vai:', 'no_calls': '  không có lời gọi trợ lý con nào',
+           'call': '  - {role}: {n} lần; model: {models}', 'unknown_model': 'không rõ', 'helper_note': '    mô tả: {v}',
+           'model_changed': 'Vai đổi model so với bộ ban đầu:', 'model_line': '  - {role}: {start} → {used}', 'no_model_change': 'Vai đổi model so với bộ ban đầu: không',
+           'changes': 'Thay đổi so với bộ bạn đã duyệt:', 'no_changes': 'Thay đổi so với bộ bạn đã duyệt: không',
+           'added': '  - thêm vai {name} ({source}): {reason}', 'edited': '  - sửa vai {name} ({source}): {reason}', 'removed': '  - bỏ vai {name}',
+           'guide': '  - sửa hướng dẫn CLAUDE.local.md', 'reason': 'lý do «{v}»', 'no_reason': 'không ghi lý do', 'model_to': '; model {a} → {b}', 'model_is': '; model {b}',
+           'edits': 'Các lần lead ghi tệp vai hay hướng dẫn (theo thời gian): {n}', 'edit': '  - {time} {file}',
+           'incomplete_stream': 'Danh sách từng lần đổi không đủ: luồng thiếu dòng; ảnh đầu/cuối vẫn đủ để so.',
+           'work': 'Tệp việc đổi: {v}', 'no_work': 'Tệp việc đổi: không', 'outside': 'Ngoài phạm vi (không chép vào dự án): {v}',
+           'applied': 'Đã chép các thay đổi vào dự án.', 'not_applied': 'Chưa chép vào dự án: {v}'},
+    'en': {'head': 'ASSIGNMENT REPORT: {plan} — run {run}', 'none': 'No sandbox run yet.', 'state': 'Outcome: {v}',
+           'done': 'the turn ended (every helper reported, a result came after the last report)', 'stopped': 'stopped at a limit',
+           'incomplete': 'not finished: the stream ended before the turn did', 'outside_scope': 'finished, with files outside the scope',
+           'limit': 'Limits touched: {v}', 'no_limit': 'Limits touched: none', 'time': 'time', 'usage': 'usage', 'model': 'model',
+           'last': 'The lead\'s last text: «{v}»', 'no_last': 'The lead\'s last text: none yet', 'cost': 'Cost (last result, cumulative): {v} USD; tokens counted: {t}',
+           'no_cost': 'Cost: not in the stream; tokens counted: {t}', 'calls': 'Calls and model per role:', 'no_calls': '  no helper was called',
+           'call': '  - {role}: {n} calls; model: {models}', 'unknown_model': 'unknown', 'helper_note': '    description: {v}',
+           'model_changed': 'Roles whose model differs from the start set:', 'model_line': '  - {role}: {start} → {used}',
+           'no_model_change': 'Roles whose model differs from the start set: none',
+           'changes': 'Changes against the set you approved:', 'no_changes': 'Changes against the set you approved: none',
+           'added': '  - role {name} added ({source}): {reason}', 'edited': '  - role {name} edited ({source}): {reason}', 'removed': '  - role {name} removed',
+           'guide': '  - guide CLAUDE.local.md edited', 'reason': 'reason «{v}»', 'no_reason': 'no reason written', 'model_to': '; model {a} → {b}', 'model_is': '; model {b}',
+           'edits': 'Writes of the lead to role files or the guide (in time order): {n}', 'edit': '  - {time} {file}',
+           'incomplete_stream': 'The list of single changes is incomplete: the stream lost lines; the start and end sets still compare.',
+           'work': 'Work files changed: {v}', 'no_work': 'Work files changed: none', 'outside': 'Outside the scope (not copied into the project): {v}',
+           'applied': 'The changes were copied into the project.', 'not_applied': 'Not copied into the project: {v}'}}
+
+
+def assignment_lines(done, lang='vi', plan=''):
+    """The final report of one run (sandbox_run.summary) as lines of plain text: calls and model per role (a helper named by the vai rule under
+    that name, the others under 'trợ lý chung'), roles whose model changed, limits touched, the lead's last text, the cost, and the changes
+    against the set the owner approved with their reasons."""
+    from . import assignment
+    w = ASSIGN_WORDS[lang]
+    if not done: return [w['none']]
+    fin = done['finished'] or {}
+    helper = assignment.HELPER if lang == 'vi' else assignment.HELPER_EN
+    lines = [w['head'].format(plan=plan, run=done['run']), w['state'].format(v=w.get(fin.get('state'), w['incomplete']))]
+    limits = [w.get(x['limit'], x['limit']) + f' ({x["detail"]})' for x in done['limits']]
+    lines.append(w['limit'].format(v='; '.join(limits)) if limits else w['no_limit'])
+    lines.append(w['last'].format(v=fin['last_text']) if fin.get('last_text') else w['no_last'])
+    cost = fin.get('cost_usd')
+    lines.append(w['cost'].format(v=f'{cost:.4f}', t=fin.get('tokens', 0)) if isinstance(cost, (int, float)) else w['no_cost'].format(t=fin.get('tokens', 0)))
+    lines.append(w['calls'])
+    for role in done['per_role']:
+        name = helper if role['helper'] else role['role']
+        lines.append(w['call'].format(role=name, n=role['calls'], models=', '.join(role['models']) or w['unknown_model']))
+        for text in role['descriptions'][:5]: lines.append(w['helper_note'].format(v=text))
+    if not done['per_role']: lines.append(w['no_calls'])
+    if done['model_changed']:
+        lines.append(w['model_changed'])
+        lines += [w['model_line'].format(role=m['role'], start=m['start'], used=', '.join(m['used'])) for m in done['model_changed']]
+    else: lines.append(w['no_model_change'])
+    if done['set_changes']:
+        lines.append(w['changes'])
+        for c in done['set_changes']:
+            reason = w['reason'].format(v=c['reason']) if c.get('reason') else w['no_reason']
+            line = w[c['kind']].format(name=c['name'], source=c['source'], reason=reason)
+            if c['kind'] in ('added', 'edited') and c.get('model_before') != c.get('model_after'):
+                line += w['model_to' if c['kind'] == 'edited' else 'model_is'].format(a=c.get('model_before') or '-', b=c.get('model_after') or '-')
+            lines.append(line)
+    else: lines.append(w['no_changes'])
+    lines.append(w['edits'].format(n=len(done['edits'])))
+    lines += [w['edit'].format(time=e.get('time') or e.get('at') or '', file=e['file']) for e in done['edits']]
+    if done.get('stream_complete') is False: lines.append(w['incomplete_stream'])
+    work = (fin.get('changed') or []) + (fin.get('removed') or [])
+    lines.append(w['work'].format(v=', '.join(work)) if work else w['no_work'])
+    if fin.get('outside'): lines.append(w['outside'].format(v=', '.join(fin['outside'])))
+    if fin.get('applied'): lines.append(w['applied'])
+    elif fin.get('apply_note'): lines.append(w['not_applied'].format(v=fin['apply_note']))
+    return lines
+
+
+def render_assignment(state_root, name, run=None, lang='vi', project_id=None):
+    """`onecrew sandbox report <PLAN>`: the final report of the last (or the named) run, read from the ledger only; writes nothing."""
+    from . import sandbox_run
+    bare, explicit = namespaces.parse(name)
+    keys = (explicit,) if explicit else (namespaces.LEGACY + bare, namespaces.NAMESPACED + bare)
+    found = [row for row, _ in _anchors(state_root) if row['request_key'] in keys]
+    local = [row for row in found if row['project_id'] == project_id]
+    found = local or found
+    if not found: raise LedgerError(f'No plan named {name} in {Path(state_root).resolve()}.')
+    if len(found) > 1:
+        choices = ', '.join(row['request_key'] + ' (project ' + row['project_id'][:12] + ')' for row in found)
+        raise LedgerError(f'Plan {bare} is ambiguous: choose an explicit anchor and project: {choices}.')
+    reader = _Reader(state_root, found[0]['project_id'], found[0]['project_path'])
+    with reader.transaction() as conn:
+        rows = sandbox_run.events(conn, found[0]['id']) if conn is not None else []
+    return '\n'.join(assignment_lines(sandbox_run.summary(rows, run), lang, bare)) + '\n'
 
 
 # ---- the only write: --out --------------------------------------------------------------------------------------------

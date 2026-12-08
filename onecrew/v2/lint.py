@@ -578,7 +578,14 @@ def check(ledger, raw, author=None, ack_criteria=False):
                                                'nghiệm thu. Khai owner_gate nếu muốn bản sửa nhỏ ghi sổ hay việc nội bộ duyệt gộp.'))
     return reasons, (warnings + owner_view_warnings(contract) + _command_input_warnings(ledger.project, contract)
                      + existing_test_warnings(ledger.project, contract)
-                     + _saved_baseline_warnings(ledger.project, contract))
+                     + _saved_baseline_warnings(ledger.project, contract) + assignment_warnings(raw))
+
+
+def assignment_warnings(raw):
+    """PHANCONG: a long guide and a role name that is not the name of a role are warnings (assignment.lint_warnings); nothing without the block."""
+    if not isinstance(raw, dict) or 'assignment' not in raw: return []
+    from . import assignment
+    return assignment.lint_warnings(raw)
 
 
 def notes(raw):

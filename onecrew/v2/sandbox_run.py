@@ -1,0 +1,577 @@
+"""PHANCONG part A: `onecrew sandbox run <PLAN> --backend <name>` runs ONE lead session of an approved plan with an assignment block inside a
+sandbox, through the pinned backend interface below (D18, D20). Part A ships no backend: the real one is its own contract (it only adds
+onecrew/v2/sandbox_<name>.py, which calls register_backend when it is imported). Without a usable backend the run is refused
+`sandbox_unavailable` before any process starts and before any copy is made.
+
+The run copies the project's tracked files into a folder under the state root, places the guide as CLAUDE.local.md and the roles as
+.claude/agents/<name>.md, gives the lead the general rules through --append-system-prompt-file (outside the work folder, read-only), and reads
+the lead's stream-json from outside the sandbox (D5): every write to a lead file is an assignment.changed event, every helper call an
+assignment.call and, exactly once, an assignment.call_done (status, report LENGTH, usage; never the report text, D19). The run holds the time,
+usage and model limits itself (D6: it stops the lead), ends a turn by the three-condition rule (every task_started has its task_notification, a
+result follows the last close, no owner message is pending), records the start and end role sets, and keeps CLAUDE.local.md, doi-vai.md and
+untracked role files out of the diff it brings back.
+"""
+import difflib
+import hashlib
+import importlib
+import json
+import os
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Callable, Iterator, Mapping, Optional, Protocol
+
+from ..ledger import LedgerError
+from . import assignment, authority, plan as plans
+
+LEAD_ARGV = ('claude', '-p')
+ALIASES = ('opus', 'sonnet', 'haiku')
+MAX_TEXT = 4000                 # the lead's last text kept in the ledger
+TAIL_WAIT = 30                  # seconds the run waits for the lead to exit after its turn ended
+
+
+# ---- the pinned interface (D18, D20) ----------------------------------------------------------------------------------------------------
+
+class LeadProcess(Protocol):
+    def lines(self) -> Iterator[str]: ...                          # stdout, one stream-json line at a time (text, no newline); ends with the process
+    def write(self, text: str) -> None: ...                        # the lead's stdin; part A never calls it (kept for part B)
+    def stop(self) -> None: ...                                    # stop the lead and every process it started
+    def wait(self, timeout: Optional[float]) -> Optional[int]: ...  # exit code, None while it still runs after `timeout`
+
+
+class SandboxSession(Protocol):
+    def launch(self, argv: list, env: Mapping[str, str], limit_s: Optional[float]) -> LeadProcess: ...
+    def fetch(self, into: Path) -> None: ...                        # copy the work folder back into `into` (plain files, no links)
+    def close(self) -> None: ...                                   # remove the sandbox; may be called more than once
+
+
+class SandboxBackend(Protocol):
+    def available(self) -> Optional[str]: ...                      # None = usable; a text = why not (it goes into sandbox_unavailable)
+    def open(self, workdir: Path, readonly_files: Mapping[str, Path]) -> SandboxSession: ...
+    # workdir: the copy with CLAUDE.local.md, .claude/agents and the project files; readonly_files: name -> file (the general rules), placed
+    # read-only OUTSIDE the work folder; an argv word "{ro:<name>}" is replaced by that file's path inside the sandbox.
+
+
+REGISTRY: dict = {}
+
+
+def register_backend(name: str, factory: Callable[[], SandboxBackend]) -> None:
+    """A backend module (onecrew/v2/sandbox_<name>.py) calls this when it is imported."""
+    if not isinstance(name, str) or not name.isidentifier() or not callable(factory): raise ValueError('register_backend(name, factory): a name and a factory.')
+    REGISTRY[name] = factory
+
+
+class Unavailable(LedgerError):
+    """sandbox_unavailable: no process was started and no copy was made."""
+
+
+def backend(name):
+    """The backend `--backend <name>` names, or Unavailable: the module onecrew.v2.sandbox_<name> is imported (it registers the name), the name
+    must be registered, and its available() must return None."""
+    if not name: raise Unavailable('sandbox_unavailable: no --backend was given; part A has no sandbox of its own (the real one is its own contract).')
+    if not str(name).isidentifier(): raise Unavailable(f'sandbox_unavailable: {name!r} is not a backend name.')
+    try:
+        importlib.import_module(f'{__package__}.sandbox_{name}')
+    except ImportError as error:
+        if name not in REGISTRY: raise Unavailable(f'sandbox_unavailable: backend {name} is unknown ({error}).') from error
+    if name not in REGISTRY: raise Unavailable(f'sandbox_unavailable: backend {name} did not register itself.')
+    chosen = REGISTRY[name]()
+    reason = chosen.available()
+    if reason is not None: raise Unavailable(f'sandbox_unavailable: {reason}')
+    return chosen
+
+
+# ---- the general rules the lead receives -----------------------------------------------------------------------------------------------
+
+RULES = '''# OneCrew rules for this run (read-only; you cannot change them)
+
+You are the lead of this task. Finish the task; then end your turn with a short summary of what you did and what you changed in the roles.
+
+Scope: change only these files of the project: {owned}. Never push, tag or publish. The limits on time, usage and models are held from outside:
+when one is reached the run is stopped.
+
+Your guide is CLAUDE.local.md and your helpers are the roles in .claude/agents/. You may edit CLAUDE.local.md, and you may add or edit roles.
+
+Where roles go: write every NEW role and every EDITED role in the file doi-vai.md at the root of the work folder, never under .claude/
+(Claude Code refuses writes under .claude/agents, measured 8/12/2026). For each one write a section:
+
+    ## vai <name>
+    lý do: <one line: why you added or changed it>
+    model: <model id, if not the lead's>
+    <the role's text>
+
+A role file is not reloaded in the middle of a session: a role you add or edit now is not known by its name in this session. Call a new or
+edited role through the general-purpose helper, with a description that opens "vai <name>:" (name in a-z, 0-9 and -) and the role's text at the
+start of the prompt. A role of the approved set that you did not change is called by its own name.
+
+Models you may give a helper: {models}.
+'''
+
+
+def rules_text(contract, block):
+    models = assignment.allowed_models(block)
+    return RULES.format(owned=', '.join(contract['scope']['owned']), models=', '.join(models) if models else 'the lead\'s own model')
+
+
+def task_text(contract):
+    """The lead's task (the -p text): the contract's goal, its must items, its non-goals. No key, no path of this machine."""
+    lines = [f'Task: {contract["title"]}', '', contract['understanding']['restated_goal'], '', 'Must:']
+    lines += [f'- {i["id"]}: {i["title"]}' for i in contract['items'] if i['tier'] == 'must']
+    if contract['non_goals']: lines += ['', 'Not in this task:'] + [f'- {g}' for g in contract['non_goals']]
+    return '\n'.join(lines)
+
+
+def lead_argv(contract, block):
+    argv = [*LEAD_ARGV, task_text(contract), '--output-format', 'stream-json', '--verbose', '--append-system-prompt-file', '{ro:rules}',
+            '--permission-mode', 'bypassPermissions']
+    if block.get('max_usd'): argv += ['--max-budget-usd', f'{block["max_usd"]:g}']
+    return argv
+
+
+# ---- reading the stream -------------------------------------------------------------------------------------------------------------
+
+def _usage_tokens(usage):
+    usage = usage if isinstance(usage, dict) else {}
+    return sum(v for k in ('input_tokens', 'output_tokens', 'cache_creation_input_tokens') for v in [usage.get(k)] if type(v) is int)
+
+
+def model_allowed(model, allowed):
+    """A helper's model is allowed when the list is empty, it inherits, or it is listed (an alias such as sonnet matches claude-sonnet-...)."""
+    if not model or not allowed or model == 'inherit' or model in allowed: return True
+    return model in ALIASES and any(m.startswith(f'claude-{model}-') or f'-{model}-' in m for m in allowed)
+
+
+class Stream:
+    """The run's reading of one lead's stream-json: it records events through `emit(kind, payload)` and says when to stop."""
+
+    def __init__(self, emit, run, start_files, start_roles, allowed, max_tokens=None, max_usd=None):
+        self.emit, self.run, self.allowed, self.max_tokens, self.max_usd = emit, run, allowed, max_tokens, max_usd
+        self.texts = dict(start_files)                          # lead file -> text as the stream says it is now
+        self.models = {r['name']: r.get('model') for r in start_roles}
+        self.root = None                                       # the lead's cwd from its init line
+        self.writes, self.calls, self.started, self.closed = {}, {}, {}, set()
+        self.aliases, self.answered = {}, set()                 # task_id -> tool_use_id; calls whose tool_result came
+        self.lead_tokens, self.task_tokens = {}, 0
+        self.last_result, self.ended, self.limit, self.order, self.seen_tools = None, False, None, [], set()
+        self.lock = threading.RLock()                           # the time limit stops from its own thread
+
+    def tokens(self):
+        return sum(self.lead_tokens.values()) + self.task_tokens
+
+    def _stop(self, kind, detail):
+        with self.lock:
+            if self.limit is None:
+                self.limit = {'limit': kind, 'detail': detail}
+                self.emit('sandbox.limit', {'run': self.run, 'limit': kind, 'detail': detail})
+
+    def _key(self, obj):
+        """A task's call id: its tool_use_id, or the tool_use_id its task_started gave for that task_id."""
+        task = obj.get('task_id')
+        return obj.get('tool_use_id') or self.aliases.get(task) or task
+
+    def _rel(self, path):
+        if not isinstance(path, str) or not path: return None
+        path = path.replace('\\', '/')
+        root = (self.root or '').replace('\\', '/').rstrip('/')
+        if root and path.lower().startswith(root.lower() + '/'): return path[len(root) + 1:]
+        if path.startswith('/') or (len(path) > 1 and path[1] == ':'): return None      # outside the work folder
+        return path[2:] if path.startswith('./') else path
+
+    def feed(self, line):
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(obj, dict): return
+        with self.lock:
+            if self.limit is not None: return                      # nothing after a stop is recorded
+            kind = obj.get('type')
+            if kind == 'system' and obj.get('subtype') == 'init': self.root = obj.get('cwd') or self.root
+            elif kind == 'assistant': self._assistant(obj)
+            elif kind == 'user': self._user(obj)
+            elif kind == 'system' and obj.get('subtype') == 'task_started':
+                if obj.get('task_id') and obj.get('tool_use_id'): self.aliases[obj['task_id']] = obj['tool_use_id']
+                self.started.setdefault(self._key(obj), {'description': obj.get('description'), 'subagent_type': obj.get('subagent_type')})
+            elif kind == 'system' and obj.get('subtype') == 'task_notification': self._notification(obj)
+            elif kind == 'result': self._result(obj)
+
+    def _assistant(self, obj):
+        message = obj.get('message') or {}
+        if obj.get('parent_tool_use_id') is not None: return       # a helper's own line: its writes and calls are not the lead's
+        if message.get('id'):
+            self.lead_tokens[message['id']] = _usage_tokens(message.get('usage'))
+            if self.max_tokens and self.tokens() > self.max_tokens:
+                self._stop('usage', f'{self.tokens()} tokens, over the ceiling {self.max_tokens}')
+                return
+        for block in message.get('content') or []:
+            if self.limit is not None: return
+            if not isinstance(block, dict) or block.get('type') != 'tool_use' or block.get('id') in self.seen_tools: continue
+            self.seen_tools.add(block.get('id'))
+            data = block.get('input') or {}
+            if block.get('name') in ('Agent', 'Task'): self._call(block.get('id'), data, obj.get('timestamp'))
+            elif block.get('name') in ('Write', 'Edit', 'MultiEdit'): self._write(block.get('id'), block['name'], data)
+
+    def _call(self, call, data, when):
+        subagent = data.get('subagent_type') or 'general-purpose'
+        role = assignment.role_of_call(subagent, data.get('description'), self.models)
+        model = data.get('model') or (self.models.get(subagent) if subagent != 'general-purpose' else None)
+        self.calls[call] = {'role': role, 'model': model, 'done': False, 'resolved': None}
+        self.order.append(call)
+        self.emit('assignment.call', {'run': self.run, 'call': call, 'role': role, 'model': model, 'description': str(data.get('description') or '')[:300],
+                                      'subagent_type': subagent, 'background': bool(data.get('run_in_background')), 'time': when})
+        if not model_allowed(model, self.allowed): self._stop('model', f'call {call} of {role} asked for model {model}, not in the list ({", ".join(self.allowed)})')
+
+    def _write(self, tool, name, data):
+        rel = self._rel(data.get('file_path'))
+        if rel is None or assignment.lead_file_kind(rel) is None: return
+        before = self.texts.get(rel)
+        after = None
+        if name == 'Write': after = data.get('content') if isinstance(data.get('content'), str) else None
+        else:
+            edits = data.get('edits') if name == 'MultiEdit' else [data]
+            after = before
+            for edit in edits or []:
+                old, new = (edit or {}).get('old_string'), (edit or {}).get('new_string')
+                if after is None or not isinstance(old, str) or not isinstance(new, str) or old not in after:
+                    after = None
+                    break
+                after = after.replace(old, new) if edit.get('replace_all') else after.replace(old, new, 1)
+        self.writes[tool] = (rel, before, after)
+
+    def _user(self, obj):
+        if obj.get('parent_tool_use_id') is not None: return       # a tool result inside a helper
+        content = (obj.get('message') or {}).get('content')
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict) or block.get('type') != 'tool_result': continue
+            tool = block.get('tool_use_id')
+            if tool in self.calls: self.answered.add(tool)
+            if tool in self.writes and not block.get('is_error'):
+                rel, before, after = self.writes.pop(tool)
+                self.texts[rel] = after
+                self.emit('assignment.changed', {'run': self.run, 'file': rel, 'before': before, 'after': after, 'time': obj.get('timestamp')})
+            elif tool in self.writes:
+                self.writes.pop(tool)
+            elif tool in self.calls and isinstance(obj.get('tool_use_result'), dict):
+                # a foreground report: its text is the "[Subagent hand-back]" wrapper here and the summary in task_notification; only the model
+                # it ran on is kept, the report is taken once from the notification (D19)
+                self.calls[tool]['resolved'] = obj['tool_use_result'].get('resolvedModel') or self.calls[tool]['resolved']
+
+    def _notification(self, obj):
+        key = self._key(obj)
+        self.closed.add(key)
+        usage = obj.get('usage') if isinstance(obj.get('usage'), dict) else {}
+        call = self.calls.get(key)
+        if call is None:                                        # its Agent line was not seen: the role from task_started
+            info = self.started.get(key) or {}
+            call = self.calls[key] = {'role': assignment.role_of_call(info.get('subagent_type'), info.get('description'), self.models),
+                                      'model': None, 'done': False, 'resolved': None}
+            self.order.append(key)
+        if call['done']: return
+        call['done'] = True
+        if type(usage.get('total_tokens')) is int: self.task_tokens += usage['total_tokens']
+        summary = obj.get('summary') if isinstance(obj.get('summary'), str) else ''
+        self.emit('assignment.call_done', {'run': self.run, 'call': key, 'role': call['role'], 'status': str(obj.get('status') or 'unknown'),
+                                           'report_length': len(summary), 'usage': usage, 'time': obj.get('written_at') or obj.get('timestamp')})
+        if self.max_tokens and self.tokens() > self.max_tokens: self._stop('usage', f'{self.tokens()} tokens, over the ceiling {self.max_tokens}')
+
+    def _result(self, obj):
+        self.last_result = obj
+        cost = obj.get('total_cost_usd')
+        if self.max_usd and isinstance(cost, (int, float)) and cost > self.max_usd: self._stop('usage', f'{cost:.4f} USD, over the ceiling {self.max_usd}')
+        # a result after the last close (every started task closed, every helper call answered); no owner message in part A
+        if set(self.started) <= self.closed and all(c in self.answered or c in self.closed for c in self.calls): self.ended = True
+
+    def close_open_calls(self):
+        """Every call without its call_done gets one (status no_report), so each call has exactly one."""
+        for call in self.order:
+            if not self.calls[call]['done']:
+                self.calls[call]['done'] = True
+                self.emit('assignment.call_done', {'run': self.run, 'call': call, 'role': self.calls[call]['role'], 'status': 'no_report',
+                                                   'report_length': 0, 'usage': {}, 'time': None})
+
+
+# ---- the run ------------------------------------------------------------------------------------------------------------------------------
+
+def _git(where, *args):
+    done = subprocess.run(['git', '-C', str(where), *args], capture_output=True)
+    if done.returncode: raise LedgerError(f'git {args[0]} failed: ' + done.stderr.decode('utf-8', 'replace').strip()[:300])
+    return done.stdout
+
+
+def tracked(project):
+    return [p.decode('utf-8') for p in _git(project, 'ls-files', '-z').split(b'\0') if p]
+
+
+def _sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _files(root):
+    root = Path(root)
+    return {p.relative_to(root).as_posix(): p for p in root.rglob('*') if p.is_file() and '.git' not in p.relative_to(root).parts}
+
+
+def _emitter(ledger, task_id):
+    def emit(kind, payload):
+        with ledger.transaction(write=True) as conn:
+            plans.emit(ledger, conn, task_id, kind, payload)
+    return emit
+
+
+def refuse_plan(ledger, name):
+    """(state, contract, sha, block) of an approved plan with an assignment block in a project that does not track a lead file, or LedgerError
+    with the code first. Nothing is created."""
+    with ledger.transaction() as conn:
+        state = plans.derive(ledger, conn, name)
+    if state is None: raise LedgerError(f'Unknown plan {name}.')
+    if state['status'] != 'approved': raise LedgerError(f'sandbox_plan_not_approved: plan {name} is {state["status"]}: the latest revision is not approved.')
+    contract, sha = plans.load(ledger, state)
+    block = contract.get('assignment')
+    if not block: raise LedgerError(f'sandbox_no_assignment: plan {name} has no assignment block.')
+    files = set(tracked(ledger.project))
+    lead = [f for f in (assignment.LOCAL_GUIDE, assignment.CHANGES_FILE) if f in files]
+    if lead: raise LedgerError(f'sandbox_tracked_lead_file: the repository tracks {", ".join(lead)} at its root; the lead keeps its own copy there. '
+                               'Rename the repository file, then run again.')
+    taken = [f'{assignment.AGENTS_DIR}/{r["name"]}.md' for r in block['roles'] if f'{assignment.AGENTS_DIR}/{r["name"]}.md' in files]
+    if taken: raise LedgerError(f'sandbox_tracked_lead_file: the repository tracks {", ".join(taken)}, the role file of a role of the block. Rename the role.')
+    return state, contract, sha, block
+
+
+def run(ledger, name, chosen, *, minutes=None):
+    """Run ONE lead session of plan `name` through the backend `chosen` (a SandboxBackend, from backend()). Returns the finished record."""
+    state, contract, sha, block = refuse_plan(ledger, name)
+    limit_minutes = contract['budget']['time']
+    if minutes is not None:
+        if type(minutes) not in (int, float) or not 0 < minutes <= limit_minutes: raise LedgerError(f'--minutes: above 0 and at most the contract\'s {limit_minutes}.')
+        limit_minutes = minutes
+    run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:6]
+    folder = Path(ledger.state_root) / 'sandbox' / name / run_id
+    work, result = folder / 'work', folder / 'result'
+    names = tracked(ledger.project)
+    work.mkdir(parents=True)
+    manifest = {}
+    for rel in names:
+        source = Path(ledger.project) / rel
+        if not source.is_file() or source.is_symlink(): continue
+        target = work / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        manifest[rel] = _sha(target)
+    start_files = assignment.generated(block)
+    for rel, text in start_files.items():
+        (work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (work / rel).write_bytes(text.encode('utf-8'))
+    rules = folder / 'rules.md'
+    rules.write_bytes(rules_text(contract, block).encode('utf-8'))
+    start = assignment.snapshot(start_files)
+    emit = _emitter(ledger, state['task_id'])
+    allowed = assignment.allowed_models(block)
+    argv = lead_argv(contract, block)
+    emit('sandbox.started', {'plan': name, 'run': run_id, 'revision': state['latest'], 'sha': sha, 'folder': str(folder),
+                             'limits': {'minutes': limit_minutes, 'max_usd': block.get('max_usd'), 'max_tokens': block.get('max_tokens'), 'models': allowed},
+                             'argv': [a if i != 2 else '<task>' for i, a in enumerate(argv)]})
+    emit('assignment.snapshot', {'run': run_id, 'which': 'start', **start})
+    stream = Stream(emit, run_id, start_files, start['roles'], allowed, block.get('max_tokens'), block.get('max_usd'))
+    session = chosen.open(work, {'rules': rules})
+    try:
+        process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id}, limit_minutes * 60)
+        timer = threading.Timer(limit_minutes * 60, lambda: (stream._stop('time', f'{limit_minutes:g} minutes are over'), process.stop()))
+        timer.daemon = True
+        timer.start()
+        try:
+            for line in process.lines():
+                stream.feed(line)                                    # a line read after the timer's stop is not recorded
+                if stream.limit is not None or stream.ended: break
+            if stream.limit is not None: process.stop()
+            elif process.wait(TAIL_WAIT) is None: process.stop()
+            process.wait(TAIL_WAIT)
+        finally:
+            timer.cancel()
+        stream.close_open_calls()
+        session.fetch(result)
+    finally:
+        session.close()
+    return _finish(ledger, name, state, contract, block, run_id, folder, result, manifest, start, stream, emit)
+
+
+def _finish(ledger, name, state, contract, block, run_id, folder, result, manifest, start, stream, emit):
+    got = _files(result) if result.is_dir() else {}
+    end_files = {rel: path.read_bytes().decode('utf-8', 'replace') for rel, path in got.items() if _lead_file(rel, manifest)}
+    end = assignment.snapshot(end_files)
+    changes = assignment.set_diff(start, end)
+    seen_all = all(stream.texts.get(rel) == text for rel, text in end_files.items()) and all(rel in end_files for rel, t in stream.texts.items() if t is not None)
+    emit('assignment.snapshot', {'run': run_id, 'which': 'end', **end, 'diff': changes, 'stream_complete': seen_all})
+    # the work: every file but the lead files, against what was copied in (git-ignored new files, such as __pycache__, left out)
+    changed = sorted(rel for rel, path in got.items() if not _lead_file(rel, manifest) and manifest.get(rel) != _sha(path))
+    removed = sorted(rel for rel in manifest if rel not in got)
+    added = [rel for rel in changed if rel not in manifest]
+    ignored = set(_ignored(ledger.project, added))
+    changed = [rel for rel in changed if rel not in ignored]
+    outside = [rel for rel in changed + removed if not authority.owned_match(rel, contract['scope']['owned'])]
+    patch = []
+    for rel in changed + removed:
+        old = (Path(ledger.project) / rel).read_bytes().decode('utf-8', 'replace').splitlines(keepends=True) if rel in manifest and (Path(ledger.project) / rel).is_file() else []
+        new = got[rel].read_bytes().decode('utf-8', 'replace').splitlines(keepends=True) if rel in got else []
+        patch += difflib.unified_diff(old, new, 'a/' + rel, 'b/' + rel)
+    (folder / 'changes.patch').write_bytes(''.join(patch).encode('utf-8'))
+    applied, note = False, None
+    if outside: note = 'outside_scope'
+    elif changed or removed:
+        moved = [rel for rel in changed + removed if rel in manifest and (not (Path(ledger.project) / rel).is_file() or _sha(Path(ledger.project) / rel) != manifest[rel])]
+        moved += [rel for rel in added if (Path(ledger.project) / rel).exists()]
+        if moved: note = 'project_changed: ' + ', '.join(moved[:5])
+        else:
+            for rel in changed:
+                (Path(ledger.project) / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(got[rel], Path(ledger.project) / rel)
+            for rel in removed: (Path(ledger.project) / rel).unlink()
+            applied = True
+    last = stream.last_result or {}
+    finished_state = 'stopped' if stream.limit else 'done' if stream.ended else 'incomplete'
+    if outside and finished_state == 'done': finished_state = 'outside_scope'
+    record = {'plan': name, 'run': run_id, 'state': finished_state, 'turn_ended': stream.ended, 'limit': stream.limit,
+              'last_text': str(last.get('result') or '')[:MAX_TEXT], 'cost_usd': last.get('total_cost_usd'), 'tokens': stream.tokens(),
+              'resolved_models': {c: v['resolved'] for c, v in stream.calls.items() if v['resolved']},
+              'changed': changed, 'removed': removed, 'outside': outside, 'applied': applied, 'apply_note': note}
+    emit('sandbox.finished', record)
+    from . import report
+    for lang in ('vi', 'en'):
+        (folder / f'report.{lang}.md').write_bytes(report.render_assignment(ledger.state_root, name, run_id, lang, project_id=ledger.project_id).encode('utf-8'))
+    return dict(record, folder=str(folder))
+
+
+def _lead_file(rel, manifest):
+    """CLAUDE.local.md, doi-vai.md and a role file the repository does not track: the lead's own, never in the diff (D3)."""
+    kind = assignment.lead_file_kind(rel)
+    return kind in ('guide', 'changes') or (kind == 'role' and rel not in manifest)
+
+
+def _ignored(project, paths):
+    if not paths: return []
+    done = subprocess.run(['git', '-C', str(project), 'check-ignore', '--no-index', '--stdin', '-z'], input=b'\0'.join(p.encode('utf-8') for p in paths),
+                          capture_output=True)
+    return [p.decode('utf-8') for p in done.stdout.split(b'\0') if p]
+
+
+# ---- what the ledger holds about the runs -----------------------------------------------------------------------------------------------
+
+KINDS = ('sandbox.started', 'assignment.snapshot', 'assignment.changed', 'assignment.call', 'assignment.call_done', 'sandbox.limit', 'sandbox.finished')
+
+
+def events(conn, task_id):
+    """[(kind, payload)] of the runs of one plan, oldest first (read only)."""
+    marks = ','.join('?' * len(KINDS))
+    return [(r['kind'], json.loads(r['payload'])) for r in conn.execute(
+        f'SELECT kind, payload FROM events WHERE task_id=? AND kind IN ({marks}) ORDER BY seq', (task_id, *KINDS))]
+
+
+def summary(rows, run=None):
+    """The record of one run (the last when `run` is None) from its events, or None: what the final report and the Phân công block show."""
+    runs = [p['run'] for k, p in rows if k == 'sandbox.started']
+    if not runs: return None
+    if run is not None and run not in runs: raise LedgerError(f'No sandbox run {run} for this plan (runs: {", ".join(runs)}).')
+    run = runs[-1] if run is None else run
+    mine = [(k, p) for k, p in rows if p.get('run') == run]
+    started = next(p for k, p in mine if k == 'sandbox.started')
+    snaps = {p['which']: p for k, p in mine if k == 'assignment.snapshot'}
+    finished = next((p for k, p in mine if k == 'sandbox.finished'), None)
+    calls, per_role = {}, {}
+    for k, p in mine:
+        if k == 'assignment.call': calls[p['call']] = dict(p, done=None)
+        elif k == 'assignment.call_done': calls.setdefault(p['call'], {'call': p['call'], 'role': p['role'], 'model': None, 'description': ''})['done'] = p
+    resolved = (finished or {}).get('resolved_models') or {}
+    start_models = {r['name']: r.get('model') for r in (snaps.get('start') or {}).get('roles', [])}
+    for call in calls.values():
+        role = per_role.setdefault(call['role'], {'role': call['role'], 'calls': 0, 'models': [], 'helper': call['role'] == assignment.HELPER,
+                                                  'descriptions': []})
+        role['calls'] += 1
+        model = call.get('model') or resolved.get(call['call'])
+        if model and model not in role['models']: role['models'].append(model)
+        if role['helper'] and call.get('description'): role['descriptions'].append(call['description'])
+    model_changed = [{'role': r, 'start': start_models[r], 'used': v['models']} for r, v in per_role.items()
+                     if r in start_models and start_models[r] and any(m != start_models[r] and not model_allowed(m, [start_models[r]]) for m in v['models'])]
+    reasons = {c['name']: c.get('reason') for c in (snaps.get('end') or {}).get('diff', [])}
+    edits = [dict(p, reason=reasons.get(Path(p['file']).stem) if assignment.lead_file_kind(p['file']) == 'role' else None) for k, p in mine if k == 'assignment.changed']
+    return {'run': run, 'started': started, 'start': snaps.get('start'), 'end': snaps.get('end'), 'finished': finished, 'calls': list(calls.values()),
+            'per_role': sorted(per_role.values(), key=lambda v: (v['helper'], v['role'])), 'model_changed': model_changed, 'edits': edits,
+            'set_changes': (snaps.get('end') or {}).get('diff', []), 'limits': [p for k, p in mine if k == 'sandbox.limit'],
+            'stream_complete': (snaps.get('end') or {}).get('stream_complete')}
+
+
+def read(ledger, name, run=None):
+    with ledger.transaction() as conn:
+        state = plans.derive(ledger, conn, name)
+        if state is None: raise LedgerError(f'Unknown plan {name}.')
+        return summary(events(conn, state['task_id']), run)
+
+
+# ---- the keep-template question at acceptance (I7) ----------------------------------------------------------------------------------------
+
+def keep_template(ledger, name, answer):
+    """The acceptance question "keep the final role set as the template of this repository?" (typed, no default). yes: the end set (the approved
+    roles, their edits and the roles of doi-vai.md) is stored under the state root by repository; no: nothing is stored. Only on an accepted plan."""
+    if answer not in ('yes', 'no'): raise LedgerError('--answer: yes or no (no default).')
+    with ledger.transaction() as conn:
+        state = plans.derive(ledger, conn, name)
+        if state is None: raise LedgerError(f'Unknown plan {name}.')
+        rows = events(conn, state['task_id'])
+    if state['status'] != 'accepted': raise LedgerError(f'template_not_accepted: plan {name} is {state["status"]}; the question is asked at acceptance.')
+    contract = plans.load(ledger, state, state['accepted']['revision'])[0]
+    if not contract.get('assignment'): raise LedgerError(f'sandbox_no_assignment: plan {name} has no assignment block.')
+    emit = _emitter(ledger, state['task_id'])
+    if answer == 'no':
+        emit('assignment.template_declined', {'plan': name})
+        return {'plan': name, 'kept': False}
+    done = summary(rows)
+    end_files = {rel: v['text'] for rel, v in ((done or {}).get('end') or {}).get('files', {}).items()}
+    block = assignment.template_block(contract['assignment'], end_files)
+    path = assignment.template_path(ledger.state_root, ledger.project_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(json.dumps({'plan': name, 'run': (done or {}).get('run'), 'block': block}, ensure_ascii=False, indent=1, sort_keys=True).encode('utf-8'))
+    emit('assignment.template_kept', {'plan': name, 'file': str(path), 'roles': [r['name'] for r in block['roles']]})
+    return {'plan': name, 'kept': True, 'file': str(path), 'roles': [r['name'] for r in block['roles']]}
+
+
+# ---- the command --------------------------------------------------------------------------------------------------------------------------
+
+def main(argv=None):
+    """`onecrew [--project P] [--state-root S] sandbox run <PLAN> --backend <name> [--minutes M] | report <PLAN> [--run R] [--lang vi|en] |
+    keep-template <PLAN> --answer yes|no`. JSON out; exit 0 done, 1 not done, 2 refused (sandbox_unavailable: on stderr, before the plan is read)."""
+    import argparse
+    import sys
+    args = list(sys.argv[1:] if argv is None else argv)
+    if 'sandbox' in args: args.remove('sandbox')
+    parser = argparse.ArgumentParser(prog='onecrew sandbox')
+    parser.add_argument('--project', type=Path, default=Path.cwd())
+    parser.add_argument('--state-root', type=Path)
+    sub = parser.add_subparsers(dest='command', required=True)
+    for word in ('run', 'report', 'keep-template'): sub.add_parser(word).add_argument('plan')
+    sub.choices['run'].add_argument('--backend')
+    sub.choices['run'].add_argument('--minutes', type=float)
+    sub.choices['report'].add_argument('--run')
+    sub.choices['report'].add_argument('--lang', choices=['vi', 'en'], default='vi')
+    sub.choices['keep-template'].add_argument('--answer', required=True)
+    parsed = parser.parse_args(args)
+    if parsed.command == 'run':
+        try:
+            chosen = backend(parsed.backend)                    # right after the arguments, before the plan is read
+        except Unavailable as error:
+            print(str(error), file=sys.stderr)
+            return 2
+    try:
+        from ..ledger import Ledger
+        from . import where
+        ledger = Ledger(parsed.project, where.state_root_for(parsed.project, parsed.state_root))
+        if parsed.command == 'report':
+            from . import report
+            print(report.render_assignment(ledger.state_root, parsed.plan, parsed.run, parsed.lang, project_id=ledger.project_id), end='')
+            return 0
+        value = run(ledger, parsed.plan, chosen, minutes=parsed.minutes) if parsed.command == 'run' else keep_template(ledger, parsed.plan, parsed.answer)
+        print(json.dumps(value, ensure_ascii=False, indent=2))
+        return 0 if parsed.command != 'run' or value['state'] == 'done' else 1
+    except (LedgerError, OSError, ValueError, TypeError) as error:
+        print(json.dumps({'error': str(error), 'type': type(error).__name__}, ensure_ascii=False))
+        return 2
