@@ -102,10 +102,17 @@ def category(row):
 
 
 def lane_of(row):
+    """The lane a row groups under, with the RAW agent id (R5: nothing is redacted per row); `_lane_text` redacts it when it is printed."""
     agent = row.get('agent_id') or ''
     kind = row.get('observation') or row['kind']
     if kind == 'background_shell': return tracking_text.t('Lệnh nền')
-    return tracking_text.t('Agent con') + ' · ' + _name(agent) if agent else tracking_text.t('Phiên chính')
+    return tracking_text.t('Agent con') + ' · ' + str(agent) if agent else tracking_text.t('Phiên chính')
+
+
+def _lane_text(lane):
+    """A lane's printed name: a sub-agent lane's id redacted (once per name, cached), the fixed and merged lanes as they are."""
+    head = tracking_text.t('Agent con') + ' · '
+    return head + _name(lane[len(head):]) if lane.startswith(head) else lane
 
 
 def _lane_order(name):
@@ -219,7 +226,7 @@ def lanes_svg(rows, window=None, lanes=None):
     t1 = max(times)
     t0 = max(min(times), t1 - window) if window else min(times)
     if t1 - t0 < 60: t0, t1 = t0 - 30, t1 + 30
-    groups = defaultdict(list)       # SONAP: lane_of once per row (it redacts), rows kept in their order
+    groups = defaultdict(list)       # SONAP: lane_of once per row (raw ids; R5), rows kept in their order
     for r, lane in zip(rows, map(lane_of, rows) if lanes is None else lanes): groups[lane].append(r)
     fixed = (tracking_text.t('Phiên chính'), tracking_text.t('Lệnh nền'))
     agents = [lane for lane in groups if lane not in fixed]
@@ -246,9 +253,9 @@ def lanes_svg(rows, window=None, lanes=None):
                  f'<text x="{x(tick):.1f}" y="{top - 10}" text-anchor="middle">{dt.datetime.fromtimestamp(tick).strftime("%H:%M")}</text>')
         tick += step
     for i, lane in enumerate(lanes):
-        y = top + i * lane_h + lane_h / 2
+        y, name = top + i * lane_h + lane_h / 2, _lane_text(lane)       # R5: only the drawn lanes' names are redacted
         g.append(f'<g class="lane-g"><rect class="lane-band" x="{L0 - 4}" y="{y - 11}" width="{W - L0 - R + 8}" height="22" rx="4"/>'
-                 f'<text class="lname" x="4" y="{y + 4}">{escape(lane[:24] + ("…" if len(lane) > 24 else ""))}</text>')
+                 f'<text class="lname" x="4" y="{y + 4}">{escape(name[:24] + ("…" if len(name) > 24 else ""))}</text>')
         for r in groups[lane]:
             t = _ms(r['time'])
             if t is None or t < t0: continue
@@ -278,7 +285,7 @@ def step_list(rows, reading, names=None):
                  + (f' · {tool}' if tool else ''))
         content = f'<details><summary>{title}</summary><p>{detail}</p></details>' if detail else f'<span class="st1">{title}</span>'
         lanes[lane].append('<li>' + content + '</li>')
-    return ''.join(f'<section class="lane-list"><h3>{escape(lane)}</h3><ol class="plain slist">{"".join(items)}</ol></section>'
+    return ''.join(f'<section class="lane-list"><h3>{escape(_lane_text(lane))}</h3><ol class="plain slist">{"".join(items)}</ol></section>'
                    for lane, items in sorted(lanes.items(), key=lambda pair: _lane_order(pair[0])))
 
 

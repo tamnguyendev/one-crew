@@ -441,6 +441,21 @@ class SoNap(unittest.TestCase):
         self.assertTrue(reads[-1][1]['ready'], reads[-1][1]['reason'])
         self.assertFalse(reads[-1][1].get('comparing'))
 
+    # A (R5): once compared, a newer ledger event of the task within 60 s (a session's hook keeps writing) starts no second hash, and the
+    # reads still compare with the kept hash (it equals the recorded identity)
+    def test_overview_newer_event_no_rehash_within_60s(self):
+        self.verified()
+        calls, read = self.hashes(), self.served()
+        self.until_compared(read)
+        time.sleep(1.1)
+        for n in range(3):
+            self.emit('VER', 'hook.observed', {'observation': 'tool_call', 'hook': 'PreToolUse', 'tool': 'Read', 'tool_use_id': f'n{n}', 'session': 's0'})
+            _, acceptance = read()
+            self.assertFalse(acceptance.get('comparing'), acceptance['reason'])
+            self.assertTrue(acceptance['ready'], acceptance['reason'])
+            time.sleep(0.3)
+        self.assertEqual(len(calls), 1, calls)
+
     # C: outside the server (tracking.overview called directly, as `track show` does) the tree is hashed in place, in the read, as before
     def test_track_show_identity_as_before(self):
         self.verified()
@@ -691,6 +706,22 @@ class SoNap(unittest.TestCase):
                 patch('onecrew.v2.diagnostics.redact', lambda text, **kw: (text, {'lines_withheld': 0, 'lines_cut': 0})):
             self.listed('LANE')
         self.assertLessEqual(len(calls), 30000)
+
+    # A (R5): an agent id only on a step that is neither listed (not among the 300 newest) nor drawn as a lane (merged into "Agent con khác")
+    # is never passed to the redaction
+    def test_sessions_unprinted_agent_not_redacted(self):
+        task = self.propose('HID')['task_id']
+        agent = lambda i: 'hidden-agent-q7' if i == 0 else f'a{i % tracking_sessions.LANE_CAP}' if i < 40 else None
+        with self.ledger.transaction(write=True) as conn:
+            conn.executemany('INSERT INTO events(task_id, kind, payload, created_at) VALUES(?,?,?,?)', [
+                (task, 'hook.observed', json.dumps({'observation': 'tool_call', 'hook': 'PreToolUse', 'tool': 'Read', 'tool_use_id': f'u{i}', 'session': f's{i % 3}',
+                                                    'recorded_at': stamp(i), **({'agent_id': agent(i)} if agent(i) else {})}), stamp(i)) for i in range(5000)])
+        from onecrew.v2 import diagnostics
+        real, texts = diagnostics.redact, []
+        with patch.object(diagnostics, 'redact', lambda text, **kw: texts.append(str(text)) or real(text, **kw)):
+            self.listed('HID')
+        self.assertIn('Agent con khác (1)', self.html)
+        self.assertEqual([t for t in texts if 'hidden-agent-q7' in t], [])
 
     # C: the page of ONE session with 400 steps lists all 400
     def test_session_page_lists_all_its_steps(self):

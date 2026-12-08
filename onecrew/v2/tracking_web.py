@@ -232,24 +232,26 @@ class Trees:
     """SONAP S8: the working-tree hash of each project an overview read asked for, made by ONE background thread, again at most every
     TREE_SECONDS while reads ask for it; a read never waits for git. Each hash keeps its throw-away object store (command.leaves_no_objects, in
     its own context) until two newer ones exist, and lends it to the read that uses the hash, so git there still finds the tree. A project not
-    hashed yet, a hash older than the root's last ledger event (`since`) or than two periods raises tracking.Comparing ("đang so") and makes it
-    due now; a hash that failed is raised again in the read (a copy), as when it was made in place."""
+    hashed yet or a hash older than two periods raises tracking.Comparing ("đang so") and makes it due now. A hash older than the root's last
+    ledger event (`since`) is still returned when it equals the recorded identity, else raises Comparing; it is made again only TREE_SECONDS
+    after the last one, never sooner (R5). A hash that failed is raised again in the read (a copy), as when it was made in place."""
 
     def __init__(self, every=TREE_SECONDS):
         self.every, self.kept, self.lock = every, {}, threading.Lock()
         self.wake, self.stop, self.thread = threading.Event(), threading.Event(), None
 
-    def identity(self, project, since=None):
+    def identity(self, project, since=None, recorded=None):
         from .verifiers import command
         key, now = os.path.normcase(str(Path(project).resolve())), time.monotonic()
         with self.lock:
             entry = self.kept.setdefault(key, {'path': str(project), 'got': None, 'at': None, 'made': None, 'asked': now, 'scopes': []})
             entry['asked'] = now
             made, after = tracking._at(entry['made']), tracking._at(since)
-            late = entry['at'] is not None and (now - entry['at'] > 2 * self.every or bool(made and after and made < after))
+            late = entry['at'] is not None and now - entry['at'] > 2 * self.every
             if late: entry['at'] = None
-            if entry['got'] is None or late:
-                self.wake.set()
+            stale = bool(made and after and made < after)  # R5: a newer ledger event never makes a hash due before TREE_SECONDS
+            if entry['got'] is None or late or (stale and entry['got'] != ('ok', recorded)):
+                self.wake.set()                  # stale and differing: "đang so" until the next hash (no false "kiểm lại")
                 if self.thread is None:      # a thread of its own context: never the read's object store
                     self.thread = threading.Thread(target=contextvars.Context().run, args=(self._run,), name='onecrew-trees', daemon=True)
                     self.thread.start()

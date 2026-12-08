@@ -806,7 +806,7 @@ def _acceptance(reader, conn, state, contract, engine_view, level, *, free=None,
             from .verifiers import artifact as identities
             with identities.command.leaves_no_objects():
                 hashed = final or identities.is_git(free.project)
-                current = (kept.identity(free.project, since) if kept is not None else identities.identity(free.project)) if hashed else recorded
+                current = (kept.identity(free.project, since, recorded) if kept is not None else identities.identity(free.project)) if hashed else recorded
                 checked = plans.milestone_views(contract, state, state['latest'], free, artifact=current, recorded_environment=True)
             return {'artifact': current, 'views': checked}
         got = observe.get(('acceptance',) + tuple(key) + (recorded,), sig, seen) if observe is not None else None
