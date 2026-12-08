@@ -20,6 +20,7 @@ its failure raises SandboxDockerError.
 
 Registration (decision D1): at the end of this module, sandbox_run is loaded BY NAME and `docker` registered; only a missing sandbox_run
 itself is skipped (the base of this contract has no part A), any other import error propagates."""
+import functools
 import hashlib
 import importlib
 import io
@@ -87,6 +88,20 @@ class SandboxDockerError(Exception):
     """A server step of the docker backend failed (the text never holds the key)."""
 
 
+def scrubbed(method):
+    """Every SandboxDockerError that leaves a public method passes its backend's scrub(): the key, held or already sent, is never in
+    an error's text, whichever line built it."""
+    @functools.wraps(method)
+    def wrapper(self, *args, **kw):
+        try:
+            return method(self, *args, **kw)
+        except SandboxDockerError as error:
+            backend = getattr(self, 'backend', None) or getattr(getattr(self, 'session', None), 'backend', None) or self
+            error.args = tuple(backend.scrub(a) if isinstance(a, str) else a for a in error.args)
+            raise
+    return wrapper
+
+
 def read_only(argv, data=None):
     """True when argv is on the read-only list (and carries no stdin data): the only commands sent a second time after a failure."""
     if data is not None: return False
@@ -99,6 +114,7 @@ class SshRunner:
     password. A call without data gets stdin DEVNULL (ssh never reads the console). No retry here: the backend decides."""
 
     def __init__(self, host, user, key_file, run=subprocess.run, popen=subprocess.Popen):
+        # key_file is the ssh identity file (ssh reads it), never the Claude key; every login word is checked by DockerBackend.guard_call
         self.login = ['ssh', '-i', str(key_file), '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15',
                       '-o', 'ServerAliveInterval=30', f'{user}@{host}']
         self._run, self._popen = run, popen
@@ -174,6 +190,7 @@ class DockerBackend:
         else:
             path = self.config_path()
             if path is None: return None, 'no configuration: LOCALAPPDATA is not set'
+            if self.holds_key(str(path)): return None, 'the configuration path holds the Claude key: refused, not read'
             try:
                 config = json.loads(path.read_text(encoding='utf-8'))
             except FileNotFoundError:
@@ -191,27 +208,68 @@ class DockerBackend:
         return self._runner
 
     # ---- server calls --------------------------------------------------------------------------------------------------------------
-    def scrub(self, text):
+    # ---- the key guard: one place that knows the key, while held (its text) and after it was sent (its length and sha256) ----------------
+    def _spans(self, text):
+        """(start, end) of every place the key appears in text."""
         text = str(text)
-        if self._key is not None and self._key.text(): text = text.replace(self._key.text(), '<key>')
-        if self._spent:         # the key was sent and dropped: find it by length and sha256
+        if self._key is not None and self._key.text():
+            key, found, i = self._key.text(), [], text.find(self._key.text())
+            while i >= 0:
+                found.append((i, i + len(key)))
+                i = text.find(key, i + len(key))
+            return found
+        if self._spent:
             size, digest = self._spent
-            parts, i, begin = [], 0, 0
+            found, i = [], 0
             while i + size <= len(text):
                 if hashlib.sha256(text[i:i + size].encode('utf-8')).digest() == digest:
-                    parts += [text[begin:i], '<key>']
-                    i = begin = i + size
+                    found.append((i, i + size))
+                    i += size
                 else:
                     i += 1
-            text = ''.join(parts) + text[begin:]
-        return text
+            return found
+        return []
+
+    def holds_key(self, *texts):
+        """True when any of the texts (or of the words of a list or tuple among them) holds the key."""
+        for text in texts:
+            for word in (text if isinstance(text, (list, tuple)) else [text]):
+                if self._spans(word): return True
+        return False
+
+    def guard(self, what, *texts):
+        """Refuse (SandboxDockerError naming only `what`, never the text) when a word that would reach a process, a file name, a log
+        line or an error holds the key."""
+        if self.holds_key(*texts): raise SandboxDockerError(f'{what} holds the Claude key: refused, nothing sent')
+
+    def scrub(self, text):
+        text = str(text)
+        parts, begin = [], 0
+        for start, end in self._spans(text):
+            parts += [text[begin:start], '<key>']
+            begin = end
+        return ''.join(parts) + text[begin:]
 
     def say(self, text):
         self._log(self.scrub(text))
 
+    def guard_call(self, runner, argv):
+        """The central check before EVERY runner call (call, write, start): the server argv and the local ssh words (-i key_file,
+        user@host, every -o option) must not hold the key; the key goes only as stdin data, of the one start that carries it."""
+        login = list(map(str, getattr(runner, 'login', []) or []))
+        self.guard('a server command', list(map(str, argv)), ' '.join(map(str, argv)))     # each word, and the line ssh sends
+        self.guard('the ssh login (key_file, user, host or an option)', login, ' '.join(login))
+
+    def start(self, runner, argv, data):
+        """Start a long-running server command (the lead), guarded like every call."""
+        self.guard_call(runner, argv)
+        return runner.start(list(argv), data=data)
+
     def call(self, runner, argv, data=None, timeout=600):
         """One server command; a read-only one (read_only) that fails is sent once more. Returns (exit, stdout bytes, stderr text);
         an exception of the runner on a write command becomes SandboxDockerError (exit -1 for a read-only one)."""
+        self.guard_call(runner, argv)
+        if data is not None: self.guard('stdin data of a server command', data.decode('utf-8', 'replace'))    # only the lead's start carries it
         tries = 2 if read_only(argv, data) else 1
         line = ' '.join(shlex.quote(str(w)) for w in argv)
         for attempt in range(1, tries + 1):
@@ -234,13 +292,23 @@ class DockerBackend:
 
     # ---- the interface ---------------------------------------------------------------------------------------------------------------
     def available(self):
-        """None when the backend can open a sandbox, else the reason (text). Never raises for a server that cannot be reached."""
+        """None when the backend can open a sandbox, else the reason (text, never holding the key). Never raises."""
+        try:
+            reason = self._available()
+        except SandboxDockerError as error:
+            reason = str(error)
+        return self.scrub(reason) if reason else None
+
+    def _available(self):
         marker = next((name for name in AI_SESSION_MARKERS if name in self.environ), None)
         if marker:
             return ('running inside an AI session: the key is typed only in your own PowerShell window '
                     f'(this process has {marker} set)')
         config, reason = self.load_config()
         if reason: return reason
+        # every configured value reaches an argv (ssh -i, user@host, docker run, the proxy's allow list) or a file name: none may hold the key
+        held = [name for name in CONFIG_KEYS if self.holds_key([str(v) for v in config[name]] if isinstance(config[name], list) else str(config[name]))]
+        if held: return f'the configuration value(s) {", ".join(held)} hold the Claude key: refused, nothing sent'
         if self._spent is not None:
             return (f'the Claude key of this backend was already sent to a lead (it is used once): set {TOKEN_VARIABLE} again in your '
                     'own PowerShell window and start a new run')
@@ -274,13 +342,15 @@ class DockerBackend:
         self._facts = {'config': config, 'runner': runner, 'home': home, 'uid': ids[0], 'gid': ids[1]}
         return None
 
+    @scrubbed
     def open(self, workdir, readonly_files):
         """A new sandbox holding a copy of workdir; readonly_files {name: local file} are mounted read-only outside /work."""
         reason = self.available()       # the image IDs and the floor are checked before every open
         if reason: raise SandboxDockerError('sandbox unavailable: ' + reason)
         names = dict(readonly_files or {})
-        key = self._key.text()
-        if any(key in str(n) for n in names): raise SandboxDockerError('a readonly file name holds the key: refused')
+        self.guard('a readonly file name', [str(n) for n in names])         # each becomes a file name on the server and a lead argv word
+        self.guard('a readonly file path', [str(p) for p in names.values()])
+        self.guard('the working folder path', str(workdir))
         bad = [n for n in names if not RO_NAME.fullmatch(str(n))]
         if bad: raise self.error(f'readonly file names must match {RO_NAME.pattern}: {bad[:3]}')
         session = DockerSession(self, self._facts, Path(workdir), {str(n): Path(p) for n, p in names.items()})
@@ -398,6 +468,7 @@ class DockerSession:
             top.type = tarfile.DIRTYPE
             put(top)
             for path, name in entries:
+                self.backend.guard('a local file name or path', str(path), name)       # each name becomes a file name on the server
                 info = tar.gettarinfo(str(path), arcname=name)
                 if info.isdir(): put(info)
                 elif info.isfile():
@@ -408,8 +479,13 @@ class DockerSession:
         """(tar of the working folder, tar of the read-only files) for the two docker cp calls of start()."""
         for name, path in sorted(self.readonly_files.items()):
             if not path.is_file(): raise self.backend.error(f'readonly file {name} is not a file: {path}')
-        return (self.tar_of(tree_files(self.workdir), writable=True),
-                self.tar_of(sorted((path, name) for name, path in self.readonly_files.items()), writable=False))
+        failed = None
+        try:
+            return (self.tar_of(tree_files(self.workdir), writable=True),
+                    self.tar_of(sorted((path, name) for name, path in self.readonly_files.items()), writable=False))
+        except OSError as error:        # its text names a local path: only the type leaves, raised outside the except
+            failed = type(error).__name__
+        raise self.backend.error(f'reading the local files failed: {failed}')
 
     def start(self):
         b, run = self.backend, self.runner
@@ -450,6 +526,7 @@ class DockerSession:
             time.sleep(pause)
         raise SandboxDockerError(f'the proxy {self.proxy} did not say {assets.PROXY_READY}')
 
+    @scrubbed
     def launch(self, argv, env, limit_s):
         """Start the lead in the container: the key goes as the first stdin line of this one call (the start), never into a file."""
         b = self.backend
@@ -459,40 +536,45 @@ class DockerSession:
         if not key:
             raise b.error(f'the Claude key ({TOKEN_VARIABLE}) was already sent by this backend: it is used once' if b._spent is not None
                           else f'no Claude key ({TOKEN_VARIABLE})')
-        if '\n' in key or '\r' in key or '\0' in key: raise b.error(f'the Claude key ({TOKEN_VARIABLE}) must be one line')
-        if any(key in str(w) for w in argv): raise SandboxDockerError('the lead argv holds the key: refused')   # before any message names a word
+        if any(c.isspace() or c == '\0' for c in key): raise b.error(f'the Claude key ({TOKEN_VARIABLE}) must be one word (no spaces)')
+        b.guard('the lead argv', [str(w) for w in argv])        # before any message names a word
         words = []
         for word in map(str, argv):
             unknown = [n for n in RO_REFERENCE.findall(word) if n not in self.readonly_files]
             if unknown: raise b.error(f'argv names readonly files that were not given: {unknown[:3]}')
             words.append(RO_REFERENCE.sub(lambda m: self.ro_path(m.group(1)), word))
-        if any(key in w for w in words): raise b.error('the lead argv holds the key: refused')
+        b.guard('the lead argv', words)
         pairs = []
         for name, value in (env or {}).items():
             if name in AI_SESSION_MARKERS or name in (TOKEN_VARIABLE, LEAD_TOKEN_VARIABLE):     # dropped whole: never reaches argv
                 b.say(f'lead variable {name} left out'); continue
             # the name and the value both go into argv (-e NAME=VALUE): either one holding the key is refused, and the message names neither
-            if key in str(name) or key in str(value): raise SandboxDockerError('a lead variable holds the key in its name or value: refused')
+            b.guard('a lead variable (its name or value)', str(name), str(value))
             if not ENV_NAME.fullmatch(str(name)): raise b.error(f'lead variable name refused: {name!r}')
             pairs += ['-e', f'{name}={value}']
         # every check before the key leaves this process; the key then travels only as stdin of this one start, so nothing is left to remove
         command = check_run(['docker', 'exec', '-i', '-w', WORK_MOUNT, *pairs, self.lead, 'sh', '-c', START_SCRIPT, 'lead', *words],
                             self.lead, b.scrub)
-        if any(key in w for w in command): raise SandboxDockerError('the lead command holds the key: refused')
+        b.guard_call(self.runner, command)          # the central guard, while the key is still held (b.start checks again after)
         b.say('$ ' + ' '.join(shlex.quote(w) for w in command[:12]) + (' ...' if len(command) > 12 else '') + ' (key on stdin)')
         data = (b.take_key() + '\n').encode('utf-8')     # single use: from here the backend holds no key, whatever this call does
         del key
+        proc = failed = None
         try:
-            proc = self.runner.start(command, data=data)
+            proc = b.start(self.runner, command, data)
         except Exception as error:      # the runner's own failure: only its type, since its text could echo stdin
-            raise b.error(f'the lead did not start: {type(error).__name__}') from None
+            failed = type(error).__name__
+        del data                        # raised outside the except: no traceback keeps the runner's error or the key's bytes
+        if failed: raise b.error(f'the lead did not start: {failed}')
         lead = LeadProcess(self, proc, limit_s)
         self.leads.append(lead)
         return lead
 
+    @scrubbed
     def fetch(self, into):
         """The working folder back into `into`, read from the -work volume through the -files container (docker cp <c>:/work -, a tar
         of work/...): regular files and folders only (links, devices, unsafe names and anything outside work/ are skipped)."""
+        self.backend.guard('the fetch target path', str(into))
         code, out, err = self.backend.call(self.runner, ['docker', 'cp', f'{self.files}:{WORK_MOUNT}', '-'], timeout=1800)
         if code != 0: raise self.backend.error(f'fetch failed (exit {code}): {err[-200:]}')
         into = Path(into)
@@ -502,6 +584,8 @@ class DockerSession:
         skipped = []
         with tarfile.open(fileobj=io.BytesIO(out)) as tar:
             for member in tar:
+                if self.backend.holds_key(member.name, member.linkname or ''):     # the lead knows the key: no local file is named with it
+                    skipped.append('<a name holding the key>'); continue
                 parts = [p for p in PurePosixPath(member.name).parts if p not in ('', '.')]
                 if parts[:1] != [top] or member.name.startswith('/'):
                     skipped.append(member.name); continue
@@ -541,6 +625,7 @@ class DockerSession:
             found[kind] = words
         return found
 
+    @scrubbed
     def close(self):
         """Remove the run's containers, then networks, then volumes: each removal gets only what the listing by the run label returned
         (nothing on the server is removed by a path or a name of its own). Then count all three again: 0 left, or SandboxDockerError
@@ -593,12 +678,13 @@ class LeadProcess:
         while True:
             raw = self.proc.stdout.readline()
             if not raw: break
-            yield raw.decode('utf-8', 'replace').rstrip('\r\n')
+            yield self.session.backend.scrub(raw.decode('utf-8', 'replace').rstrip('\r\n'))    # the lead knows the key: never passed on
         if self._timer is not None: self._timer.cancel()      # the lead's output ended: its time limit no longer applies
 
     def write(self, text):
         raise SandboxDockerError('LeadProcess.write is not available in the docker backend yet (part B)')
 
+    @scrubbed
     def stop(self):
         """Kill the lead and every process of its container (docker kill), then end the local ssh process. A second call does nothing."""
         if self.stopped: return

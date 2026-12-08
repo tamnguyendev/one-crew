@@ -585,6 +585,61 @@ class SandboxDocker(unittest.TestCase):
             b.open(self.work, {})
         self.assertEqual(runner.calls, [])
 
+    def test_key_in_config_or_names_refused(self):
+        # the key in any configured value (key_file, host, user, ...) or in the configuration path: available() gives a reason without
+        # the key and makes no runner call; a readonly file name, a readonly file path, a working file name or the working folder path
+        # holding the key is refused before anything is sent; the ssh login words are checked on every call; after the key was sent,
+        # a call naming it is still refused, and a fetched entry named with it is skipped
+        sd = self.load()
+        for name, value in (('key_file', 'C:/keys/' + KEY), ('host', 'sbx-' + KEY + '.example.invalid'),
+                            ('allow', ['pypi.org', 'x' + KEY + '.example.invalid'])):
+            runner = FakeRunner()
+            reason = self.backend(sd, runner=runner, config=dict(CONFIG, **{name: value})).available()
+            self.assertIn(name, reason or '', name)
+            self.assertNotIn(KEY, reason or '')
+            self.assertEqual(runner.calls, [], name)
+        (self.tmp / KEY / 'OneCrew').mkdir(parents=True)
+        (self.tmp / KEY / 'OneCrew' / sd.CONFIG_NAME).write_text(json.dumps(CONFIG), encoding='utf-8')
+        runner = FakeRunner()
+        reason = self.backend(sd, runner=runner, config=None, environ={'LOCALAPPDATA': str(self.tmp / KEY), sd.TOKEN_VARIABLE: KEY}).available()
+        self.assertIn('configuration path', reason or '')
+        self.assertNotIn(KEY, reason or '')
+        self.assertEqual(runner.calls, [])
+        runner = FakeRunner()
+        runner.login = ['ssh', '-i', 'C:/keys/' + KEY, 'sbxuser@sbx.example.invalid']      # a runner whose own login words hold the key
+        reason = self.backend(sd, runner=runner).available()
+        self.assertIn('ssh login', reason or '')
+        self.assertNotIn(KEY, reason or '')
+        self.assertEqual(runner.calls, [])
+        named = self.tmp / ('ro-' + KEY + '.md')
+        named.write_text('x', encoding='utf-8')
+        (self.tmp / 'w2').mkdir()
+        (self.tmp / 'w2' / ('f-' + KEY)).write_text('x', encoding='utf-8')
+        for workdir, readonly in ((self.work, {'r-' + KEY: self.rules}), (self.work, {'rules': named}), (self.tmp / 'w2', {}),
+                                  (self.tmp / KEY, {})):
+            runner = FakeRunner()
+            b = self.backend(sd, runner=runner)
+            with self.assertRaises(sd.SandboxDockerError) as caught:
+                b.open(workdir, readonly)
+            self.assertNotIn(KEY, str(caught.exception))
+            self.assertIn('holds the Claude key', str(caught.exception))
+            self.assertFalse([a for a, d in runner.calls if a[:2] == ['docker', 'cp'] or a[:3] == ['docker', 'volume', 'create']], workdir)
+            self.assertFalse([a for a, d in runner.calls if KEY in ' '.join(a) or (d is not None and KEY.encode() in d)])
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode='w') as tar:
+            for name in ('work/ok.txt', 'work/' + KEY + '.txt'):
+                info = tarfile.TarInfo(name); info.size = 1; tar.addfile(info, io.BytesIO(b'x'))
+        runner = FakeRunner(tar=buf.getvalue(), lines=[('env ' + KEY + '\n').encode()])
+        b, session = self.opened(sd, runner=runner)
+        self.assertEqual(list(session.launch(['claude'], {}, None).lines()), ['env <key>'])     # the lead's own output is scrubbed too
+        with self.assertRaises(sd.SandboxDockerError) as caught:
+            b.call(runner, ['echo', 'a' + KEY])
+        self.assertNotIn(KEY, str(caught.exception))
+        into = self.tmp / 'back'
+        session.fetch(into)
+        self.assertEqual(sorted(p.name for p in into.iterdir()), ['ok.txt'])
+        self.assertFalse([r for r in self.records if KEY in r])
+
     def test_guard_two_word_options_root_group_and_dns(self):
         # the second guard refuses the two-word forms too (host network, other security options, host-path or extra mounts); a server user
         # whose group is root is refused; the lead's DNS forwards nowhere and every mount is a named volume
