@@ -63,6 +63,8 @@ event older than the loaded log window keeps its evidence, and the log says how 
 shows what it inherits, read from the history (review round 2). Only a blob in the store is counted and opened; an identifier is not
 evidence, and an output whose blob is gone stays listed as such without an open button; the door answers 404 for both.
 """
+import contextvars
+import copy
 import json
 import os
 import re
@@ -223,7 +225,85 @@ def _page(interval, comparison=True, language=None, carry=None):
 COPY_NOTE = 'Bản sao sổ · Chỉ đọc · Đã tắt so với bản hiện tại'
 
 
+TREE_SECONDS = 60
+
+
+class Trees:
+    """SONAP S8: the working-tree hash of each project an overview read asked for, made by ONE background thread, again at most every
+    TREE_SECONDS while reads ask for it; a read never waits for git. Each hash keeps its throw-away object store (command.leaves_no_objects, in
+    its own context) until two newer ones exist, and lends it to the read that uses the hash, so git there still finds the tree. A project not
+    hashed yet, a hash older than the root's last ledger event (`since`) or than two periods raises tracking.Comparing ("đang so") and makes it
+    due now; a hash that failed is raised again in the read (a copy), as when it was made in place."""
+
+    def __init__(self, every=TREE_SECONDS):
+        self.every, self.kept, self.lock = every, {}, threading.Lock()
+        self.wake, self.stop, self.thread = threading.Event(), threading.Event(), None
+
+    def identity(self, project, since=None):
+        from .verifiers import command
+        key, now = os.path.normcase(str(Path(project).resolve())), time.monotonic()
+        with self.lock:
+            entry = self.kept.setdefault(key, {'path': str(project), 'got': None, 'at': None, 'made': None, 'asked': now, 'scopes': []})
+            entry['asked'] = now
+            made, after = tracking._at(entry['made']), tracking._at(since)
+            late = entry['at'] is not None and (now - entry['at'] > 2 * self.every or bool(made and after and made < after))
+            if late: entry['at'] = None
+            if entry['got'] is None or late:
+                self.wake.set()
+                if self.thread is None:      # a thread of its own context: never the read's object store
+                    self.thread = threading.Thread(target=contextvars.Context().run, args=(self._run,), name='onecrew-trees', daemon=True)
+                    self.thread.start()
+                raise tracking.Comparing(project)
+            got, lent = entry['got'], entry['scopes'][-1][2]
+        state = command._read_only.get()
+        if state is not None and lent:
+            for part in ('directories', 'stores'):
+                for name, value in lent[part].items(): state[part].setdefault(name, value)
+        if got[0] == 'raise': raise copy.copy(got[1])
+        return got[1]
+
+    def _run(self):
+        from .verifiers import artifact as identities, command
+        try:
+            while not self.stop.is_set():
+                self.wake.clear()
+                with self.lock:
+                    due = [(k, v['path']) for k, v in self.kept.items() if v['at'] is None or (time.monotonic() - v['at'] >= self.every and v['asked'] > v['at'])]
+                for key, path in due:
+                    if self.stop.is_set(): return
+                    context, scope = contextvars.Context(), command.leaves_no_objects()
+                    context.run(scope.__enter__)
+                    try: got = ('ok', context.run(identities.identity, path))
+                    except Exception as error: got = ('raise', error)
+                    with self.lock:
+                        entry = self.kept[key]
+                        entry.update(got=got, at=time.monotonic(), made=utcnow())
+                        entry['scopes'].append((context, scope, context.run(command._read_only.get)))
+                        old, entry['scopes'] = entry['scopes'][:-2], entry['scopes'][-2:]
+                    self._drop(old)
+                with self.lock: ages = [time.monotonic() - v['at'] for v in self.kept.values() if v['at'] is not None]
+                self.wake.wait(max(1.0, self.every - max(ages, default=0)) if ages else None)
+        finally:
+            with self.lock: old = [s for v in self.kept.values() for s in v['scopes']]
+            self._drop(old)
+
+    @staticmethod
+    def _drop(scopes):
+        for context, scope, _ in scopes:
+            try: context.run(scope.__exit__, None, None, None)
+            except Exception: pass
+
+    def close(self):
+        self.stop.set(); self.wake.set()
+
+
 class _ViewerServer(ThreadingHTTPServer):
+    track_trees = None
+
+    def server_close(self):
+        if self.track_trees: self.track_trees.close()
+        super().server_close()
+
     def server_bind(self):
         if os.name == 'nt':
             # SO_REUSEADDR on Windows can bind a second listener to an occupied port.
@@ -269,6 +349,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
         identity.update(comparison='off', note=COPY_NOTE)
     stats = {'requests': 0, 'last_read_ms': None, 'last_request': time.monotonic(), 'started_at': utcnow(), 'errors': 0}
     pages = {key: _page(interval, comparison, *key).encode('utf-8') for key in (('vi', None), ('en', None), ('en', 'en'))}
+    trees = Trees() if comparison else None
     threading.Thread(target=tracking.prewarm, daemon=True).start()   # UIMOCK: the modules a first read needs, imported while the page loads (no ledger read, nothing cached); the server answers at once
 
     class Handler(BaseHTTPRequestHandler):
@@ -406,11 +487,13 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                     elif any(k in q for k in tracking_list.LIST_KEYS):          # OBS-2C: one page of the list (stable order, filters on the ledger)
                         try: tracking_list.params(q)
                         except ValueError as error: return self._send(HTTPStatus.BAD_REQUEST, {'error': str(error), 'read_only': True})
-                        value = tracking_list.page(root, q, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
+                        with tracking.kept_trees(trees):
+                            value = tracking_list.page(root, q, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
                         agents = tracking.subagents(root, project_id=scope)        # PHIENWT: the sub-agents of the whole scope, not of this page
                         if agents: value['subagents'] = agents
                     else:
-                        value = tracking.overview(root, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
+                        with tracking.kept_trees(trees):        # SONAP S8: the project's tree hash as the server keeps it
+                            value = tracking.overview(root, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
                     stats['last_read_ms'] = round((time.perf_counter() - started) * 1000, 1)
                     if comparison:
                         tracking_host_web.attach(value, state_root)
@@ -460,6 +543,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
     server.daemon_threads = True
     server.track_stats = stats
     server.track_identity = identity
+    server.track_trees = trees
     if idle_exit:
         def watch():
             while True:

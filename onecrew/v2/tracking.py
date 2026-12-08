@@ -30,6 +30,7 @@ returned model — tasks, untracked v1 tasks, hook sessions AND the registry lis
 path, state root or id (R2 of 03/11). Registry paths are compared with the scope, and with the projects that have a plan, by that identity,
 never by string or prefix. All-projects mode lists every registry project without a plan.
 """
+import contextvars
 import copy
 import datetime as dt
 import functools
@@ -504,6 +505,24 @@ class _Need(Exception):
     """A read that stops at the first observation it does not have (the task page): its transaction closes before the observation is made."""
 
 
+# SONAP S8: the tracking server keeps the working-tree hash of every project (tracking_web.Trees, made in the background at most every 60 s). A read
+# made under `kept_trees` takes the acceptance's hash from there and never runs git for it; a project not hashed yet raises Comparing and the read
+# says "đang so" (never kept for reuse: the read after the refresh compares). Without it (track show, tests) the hash is made in place, as before.
+_kept_trees = contextvars.ContextVar('onecrew_kept_trees', default=None)
+COMPARING = 'Đang so bằng chứng với project: máy theo dõi chưa có mã cây làm việc; lần đọc sau có kết quả.'
+
+
+class Comparing(Exception):
+    """The tracking server has not hashed this project yet."""
+
+
+@contextmanager
+def kept_trees(trees):
+    token = _kept_trees.set(trees)
+    try: yield
+    finally: _kept_trees.reset(token)
+
+
 class _Observations:
     """The project observations of ONE read (task page, overview or list page). `get` never observes: it answers from this read's observations or
     the reuse window, else notes the need and answers None (the caller goes on with what it shows without it; a read with needs is made again)
@@ -741,7 +760,7 @@ def _bind_actions(needs, binding):
     return needs
 
 
-def _acceptance(reader, conn, state, contract, engine_view, level, *, free=None, observe=None, key=(), sig=None):
+def _acceptance(reader, conn, state, contract, engine_view, level, *, free=None, observe=None, key=(), sig=None, since=None):
     """Eligibility from recorded evidence only; the owner command rechecks the live artifact. UI3: the project is observed (the
     delivery tree and the milestone views at that artifact) by `observe` with no transaction open, through `free` (a reader that opens its own
     short transactions); `reader` and `conn` are the read's own transaction. Without an observation at hand the root is not shown as ready."""
@@ -781,17 +800,23 @@ def _acceptance(reader, conn, state, contract, engine_view, level, *, free=None,
             return result
         free = free or report._Reader(reader.state_root, reader.project_id, reader.project_path)
 
+        kept = _kept_trees.get()
+
         def seen():
             from .verifiers import artifact as identities
             with identities.command.leaves_no_objects():
-                current = identities.identity(free.project) if final or identities.is_git(free.project) else recorded
+                hashed = final or identities.is_git(free.project)
+                current = (kept.identity(free.project, since) if kept is not None else identities.identity(free.project)) if hashed else recorded
                 checked = plans.milestone_views(contract, state, state['latest'], free, artifact=current, recorded_environment=True)
             return {'artifact': current, 'views': checked}
         got = observe.get(('acceptance',) + tuple(key) + (recorded,), sig, seen) if observe is not None else None
         if got is None:
             result['reason'] = tracking_text.t('Chưa xác minh đủ bằng chứng nghiệm thu; cần kiểm lại mốc và bàn giao.')
             return result
-        observed, _ = _taken(got)
+        try: observed, _ = _taken(got)
+        except Comparing:
+            result.update(comparing=True, reason=tracking_text.t(COMPARING))
+            return result
         artifact = observed['artifact']
         if not isinstance(artifact, str) or not _ARTIFACT.fullmatch(artifact):
             result['reason'] = tracking_text.t('Chưa xác minh định danh bản bàn giao để nghiệm thu.')
@@ -1524,7 +1549,8 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
     # R7-2: work has begun once a node started, an attempt exists or a milestone check ran or was recorded (a failed one included, any
     # revision). A milestone-only root never writes node.started. Started is not progress toward acceptance: acceptance keeps its own rule.
     has_started = first_started is not None or bool(attempts) or bool(state.get('verdicts')) or bool(runs)
-    acceptance = _acceptance(rd, conn, state, contract, engine_view, level, free=free, observe=observe, key=root_key, sig=sig)
+    acceptance = _acceptance(rd, conn, state, contract, engine_view, level, free=free, observe=observe, key=root_key, sig=sig,
+                             since=events[-1][3] if events else None)     # SONAP S8: a kept tree hash older than the root's last event is made again
     live = acceptance.pop('views', None)
     if live is not None and not engine_root:
         views = live

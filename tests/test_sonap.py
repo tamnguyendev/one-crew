@@ -14,14 +14,18 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
+import urllib.request
 import uuid
 from pathlib import Path
 from unittest.mock import patch
 
 from onecrew.ledger import Ledger
 from onecrew.snapshots import Snapshots
-from onecrew.v2 import exchange, hook_cli, install, messages, plan as plans, session_observe as so, tracking, tracking_gop, tracking_sessions
+from onecrew.v2 import exchange, hook_cli, install, messages, plan as plans, session_observe as so, tracking, tracking_gop, tracking_sessions, tracking_text, tracking_web
+from onecrew.v2.verifiers import artifact as artifacts, command
 
 OK = [sys.executable, '-c', 'print("ok")']
 MARK = 'sonap-observed-mark'
@@ -350,6 +354,102 @@ class SoNap(unittest.TestCase):
             states = dict(conn.execute('SELECT id, state FROM requests').fetchall())
         self.assertEqual((states[old], states[ended]), ('pending', 'pending'))
 
+    # ---- S8 ------------------------------------------------------------------------------------------------------------------------------
+    def verified(self, name='VER'):
+        """A plan whose one command milestone passed on the project's tree: the overview compares that tree before it offers acceptance."""
+        self.propose(name)
+        self.approved(name, 1)
+        sha = artifacts.identity(self.ledger.project)
+        contract, plan_sha = plans.load(self.ledger, self.derive(name), 1)
+        run, ev = {'plan': name, 'revision': 1, 'milestone': 'M1', 'run_id': uuid.uuid4().hex[:12]}, {'plan': name, 'revision': 1, 'milestone': 'M1'}
+        ev.update(plan_sha=plan_sha, artifact_sha=sha)
+        body = json.dumps(dict(ev, kind='command-receipt', argv=OK, exit_code=0, error=None, timed_out=False, artifact_sha_after=sha,
+                               stdout_bytes=2, stderr_bytes=0, note='test'), sort_keys=True).encode()
+        key = Snapshots(self.state).blob(body)
+        self.emit(name, 'verdict.run_started', dict(run, kind='command'))
+        self.emit(name, 'verdict.receipt_issued', dict(run, receipt=key))
+        self.emit(name, 'verdict.recorded', dict(ev, receipt=key, result='pass', by='command'))
+
+    def served(self):
+        """A tracking server of this ledger (as `track serve` makes it); the function returned reads /api/overview -> (seconds, acceptance)."""
+        trees = getattr(tracking_web, 'Trees', None)
+        self.assertIsNotNone(trees, 'tracking_web.Trees: the server keeps the tree hash of each project')
+        server = tracking_web.make_server(self.state, project_id=self.ledger.project_id)
+        threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def read():
+            started = time.monotonic()
+            with urllib.request.urlopen(tracking_web.url_of(server) + 'api/overview', timeout=60) as answer:
+                model = json.loads(answer.read().decode('utf-8'))
+            item = next(t for p in model['projects'] for t in p['tasks'] if t['plan'] == 'VER')
+            return time.monotonic() - started, item['acceptance']
+        return read
+
+    def hashes(self, delay=0.0):
+        """command.artifact_sha counted (and slowed by `delay` seconds): the working-tree hash."""
+        real, calls = command.artifact_sha, []
+        def counted(*args, **kwargs):
+            calls.append(threading.current_thread().name)
+            time.sleep(delay)
+            return real(*args, **kwargs)
+        hold = patch.object(command, 'artifact_sha', counted)
+        hold.start()
+        self.addCleanup(hold.stop)
+        return calls
+
+    def until_compared(self, read, limit=10):
+        """Reads the overview until it compares (at most `limit` s) -> the reads' (seconds, acceptance)."""
+        reads, end = [], time.monotonic() + limit
+        while time.monotonic() < end:
+            reads.append(read())
+            if not reads[-1][1].get('comparing'): return reads
+            time.sleep(0.2)
+        self.fail('the overview still says "đang so" after %s s: no comparison came' % limit)
+
+    # A: the server's overview read twice within 60 s: the project's tree is hashed once (in the background); the second read runs no git
+    def test_overview_reuses_tree_identity(self):
+        self.verified()
+        calls, read = self.hashes(), self.served()
+        self.until_compared(read)
+        gits, real = [], command._git
+        with patch.object(command, '_git', lambda *a, **k: gits.append(a) or real(*a, **k)):
+            _, acceptance = read()
+        self.assertTrue(acceptance['ready'], acceptance['reason'])
+        self.assertEqual(len(calls), 1, calls)
+        self.assertEqual(gits, [])
+
+    # A: the first read after a server start, the tree hash slow (5 s): it answers in under 1 s and says "đang so"
+    def test_overview_first_read_does_not_wait(self):
+        self.verified()
+        self.hashes(5.0)
+        seconds, acceptance = self.served()()
+        self.assertLess(seconds, 1.0)
+        self.assertTrue(acceptance.get('comparing'))
+        self.assertIn(acceptance['reason'], (tracking.COMPARING, tracking_text.PY[tracking.COMPARING]))     # "đang so", in either language
+
+    # A: tree hash slow (2 s): the first read is "đang so" in under 1 s; once the background hash is made, a read under 1 s compares for real
+    def test_overview_compares_after_refresh(self):
+        self.verified()
+        self.hashes(2.0)
+        read = self.served()
+        seconds, first = read()
+        self.assertTrue(first.get('comparing'))
+        reads = self.until_compared(read)
+        self.assertLess(max([seconds] + [s for s, _ in reads]), 1.0)
+        self.assertTrue(reads[-1][1]['ready'], reads[-1][1]['reason'])
+        self.assertFalse(reads[-1][1].get('comparing'))
+
+    # C: outside the server (tracking.overview called directly, as `track show` does) the tree is hashed in place, in the read, as before
+    def test_track_show_identity_as_before(self):
+        self.verified()
+        calls = self.hashes()
+        model = tracking.overview(self.state, project_id=self.ledger.project_id)
+        acceptance = next(t for p in model['projects'] for t in p['tasks'] if t['plan'] == 'VER')['acceptance']
+        self.assertTrue(acceptance['ready'], acceptance['reason'])
+        self.assertEqual(calls, [threading.current_thread().name])
+
     # ---- S1-S4 ----------------------------------------------------------------------------------------------------------------------------
     # S1: after flush the index exists and EXPLAIN QUERY PLAN of the three dedup queries (session_observe, exchange, hook_cli; SQL read from the code) uses it
     def test_flush_creates_spool_index(self):
@@ -552,6 +652,50 @@ class SoNap(unittest.TestCase):
         box.pending([line])
         self.assertEqual(so.flush(box.ledger, KEY), 0)
         self.assertEqual([e['spool_id'] for e in box.events(exchange.KIND)], [record['spool_id']])
+
+    # ---- S9 -----------------------------------------------------------------------------------------------------------------------------
+    def steps(self, name, count, sessions=3):
+        """`count` observed tool calls, one second apart, over `sessions` sessions, inserted straight into the ledger."""
+        task = self.propose(name)['task_id']
+        with self.ledger.transaction(write=True) as conn:
+            conn.executemany('INSERT INTO events(task_id, kind, payload, created_at) VALUES(?,?,?,?)', [
+                (task, 'hook.observed', json.dumps({'observation': 'tool_call', 'hook': 'PreToolUse', 'tool': 'Read', 'tool_use_id': f'u{i}',
+                                                    'session': f's{i % sessions}', 'recorded_at': stamp(i)}), stamp(i)) for i in range(count)])
+
+    def listed(self, name, selected=None):
+        """The times of the steps the Sessions page lists, in its order; the page is kept in self.html."""
+        html = tracking_sessions.page(self.state, name, self.ledger.project_id, selected, comparison=False)
+        self.html = html.decode('utf-8') if isinstance(html, bytes) else str(html)
+        return re.findall(r'<time title="([^"]+)">', re.search(r'<div class="steps-box">(.*?)</div>', self.html, re.S)[1])
+
+    # A: 5000 steps over 3 sessions: "Tất cả" lists the 300 newest steps, newest first, and prints the total 5000
+    def test_sessions_all_lists_last_300(self):
+        self.steps('ALL', 5000)
+        self.assertEqual(self.listed('ALL'), [tracking_sessions._clock(stamp(i)) for i in range(4999, 4699, -1)])
+        self.assertIn('trên tổng 5000 bước', self.html)
+
+    # A: same ledger: the diagnostics redaction runs for at most the 300 listed steps plus a few labels (lanes, session names)
+    def test_sessions_redacts_shown_rows_only(self):
+        from onecrew.v2 import diagnostics
+        self.steps('RED', 5000)
+        real, calls = diagnostics.redact, []
+        with patch.object(diagnostics, 'redact', lambda text, **kw: calls.append(1) or real(text, **kw)):
+            self.listed('RED')
+        self.assertLessEqual(len(calls), 300 + 10)
+
+    # A: 30000 rows: lane_of runs at most once per row for the three lane drawings and the list of one page together
+    def test_sessions_lane_of_once_per_row(self):
+        self.steps('LANE', 30000)
+        plain, calls = tracking_sessions.lane_of, []
+        with patch.object(tracking_sessions, 'lane_of', lambda r: calls.append(1) or plain(r)), \
+                patch('onecrew.v2.diagnostics.redact', lambda text, **kw: (text, {'lines_withheld': 0, 'lines_cut': 0})):
+            self.listed('LANE')
+        self.assertLessEqual(len(calls), 30000)
+
+    # C: the page of ONE session with 400 steps lists all 400
+    def test_session_page_lists_all_its_steps(self):
+        self.steps('ONE', 400, sessions=1)
+        self.assertEqual(len(self.listed('ONE', tracking_sessions._key('s0'))), 400)
 
 
 if __name__ == '__main__':
