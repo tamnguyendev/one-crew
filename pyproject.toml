@@ -189,6 +189,8 @@ py-modules = [
     "onecrew.v2.tracking_list",
     "onecrew.v2.assignment",
     "onecrew.v2.sandbox_run",
+    "onecrew.v2.sandbox_docker",
+    "onecrew.v2.sandbox_docker_assets",
     "onecrew.v2.verifiers.advisor",
     "onecrew.v2.verifiers.command",
     "onecrew.v2.verifiers.reviewer",
