@@ -494,5 +494,108 @@ class BoNhoMore(Base):
         self.assertEqual(len(self.lines('memory_write')), 1, self.lines())
 
 
+class BoNhoRecords(Base):
+    """Which record the session start credits to a changed memory file (MR repair 4)."""
+    def snapshot_time(self):
+        import datetime as dt
+        return dt.datetime.fromisoformat(json.loads((self.root / '.onecrew' / 'memory-seen.json').read_text(encoding='utf-8'))['at'])
+
+    def craft(self, name, at, reason, **more):
+        # a memory_write line as the hook writes it, appended to the spool at the end
+        line = dict({'id': 'x' + reason, 'at': at, 'at_exact': at, 'event': 'logged', 'tool': 'Write', 'rule': 'memory_write', 'reason': reason,
+                     'subject': str((self.mem() / name).resolve()), 'plan': 'p', 'revision': 1, 'mode': 'enforce'}, **more)
+        with (self.root / '.onecrew' / 'violations.jsonl').open('a', encoding='utf-8') as stream: stream.write(json.dumps(line) + '\n')
+
+    def test_newest_record_by_time_not_by_line_order(self):
+        import datetime as dt
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        taken = self.snapshot_time()
+        self.craft('note.md', (taken + dt.timedelta(seconds=20)).isoformat(), 'MOC-NEWER')
+        self.craft('note.md', (taken + dt.timedelta(seconds=10)).isoformat(), 'MOC-OLDER')      # an older record appended later
+        (self.mem() / 'note.md').write_text('x', encoding='utf-8')
+        text = self.start('s2')
+        self.assertIn('MOC-NEWER', text)
+        self.assertNotIn('MOC-OLDER', text)
+
+    def test_unreadable_time_counts_as_oldest(self):
+        import datetime as dt
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        self.craft('note.md', (self.snapshot_time() + dt.timedelta(seconds=10)).isoformat(), 'MOC-TIMED')
+        self.craft('note.md', 'not a time', 'MOC-BROKEN')                  # appended last, but its time cannot be read: the oldest
+        (self.mem() / 'note.md').write_text('x', encoding='utf-8')
+        self.assertIn('MOC-TIMED', self.start('s2'))
+
+    def test_record_at_the_snapshot_instant_not_credited(self):
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        at = json.loads((self.root / '.onecrew' / 'memory-seen.json').read_text(encoding='utf-8'))['at']
+        self.craft('note.md', at, 'MOC-SAME')                   # the same instant as the snapshot: not after it
+        (self.mem() / 'note.md').write_text('x', encoding='utf-8')
+        text = self.start('s2')
+        self.assertIn('- note.md (added): ' + UNRECORDED, text)
+        self.assertNotIn('MOC-SAME', text)
+
+    def test_refused_shell_write_not_credited(self):
+        # way A: the shell write is refused in enforce mode, so it wrote nothing; a later change of the file has no recorded write
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        (self.mem() / 'a.md').write_text('a\n', encoding='utf-8')
+        self.start('s1')
+        self.assertEqual(self.tool('Bash', command=f'echo x > "{self.mem().as_posix()}/a.md"')[0], 2)
+        self.assertEqual([line['event'] for line in self.lines('memory_shell')], ['blocked'])
+        (self.mem() / 'a.md').write_text('b\n', encoding='utf-8')
+        self.assertIn('- a.md (changed): ' + UNRECORDED, self.start('s2'))
+
+    def test_write_then_unrecorded_change_is_said(self):
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        for name in ('same.md', 'crlf.md', 'later.md'):
+            self.assertEqual(self.tool('Write', file_path=str(self.mem() / name), content='first\nline\n')[0], 0)
+        (self.mem() / 'same.md').write_bytes(b'first\nline\n')
+        (self.mem() / 'crlf.md').write_bytes(b'first\r\nline\r\n')
+        (self.mem() / 'later.md').write_bytes(b'second\n')        # changed again after the recorded Write, with no record
+        lines = {line.split(' ')[1]: line for line in self.start('s2').splitlines() if line.startswith('- ')}
+        self.assertIn('now differs', lines['later.md'])
+        self.assertNotIn('now differs', lines['same.md'])
+        self.assertNotIn('now differs', lines['crlf.md'])
+
+    def test_case_sensitive_file_systems_keep_case(self):
+        folder = self.mem()
+        records = [{'rule': 'memory_write', 'event': 'logged', 'subject': str(folder / 'Note.md'), 'at': '2026-12-09T00:00:00+00:00'}]
+        with patch.object(hook_cli, 'MEMORY_CASE_FOLD', False, create=True):
+            self.assertIsNone(hook_cli.memory_record_of(records, folder, 'note.md'))
+        with patch.object(hook_cli, 'MEMORY_CASE_FOLD', True, create=True):
+            self.assertIsNotNone(hook_cli.memory_record_of(records, folder, 'note.md'))
+
+    def test_decomposed_name_matches(self):
+        folder = self.mem()
+        records = [{'rule': 'memory_write', 'event': 'logged', 'subject': str(folder / 'ghi-chú.md'), 'at': '2026-12-09T00:00:00+00:00'}]
+        self.assertIsNotNone(hook_cli.memory_record_of(records, folder, 'ghi-chú.md'))
+
+    @unittest.skipUnless(os.name == 'nt', 'a \\\\?\\ prefix is a Windows path form')
+    def test_prefixed_folder_matches(self):
+        folder = self.mem()
+        records = [{'rule': 'memory_write', 'event': 'logged', 'subject': str(folder / 'a.md'), 'at': '2026-12-09T00:00:00+00:00'}]
+        self.assertIsNotNone(hook_cli.memory_record_of(records, Path('\\\\?\\' + str(folder)), 'a.md'))
+
+    def test_renamed_file_removed_and_added(self):
+        # a rename is the old name removed and the new name added, each with its own record or none
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        (self.mem() / 'old.md').write_text('x', encoding='utf-8')
+        self.start('s1')
+        self.assertEqual(self.tool('Write', file_path=str(self.mem() / 'new.md'), content='x')[0], 0)
+        (self.mem() / 'old.md').rename(self.mem() / 'new.md')
+        text = self.start('s2')
+        self.assertIn('- old.md (removed): ' + UNRECORDED, text)
+        self.assertIn('- new.md (added): recorded', text)
+
+
 if __name__ == '__main__':
     unittest.main()

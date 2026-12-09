@@ -28,6 +28,7 @@ import re
 import sys
 import tempfile
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -191,9 +192,10 @@ def appending(lock_path, wait=10.0, required=False):
             handle.close()
 
 
-def record(project, plan, event, tool, reason, rule, subject='', session=None, mode=None, targets=None):
+def record(project, plan, event, tool, reason, rule, subject='', session=None, mode=None, targets=None, written=None):
     """Append to <project>/.onecrew/violations.jsonl (no ledger lock). Only when .onecrew/ exists: a repo without a plan stays untouched.
-    `targets` (BONHO): the resolved memory files a memory_shell command writes, kept in the line as `targets`."""
+    BONHO: `targets`, the resolved memory files a memory_shell command writes, kept as `targets`; `written`, the digests of what a memory Write puts
+    in its file (memory_digests); a memory record also carries `at_exact`, its time to the microsecond (memory_now)."""
     if CALL['quiet']: return
     if rule != 'plan_restored' and already_recorded(project, plan, CALL['tool_use_id']): return        # #25 (review P2-4): one call, one record
     folder = Path(project) / '.onecrew'
@@ -206,6 +208,8 @@ def record(project, plan, event, tool, reason, rule, subject='', session=None, m
             'plan': (plan or {}).get('plan'), 'revision': (plan or {}).get('revision'), 'mode': mode or (plan or {}).get('mode'), 'session': session,
             'agent_id': CALL['agent_id'], 'agent_type': CALL['agent_type'], 'tool_use_id': CALL['tool_use_id'], 'scope': CALL['scope']}
     if targets: line['targets'] = [str(target) for target in targets]       # whole: the session start compares them with a file's full path
+    if written: line['written'] = list(written)
+    if rule in MEMORY_RULES: line['at_exact'] = memory_now()
     data = (json.dumps(line, ensure_ascii=False) + '\n').encode('utf-8')
     try:
         with appending(folder / 'violations.lock'):       # FIX25B (Codex F5): one writer at a time; without it concurrent appends overwrote each other (344 of 360 lines)
@@ -2398,6 +2402,40 @@ MEMORY_HEADER = 'Claude memory changed since the last session start'
 MEMORY_SEEN = 'memory-seen.json'
 MEMORY_RULES = ('memory_write', 'memory_shell')
 MEMORY_MAX_FILES, MEMORY_MAX_LISTED, MEMORY_HASH_LIMIT = 500, 10, 1 << 20
+MEMORY_CASE_FOLD = os.name == 'nt' or sys.platform == 'darwin'      # the file systems Claude Code uses there ignore case; elsewhere Note.md is not note.md
+
+
+def memory_now():
+    """BONHO: the time of a memory record or snapshot, to the microsecond (UTC, ISO), from the same clock as now(): a record and a snapshot taken in
+    the same second are still ordered."""
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec='microseconds')
+
+
+def memory_time(text):
+    """The parsed, timezone-aware time of a stamp, else None: a stamp that cannot be read counts as the oldest."""
+    try:
+        moment = dt.datetime.fromisoformat(str(text))
+    except (TypeError, ValueError):
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+def memory_stamp(item):
+    """The time of a memory record: its microsecond stamp (at_exact), else its `at`, else None."""
+    return memory_time(item.get('at_exact')) or memory_time(item.get('at'))
+
+
+def memory_key(path):
+    """One form of a memory file path, to compare a record with a listed file: no `\\\\?\\` prefix, '/' separators, Unicode NFC (a name listed in
+    NFD is the same name), case folded only where the file system ignores case."""
+    text = unicodedata.normalize('NFC', str(plain_form(path)).replace('\\', '/'))
+    return text.casefold() if MEMORY_CASE_FOLD else text
+
+
+def memory_digests(text):
+    """The sha256 of what a Write puts in the file, as written with LF and with CRLF line ends (both are what a Write of `text` can leave)."""
+    lf = text.replace('\r\n', '\n')
+    return [hashlib.sha256(form.encode('utf-8', errors='surrogatepass')).hexdigest() for form in (lf, lf.replace('\n', '\r\n'))]
 
 
 def memory_folder(root):
@@ -2487,7 +2525,7 @@ def judge_call(plan, root, bad_plan, source, event, bad_input, limited=False, re
             # record could name another file; a `$` or `%` that expands nothing (100%.md) is part of the file name, the same path for both
             if (not limited and (verdict is None or verdict[0] == 'outside_owned') and os.path.expandvars(raw) == raw
                     and memory_target(root, target) is not None):
-                memory = (memory_write_reason(tool, data), str(plain_form(target)))
+                memory = (memory_write_reason(tool, data), str(plain_form(target)), memory_digests(memory_written(tool, data)) if tool == 'Write' else None)
                 verdict = None
         elif tool in SHELL_TOOLS:
             if not isinstance(data.get('command'), str): raise ValueError(f'{tool} call without command')
@@ -2501,7 +2539,7 @@ def judge_call(plan, root, bad_plan, source, event, bad_input, limited=False, re
             return 2
         return 0
     if memory is not None:                                  # BONHO (B3a): one line per call (record() keeps one per tool_use_id); `hook sync` imports it as hook.logged
-        record(root, plan, 'logged', tool, memory[0], 'memory_write', memory[1], session, mode)
+        record(root, plan, 'logged', tool, memory[0], 'memory_write', memory[1], session, mode, written=memory[2])
         return 0
     if verdict is None: return 0
     rule, reason = verdict[:2]                              # any verdict, the stopped one included, is exit 2 below in enforce mode
@@ -2789,15 +2827,14 @@ def memory_files(folder):
 
 
 def memory_records(root, since):
-    """BONHO (B3c): the memory_write / memory_shell lines of <root>/.onecrew/violations.jsonl (the hook's own spool, not the ledger) written at or after
-    `since`, oldest first. The file is read backwards in 1 MB blocks until a line older than `since` by more than ten minutes (the spool is appended in
-    time order; the margin covers two hooks whose lines landed out of order), so every record after the snapshot is read however large the file is,
-    and only the lines written since the last session start (plus one block) are read."""
+    """BONHO (B3c): the memory_write / memory_shell lines of <root>/.onecrew/violations.jsonl (the hook's own spool, not the ledger) whose parsed time
+    (memory_stamp) is strictly after the snapshot time `since`, in file order; a record without a readable time counts as the oldest, so it is never
+    after the snapshot. With no readable `since`, every memory record. The file is read backwards in 1 MB blocks until a line older than `since` by
+    more than ten minutes: the spool is appended in time order, and the margin (used only for how far back to read) covers hooks whose lines landed
+    out of order, so every record after the snapshot is read however large the file is."""
     path = Path(root) / '.onecrew' / 'violations.jsonl'
-    try:
-        bound = (dt.datetime.fromisoformat(str(since)) - dt.timedelta(minutes=10)).isoformat(timespec='seconds')
-    except (TypeError, ValueError):
-        bound = ''                                       # no usable snapshot time: read the whole file
+    moment = memory_time(since)
+    bound = moment - dt.timedelta(minutes=10) if moment else None      # None: no usable snapshot time, read the whole file
     blocks = []
     try:
         with path.open('rb') as stream:
@@ -2809,8 +2846,8 @@ def memory_records(root, since):
                 rest = lines.pop(0) if start > 0 else b''       # a line cut by the block start is finished by the next block
                 end = start
                 blocks.append(lines)
-                stamps = [re.search(rb'"at": "([^"]*)"', line) for line in lines]
-                if bound and any(stamp and stamp.group(1).decode('ascii', 'replace') < bound for stamp in stamps): break
+                stamps = [memory_time(stamp.group(1).decode('ascii', 'replace')) for stamp in (re.search(rb'"at": "([^"]*)"', line) for line in lines) if stamp]
+                if bound and any(stamp is not None and stamp < bound for stamp in stamps): break
     except OSError:
         return []
     found = []
@@ -2821,22 +2858,33 @@ def memory_records(root, since):
             item = json.loads(line)
         except ValueError:
             continue
-        if isinstance(item, dict) and item.get('rule') in MEMORY_RULES and str(item.get('at', '')) >= str(since or ''): found.append(item)
+        if not isinstance(item, dict) or item.get('rule') not in MEMORY_RULES: continue
+        stamp = memory_stamp(item)
+        if moment is None or (stamp is not None and stamp > moment): found.append(item)       # strictly after the snapshot
     return found
 
 
 def memory_record_of(records, folder, name):
-    """The newest record that names exactly the file `name` of the memory folder, else None. A memory_write record names it when its subject (the
-    resolved path the hook judged) IS that file, case and separators folded. A memory_shell record names it when one of its `targets` (the resolved
+    """Among the records that name exactly the file `name` of the memory folder, the one with the newest parsed time (memory_stamp; a time that cannot
+    be read is the oldest; at the same time the later line wins), else None. Paths are compared in one form (memory_key). A memory_write record names
+    the file when its subject (the resolved path the hook judged) IS that file. A memory_shell record names it when one of its `targets` (the resolved
     memory files the hook judged the command to write) IS that file: a path the command only reads or mentions is not a target, and a record without
-    targets names no file. Nothing else counts (no match by content or by the command's text)."""
-    full = _fold(folder / name)
-    for item in reversed(records):
-        subject = str(item.get('subject', ''))
-        if item.get('rule') == 'memory_write' and subject and _fold(subject) == full: return item
-        targets = item.get('targets')
-        if item.get('rule') == 'memory_shell' and isinstance(targets, list) and any(_fold(target) == full for target in targets): return item
-    return None
+    targets names no file. A refused call (event `blocked`, the way A refusal of a shell write in enforce mode) wrote nothing, so it names no file.
+    Nothing else counts (no match by content or by the command's text)."""
+    full = memory_key(folder / name)
+    oldest = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    best, rank = None, None
+    for index, item in enumerate(records):
+        if item.get('event') == 'blocked': continue
+        subject, targets = item.get('subject'), item.get('targets')
+        named = ((item.get('rule') == 'memory_write' and isinstance(subject, str) and subject and memory_key(subject) == full)
+                 or (item.get('rule') == 'memory_shell' and isinstance(targets, list)
+                     and any(isinstance(target, str) and memory_key(target) == full for target in targets)))
+        if not named: continue
+        stamp = memory_stamp(item)
+        order = (stamp is not None, stamp or oldest, index)
+        if rank is None or order > rank: best, rank = item, order
+    return best
 
 
 def memory_notice(root):
@@ -2856,8 +2904,8 @@ def memory_changes(root):
     lines = []
     folder = memory_place(root)                          # the same checks as a memory write: a folder that is not safe is not listed
     if folder is None: return lines
+    taken = memory_now()                                 # the new snapshot's time, before the folder is read: a record written while it is read is after it
     files = memory_files(folder)                         # OSError when the folder cannot be read: memory_notice keeps only the sentence
-    taken = now()                                        # the new snapshot's time: a record written while the list is built is after it
     seen_path = Path(root) / '.onecrew' / MEMORY_SEEN
     try:
         seen = json.loads(seen_path.read_text(encoding='utf-8'))
@@ -2873,6 +2921,9 @@ def memory_changes(root):
             for name, how in changed[:MEMORY_MAX_LISTED]:
                 item = memory_record_of(records, folder, name)
                 said = f"recorded {item.get('at')} ({item.get('rule')}): {str(item.get('reason', ''))[:320]}" if item else 'no recorded write'
+                written, now_hash = (item or {}).get('written'), files.get(name, [None, None])[1]
+                if (isinstance(written, list) and isinstance(now_hash, str) and not now_hash.startswith('mtime ') and now_hash not in written):
+                    said += '; the file now differs from what this write put in it: a later change has no record'        # a Write's digests (memory_digests)
                 lines.append(f'- {name} ({how}): {said}')
             if len(changed) > MEMORY_MAX_LISTED: lines.append(f'- ... and {len(changed) - MEMORY_MAX_LISTED} more')
     try:                                                 # the list is complete: only now the snapshot moves on
