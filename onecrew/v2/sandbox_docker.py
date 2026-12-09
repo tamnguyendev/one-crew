@@ -520,7 +520,9 @@ class DockerSession:
                                 '-v', f'{self.volume_work}:{WORK_MOUNT}', '-v', f'{self.volume_ro}:{RO_MOUNT}:ro', '-w', WORK_MOUNT,
                                 self.config['image_id'], 'sleep', 'infinity'], self.config['image_id']))
         # the -work volume root takes its owner from the lead image's /work (copy-up at the -files create): a lead that cannot write
-        # there (an image built before that folder was made, or by other ids) is refused here, before any key leaves this machine
+        # there (an image built before that folder was made, or by other ids) is refused here, before any key leaves this machine.
+        # The probe is not a docker run and creates no object, so no label applies; docker exec runs as the container's run --user
+        # (the non-root build UID:GID), so the probe is non-root.
         code, _, _ = b.call(run, ['docker', 'exec', self.lead, 'test', '-w', WORK_MOUNT], timeout=60)
         if code != 0:
             raise b.error(f'the lead ({self.user}) cannot write {WORK_MOUNT} (exit {code}): rebuild the lead image with this build script')
