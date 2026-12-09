@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## v2.5.0.dev39: observation import that no longer stalls, deny rules for Claude settings and extensions, assignment part one, Docker sandbox backend, clone history
+
+- **Observation import that no longer stalls:**
+  - Importing session observations no longer stalls the ledger: the import stops at a time limit between batches and picks up the rest on the next run, without losing a line. `onecrew doctor` reports the observation backlog and the import index.
+  - The Sessions "All" page and the overview stay fast while the tracking page is left open; an old question of a replaced revision or of a finished task no longer counts as needing you.
+- **Deny rules for Claude settings and extensions:**
+  - AI sessions can no longer edit your Claude `settings.json`, `settings.local.json`, plugins or dev-mods folders: `onecrew hook user install` adds those deny rules, and OneCrew's existing path deny rules are written in a form Claude Code matches, so they take effect even without a contract. Reading stays allowed. The rules apply once you run `onecrew hook user install` again, or `onecrew init` again in each repository.
+- **Assignment, part one:**
+  - A contract can carry an assignment block: OneCrew drafts a guide and a role list for you to approve, with a review folder outside the repository. `onecrew sandbox run` runs the lead in a sandbox, records each role change and each sub-agent call with its model, and the task page shows them in an Assignment block.
+- **Docker sandbox backend:**
+  - With `onecrew sandbox run --backend docker` the lead runs in a Docker container on a server you choose: no root, no added capabilities, memory and process limits, network only through an allow-list proxy. The Claude key comes only from a PowerShell window you open yourself.
+- **Clone history:**
+  - A daily workflow keeps the repository's clone counts (`docs/clone-traffic.md`).
+- **Known limits:**
+  - Claude sessions started outside OneCrew's sandbox run still run without a sandbox.
+  - OneCrew's hook does not run inside the container: a write outside the contract's files is caught only by the final check.
+  - The lead cannot add role files under `.claude/agents`, and role files are not reloaded during a session; new or edited roles go to a file in the work folder and are called through the general helper.
+  - Without a contract, code run through an interpreter (`python -c`) can still write those Claude folders, and an installed extension still runs and can get around both the hook and the deny rules.
+  - The cost cap stops a run only after the call that crossed it has started; costs are reported in total and per model, not per role.
+  - While a Docker run is going, anyone with root or Docker access on that server can read the Claude key; revoke the key after each run.
+- **Packaging:** added `onecrew.v2.assignment`, `onecrew.v2.sandbox_run`, `onecrew.v2.sandbox_docker` and `onecrew.v2.sandbox_docker_assets`.
+
 ## v2.5.0.dev38: agent exchange records, one shared gate for exchange records, advisor and approved revisions, multi-session runs, tracking pages for multi-session work, README pictures
 
 - **Agent exchange records:**

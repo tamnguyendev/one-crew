@@ -6,7 +6,7 @@ OneCrew is a local workflow tool for people who delegate work to AI assistants. 
 
 [Get started](docs/GETTING-STARTED.en.md) · [Releases](https://github.com/tamnguyendev/one-crew/releases) · [Report an issue](https://github.com/tamnguyendev/one-crew/issues) · [Limitations](#current-limitations)
 
-> **Beta:** this README describes **`2.5.0.dev38`**, tested on Windows. The [getting-started guide](docs/GETTING-STARTED.en.md) installs the published `2.5.0.dev38` release. The separate `2.5.0.dev28+mrr.4` release adds experimental multi-repository reading; it does **not** include the later changes (the dev28 tracking list, the dev30 user-level hook, the dev31 background tracking and shared-resource leases, the dev33 session observation and new tracking page, or the [dev34 changes below](#whats-new-in-250dev34)). Choose a release explicitly rather than installing from `main`.
+> **Beta:** this README describes **`2.5.0.dev39`**, tested on Windows. The [getting-started guide](docs/GETTING-STARTED.en.md) installs the published `2.5.0.dev39` release. The separate `2.5.0.dev28+mrr.4` release adds experimental multi-repository reading; it does **not** include the later changes (the dev28 tracking list, the dev30 user-level hook, the dev31 background tracking and shared-resource leases, the dev33 session observation and new tracking page, or the [dev34 changes below](#whats-new-in-250dev34)). Choose a release explicitly rather than installing from `main`.
 
 ## See it in action
 
@@ -39,7 +39,7 @@ Use it when a task needs explicit scope, checkable outputs, or a handoff you can
 
 ## What you can do
 
-These capabilities are included in dev38. Their availability does not mean every host, provider, or workflow has been tested end to end.
+These capabilities are included in dev39. Their availability does not mean every host, provider, or workflow has been tested end to end.
 
 | Capability | What it gives you |
 |---|---|
@@ -78,7 +78,7 @@ This workflow also fits documentation and source-analysis tasks: define the expe
 
 The [English getting-started guide](docs/GETTING-STARTED.en.md) walks through downloading a verified wheel, installing it into a separate venv, connecting a disposable project, completing a first task, and opening the dashboard.
 
-**Follow that guide from step 1** for a first trial. It is written for the `2.5.0.dev38` release and installs that wheel, including the changes listed under [What's new in 2.5.0.dev38](#whats-new-in-250dev38). At the end, you will have a greeting file checked by a command, a recorded result, and a task visible in the dashboard. The demo does not claim to validate a real-model reviewer or every hook path.
+**Follow that guide from step 1** for a first trial. It is written for the `2.5.0.dev39` release and installs that wheel, including the changes listed under [What's new in 2.5.0.dev39](#whats-new-in-250dev39). At the end, you will have a greeting file checked by a command, a recorded result, and a task visible in the dashboard. The demo does not claim to validate a real-model reviewer or every hook path.
 
 **Already using OneCrew?** Do not replace a shared runtime while tasks are active. Read [upgrading an existing project](docs/GETTING-STARTED.en.md#upgrading-an-existing-project) first. Successful installation does not prove existing plans and consumers can safely switch runtimes.
 
@@ -116,7 +116,7 @@ The ledger and dashboard are local. Model-backed work still uses the provider an
 
 | Area | Status |
 |---|---|
-| Contracts, wiki/context, verification, findings, diagnostics, and tracking UI | Included in the **dev38 beta** described here. |
+| Contracts, wiki/context, verification, findings, diagnostics, and tracking UI | Included in the **dev39 beta** described here. |
 | Standing plans and delegation reminders, three roles, session hand-over summaries, a fixed address for the tracking page, sub-task role labels and short names | **Included since 2.5.0.dev34.** See [What's new in 2.5.0.dev34](#whats-new-in-250dev34), the [changelog](docs/CHANGELOG.en.md) and [current limitations](#current-limitations). |
 | Reading multiple repositories in one task (MR-R) | **Separate experimental release:** [dev28-mrr.4](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev28-mrr.4). Read-only source use, not arbitrary multi-repo editing; its release notes report no real-model trial. |
 | Claude Code plugin (CP-1) | Separate from the Python wheel. Do not assume installing this release installs a marketplace plugin. |
@@ -125,6 +125,15 @@ The ledger and dashboard are local. Model-backed work still uses the provider an
 | Other assistant hosts and providers | Support depends on the adapter and workflow. Claude Code hook behavior is not a guarantee of equivalent protection in another host. |
 
 For version-specific evidence and limitations, use the [release notes](https://github.com/tamnguyendev/one-crew/releases), not a feature name or passing test count alone.
+
+## What's new in 2.5.0.dev39
+
+- **Observation import that no longer stalls:** importing session observations stops at a time limit between batches and picks up the rest on the next run, without losing a line; `onecrew doctor` reports the observation backlog; the Sessions and overview pages stay fast while the tracking page is left open, and an old question of a replaced revision or a finished task no longer counts as needing you.
+- **Deny rules for your Claude settings and extensions:** AI sessions can no longer edit your Claude settings, plugins or dev-mods folders; `onecrew hook user install` adds those deny rules, and OneCrew's existing path deny rules now take effect even without a contract. Reading stays allowed.
+- **Assignment, part one:** OneCrew drafts a guide and a role list for you to approve, then `onecrew sandbox run` runs the lead in a sandbox and the task page shows each role change and sub-agent call.
+- **Docker sandbox backend:** with `--backend docker` the lead runs in a Docker container on a server you choose, without root and with network only through an allow-list proxy; you type the Claude key in your own PowerShell window.
+- **Clone history:** a daily workflow keeps the repository's clone counts (`docs/clone-traffic.md`).
+- **Known limits:** Claude sessions started outside OneCrew's sandbox run still run without a sandbox; OneCrew's hook does not run inside the container, so a write outside the contract's files is caught only by the final check; while a Docker run is going, anyone with root or Docker access on that server can read the Claude key, so revoke it after each run.
 
 ## What's new in 2.5.0.dev38
 

@@ -22,7 +22,7 @@ Exit codes: 0 done (or nothing to do), 1 failed, 2 refused.
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '2.5.0.dev38',
+    [string]$Version = '2.5.0.dev39',
     [string]$InstallRoot = '',
     [string[]]$RepoRoots = @(),
     [switch]$Apply,

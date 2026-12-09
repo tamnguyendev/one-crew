@@ -1,6 +1,6 @@
 # Getting started with OneCrew
 
-This walkthrough targets **Windows and OneCrew `2.5.0.dev38`**, the current beta. Start with a disposable Git project and a separate ledger. The install step also adds OneCrew's user-level hook to your Claude Code settings (it can be undone, see below); no existing project's hooks or state are moved to try it.
+This walkthrough targets **Windows and OneCrew `2.5.0.dev39`**, the current beta. Start with a disposable Git project and a separate ledger. The install step also adds OneCrew's user-level hook to your Claude Code settings (it can be undone, see below); no existing project's hooks or state are moved to try it.
 
 You need PowerShell 5.1+, Python 3.10+ with the `py` launcher, Git 2.40+, and a working, authenticated Claude Code CLI. `py -0p`, `git --version`, and `claude --version` help check installed tools. Real assistant work uses your provider account and may incur charges under that account.
 
@@ -10,7 +10,7 @@ Terms used here: a **plan** is the agreed scope and checks; a **milestone** is a
 
 ## 1. Download and install
 
-The [dev38 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev38) includes `upgrade-onecrew.ps1`, the wheel, `SHA256SUMS` and `hello-onecrew.template.json`. Download the script and template into the same folder. The [installer source](../scripts/upgrade-onecrew.ps1) is also available in the repository.
+The [dev39 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev39) includes `upgrade-onecrew.ps1`, the wheel, `SHA256SUMS` and `hello-onecrew.template.json`. Download the script and template into the same folder. The [installer source](../scripts/upgrade-onecrew.ps1) is also available in the repository.
 
 Open **your own** PowerShell terminal in that folder (not one inside an AI session: the script refuses to change your hooks there). First a trial, which changes nothing and says what it would do:
 
@@ -24,7 +24,7 @@ Then do it:
 powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -Apply
 ```
 
-With `-Apply` it downloads the wheel of [release v2.5.0.dev38](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev38) (`-Version` picks another), checks it against that release's `SHA256SUMS`, creates `%LOCALAPPDATA%\OneCrewRuntime\runtime-<version>` (`-InstallRoot` moves it), backs up affected settings, installs the new runtime’s user hook and checks the result. On a failed final check it attempts to restore the settings. If restoration fails, the script names the affected files and the backup folder. The newly installed runtime directory is kept. To undo later:
+With `-Apply` it downloads the wheel of [release v2.5.0.dev39](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev39) (`-Version` picks another), checks it against that release's `SHA256SUMS`, creates `%LOCALAPPDATA%\OneCrewRuntime\runtime-<version>` (`-InstallRoot` moves it), backs up affected settings, installs the new runtime’s user hook and checks the result. On a failed final check it attempts to restore the settings. If restoration fails, the script names the affected files and the backup folder. The newly installed runtime directory is kept. To undo later:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -Rollback -Apply
@@ -42,7 +42,7 @@ $Demo = Join-Path $env:LOCALAPPDATA ('OneCrewDemo\trial-' + (Get-Date -Format 'y
 if (Test-Path -LiteralPath $Demo) { throw 'Choose an unused demo directory.' }
 $Project = Join-Path $Demo 'project'
 $State = Join-Path $Demo 'state'
-$OneCrew = Join-Path $env:LOCALAPPDATA 'OneCrewRuntime\runtime-2.5.0.dev38\Scripts\onecrew.exe'
+$OneCrew = Join-Path $env:LOCALAPPDATA 'OneCrewRuntime\runtime-2.5.0.dev39\Scripts\onecrew.exe'
 $TemplateDownload = (Resolve-Path '.\hello-onecrew.template.json').Path
 New-Item -ItemType Directory -Path $Demo | Out-Null
 $ContractTemplate = Join-Path $Demo 'hello-onecrew.template.json'
@@ -52,7 +52,7 @@ Get-Content -Raw -LiteralPath $ContractTemplate | ConvertFrom-Json | Out-Null
 $env:ONECREW_LANG = 'en'
 ```
 
-Expected: `onecrew 2.5.0.dev38`. Hooks reference this executable by path, so keep that folder in place while using them.
+Expected: `onecrew 2.5.0.dev39`. Hooks reference this executable by path, so keep that folder in place while using them.
 
 Stop on any error. If the template fails JSON parsing, download the raw JSON again. `ONECREW_LANG=en` selects English for translated commands; it does not translate every UI message. The guide uses JSON owner-command output because the beta's `--human` formatter still includes Vietnamese text.
 
