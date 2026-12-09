@@ -676,6 +676,51 @@ class SandboxDocker(unittest.TestCase):
         self.assertEqual(base64.b64decode(embedded).decode('utf-8'), a.PROXY_PY)
         self.assertIn(hashlib.sha256(a.PROXY_PY.encode('utf-8')).hexdigest(), a.PROXY_DOCKERFILE)
 
+    def test_work_volume_writable_by_lead_uid(self):
+        # after open the -work volume is writable by the lead uid: a plain local volume (no driver options: a tmpfs one is emptied when
+        # the never-started -files container unmounts it after docker cp), first mounted at /work by the -files create of the lead image,
+        # whose /work is made as root and owned by the build UID:GID before USER (docker copies that owner onto the empty volume); the
+        # build ids are the server user's (id -u / id -g), the same as every --user; open ends by probing `test -w /work` in the lead
+        import re
+        sd = self.load()
+        a = sd.assets
+        runner = FakeRunner()
+        b, session = self.opened(sd, runner=runner)
+        user = '1500:1500'
+        work = f'{session.volume_work}:{sd.WORK_MOUNT}'
+        self.assertEqual(runner.argvs('docker', 'volume', 'create', '--label', session.label, session.volume_work),
+                         [['docker', 'volume', 'create', '--label', session.label, session.volume_work]])
+        self.assertFalse([w for v in runner.argvs('docker', 'volume', 'create') for w in v if w in ('--driver', '-d', '--opt', '-o')])
+        order = [argv for argv, _ in runner.calls]
+        mounting = [i for i, argv in enumerate(order) if argv[:2] in (['docker', 'create'], ['docker', 'run']) and work in after(argv, '-v')]
+        first = order[mounting[0]]
+        self.assertEqual(first[:2], ['docker', 'create'])
+        self.assertIn(session.files, after(first, '--name'))
+        self.assertIn(LEAD_ID, first)
+        self.assertEqual(after(first, '--user'), [user])
+        self.assertFalse([w for w in first if 'nocopy' in w or 'tmpfs' in w])
+        copy_in = order.index(['docker', 'cp', '-a', '-', f'{session.files}:{sd.WORK_MOUNT}'])
+        self.assertLess(mounting[0], copy_in)
+        lead = self.lead_run(runner)
+        self.assertIn(work, after(lead, '-v'))
+        self.assertEqual(after(lead, '--user'), [user])
+        self.assertEqual(order[-1], ['docker', 'exec', session.lead, 'test', '-w', sd.WORK_MOUNT])
+        dockerfile = a.LEAD_DOCKERFILE
+        layer = f'RUN mkdir -p {sd.WORK_MOUNT} && chown "${{UID}}:${{GID}}" {sd.WORK_MOUNT} && chmod 0755 {sd.WORK_MOUNT}\n'
+        self.assertEqual(a.WORK_LAYER, layer)
+        self.assertLess(dockerfile.index('ARG UID'), dockerfile.index(layer))
+        self.assertLess(dockerfile.index(layer), dockerfile.index('USER ${UID}:${GID}'))
+        self.assertNotIn(layer, a.PROXY_DOCKERFILE)
+        self.assertTrue(re.search(r'--build-arg UID="\$\(id -u\)" --build-arg GID="\$\(id -g\)"', a.build_script()))
+        # a lead image whose /work the lead cannot write: open refuses before any key is sent, and the run's objects are removed
+        runner = FakeRunner(answers={('docker', 'exec'): [(1, b'', b'')]})
+        b = self.backend(sd, runner=runner)
+        with self.assertRaises(sd.SandboxDockerError) as caught:
+            b.open(self.work, {'rules': self.rules})
+        self.assertIn(f'cannot write {sd.WORK_MOUNT}', str(caught.exception))
+        self.assertFalse([d for _, d in runner.calls if d and KEY.encode() in d])
+        self.assertEqual(runner.removed, {'containers', 'networks', 'volumes'})
+
 
 if __name__ == '__main__':
     unittest.main()

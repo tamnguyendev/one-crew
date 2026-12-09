@@ -20,7 +20,12 @@ RUN test "${UID:-0}" -gt 0 && test "${GID:-0}" -gt 0 && \
     echo "lead:x:${UID}:${GID}:onecrew lead:/tmp:/bin/sh" >> /etc/passwd && echo "lead:x:${GID}:" >> /etc/group
 '''
 
-LEAD_DOCKERFILE = '# Lead image: pinned Claude Code, node, git, python3, curl. Runs as a non-root user given at build time.\nFROM ' + _BASE + r'''
+# /work owned by the build UID:GID, made as root before USER (WORKDIR alone gives root:root under the legacy builder). A fresh named
+# volume first mounted at /work (the -files container's create) takes this folder's owner and mode (docker's copy-up), so the lead can
+# write its working folder; docker cp never sets the owner of the folder it copies into (its tar "." entry is skipped).
+WORK_LAYER = 'RUN mkdir -p /work && chown "${UID}:${GID}" /work && chmod 0755 /work\n'
+
+LEAD_DOCKERFILE ='# Lead image: pinned Claude Code, node, git, python3, curl. Runs as a non-root user given at build time.\nFROM ' + _BASE + r'''
 LABEL onecrew.sbx.image=lead
 ARG NODE_VER=v22.23.5
 ARG CLAUDE_VER=2.1.333
@@ -33,7 +38,7 @@ RUN set -eux; export DEBIAN_FRONTEND=noninteractive; \
     npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_VER}"; \
     git config --system safe.directory '*'; \
     node --version; claude --version; git --version; python3 --version; curl --version | head -1
-''' + _USER_LAYER + r'''USER ${UID}:${GID}
+''' + _USER_LAYER + WORK_LAYER + r'''USER ${UID}:${GID}
 ENV DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 HOME=/tmp
 WORKDIR /work
 '''

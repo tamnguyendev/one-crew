@@ -455,7 +455,8 @@ class DockerSession:
 
     def tar_of(self, entries, writable):
         """A tar for `docker cp -a - <container>:<folder>`: a "." entry for the folder itself, then (path, name) entries, all owned by the
-        server user (uid:gid), so the non-root lead can write /work; the read-only files are 0444 in 0555 folders (and mounted :ro)."""
+        server user (uid:gid), so the non-root lead can write /work; the read-only files are 0444 in 0555 folders (and mounted :ro).
+        docker skips the "." entry: the folder's own owner comes from the lead image's /work (assets.WORK_LAYER), checked by start()."""
         uid, gid = self.facts['uid'], self.facts['gid']
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode='w', format=tarfile.PAX_FORMAT) as tar:
@@ -518,6 +519,11 @@ class DockerSession:
                                 '--pids-limit', str(self.config['pids']), '--tmpfs', '/tmp:rw,exec,nosuid,size=4g', *env,
                                 '-v', f'{self.volume_work}:{WORK_MOUNT}', '-v', f'{self.volume_ro}:{RO_MOUNT}:ro', '-w', WORK_MOUNT,
                                 self.config['image_id'], 'sleep', 'infinity'], self.config['image_id']))
+        # the -work volume root takes its owner from the lead image's /work (copy-up at the -files create): a lead that cannot write
+        # there (an image built before that folder was made, or by other ids) is refused here, before any key leaves this machine
+        code, _, _ = b.call(run, ['docker', 'exec', self.lead, 'test', '-w', WORK_MOUNT], timeout=60)
+        if code != 0:
+            raise b.error(f'the lead ({self.user}) cannot write {WORK_MOUNT} (exit {code}): rebuild the lead image with this build script')
 
     def wait_proxy(self, tries=40, pause=0.5):
         for _ in range(tries):
