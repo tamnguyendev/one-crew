@@ -550,7 +550,8 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                     started = time.perf_counter()
                     view = None if extra else self._view()
                     if view is not None:                                      # TRANGGOP: one list of every shown ledger, whole (no paging)
-                        value = tracking_gop.cached_overview(view, project_id=scope, comparison=False)
+                        value = shared.get(('gop', scope, tracking_text.lang(), tracking_text.carried(), tuple(l['id'] for l in view['ledgers']), tuple(sorted(q.items()))),
+                                           lambda: tracking_gop.cached_overview(view, project_id=scope, comparison=False))   # S10: the shown ledgers in the key
                     else:
                         listed = any(k in q for k in tracking_list.LIST_KEYS)          # OBS-2C: one page of the list (stable order, filters on the ledger)
                         if listed:
