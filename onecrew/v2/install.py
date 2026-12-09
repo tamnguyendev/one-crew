@@ -16,6 +16,7 @@ doctor: one line `PASS|WARN|FAIL <name>: <detail>` per check; exit 1 when any li
 All wording comes from messages.py (English by default, ONECREW_LANG=vi for Vietnamese).
 """
 import argparse
+import contextlib
 import copy
 import datetime as dt
 import json
@@ -34,7 +35,7 @@ from ..snapshots import control_part, is_link
 from . import claude_cli, hook_cli, messages, where
 # NGONNGU: `lang` is not imported by name (init has a parameter `lang`); every message-language call in this file is messages.lang().
 from .messages import TEXT, t
-from .session_observe import KEY_FLAG, KEY_MIN, OBSERVE_EVENTS, accepted as accepted_key, key_id, registered_keys
+from .session_observe import KEY_FLAG, KEY_MIN, OBSERVE_EVENTS, SPOOL_INDEX, accepted as accepted_key, key_id, registered_keys
 
 EXE_NAMES = ('onecrew', 'onecrew.exe', 'onecrew.cmd')
 HOOK_VERBS = tuple(verb for _, verb, _, _, _ in hook_cli.HOOK_EVENTS) + ('background', 'remind')      # BG-A: `hook background`, GSDP-A: `hook remind` are ours too (opt-in)
@@ -941,6 +942,51 @@ def _plan_readiness(document, root, state_root):
     return ('PASS' if status == 'approved' else 'WARN'), detail
 
 
+BACKLOG_HOURS = 1          # SONAP: an outbox batch older than this, or more than BACKLOG_BATCHES of them, is a WARN
+BACKLOG_BATCHES = 20
+
+
+def observation_backlog(state_root):
+    """(level, key, detail) of the observation outboxes of this state root (claude-observations/*): batches waiting, the age of the oldest,
+    the size of pending.jsonl in bytes. Only lists folders and reads modification times: no file is opened and nothing is written."""
+    batches, oldest, waiting = 0, None, 0
+    try:
+        folders = [entry for entry in os.scandir(Path(state_root) / 'claude-observations') if entry.is_dir()]
+    except OSError:
+        folders = []
+    for folder in folders:
+        try:
+            for entry in os.scandir(folder.path):
+                if not entry.is_file(): continue
+                if entry.name.endswith('.batch'):
+                    batches += 1
+                    oldest = min(oldest or entry.stat().st_mtime, entry.stat().st_mtime)
+                elif entry.name == 'pending.jsonl':
+                    waiting += entry.stat().st_size
+        except OSError:
+            continue
+    if not batches: return 'PASS', 'doctor.backlog', t('doctor.backlog_none', bytes=waiting)
+    hours = max(0.0, dt.datetime.now().timestamp() - oldest) / 3600
+    level = 'WARN' if hours > BACKLOG_HOURS or batches > BACKLOG_BATCHES else 'PASS'
+    return level, 'doctor.backlog', t('doctor.backlog_some', batches=batches, hours=f'{hours:.1f}', bytes=waiting)
+
+
+def spool_index(ledger_file):
+    """(level, key, detail) of the index flush creates for its dedup query (session_observe.SPOOL_INDEX), with the number of events, read
+    through a read-only connection (doctor never creates it). A ledger being written (a hot journal) cannot be read now: a WARN."""
+    if not Path(ledger_file).is_file(): return 'PASS', 'doctor.spool_index', t('doctor.spool_index_noledger')
+    try:
+        with contextlib.closing(sqlite3.connect(Path(ledger_file).resolve().as_uri() + '?mode=ro', uri=True, timeout=1)) as conn:
+            events = conn.execute('SELECT count(*) FROM events').fetchone()[0]
+            present = conn.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?", (SPOOL_INDEX,)).fetchone()
+    except sqlite3.Error as error:
+        return 'WARN', 'doctor.spool_index', t('doctor.spool_index_busy', why=str(error))
+    if present: return 'PASS', 'doctor.spool_index', t('doctor.spool_index_ok', events=events)
+    # without an observation outbox nothing waits for the index yet (a fresh install): only then is its absence not a warning
+    used = (Path(ledger_file).parent / 'claude-observations').is_dir()
+    return 'WARN' if used else 'PASS', 'doctor.spool_index', t('doctor.spool_index_missing', events=events)
+
+
 def doctor_facts(project=None, state_root=None, exe=None, claude=claude_status):
     """The doctor checks as [(level, name, detail)], printing nothing. claude=None skips the two Claude CLI checks (they start a program);
     the support bundle (diagnostics.py) uses that form."""
@@ -1023,6 +1069,8 @@ def doctor_facts(project=None, state_root=None, exe=None, claude=claude_status):
         if len(observed_events(profile)) > len(present):       # handlers of an older install (no key, or a key no longer recorded)
             coverage += t('doctor.observation_old')
     add('PASS' if complete else 'WARN', 'doctor.observation', coverage)
+    add(*observation_backlog(chosen))
+    add(*spool_index(ledger_file))
     if root is not None:
         seen = last_user_call(root)
         add('PASS', 'doctor.user_calls', t('doctor.user_seen', at=seen.get('at'), session=seen.get('session')) if seen else t('doctor.user_unseen'))

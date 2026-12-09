@@ -8,7 +8,9 @@ before a pick: a private file is opened on the reader's request only). Before a 
 sessions. Without any observed session every frame stays and says "chưa quan sát".
 """
 import datetime as dt
+import functools
 import hashlib
+import heapq
 import json
 import re
 from collections import Counter, defaultdict
@@ -38,6 +40,11 @@ READ_TOOLS = ('Read', 'Grep', 'Glob', 'LS', 'WebFetch', 'WebSearch', 'NotebookRe
 EDIT_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 SHELL_TOOLS = ('Bash', 'PowerShell')
 WINDOWS = (('1h', '1 giờ', 3600), ('6h', '6 giờ', 6 * 3600), ('all', 'Cả khung', None))
+LANE_CAP = 12       # SONAP: sub-agent lanes drawn at most; the others share one lane "Agent con khác (n)" (the step list below keeps every lane)
+STEPS_SHOWN = 300   # S9: the "Tất cả" page lists the newest steps only (one session's page lists all of its steps)
+# S9: a name (tool, agent id) is redacted once per process, not once per row and drawing
+_cleaned = functools.lru_cache(maxsize=1024)(lambda value: session_transcript.clean(value))
+_name = lambda value: _cleaned(value) if isinstance(value, str) else ''
 
 
 def _key(session):
@@ -95,10 +102,17 @@ def category(row):
 
 
 def lane_of(row):
+    """A row's lane, raw agent id (R5); `_lane_text` redacts what is printed."""
     agent = row.get('agent_id') or ''
     kind = row.get('observation') or row['kind']
     if kind == 'background_shell': return tracking_text.t('Lệnh nền')
-    return tracking_text.t('Agent con') + ' · ' + session_transcript.clean(agent) if agent else tracking_text.t('Phiên chính')
+    return tracking_text.t('Agent con') + ' · ' + str(agent) if agent else tracking_text.t('Phiên chính')
+
+
+def _lane_text(lane):
+    """A lane's printed name: a sub-agent id redacted (cached)."""
+    head = tracking_text.t('Agent con') + ' · '
+    return head + _name(lane[len(head):]) if lane.startswith(head) else lane
 
 
 def _lane_order(name):
@@ -204,14 +218,28 @@ def _glyph(cat, x, y, err=False):
     return shapes[cat]
 
 
-def lanes_svg(rows, window=None):
-    """The lane chart: one band per lane (main session first), a mark per step at its time, an hour axis. `window`: the last N seconds."""
+def lanes_svg(rows, window=None, lanes=None, listed=None):
+    """The lane chart: one band per lane (main session first), a mark per step at its time, an hour axis. `window`: the last N seconds.
+    `lanes` (S9): lane_of of each row; `listed`: ids of listed rows (R5: only their dots name the tool), None = all."""
     times = [t for t in (_ms(r['time']) for r in rows) if t is not None]
     if not times: return ''
     t1 = max(times)
     t0 = max(min(times), t1 - window) if window else min(times)
     if t1 - t0 < 60: t0, t1 = t0 - 30, t1 + 30
-    lanes = sorted({lane_of(r) for r in rows}, key=_lane_order)
+    groups = defaultdict(list)       # SONAP: lane_of once per row (raw ids; R5), rows kept in their order
+    for r, lane in zip(rows, map(lane_of, rows) if lanes is None else lanes): groups[lane].append(r)
+    fixed = (tracking_text.t('Phiên chính'), tracking_text.t('Lệnh nền'))
+    agents = [lane for lane in groups if lane not in fixed]
+    if len(agents) > LANE_CAP:       # the LANE_CAP sub-agents with most steps keep a lane (O(A log cap), no full sort); the rest share one, after them
+        kept = heapq.nsmallest(LANE_CAP, agents, key=lambda lane: (-len(groups[lane]), _lane_order(lane)))
+        chosen = set(kept)
+        merged = [lane for lane in agents if lane not in chosen]
+        other = tracking_text.t('Agent con khác ({n})').format(n=len(merged))
+        taken = {id(r) for lane in merged for r in groups[lane]}
+        groups[other] = [r for r in rows if id(r) in taken]
+        lanes = ([fixed[0]] if fixed[0] in groups else []) + sorted(kept, key=_lane_order) + [other] + ([fixed[1]] if fixed[1] in groups else [])
+    else:                            # at most LANE_CAP + 2 lanes: sorting them is cheap
+        lanes = sorted(groups, key=_lane_order)
     W, L0, R, top, lane_h = 1000, 170, 16, 26, 34
     H = top + lane_h * len(lanes) + 8
     x = lambda t: L0 + (t - t0) / (t1 - t0) * (W - L0 - R)
@@ -225,15 +253,14 @@ def lanes_svg(rows, window=None):
                  f'<text x="{x(tick):.1f}" y="{top - 10}" text-anchor="middle">{dt.datetime.fromtimestamp(tick).strftime("%H:%M")}</text>')
         tick += step
     for i, lane in enumerate(lanes):
-        y = top + i * lane_h + lane_h / 2
+        y, name = top + i * lane_h + lane_h / 2, _lane_text(lane)       # R5: only the drawn lanes' names are redacted
         g.append(f'<g class="lane-g"><rect class="lane-band" x="{L0 - 4}" y="{y - 11}" width="{W - L0 - R + 8}" height="22" rx="4"/>'
-                 f'<text class="lname" x="4" y="{y + 4}">{escape(lane[:24] + ("…" if len(lane) > 24 else ""))}</text>')
-        for r in rows:
-            if lane_of(r) != lane: continue
+                 f'<text class="lname" x="4" y="{y + 4}">{escape(name[:24] + ("…" if len(name) > 24 else ""))}</text>')
+        for r in groups[lane]:
             t = _ms(r['time'])
             if t is None or t < t0: continue
             err = r.get('hook') == 'PostToolUseFailure'
-            title = escape(r['clock'] + ' ' + r['what'] + (' · ' + session_transcript.clean(r.get('tool')) if r.get('tool') else ''))
+            title = escape(r['clock'] + ' ' + r['what'] + (' · ' + _name(r.get('tool')) if r.get('tool') and (listed is None or id(r) in listed) else ''))
             g.append(f'<g class="ev-g"><title>{title}</title>{_glyph(category(r), x(t), y, err)}</g>')
         g.append('</g>')
     g.append('</svg>')
@@ -245,19 +272,20 @@ def legend_row():
             + '</ul>')
 
 
-def step_list(rows, reading):
-    """Every step, grouped by lane (main session first), with its time and, when the transcript names it, what it worked on."""
+def step_list(rows, reading, names=None):
+    """Every step of `rows`, in their order, grouped by lane (main session first), with its time and, when the transcript names it, what it
+    worked on. `names` (S9): lane_of of each row, when the caller has it already."""
     lanes = defaultdict(list)
-    for r in rows:
+    for r, lane in zip(rows, map(lane_of, rows) if names is None else names):
         agent = r.get('agent_id') or ''
-        tool = _show(r.get('tool'))
+        tool = escape(_name(r.get('tool')))
         detail = (_show(r.get('text') or r.get('label') or r.get('reason'))
                   or (escape(reading.details.get((agent, r.get('tool_use_id')), '')) if reading else ''))
         title = (f'<time title="{_clock(r["time"])}">{r["clock"]}</time> {tracking_dashboard._shape(category(r))}<b>{escape(r["what"])}</b>'
                  + (f' · {tool}' if tool else ''))
         content = f'<details><summary>{title}</summary><p>{detail}</p></details>' if detail else f'<span class="st1">{title}</span>'
-        lanes[lane_of(r)].append('<li>' + content + '</li>')
-    return ''.join(f'<section class="lane-list"><h3>{escape(lane)}</h3><ol class="plain slist">{"".join(items)}</ol></section>'
+        lanes[lane].append('<li>' + content + '</li>')
+    return ''.join(f'<section class="lane-list"><h3>{escape(_lane_text(lane))}</h3><ol class="plain slist">{"".join(items)}</ol></section>'
                    for lane, items in sorted(lanes.items(), key=lambda pair: _lane_order(pair[0])))
 
 
@@ -521,11 +549,22 @@ def page(state_root, selector, project_id, selected, *, comparison=True, runs=No
                + say('Chưa quan sát: không có bước nào của Claude được ghi cho việc này, nên chưa có làn phiên chính, agent con hay lệnh chạy ngầm.')
                + '</span></p>')
     else:
-        svgs = ''.join(f'<div data-lanes="{key}"' + ('' if key == 'all' else ' hidden') + f'>{lanes_svg(rows, window)}</div>' for key, _w, window in WINDOWS)
+        names = [lane_of(r) for r in rows]          # S9: once per row, for the three drawings and the list
+        cut = {id(r) for r in rows[-STEPS_SHOWN:]} if session is None and len(rows) > STEPS_SHOWN else None
+        svgs = ''.join(f'<div data-lanes="{key}"' + ('' if key == 'all' else ' hidden') + f'>{lanes_svg(rows, window, names, cut)}</div>'
+                       for key, _w, window in WINDOWS)
+        shown, more = (rows, names), ''
+        if session is None and len(rows) > STEPS_SHOWN:   # S9: "Tất cả" lists the newest STEPS_SHOWN steps, newest first; one session lists all
+            shown = (rows[::-1][:STEPS_SHOWN], names[::-1][:STEPS_SHOWN])
+            pick = lambda key, word: f'<button type="button" data-window="{key}" aria-pressed="false">{say(word)}</button>'
+            one = f'<a href="{_url("/sessions", **scope, session=_key(sessions[0]["sid"]))}">{say("một phiên")}</a>' if sessions else say('một phiên')
+            more = ('<p class="range" data-buoc-moi>' + say('Danh sách có {shown} bước mới nhất, mới nhất trước, trên tổng {n} bước. '
+                    'Xem khung {h1} hoặc {h6}, hoặc mở {one} để thấy mọi bước của nó.').format(
+                    shown=STEPS_SHOWN, n=len(rows), h1=pick('1h', '1 giờ'), h6=pick('6h', '6 giờ'), one=one) + '</p>')
         did = (f'<div class="ctl"><span class="segs" role="group" aria-label="{say("Khung giờ")}">'
                + ''.join(f'<button type="button" data-window="{key}" aria-pressed="{str(key == "all").lower()}">{say(word)}</button>' for key, word, _ in WINDOWS)
                + f'</span><span class="wlabel">{_hm(first)}–{_hm(last)}, {say("{n} bước").format(n=s["steps"])}</span></div>{svgs}{legend_row()}'
-               f'<div class="steps-box">{step_list(rows, reading)}</div>')
+               f'{more}<div class="steps-box">{step_list(shown[0], reading, shown[1])}</div>')
     timeline = (f'<section class="panel" aria-label="{say("Dòng thời gian")}"><h3 class="ptitle">{icon("clock", "sm")}<span class="grow">{say("Claude đã làm gì")}</span></h3>{did}</section>')
     summaries = ''.join('<p>' + escape(x) + '</p>' for x in reading.summaries) if reading else ''
     thought = say('Tóm tắt suy luận')

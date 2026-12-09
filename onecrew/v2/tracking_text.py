@@ -899,6 +899,14 @@ PY = {
     ' Thiếu nhật ký của {n} agent con.': ' Sub-agent logs missing: {n}.',
     'Lệnh nền': 'Background command',
     'Agent con': 'Sub-agent',
+    'Agent con khác ({n})': 'Other sub-agents ({n})',
+    'Danh sách có {shown} bước mới nhất, mới nhất trước, trên tổng {n} bước. Xem khung {h1} hoặc {h6}, hoặc mở {one} để thấy mọi bước của nó.':
+        'The list has the {shown} newest steps, newest first, of {n} steps in all. See the {h1} or {h6} range, or open {one} to see all of its steps.',
+    'một phiên': 'one session',
+    'Đang so bằng chứng với project: máy theo dõi chưa có mã cây làm việc; lần đọc sau có kết quả.':
+        'Comparing the evidence with the project: the tracking server has no working-tree hash yet; the next read has the result.',
+    'câu hỏi cũ, bản đã thay': 'old question, a newer revision replaced it',
+    'câu hỏi cũ, việc đã kết thúc': 'old question, the work has ended',
     'Phiên chính': 'Main session',
     'Câu hỏi của Claude': 'Claude’s question',
     'Agent bắt đầu': 'Agent started',
