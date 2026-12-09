@@ -50,9 +50,84 @@ DEFAULT_GUARDED_HOME = ['CLAUDE.md', 'agents', 'commands', 'skills', 'hooks', 's
 DEFAULT_KEYWORDS = ['giờ', 'bỏ test', 'skip', 'không cần', 'nhanh lên', 'hours', 'skip test']
 
 
+MEMORY_NAME_MAX = 200           # BONHO (B2): Claude Code cuts a longer folder name to 200 characters and adds '-' + a hash of the path
+
+
+def memory_project(project):
+    """BONHO (B1): the folder Claude Code names the memory after. Claude Code keeps ONE memory folder per git repository, named after the main checkout
+    and shared by every worktree. Only files are read, no git runs: when `<project>/.git` is a FILE `gitdir: X` (X relative to the project when it is
+    not absolute) and `X/commondir` exists, the common folder is X/<commondir> (relative to X); when that folder is named `.git`, the main checkout is
+    its parent. X must be <common>/worktrees/<name> and X/gitdir must name this project's .git file back (git writes both). Anything else (a .git
+    folder, no .git, a read error, a submodule, a bare repository, a .git file that the main repository does not know) is the project itself, as in
+    2.5.0.dev38."""
+    project = Path(project)
+    try:
+        dotgit = project / '.git'
+        if not dotgit.is_file(): return project.resolve()
+        first = dotgit.read_text(encoding='utf-8-sig').strip().splitlines()[0]
+        if not first.startswith('gitdir:'): return project.resolve()
+        gitdir = Path(first[len('gitdir:'):].strip())
+        gitdir = gitdir if gitdir.is_absolute() else project / gitdir
+        commondir = gitdir / 'commondir'
+        if not commondir.is_file(): return project.resolve()
+        common = Path(commondir.read_text(encoding='utf-8-sig').strip().splitlines()[0].strip())
+        common = (common if common.is_absolute() else gitdir / common).resolve()
+        # the main repository must know this worktree: X is <common>/worktrees/<name> and X/gitdir names this project's .git file back, so a .git
+        # file the session writes cannot point the memory folder at another repository's
+        back = Path((gitdir / 'gitdir').read_text(encoding='utf-8-sig').strip().splitlines()[0].strip())
+        back = back if back.is_absolute() else gitdir / back
+        if gitdir.resolve().parent != common / 'worktrees' or back.resolve() != dotgit.resolve(): return project.resolve()
+        return common.parent if common.name.casefold() == '.git' else project.resolve()
+    except (OSError, ValueError, IndexError):
+        return project.resolve()
+
+
+def _java_hash(text):
+    """String.hashCode of Java over the UTF-16 units of `text`, as a signed 32-bit number (what Claude Code hashes a long path with)."""
+    value = 0
+    data = text.encode('utf-16-le')
+    for i in range(0, len(data), 2):
+        value = (31 * value + int.from_bytes(data[i:i + 2], 'little')) & 0xFFFFFFFF
+    return value - (1 << 32) if value >= (1 << 31) else value
+
+
+def _base36(number):
+    digits = '0123456789abcdefghijklmnopqrstuvwxyz'
+    out = ''
+    while True:
+        number, rest = divmod(number, 36)
+        out = digits[rest] + out
+        if not number: return out
+
+
+def memory_name(path):
+    """BONHO (B2): the folder name Claude Code gives the memory of `path` (measured with Claude Code 9/12/2026 at 225, 232 and 245 characters): every
+    character outside [A-Za-z0-9] becomes '-' (one per UTF-16 unit, as the JavaScript of Claude Code replaces), and a name over 200 characters is cut
+    to 200 + '-' + base36(abs(Java hashCode of the path as given, backslashes and drive letter kept))."""
+    text = str(path)
+    name = ''.join(c if c.isascii() and c.isalnum() else '-' * (2 if ord(c) > 0xFFFF else 1) for c in text)
+    if len(name) <= MEMORY_NAME_MAX: return name
+    return name[:MEMORY_NAME_MAX] + '-' + _base36(abs(_java_hash(text)))
+
+
+def claude_config_dir():
+    """BONHO (B2): the folder Claude Code keeps its projects in: CLAUDE_CONFIG_DIR of this process when it is set (Claude Code hands its environment to
+    the hooks), else ~/.claude. autoMemoryDirectory is NOT followed: a repository's settings could point it anywhere."""
+    config = os.environ.get('CLAUDE_CONFIG_DIR')
+    return Path(os.path.abspath(os.path.expanduser(config))) if config else Path.home() / '.claude'
+
+
 def memory_dir(project):
-    """The Claude Code memory folder of this project (~/.claude/projects/<path with non-alphanumerics as '-'>/memory): the only part of ~/.claude an AI may write."""
-    return str(Path.home() / '.claude' / 'projects' / re.sub(r'[^A-Za-z0-9]', '-', str(Path(project).resolve())) / 'memory')
+    """The Claude Code memory folder of this project, as Claude Code names it: <CLAUDE_CONFIG_DIR or ~/.claude>/projects/<memory_name of the main
+    checkout (memory_project)>/memory. The hook lets an AI write there with a trace (hook_cli.memory_target); nothing else of ~/.claude."""
+    return str(claude_config_dir() / 'projects' / memory_name(memory_project(project)) / 'memory')
+
+
+def scratch_places(project):
+    """BONHO (B1): the `scratch` list of the exported plan: the project's .onecrew/scratch/ and the temp folder. No memory folder: the hook finds the
+    project's memory folder itself at every call (memory_dir), lets Write/Edit there pass with a memory_write record, and never excuses a folder named
+    after a worktree, which Claude Code does not read. `project` is unused today; it keeps the call the same if a place per project is added."""
+    return list(DEFAULT_SCRATCH) + [tempfile.gettempdir()]
 
 
 def project_file(project):
@@ -171,7 +246,7 @@ def build(ledger, name):
             **({'frozen_tests_unknown': True} if frozen_read == 'error' else {}),
             'bash_deny': list(DEFAULT_BASH_DENY) + list(chosen.get('bash_deny', [])),
             'protected': list(DEFAULT_PROTECTED) + [str(root / 'plans'), str(root)] + [str(Path.home() / '.claude' / n) for n in DEFAULT_GUARDED_HOME],
-            'scratch': list(DEFAULT_SCRATCH) + [tempfile.gettempdir(), memory_dir(ledger.project)],
+            'scratch': scratch_places(ledger.project),                  # BONHO (B1): no memory folder; the hook judges it at every call
             'budget': contract['budget'], 'attention': contract['attention'],
             # last_result / runs / repairs_left: the Stop hook tells a milestone that waits for the owner from one the session can move (B6)
             'milestones': [{'id': v['id'], 'title': v['title'], 'state': v['state'], 'verifier': v['verifier'], 'runs': v.get('runs'),
