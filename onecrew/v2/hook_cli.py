@@ -201,7 +201,7 @@ def record(project, plan, event, tool, reason, rule, subject='', session=None, m
     except OSError:
         return
     if rule != 'plan_restored' and not claim_call(folder, plan, CALL['tool_use_id']): return        # #25 (review 2, P2-A): the other hook of this call got there first
-    line = {'id': uuid.uuid4().hex, 'at': now(), 'event': event, 'tool': tool, 'rule': rule, 'reason': reason[:400], 'subject': subject[:300],
+    line = {'id': uuid.uuid4().hex, 'at': now(), 'event': event, 'tool': tool, 'rule': rule, 'reason': reason[:400], 'subject': subject[:4000 if rule in MEMORY_RULES else 300],
             'plan': (plan or {}).get('plan'), 'revision': (plan or {}).get('revision'), 'mode': mode or (plan or {}).get('mode'), 'session': session,
             'agent_id': CALL['agent_id'], 'agent_type': CALL['agent_type'], 'tool_use_id': CALL['tool_use_id'], 'scope': CALL['scope']}
     data = (json.dumps(line, ensure_ascii=False) + '\n').encode('utf-8')
@@ -2755,22 +2755,26 @@ def decision_lines(plan, root):
 
 
 def memory_files(folder):
-    """BONHO (B3c): {posix name in the folder: [size, sha256]} of at most 500 files, in name order; a file over 1 MB gives [size, 'mtime <ns>'] instead of its
-    hash. A folder that does not exist is empty; one that cannot be read raises OSError. The walk follows no link and stops after 500 files, so a huge
-    folder cannot hold the session start past its time limit."""
+    """BONHO (B3c): {posix name in the folder: [size, sha256]} of every file, in name order; a file over 1 MB gives [size, 'mtime <ns>'] instead of its
+    hash. A folder that does not exist is empty. Never a partial list: a folder that cannot be read, holds more than 500 files (or 5000 entries), or
+    holds a link or a junction (the walk follows none) raises OSError, and the session start then shows only the sentence and saves no snapshot, so a
+    huge folder cannot hold the session start past its time limit and no change hides behind a cut."""
     if not folder.exists(): return {}
     found = {}
     def failed(error): raise error
     junction = getattr(os.path, 'isjunction', lambda path: False)
     seen = 0
     for here, dirs, names in os.walk(folder, onerror=failed):
-        dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(here, d)) and not junction(os.path.join(here, d)))
         seen += len(dirs) + len(names)
         if seen > 10 * MEMORY_MAX_FILES: raise OSError('the memory folder holds too many entries to compare')     # only the sentence then
+        if any(os.path.islink(os.path.join(here, d)) or junction(os.path.join(here, d)) for d in dirs):
+            raise OSError('the memory folder holds a linked folder')                                              # only the sentence then
+        dirs.sort()
         for name in sorted(names):
-            if len(found) >= MEMORY_MAX_FILES: return found
             path = Path(here) / name
-            if path.is_symlink() or not path.is_file(): continue
+            if path.is_symlink(): raise OSError('the memory folder holds a linked file')                         # only the sentence then
+            if not path.is_file(): continue
+            if len(found) >= MEMORY_MAX_FILES: raise OSError('the memory folder holds more than 500 files')      # only the sentence then
             info = path.stat()
             found[path.relative_to(folder).as_posix()] = [info.st_size, f'mtime {info.st_mtime_ns}' if info.st_size > MEMORY_HASH_LIMIT
                                                           else hashlib.sha256(path.read_bytes()).hexdigest()]
@@ -2779,17 +2783,32 @@ def memory_files(folder):
 
 def memory_records(root, since):
     """BONHO (B3c): the memory_write / memory_shell lines of <root>/.onecrew/violations.jsonl (the hook's own spool, not the ledger) written at or after
-    `since`, oldest first; the last 4 MB of the file are read."""
+    `since`, oldest first. The file is read backwards in 1 MB blocks until a line older than `since` by more than ten minutes (the spool is appended in
+    time order; the margin covers two hooks whose lines landed out of order), so every record after the snapshot is read however large the file is,
+    and only the lines written since the last session start (plus one block) are read."""
     path = Path(root) / '.onecrew' / 'violations.jsonl'
     try:
+        bound = (dt.datetime.fromisoformat(str(since)) - dt.timedelta(minutes=10)).isoformat(timespec='seconds')
+    except (TypeError, ValueError):
+        bound = ''                                       # no usable snapshot time: read the whole file
+    blocks = []
+    try:
         with path.open('rb') as stream:
-            stream.seek(0, os.SEEK_END)
-            stream.seek(max(0, stream.tell() - (4 << 20)))
-            tail = stream.read().decode('utf-8', errors='replace').splitlines()
+            end, rest = stream.seek(0, os.SEEK_END), b''
+            while end > 0:
+                start = max(0, end - (1 << 20))
+                stream.seek(start)
+                lines = (stream.read(end - start) + rest).split(b'\n')
+                rest = lines.pop(0) if start > 0 else b''       # a line cut by the block start is finished by the next block
+                end = start
+                blocks.append(lines)
+                stamps = [re.search(rb'"at": "([^"]*)"', line) for line in lines]
+                if bound and any(stamp and stamp.group(1).decode('ascii', 'replace') < bound for stamp in stamps): break
     except OSError:
         return []
     found = []
-    for line in tail:
+    for raw in (line for lines in reversed(blocks) for line in lines):
+        line = raw.decode('utf-8', errors='replace')
         if 'memory_' not in line: continue
         try:
             item = json.loads(line)

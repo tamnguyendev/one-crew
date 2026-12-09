@@ -395,6 +395,64 @@ class BoNhoMore(Base):
         self.assertEqual(sum(1 for line in text.splitlines() if line.startswith('- f')), 10)
         self.assertIn('- ... and 2 more', text)
 
+    def test_over_500_files_only_the_sentence(self):
+        # a folder over 500 files cannot be compared: only the sentence, and the older snapshot is left as it was (never a partial list that hides
+        # a change to the 501st file)
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        for i in range(500): (self.mem() / f'f{i:03}.md').write_text('x', encoding='utf-8')
+        self.start('s1')
+        seen = self.root / '.onecrew' / 'memory-seen.json'
+        doc = json.loads(seen.read_text(encoding='utf-8'))
+        self.assertEqual(len(doc['files']), 500)
+        doc['at'] = '2026-01-01T00:00:00+00:00'
+        seen.write_text(json.dumps(doc), encoding='utf-8')
+        before = seen.read_bytes()
+        (self.mem() / 'f500.md').write_text('x', encoding='utf-8')        # 501 files
+        for session, body in (('s2', 'x'), ('s3', 'changed')):
+            (self.mem() / 'f500.md').write_text(body, encoding='utf-8')    # only the last file by name order changes
+            text = self.start(session)
+            self.assertNotIn(HEADER, text)
+            self.assertTrue(text.splitlines()[-1].startswith(NOT_APPROVAL), text)
+            self.assertEqual(seen.read_bytes(), before)
+
+    def test_record_found_behind_a_large_spool(self):
+        # the record of a memory write stays found however many other lines the spool got after it
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        self.assertEqual(self.tool('Write', file_path=str(self.mem() / 'deep.md'), content='MOC-DEEP')[0], 0)
+        (self.mem() / 'deep.md').write_text('MOC-DEEP', encoding='utf-8')
+        at = self.lines('memory_write')[0]['at']
+        filler = (json.dumps({'id': 'f', 'at': at, 'event': 'logged', 'rule': 'outside_owned', 'reason': 'z' * 300, 'subject': 'a.txt'}) + '\n') * 15000
+        with (self.root / '.onecrew' / 'violations.jsonl').open('a', encoding='utf-8') as stream: stream.write(filler)     # about 5 MB
+        text = self.start('s2')
+        self.assertIn('- deep.md (added): recorded', text)
+        self.assertIn('MOC-DEEP', text)
+
+    def test_long_memory_path_kept_whole_in_the_record(self):
+        # a memory path longer than 300 characters is recorded whole, so the session start can still name its record
+        self.plan()
+        path = self.mem() / ('n' * 260 + '.md')
+        self.assertGreater(len(str(path)), 300)
+        self.assertEqual(self.tool('Write', file_path=str(path), content='x')[0], 0)
+        self.assertEqual(hook_cli._fold(self.lines('memory_write')[0]['subject']), hook_cli._fold(path))
+
+    def test_linked_file_only_the_sentence(self):
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        (self.base / 'target.md').write_text('x', encoding='utf-8')
+        try:
+            os.symlink(self.base / 'target.md', self.mem() / 'link.md')
+        except (OSError, NotImplementedError):
+            self.skipTest('no symbolic link on this machine')
+        self.start('s1')
+        self.assertFalse((self.root / '.onecrew' / 'memory-seen.json').exists())
+        (self.mem() / 'other.md').write_text('x', encoding='utf-8')
+        text = self.start('s2')
+        self.assertNotIn(HEADER, text)
+        self.assertTrue(text.splitlines()[-1].startswith(NOT_APPROVAL), text)
+
 
 if __name__ == '__main__':
     unittest.main()
