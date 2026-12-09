@@ -232,9 +232,8 @@ class Trees:
     """SONAP S8: the working-tree hash of each project an overview read asked for, made by ONE background thread, again at most every
     TREE_SECONDS while reads ask for it; a read never waits for git. Each hash keeps its throw-away object store (command.leaves_no_objects, in
     its own context) until two newer ones exist, and lends it to the read that uses the hash, so git there still finds the tree. A project not
-    hashed yet or a hash older than two periods raises tracking.Comparing ("đang so") and makes it due now. A hash older than the root's last
-    ledger event (`since`) is still returned when it equals the recorded identity, else raises Comparing; it is made again only TREE_SECONDS
-    after the last one, never sooner (R5). A hash that failed is raised again in the read (a copy), as when it was made in place."""
+    hashed yet or a hash older than two periods raises tracking.Comparing ("đang so") and makes it due now. One older than `since` is
+    returned if it equals `recorded`, else Comparing; never remade sooner (R5). A hash that failed is raised again in the read (a copy), as when it was made in place."""
 
     def __init__(self, every=TREE_SECONDS):
         self.every, self.kept, self.lock = every, {}, threading.Lock()
@@ -249,9 +248,9 @@ class Trees:
             made, after = tracking._at(entry['made']), tracking._at(since)
             late = entry['at'] is not None and now - entry['at'] > 2 * self.every
             if late: entry['at'] = None
-            stale = bool(made and after and made < after)  # R5: a newer ledger event never makes a hash due before TREE_SECONDS
+            stale = bool(made and after and made < after)
             if entry['got'] is None or late or (stale and entry['got'] != ('ok', recorded)):
-                self.wake.set()                  # stale and differing: "đang so" until the next hash (no false "kiểm lại")
+                self.wake.set()
                 if self.thread is None:      # a thread of its own context: never the read's object store
                     self.thread = threading.Thread(target=contextvars.Context().run, args=(self._run,), name='onecrew-trees', daemon=True)
                     self.thread.start()

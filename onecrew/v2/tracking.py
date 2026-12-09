@@ -505,9 +505,8 @@ class _Need(Exception):
     """A read that stops at the first observation it does not have (the task page): its transaction closes before the observation is made."""
 
 
-# SONAP S8: the tracking server keeps the working-tree hash of every project (tracking_web.Trees, made in the background at most every 60 s). A read
-# made under `kept_trees` takes the acceptance's hash from there and never runs git for it; a project not hashed yet raises Comparing and the read
-# says "đang so" (never kept for reuse: the read after the refresh compares). Without it (track show, tests) the hash is made in place, as before.
+# SONAP S8: under `kept_trees` (tracking_web.Trees) the tree hash is the server's; not hashed yet: Comparing ("đang so", never reused).
+# Without it (track show) the hash is made in place, as before.
 _kept_trees = contextvars.ContextVar('onecrew_kept_trees', default=None)
 COMPARING = 'Đang so bằng chứng với project: máy theo dõi chưa có mã cây làm việc; lần đọc sau có kết quả.'
 

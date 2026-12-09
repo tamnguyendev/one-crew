@@ -102,7 +102,7 @@ def category(row):
 
 
 def lane_of(row):
-    """The lane a row groups under, with the RAW agent id (R5: nothing is redacted per row); `_lane_text` redacts it when it is printed."""
+    """A row's lane, raw agent id (R5); `_lane_text` redacts what is printed."""
     agent = row.get('agent_id') or ''
     kind = row.get('observation') or row['kind']
     if kind == 'background_shell': return tracking_text.t('Lệnh nền')
@@ -110,7 +110,7 @@ def lane_of(row):
 
 
 def _lane_text(lane):
-    """A lane's printed name: a sub-agent lane's id redacted (once per name, cached), the fixed and merged lanes as they are."""
+    """A lane's printed name: a sub-agent id redacted (cached)."""
     head = tracking_text.t('Agent con') + ' · '
     return head + _name(lane[len(head):]) if lane.startswith(head) else lane
 
@@ -218,9 +218,9 @@ def _glyph(cat, x, y, err=False):
     return shapes[cat]
 
 
-def lanes_svg(rows, window=None, lanes=None):
+def lanes_svg(rows, window=None, lanes=None, listed=None):
     """The lane chart: one band per lane (main session first), a mark per step at its time, an hour axis. `window`: the last N seconds.
-    `lanes` (S9): lane_of of each row, in the rows' order, when the caller has it already (one page draws three windows)."""
+    `lanes` (S9): lane_of of each row; `listed`: ids of listed rows (R5: only their dots name the tool), None = all."""
     times = [t for t in (_ms(r['time']) for r in rows) if t is not None]
     if not times: return ''
     t1 = max(times)
@@ -260,7 +260,7 @@ def lanes_svg(rows, window=None, lanes=None):
             t = _ms(r['time'])
             if t is None or t < t0: continue
             err = r.get('hook') == 'PostToolUseFailure'
-            title = escape(r['clock'] + ' ' + r['what'] + (' · ' + _name(r.get('tool')) if r.get('tool') else ''))
+            title = escape(r['clock'] + ' ' + r['what'] + (' · ' + _name(r.get('tool')) if r.get('tool') and (listed is None or id(r) in listed) else ''))
             g.append(f'<g class="ev-g"><title>{title}</title>{_glyph(category(r), x(t), y, err)}</g>')
         g.append('</g>')
     g.append('</svg>')
@@ -550,7 +550,8 @@ def page(state_root, selector, project_id, selected, *, comparison=True, runs=No
                + '</span></p>')
     else:
         names = [lane_of(r) for r in rows]          # S9: once per row, for the three drawings and the list
-        svgs = ''.join(f'<div data-lanes="{key}"' + ('' if key == 'all' else ' hidden') + f'>{lanes_svg(rows, window, names)}</div>'
+        cut = {id(r) for r in rows[-STEPS_SHOWN:]} if session is None and len(rows) > STEPS_SHOWN else None
+        svgs = ''.join(f'<div data-lanes="{key}"' + ('' if key == 'all' else ' hidden') + f'>{lanes_svg(rows, window, names, cut)}</div>'
                        for key, _w, window in WINDOWS)
         shown, more = (rows, names), ''
         if session is None and len(rows) > STEPS_SHOWN:   # S9: "Tất cả" lists the newest STEPS_SHOWN steps, newest first; one session lists all

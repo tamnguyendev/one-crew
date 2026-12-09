@@ -441,8 +441,7 @@ class SoNap(unittest.TestCase):
         self.assertTrue(reads[-1][1]['ready'], reads[-1][1]['reason'])
         self.assertFalse(reads[-1][1].get('comparing'))
 
-    # A (R5): once compared, a newer ledger event of the task within 60 s (a session's hook keeps writing) starts no second hash, and the
-    # reads still compare with the kept hash (it equals the recorded identity)
+    # A (R5): newer ledger events within 60 s start no second hash; reads still compare
     def test_overview_newer_event_no_rehash_within_60s(self):
         self.verified()
         calls, read = self.hashes(), self.served()
@@ -707,8 +706,7 @@ class SoNap(unittest.TestCase):
             self.listed('LANE')
         self.assertLessEqual(len(calls), 30000)
 
-    # A (R5): an agent id only on a step that is neither listed (not among the 300 newest) nor drawn as a lane (merged into "Agent con khác")
-    # is never passed to the redaction
+    # A (R5): an agent id only on an unlisted step of a merged lane is never redacted
     def test_sessions_unprinted_agent_not_redacted(self):
         task = self.propose('HID')['task_id']
         agent = lambda i: 'hidden-agent-q7' if i == 0 else f'a{i % tracking_sessions.LANE_CAP}' if i < 40 else None
@@ -722,6 +720,18 @@ class SoNap(unittest.TestCase):
             self.listed('HID')
         self.assertIn('Agent con khác (1)', self.html)
         self.assertEqual([t for t in texts if 'hidden-agent-q7' in t], [])
+
+    # A (R5): a tool name only unlisted older steps carry is never redacted nor in a dot's title
+    def test_sessions_unlisted_tool_not_printed(self):
+        task = self.propose('OLD')['task_id']
+        with self.ledger.transaction(write=True) as conn:
+            conn.executemany('INSERT INTO events(task_id, kind, payload, created_at) VALUES(?,?,?,?)', [(task, 'hook.observed', json.dumps({'observation': 'tool_call',
+                'hook': 'PreToolUse', 'tool': 'OldToolQ9' if i < 40 else 'Read', 'session': 's0', 'recorded_at': stamp(i)}), stamp(i)) for i in range(400)])
+        from onecrew.v2 import diagnostics
+        real, texts = diagnostics.redact, []
+        with patch.object(diagnostics, 'redact', lambda text, **kw: texts.append(str(text)) or real(text, **kw)):
+            self.listed('OLD')
+        self.assertEqual([t for t in texts + re.findall('<title>(.*?)</title>', self.html) if 'OldToolQ9' in t], [])
 
     # C: the page of ONE session with 400 steps lists all 400
     def test_session_page_lists_all_its_steps(self):
