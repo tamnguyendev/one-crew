@@ -225,18 +225,58 @@ def _page(interval, comparison=True, language=None, carry=None):
 COPY_NOTE = 'Bản sao sổ · Chỉ đọc · Đã tắt so với bản hiện tại'
 
 
-TREE_SECONDS = 60
+TREE_SECONDS, TREE_LIMIT = 60, 600
+
+
+def _hash_child(project, directory):
+    """S11, in the child (`python -m onecrew.v2.tracking_web --tree-hash P D`): the identity of P, its throw-away objects kept in D (the server
+    removes D), printed as JSON with the stores the read borrows."""
+    import types
+    from .verifiers import artifact as identities, command
+    state = {'temp': types.SimpleNamespace(name=directory, cleanup=lambda: None), 'directories': {}, 'stores': {}, 'failure': None}
+    command._read_only.set(state)
+    try:
+        answer = {'sha': identities.identity(project)}
+        if state['failure']: raise command.ReadIsolationFailed(*state['failure'])
+    except Exception as error:
+        answer = {'error': isinstance(error, LedgerError), 'text': str(error)[:300]}
+    print(json.dumps(dict(answer, directories=state['directories'], stores=state['stores'])))
+
+
+if __name__ == '__main__' and sys.argv[1:2] == ['--tree-hash']:      # S11: the child of tree_hash (the pages below are never built)
+    _hash_child(*sys.argv[2:4])
+    raise SystemExit(0)
+
+
+def tree_hash(project, directory):
+    """S11: the hash made by a child process (same interpreter), so its Python never holds the server's GIL -> (sha, lent stores). It starts
+    in `directory` (no onecrew of the server's folder is imported). A child that fails or runs past TREE_LIMIT (killed with its git) raises
+    OSError here, as a failed hash did in S8."""
+    from .verifiers import command
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(Path(__file__).resolve().parents[2]), *filter(None, [os.environ.get('PYTHONPATH')])]))
+    child = subprocess.Popen([sys.executable, '-m', 'onecrew.v2.tracking_web', '--tree-hash', os.path.abspath(str(project)), directory], cwd=directory, env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, creationflags=0x08000000 if os.name == 'nt' else 0)
+    try: out, err = child.communicate(timeout=TREE_LIMIT)
+    except subprocess.TimeoutExpired:
+        command._kill_tree(child)
+        raise OSError(f'tree hash ran past {TREE_LIMIT} s')
+    lines = out.decode('utf-8', 'replace').strip().splitlines()
+    try: answer = json.loads(lines[-1]) if not child.returncode and lines else None
+    except ValueError: answer = None
+    if not isinstance(answer, dict): raise OSError(f'tree hash exited with {child.returncode}: ' + err.decode('utf-8', 'replace')[-300:])
+    if 'error' in answer: raise (LedgerError if answer['error'] else OSError)(answer['text'])
+    return answer['sha'], {'directories': answer['directories'], 'stores': answer['stores']}
 
 
 class Trees:
-    """SONAP S8: the working-tree hash of each project an overview read asked for, made by ONE background thread, again at most every
-    TREE_SECONDS while reads ask for it; a read never waits for git. Each hash keeps its throw-away object store (command.leaves_no_objects, in
-    its own context) until two newer ones exist, and lends it to the read that uses the hash, so git there still finds the tree. A project not
+    """SONAP S8: the working-tree hash of each project an overview read asked for, made by ONE background thread (S11: in a child process,
+    `hash`), again at most every TREE_SECONDS while reads ask for it; a read never waits for git. Each hash keeps its throw-away object store
+    until two newer ones exist, and lends it to the read that uses the hash, so git there still finds the tree. A project not
     hashed yet or a hash older than two periods raises tracking.Comparing ("đang so") and makes it due now. One older than `since` is
     returned if it equals `recorded`, else Comparing; never remade sooner (R5). A hash that failed is raised again in the read (a copy), as when it was made in place."""
 
-    def __init__(self, every=TREE_SECONDS):
-        self.every, self.kept, self.lock = every, {}, threading.Lock()
+    def __init__(self, every=TREE_SECONDS, hash=None):
+        self.every, self.kept, self.lock, self.hash = every, {}, threading.Lock(), hash or tree_hash
         self.wake, self.stop, self.thread = threading.Event(), threading.Event(), None
 
     def identity(self, project, since=None, recorded=None):
@@ -255,7 +295,7 @@ class Trees:
                     self.thread = threading.Thread(target=contextvars.Context().run, args=(self._run,), name='onecrew-trees', daemon=True)
                     self.thread.start()
                 raise tracking.Comparing(project)
-            got, lent = entry['got'], entry['scopes'][-1][2]
+            got, lent = entry['got'], entry['scopes'][-1][1]
         state = command._read_only.get()
         if state is not None and lent:
             for part in ('directories', 'stores'):
@@ -264,7 +304,7 @@ class Trees:
         return got[1]
 
     def _run(self):
-        from .verifiers import artifact as identities, command
+        import tempfile
         try:
             while not self.stop.is_set():
                 self.wake.clear()
@@ -272,14 +312,13 @@ class Trees:
                     due = [(k, v['path']) for k, v in self.kept.items() if v['at'] is None or (time.monotonic() - v['at'] >= self.every and v['asked'] > v['at'])]
                 for key, path in due:
                     if self.stop.is_set(): return
-                    context, scope = contextvars.Context(), command.leaves_no_objects()
-                    context.run(scope.__enter__)
-                    try: got = ('ok', context.run(identities.identity, path))
+                    temp, lent = tempfile.TemporaryDirectory(prefix='onecrew-read-', ignore_cleanup_errors=True), None
+                    try: sha, lent = self.hash(path, temp.name); got = ('ok', sha)
                     except Exception as error: got = ('raise', error)
                     with self.lock:
                         entry = self.kept[key]
                         entry.update(got=got, at=time.monotonic(), made=utcnow())
-                        entry['scopes'].append((context, scope, context.run(command._read_only.get)))
+                        entry['scopes'].append((temp, lent))
                         old, entry['scopes'] = entry['scopes'][:-2], entry['scopes'][-2:]
                     self._drop(old)
                 with self.lock: ages = [time.monotonic() - v['at'] for v in self.kept.values() if v['at'] is not None]
@@ -290,12 +329,39 @@ class Trees:
 
     @staticmethod
     def _drop(scopes):
-        for context, scope, _ in scopes:
-            try: context.run(scope.__exit__, None, None, None)
-            except Exception: pass
+        for temp, _ in scopes: temp.cleanup()
 
     def close(self):
         self.stop.set(); self.wake.set()
+
+
+class Shared:
+    """SONAP S10: overview reads with one key share one computation: a read that comes while it runs waits for it; its result serves the
+    reads of the next `every` seconds (one poll interval). A failure is raised to the reads that waited, never kept. Each read gets its own
+    copy of the top level (its `server` part is its own)."""
+
+    def __init__(self, every):
+        self.every, self.lock, self.runs = every, threading.Lock(), {}
+
+    def get(self, key, make):
+        with self.lock:
+            now = time.monotonic()
+            for old in [k for k, r in self.runs.items() if r['at'] is not None and now - r['at'] >= self.every]: del self.runs[old]
+            run = self.runs.get(key)
+            mine = run is None
+            if mine: run = self.runs[key] = {'done': threading.Event(), 'at': None, 'got': ('raise', OSError('no result'))}
+        if mine:
+            try: run['got'] = ('ok', make())
+            except Exception as error: run['got'] = ('raise', error)
+            finally:
+                run['at'] = time.monotonic()
+                if run['got'][0] == 'raise':
+                    with self.lock:
+                        if self.runs.get(key) is run: del self.runs[key]
+                run['done'].set()
+        run['done'].wait()
+        if run['got'][0] == 'raise': raise run['got'][1]
+        return dict(run['got'][1])
 
 
 class _ViewerServer(ThreadingHTTPServer):
@@ -336,7 +402,7 @@ def _gop_page(page, view):
     return text.encode('utf-8')
 
 
-def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interval=2.0, idle_exit=None, instance=None, comparison=True, so=()):
+def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interval=2.0, idle_exit=None, instance=None, comparison=True, so=(), tree_hash=None):
     state_root = Path(state_root).resolve()
     so = tuple(str(Path(path).resolve()) for path in so or ())
     for path in so:
@@ -350,7 +416,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
         identity.update(comparison='off', note=COPY_NOTE)
     stats = {'requests': 0, 'last_read_ms': None, 'last_request': time.monotonic(), 'started_at': utcnow(), 'errors': 0}
     pages = {key: _page(interval, comparison, *key).encode('utf-8') for key in (('vi', None), ('en', None), ('en', 'en'))}
-    trees = Trees() if comparison else None
+    trees, shared = Trees(hash=tree_hash) if comparison else None, Shared(interval)      # tree_hash: tests only (S11)
     threading.Thread(target=tracking.prewarm, daemon=True).start()   # UIMOCK: the modules a first read needs, imported while the page loads (no ledger read, nothing cached); the server answers at once
 
     class Handler(BaseHTTPRequestHandler):
@@ -485,18 +551,24 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                     view = None if extra else self._view()
                     if view is not None:                                      # TRANGGOP: one list of every shown ledger, whole (no paging)
                         value = tracking_gop.cached_overview(view, project_id=scope, comparison=False)
-                    elif any(k in q for k in tracking_list.LIST_KEYS):          # OBS-2C: one page of the list (stable order, filters on the ledger)
-                        try: tracking_list.params(q)
-                        except ValueError as error: return self._send(HTTPStatus.BAD_REQUEST, {'error': str(error), 'read_only': True})
-                        with tracking.kept_trees(trees):
-                            value = tracking_list.page(root, q, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
-                        agents = tracking.subagents(root, project_id=scope)        # PHIENWT: the sub-agents of the whole scope, not of this page
-                        if agents: value['subagents'] = agents
                     else:
-                        with tracking.kept_trees(trees):        # SONAP S8: the project's tree hash as the server keeps it
-                            value = tracking.overview(root, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
+                        listed = any(k in q for k in tracking_list.LIST_KEYS)          # OBS-2C: one page of the list (stable order, filters on the ledger)
+                        if listed:
+                            try: tracking_list.params(q)
+                            except ValueError as error: return self._send(HTTPStatus.BAD_REQUEST, {'error': str(error), 'read_only': True})
+
+                        def make():
+                            with tracking.kept_trees(trees):        # SONAP S8: the project's tree hash as the server keeps it
+                                if not listed:
+                                    value = tracking.overview(root, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
+                                else:
+                                    value = tracking_list.page(root, q, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
+                                    agents = tracking.subagents(root, project_id=scope)        # PHIENWT: the sub-agents of the whole scope, not of this page
+                                    if agents: value['subagents'] = agents
+                            return tracking_host_web.attach(value, state_root) if comparison else value
+                        value = shared.get((str(root), scope, tracking_text.lang(), tracking_text.carried(), tuple(sorted(q.items()))), make)    # S10
                     stats['last_read_ms'] = round((time.perf_counter() - started) * 1000, 1)
-                    if comparison:
+                    if view is not None and comparison:
                         tracking_host_web.attach(value, state_root)
                     value['server'] = {'pid': os.getpid(), 'instance': identity['instance'], 'version': identity['version'], 'read_ms': stats['last_read_ms'],
                                        'poll_seconds': interval, 'started_at': stats['started_at'], 'requests': stats['requests'], 'project_id': project_id}

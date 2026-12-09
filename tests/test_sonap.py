@@ -370,26 +370,39 @@ class SoNap(unittest.TestCase):
         self.emit(name, 'verdict.receipt_issued', dict(run, receipt=key))
         self.emit(name, 'verdict.recorded', dict(ev, receipt=key, result='pass', by='command'))
 
-    def served(self):
-        """A tracking server of this ledger (as `track serve` makes it); the function returned reads /api/overview -> (seconds, acceptance)."""
-        trees = getattr(tracking_web, 'Trees', None)
-        self.assertIsNotNone(trees, 'tracking_web.Trees: the server keeps the tree hash of each project')
-        server = tracking_web.make_server(self.state, project_id=self.ledger.project_id)
+    def api(self, **kw):
+        """A tracking server of this ledger (as `track serve` makes it) -> a function that reads its /api/overview."""
+        server = tracking_web.make_server(self.state, project_id=self.ledger.project_id, **kw)
         threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
 
         def read():
-            started = time.monotonic()
             with urllib.request.urlopen(tracking_web.url_of(server) + 'api/overview', timeout=60) as answer:
-                model = json.loads(answer.read().decode('utf-8'))
-            item = next(t for p in model['projects'] for t in p['tasks'] if t['plan'] == 'VER')
-            return time.monotonic() - started, item['acceptance']
+                return json.loads(answer.read().decode('utf-8'))
+        return read
+
+    def served(self):
+        """api(); the function returned -> (seconds, acceptance of VER). After hashes(): the server's hash (S11: tree_hash) counted and slowed."""
+        trees = getattr(tracking_web, 'Trees', None)
+        self.assertIsNotNone(trees, 'tracking_web.Trees: the server keeps the tree hash of each project')
+
+        def fake(project, directory):
+            self.hashed[0].append('tree')
+            time.sleep(self.hashed[1])
+            return tracking_web.tree_hash(project, directory)
+        model = self.api(tree_hash=fake if hasattr(self, 'hashed') else None)
+
+        def read():
+            started = time.monotonic()
+            got = model()
+            return time.monotonic() - started, next(t for p in got['projects'] for t in p['tasks'] if t['plan'] == 'VER')['acceptance']
         return read
 
     def hashes(self, delay=0.0):
         """command.artifact_sha counted (and slowed by `delay` seconds): the working-tree hash."""
         real, calls = command.artifact_sha, []
+        self.hashed = (calls, delay)
         def counted(*args, **kwargs):
             calls.append(threading.current_thread().name)
             time.sleep(delay)
@@ -454,6 +467,41 @@ class SoNap(unittest.TestCase):
             self.assertTrue(acceptance['ready'], acceptance['reason'])
             time.sleep(0.3)
         self.assertEqual(len(calls), 1, calls)
+
+    # A (S10): three reads at once (overview slowed 1.5 s): one computation, same answers; a read within one interval: still one; after it: two
+    def test_overview_readers_share_one_computation(self):
+        self.propose('SH')
+        real, calls, got = tracking.overview, [], [None] * 3
+        read = self.api()
+        with patch.object(tracking, 'overview', lambda *a, **k: calls.append(1) or time.sleep(1.5) or real(*a, **k)):
+            threads = [threading.Thread(target=lambda i=i: got.__setitem__(i, read())) for i in range(3)]
+            for t in threads: t.start()
+            for t in threads: t.join()
+            read()
+            self.assertEqual(len(calls), 1)
+            for g in got: g.pop('server')
+            self.assertEqual(got[1:], got[:1] * 2)
+            time.sleep(2.2)
+            read()
+        self.assertEqual(len(calls), 2)
+
+    # A (S11): the server's tree hash runs in another process: the identity in this process is never called, the read still compares
+    def test_tree_hash_in_other_process(self):
+        self.verified()
+        calls, real = [], artifacts.identity
+        with patch.object(artifacts, 'identity', lambda *a, **k: calls.append(1) or real(*a, **k)):
+            reads = self.until_compared(self.served(), 15)
+        self.assertTrue(reads[-1][1]['ready'], reads[-1][1]['reason'])
+        self.assertEqual(calls, [])
+
+    # C (S10): two server reads more than one interval apart list the tasks as tracking.overview called directly
+    def test_overview_answers_unchanged_by_sharing(self):
+        self.propose('C1'), self.propose('C2')
+        read, tasks = self.api(), lambda m: sorted(t['plan'] for p in m['projects'] for t in p['tasks'])
+        first = read()
+        time.sleep(2.2)
+        direct = tasks(tracking.overview(self.state, project_id=self.ledger.project_id))
+        self.assertEqual((tasks(first), tasks(read())), (direct, direct))
 
     # C: outside the server (tracking.overview called directly, as `track show` does) the tree is hashed in place, in the read, as before
     def test_track_show_identity_as_before(self):
