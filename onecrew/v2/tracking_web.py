@@ -65,6 +65,7 @@ evidence, and an output whose blob is gone stays listed as such without an open 
 """
 import contextvars
 import copy
+import html
 import json
 import os
 import re
@@ -2073,6 +2074,7 @@ function renderDetail(d){   // UIMOCK: the task's head (title, a short line with
   if(detailError&&!mine())h.push('<div id="dstatus" class="dstatus err" role="status" data-state="error" data-k="dstatus" tabindex="-1">Chưa đọc được chi tiết đầy đủ của việc này ('+esc(detailError.message)+') từ '+clockMs(detailError.since)+', lần thử gần nhất <span id="dlast">'+clockMs(detailError.last)+'</span>; <span id="dnote">'+noteHtml()+'</span>. Bốn ô dưới đây là dữ liệu của danh sách.</div>');
   var needs=d.needs_user||[],nq=needs.filter(function(n){return n.kind==='request'}).length,nother=needs.length-nq;
   h.push(d.parts?runBlocks(d):taskTiles(d));                                             // UIMOCK: Đầu ra / Còn tin được? / Bước tiếp / Bạn quyết; TRANGTHAT: the runs instead
+  if(d.assignment&&d.assignment.html)h.push(d.assignment.html);                           // PHANCONG: the assignment block, every recorded text escaped by the server
   var done=d.status.kind==='done';
   var nowKeys={};needs.forEach(function(n){nowKeys[needKey(n)]=n});
   if(copied&&!copiedStillValid(copied,d))copied=null;      // R7-1: feedback of a command this data no longer offers (binding lost, other runtime/state) is dropped, never shown again
@@ -2448,6 +2450,55 @@ _CONNECTION = ('<h4>Kết nối của trang này</h4><ul><li><span id="conn">đa
                'trả lời, dừng hay tiếp tục task; mở bằng chứng không phải là duyệt. Kết nối "OK" chỉ nói trang đang nhận dữ liệu, không nói việc đã xong. </span>'
                '<span id="src"></span></span></li></ul>')
 _TEMPLATE = PAGE
+
+
+ASSIGN_HTML = {
+    'vi': {'title': 'Phân công', 'start': 'Bộ ban đầu (bạn đã duyệt)', 'changes': 'Các lần đổi (theo thời gian)', 'end': 'Bộ cuối', 'calls': 'Số lần gọi theo vai',
+           'none': 'không có', 'before': 'trước', 'after': 'sau', 'unread': '(không đọc được từ luồng)', 'absent': '(chưa có)', 'reason': 'lý do',
+           'no_reason': 'không ghi lý do', 'times': 'lần', 'last': 'Lời cuối của lead', 'set': 'Thay đổi so với bộ bạn đã duyệt',
+           'added': 'thêm vai', 'edited': 'sửa vai', 'removed': 'bỏ vai', 'guide': 'sửa hướng dẫn', 'model': 'model', 'tools': 'công cụ', 'as_lead': 'như lead'},
+    'en': {'title': 'Assignment', 'start': 'Start set (you approved it)', 'changes': 'Changes (in time order)', 'end': 'End set', 'calls': 'Calls per role',
+           'none': 'none', 'before': 'before', 'after': 'after', 'unread': '(not readable from the stream)', 'absent': '(none yet)', 'reason': 'reason',
+           'no_reason': 'no reason written', 'times': 'calls', 'last': 'The lead\'s last text', 'set': 'Changes against the set you approved',
+           'added': 'role added', 'edited': 'role edited', 'removed': 'role removed', 'guide': 'guide edited', 'model': 'model', 'tools': 'tools', 'as_lead': 'as the lead'}}
+
+
+def assignment_html(done, lang='vi'):
+    """PHANCONG (I6): the Phân công block of the task page from one run's summary (sandbox_run.summary): the start set, the changes in time
+    order (before/after, reason), the end set, the calls per role and the lead's last text. Every recorded text is HTML-escaped here."""
+    from . import assignment, report
+    w, e = ASSIGN_HTML[lang], lambda text: html.escape(str(text if text is not None else ''), quote=True)
+
+    def roles(snap):
+        items = [f'<li><b>{e(r["name"])}</b> · {e(w["model"])} {e(r.get("model") or w["as_lead"])}'
+                 + (f' · {e(w["tools"])} {e(r["tools"])}' if r.get('tools') else '') + (f' <span class="mut">({e(r["source"])})</span>' if r.get('source') else '')
+                 + '</li>' for r in (snap or {}).get('roles', [])]
+        return '<ul>' + (''.join(items) or f'<li class="mut">{e(w["none"])}</li>') + '</ul>'
+
+    def text(value):
+        return f'<pre>{e(value)}</pre>' if value is not None else f'<p class="mut">{e(w["unread"])}</p>'
+    out = [f'<section class="deep assign" data-k="assignment"><h3>{e(w["title"])}</h3>',
+           '<p class="small">' + '<br>'.join(e(line) for line in report.assignment_lines(done, lang)[1:4]) + '</p>',
+           f'<h4>{e(w["start"])}</h4>' + roles(done.get('start'))]
+    out.append(f'<h4>{e(w["changes"])} ({len(done["edits"])})</h4><ol class="loop">')
+    for edit in done['edits']:
+        reason = f'{w["reason"]} «{edit["reason"]}»' if edit.get('reason') else ''
+        out.append(f'<li><span class="mut">{e(edit.get("time") or edit.get("at"))}</span> <code>{e(edit["file"])}</code> {e(reason)}'
+                   f'<details class="deep-d"><summary>{e(w["before"])} / {e(w["after"])}</summary>'
+                   + (text(edit.get('before')) if edit.get('before') is not None else f'<p class="mut">{e(w["absent"])}</p>') + text(edit.get('after'))
+                   + '</details></li>')
+    out.append('</ol>')
+    helper = assignment.HELPER if lang == 'vi' else assignment.HELPER_EN
+    changes = [f'<li>{e(w[c["kind"]])} <b>{e(c["name"])}</b> · ' + (e(f'{w["reason"]} «{c["reason"]}»') if c.get('reason') else e(w['no_reason'])) + '</li>'
+               for c in done['set_changes']]
+    out.append(f'<h4>{e(w["set"])}</h4><ul>' + (''.join(changes) or f'<li class="mut">{e(w["none"])}</li>') + '</ul>')
+    out.append(f'<h4>{e(w["end"])}</h4>' + roles(done.get('end')))
+    calls = [f'<li><b>{e(helper if r["helper"] else r["role"])}</b>: {r["calls"]} {e(w["times"])} · {e(w["model"])} {e(", ".join(r["models"]) or "-")}</li>'
+             for r in done['per_role']]
+    out.append(f'<h4>{e(w["calls"])}</h4><ul>' + (''.join(calls) or f'<li class="mut">{e(w["none"])}</li>') + '</ul>')
+    last = (done.get('finished') or {}).get('last_text')
+    if last: out.append(f'<h4>{e(w["last"])}</h4><pre>{e(last)}</pre>')
+    return ''.join(out) + '</section>'
 
 
 def _assemble():

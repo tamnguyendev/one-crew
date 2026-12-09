@@ -1648,6 +1648,9 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
         item['goal_history_lines'] = _goal_lines(history_view) if tracking_text.en() else goal_history.lines(history_view)
         method = execution.owner_line(contract, 'en' if tracking_text.en() else 'vi')       # BONOI: how the work runs, after the goal lines
         if method: item['goal_history_lines'].append(method)
+        if contract.get('assignment'):                  # PHANCONG (D1): the summary of the guide and roles beside the approval; the text is in the view folder
+            from . import assignment
+            item['goal_history_lines'].append(assignment.summary_line(contract['assignment'], 'en' if tracking_text.en() else 'vi'))
         for need in needs:
             if need['kind'] == 'approve':
                 need['goal_history_lines'] = item['goal_history_lines']
@@ -2085,8 +2088,17 @@ def _detail(state_root, selector, *, project_id=None, now=None, timeline_limit=2
             item.update(kind='onecrew-tracking-detail', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
             _add_parts(conn, row, item, reader.state_root)
+            _add_assignment(conn, row, item)
             return item
     return _observed(read, now, reuse_seconds, stop=True, comparison=comparison)
+
+
+def _add_assignment(conn, row, item):
+    """PHANCONG (I6): `assignment`, the Phân công block of the last sandbox run of this plan, read from the ledger only (D5); absent when the plan
+    was never run in a sandbox, so a task without it reads as before."""
+    from . import sandbox_run, tracking_web
+    done = sandbox_run.summary(sandbox_run.events(conn, row['id']))
+    if done: item['assignment'] = {'run': done['run'], 'html': tracking_web.assignment_html(done, 'en' if tracking_text.en() else 'vi')}
 
 
 def head(state_root, selector, *, project_id=None, now=None, reuse_seconds=0, comparison=True):

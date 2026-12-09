@@ -682,7 +682,38 @@ def propose(ledger, name, raw, author, workflow=False, capabilities=None, reuse_
             raise LedgerError(f'Plan {name}: the written revision does not hash to the proposed contract.')
 
     _anchor(ledger, name, contract['title'], then=first_revision)
-    return with_warnings(_show(ledger, selector), contract)
+    shown = with_warnings(_show(ledger, selector), contract)
+    return _assignment_view(ledger, name, 1, contract, shown)
+
+
+def _assignment_view(ledger, name, revision, contract, shown):
+    """PHANCONG (D1): a revision with an assignment block gets its view folder outside the repository, written from the sealed contract; the
+    result names it. Without the block nothing is written and the result is as before, except that a kept template of this repository is offered."""
+    from . import assignment
+    block = contract.get('assignment')
+    if block:
+        folder = assignment.write_view(ledger.state_root, ledger.project_id, name, revision, block)
+        return dict(shown, assignment_view={'folder': str(folder), 'summary': assignment.summary_line(block)}) if isinstance(shown, dict) else shown
+    offered = assignment.offered_template(ledger.state_root, ledger.project_id)
+    if offered and isinstance(shown, dict):
+        return dict(shown, assignment_template={'file': str(assignment.template_path(ledger.state_root, ledger.project_id)),
+                                                'summary': assignment.summary_line(offered)})
+    return shown
+
+
+def check_assignment_view(ledger, name, revision):
+    """PHANCONG (D1): before anything else of approve, the view folder of the revision being approved must be the sealed text byte for byte
+    (assignment_view_mismatch). A plan without the block, or one that cannot be read here, is left to the checks below as before."""
+    try:
+        with ledger.transaction() as conn:
+            state = anchor_events(ledger, conn, name)
+        revision = state['latest'] if revision is None else revision
+        contract = load(ledger, state, revision)[0] if revision in state['revisions'] else None
+    except (LedgerError, OSError, KeyError, TypeError):
+        return
+    if contract and contract.get('assignment'):
+        from . import assignment
+        assignment.check_view(ledger.state_root, ledger.project_id, state['name'], revision, contract['assignment'])
 
 
 def amend(ledger, name, raw, reason, author, events=None, keep_content_author=False, check_form=False, goal_sources=()):
@@ -740,7 +771,7 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
     from . import active_plan; active_plan.export(ledger, name)  # L2: one line (hooks read the exported file, not the ledger)
     shown = _show(ledger, name)
     if gate_view: shown = dict(shown, amend_gate=gate_view)
-    return with_warnings(shown, contract)
+    return _assignment_view(ledger, state['name'], revision, contract, with_warnings(shown, contract))
 
 
 CATEGORY_ORDER = ('pham-vi', 'quyen', 'chi-phi', 'phuong-an')
@@ -822,6 +853,7 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
     """Owner only, and only when step 0 is done (step0.evaluate): every reason it is not is returned in one refusal. The
     owner's `choose` is recorded here and nowhere else."""
     from . import step0
+    check_assignment_view(ledger, name, revision)            # PHANCONG: the text the owner read is the sealed text, before any other check
     require_owner(by, 'Approving a plan'); text_field(reference, 'reference', 500)
     from . import estimates
     if estimate is not None: estimates.normalize(estimate)
