@@ -551,7 +551,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                     view = None if extra else self._view()
                     if view is not None:                                      # TRANGGOP: one list of every shown ledger, whole (no paging)
                         value = shared.get(('gop', scope, tracking_text.lang(), tracking_text.carried(), tuple(l['id'] for l in view['ledgers']), tuple(sorted(q.items()))),
-                                           lambda: tracking_gop.cached_overview(view, project_id=scope, comparison=False))   # S10: the shown ledgers in the key
+                                           lambda: (lambda v: tracking_host_web.attach(v, state_root) if comparison else v)(tracking_gop.cached_overview(view, project_id=scope, comparison=False)))   # S10: the shown ledgers in the key
                     else:
                         listed = any(k in q for k in tracking_list.LIST_KEYS)          # OBS-2C: one page of the list (stable order, filters on the ledger)
                         if listed:
@@ -569,8 +569,6 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                             return tracking_host_web.attach(value, state_root) if comparison else value
                         value = shared.get((str(root), scope, tracking_text.lang(), tracking_text.carried(), tuple(sorted(q.items()))), make)    # S10
                     stats['last_read_ms'] = round((time.perf_counter() - started) * 1000, 1)
-                    if view is not None and comparison:
-                        tracking_host_web.attach(value, state_root)
                     value['server'] = {'pid': os.getpid(), 'instance': identity['instance'], 'version': identity['version'], 'read_ms': stats['last_read_ms'],
                                        'poll_seconds': interval, 'started_at': stats['started_at'], 'requests': stats['requests'], 'project_id': project_id}
                     return self._send(HTTPStatus.OK, value)
