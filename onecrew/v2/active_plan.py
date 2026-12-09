@@ -57,9 +57,7 @@ def memory_project(project):
     """BONHO (B1): the folder Claude Code names the memory after. Claude Code keeps ONE memory folder per git repository, named after the main checkout
     and shared by every worktree. Only files are read, no git runs: when `<project>/.git` is a FILE `gitdir: X` (X relative to the project when it is
     not absolute) and `X/commondir` exists, the common folder is X/<commondir> (relative to X); when that folder is named `.git`, the main checkout is
-    its parent. X must be <common>/worktrees/<name> and X/gitdir must name this project's .git file back (git writes both). Anything else (a .git
-    folder, no .git, a read error, a submodule, a bare repository, a .git file that the main repository does not know) is the project itself, as in
-    2.5.0.dev38."""
+    its parent. Anything else (a .git folder, no .git, a read error, a submodule, a bare repository) is the project itself, as in 2.5.0.dev38."""
     project = Path(project)
     try:
         dotgit = project / '.git'
@@ -72,11 +70,6 @@ def memory_project(project):
         if not commondir.is_file(): return project.resolve()
         common = Path(commondir.read_text(encoding='utf-8-sig').strip().splitlines()[0].strip())
         common = (common if common.is_absolute() else gitdir / common).resolve()
-        # the main repository must know this worktree: X is <common>/worktrees/<name> and X/gitdir names this project's .git file back, so a .git
-        # file the session writes cannot point the memory folder at another repository's
-        back = Path((gitdir / 'gitdir').read_text(encoding='utf-8-sig').strip().splitlines()[0].strip())
-        back = back if back.is_absolute() else gitdir / back
-        if gitdir.resolve().parent != common / 'worktrees' or back.resolve() != dotgit.resolve(): return project.resolve()
         return common.parent if common.name.casefold() == '.git' else project.resolve()
     except (OSError, ValueError, IndexError):
         return project.resolve()

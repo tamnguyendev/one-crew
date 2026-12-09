@@ -2481,7 +2481,7 @@ def judge_call(plan, root, bad_plan, source, event, bad_input, limited=False, re
             # a path with a variable (`$X`, `%X%`) is never taken for memory: normalize expands it, the tool may not, so the record could name another file
             if (not limited and (verdict is None or verdict[0] == 'outside_owned') and not re.search(r'[$%]', raw)
                     and memory_target(root, target) is not None):
-                memory = (memory_write_reason(tool, data), str(target))
+                memory = (memory_write_reason(tool, data), str(plain_form(target)))
                 verdict = None
         elif tool in SHELL_TOOLS:
             if not isinstance(data.get('command'), str): raise ValueError(f'{tool} call without command')
@@ -2799,13 +2799,17 @@ def memory_records(root, since):
     return found
 
 
-def memory_record_of(records, folder, name, now_hash):
-    """The newest record that names the file `name` of the memory folder (its full path, or memory/<name>, in the subject), or whose sha256 prefix is the
-    file's own (a Write records the hash of the whole file; only the end of the reason counts, which the hook writes, never the quoted excerpt)."""
-    full, short = _fold(folder / name), _fold('memory/' + name)
+def memory_record_of(records, folder, name):
+    """The newest record that names exactly the file `name` of the memory folder, else None. A memory_write record names it when its subject (the
+    resolved path the hook judged) IS that file, case and separators folded. A memory_shell record (subject = the command) names it when the command
+    holds its full path, or memory/<name>, as a whole path: no file-name character (NAME_CHAR) right before or right after, so note.md.bak or
+    xnote.md is not note.md. Nothing else counts (no match by content)."""
+    full = _fold(folder / name)
+    whole = re.compile(f'(?<!{NAME_CHAR})(?:' + re.escape(full) + '|' + re.escape(_fold('memory/' + name)) + f')(?!{NAME_CHAR})')
     for item in reversed(records):
-        subject, reason = _fold(item.get('subject', '')), str(item.get('reason', ''))
-        if full in subject or short in subject or (now_hash and re.search(r'\(\d+ characters, sha256 ' + now_hash[:12] + r'\)$', reason)): return item
+        subject = str(item.get('subject', ''))
+        if item.get('rule') == 'memory_write' and subject and _fold(subject) == full: return item
+        if item.get('rule') == 'memory_shell' and whole.search(_fold(subject)): return item
     return None
 
 
@@ -2846,7 +2850,7 @@ def memory_changes(root):
     records = memory_records(root, seen.get('at'))
     lines.append(f'{MEMORY_HEADER} ({folder}):')
     for name, how in changed[:MEMORY_MAX_LISTED]:
-        item = memory_record_of(records, folder, name, files.get(name, [0, ''])[1])
+        item = memory_record_of(records, folder, name)
         said = f"recorded {item.get('at')} ({item.get('rule')}): {str(item.get('reason', ''))[:320]}" if item else 'no recorded write'
         lines.append(f'- {name} ({how}): {said}')
     if len(changed) > MEMORY_MAX_LISTED: lines.append(f'- ... and {len(changed) - MEMORY_MAX_LISTED} more')

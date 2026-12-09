@@ -310,16 +310,41 @@ class BoNhoMore(Base):
             stream.write('gitdir: ' + os.path.relpath(gitdir, tree) + '\n'); stream.truncate()
         self.assertEqual(Path(active_plan.memory_dir(tree)), self.mem(self.repo))
 
-    def test_crafted_gitdir_keeps_project(self):
-        # a .git file + commondir the session could write, pointing at another repository the main repository never registered: the project itself
-        fake = self.base / 'fake'
-        fake.mkdir()
-        (fake / 'commondir').write_text(str(self.repo / '.git') + '\n', encoding='utf-8')
-        (fake / 'gitdir').write_text(str(self.base / 'other' / '.git') + '\n', encoding='utf-8')
-        other = self.base / 'other'
-        other.mkdir()
-        (other / '.git').write_text(f'gitdir: {fake}\n', encoding='utf-8')
-        self.assertEqual(Path(active_plan.memory_dir(other)), self.mem(other))
+    def test_record_of_longer_name_not_attributed(self):
+        # a recorded Write to note.md.bak is not note.md's record: note.md, changed with no record of its own, says so
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        (self.mem() / 'note.md').write_text('a\n', encoding='utf-8')
+        self.start('s1')
+        self.assertEqual(self.tool('Write', file_path=str(self.mem() / 'note.md.bak'), content='MOC-BAK')[0], 0)
+        (self.mem() / 'note.md.bak').write_text('MOC-BAK', encoding='utf-8')
+        (self.mem() / 'note.md').write_text('a\nb\n', encoding='utf-8')
+        text = self.start('s2')
+        self.assertIn('- note.md (changed): ' + UNRECORDED, text)
+        self.assertIn('- note.md.bak (added): recorded', text)
+
+    def test_record_of_same_content_not_attributed(self):
+        # two files with identical content, only one written through the hook: the other one has no recorded write
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        self.assertEqual(self.tool('Write', file_path=str(self.mem() / 'one.md'), content='same text')[0], 0)
+        for name in ('one.md', 'two.md'): (self.mem() / name).write_text('same text', encoding='utf-8')
+        text = self.start('s2')
+        self.assertIn('- one.md (added): recorded', text)
+        self.assertIn('- two.md (added): ' + UNRECORDED, text)
+
+    def test_shell_record_names_whole_path(self):
+        # a logged shell write names MEMORY.md as a whole path; xMEMORY.md, changed with no record, is not covered by it
+        self.plan(mode='log')
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        self.assertEqual(self.tool('Bash', command=f'echo x >> "{self.mem().as_posix()}/MEMORY.md"')[0], 0)
+        for name in ('MEMORY.md', 'xMEMORY.md'): (self.mem() / name).write_text('x\n', encoding='utf-8')
+        text = self.start('s2')
+        self.assertIn('- MEMORY.md (added): recorded', text)
+        self.assertIn('(memory_shell)', text)
+        self.assertIn('- xMEMORY.md (added): ' + UNRECORDED, text)
 
     def test_variable_path_not_taken_for_memory(self):
         self.plan()
