@@ -1,0 +1,119 @@
+name: Track repository clones
+
+on:
+  schedule:
+    - cron: '37 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: clone-traffic-history
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Collect and persist clone history (no checkout)
+        env:
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+          WRITE_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from datetime import date, datetime, timedelta, timezone
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          root = os.environ["GITHUB_API_URL"] + "/repos/" + repo
+          traffic_token = os.environ["TRAFFIC_TOKEN"]
+          write_token = os.environ["WRITE_TOKEN"]
+          if not traffic_token:
+              raise SystemExit("Configure the TRAFFIC_TOKEN repository secret first.")
+
+          def api(path, token, payload=None):
+              req = Request(root + path, method="PUT" if payload is not None else "GET",
+                            headers={"Authorization": "Bearer " + token,
+                                     "Accept": "application/vnd.github+json",
+                                     "X-GitHub-Api-Version": "2026-03-10",
+                                     "Content-Type": "application/json"},
+                            data=None if payload is None else json.dumps(payload).encode())
+              with urlopen(req, timeout=30) as response:
+                  return json.load(response)
+
+          today = datetime.now(timezone.utc).date()
+          created = date.fromisoformat(api("", write_token)["created_at"][:10])
+          path = "/contents/.github/metrics/clone-history.json"
+          sha = None
+          try:
+              old = api(path + "?ref=main", write_token)
+              sha = old["sha"]
+              history = json.loads(base64.b64decode(old["content"]))
+              if history["repository"] != repo or history["schema_version"] != 1:
+                  raise ValueError("Unexpected history schema or repository")
+          except HTTPError as exc:
+              if exc.code != 404:
+                  raise
+              history = {"schema_version": 1, "repository": repo, "days": {}}
+
+          traffic = api("/traffic/clones?per=day", traffic_token)
+          if not isinstance(traffic["clones"], list):
+              raise ValueError("Unexpected traffic response")
+          rows = {}
+          for item in traffic["clones"]:
+              day = date.fromisoformat(item["timestamp"][:10])
+              count, uniques = item["count"], item["uniques"]
+              if not (created <= day <= today and type(count) is int
+                      and type(uniques) is int and 0 <= uniques <= count):
+                  raise ValueError("Invalid traffic row")
+              key = day.isoformat()
+              if key in rows:
+                  raise ValueError("Duplicate traffic date")
+              rows[key] = {"count": count, "uniques": uniques}
+
+          if sum(row["count"] for row in rows.values()) != traffic["count"]:
+              raise ValueError("Daily counts do not reconcile with the API total; history left unchanged")
+
+          # Reconcile overlapping daily snapshots, never sum rolling 14-day totals.
+          # Only dates actually returned by GitHub are recorded; absent dates
+          # are unconfirmed (the API may omit dates with no clones).
+          days = history["days"]
+          days.update(rows)
+          missing = []
+          cursor = created
+          while cursor < today:
+              if cursor.isoformat() not in days:
+                  missing.append(cursor.isoformat())
+              cursor += timedelta(days=1)
+
+          history.update({
+              "repository_created_utc": created.isoformat(),
+              "last_collected_utc": datetime.now(timezone.utc).isoformat(),
+              "captured_total_clones": sum(row["count"] for row in days.values()),
+              "captured_completed_utc_days_clones": sum(row["count"] for day, row in days.items() if day < today.isoformat()),
+              "first_reported_day_utc": min(days, default=None),
+              "last_reported_day_utc": max(days, default=None),
+              "unconfirmed_completed_dates_utc": missing,
+              "latest_api_window": {"count": traffic["count"], "uniques": traffic["uniques"]},
+          })
+          raw = (json.dumps(history, indent=2, sort_keys=True) + "\n").encode()
+          payload = {"message": "chore(metrics): update captured clone history",
+                     "content": base64.b64encode(raw).decode(), "branch": "main"}
+          if sha is not None:
+              payload["sha"] = sha
+          api(path, write_token, payload)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("## Clone history\n\n")
+              out.write(f"Captured total clones: **{history['captured_total_clones']}**\n\n")
+              out.write(f"Latest API window: {traffic['count']} clones / {traffic['uniques']} unique cloners\n\n")
+              out.write(f"Unconfirmed completed UTC dates: {len(missing)} (may include zero-clone days).\n\n")
+              out.write("Today's count and recent dates may be revised. Lifetime unique cloners are not available.\n")
+          PY
