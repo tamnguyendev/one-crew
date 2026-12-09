@@ -304,6 +304,7 @@ def judge_path(plan, root, target, action):
     home =Path.home().resolve() / '.claude'
     guarded = [normalize(p, root) for p in plan.get('protected', [])] + [home / 'settings.json', home / 'settings.local.json', where.registry_file().resolve(),     # the registry: the owner's pointer to the state root
                                                                           where.observation_keys_file().resolve()]       # P2-1: the hashes of the observation keys
+    guarded += [Path(folder).resolve() / name for folder in claude_folders() for name in EXTENSION_DIRS]   # CHANMOD: Claude's extension folders
     for item in guarded:
         if target == item or item in target.parents:
             return 'protected', f'{target} is protected: the ledger, plans/ and hook files are the owner\'s, not the AI\'s. {action}'
@@ -2786,17 +2787,49 @@ def settings(project, state_root, repo, background=False):
 
 def user_settings_files():
     """The user's own Claude Code settings files: ~/.claude/settings.json and, when CLAUDE_CONFIG_DIR is set, the settings.json of that folder."""
+    return [folder / 'settings.json' for folder in claude_folders()]
+
+
+EXTENSION_DIRS = ('dev-mods', 'plugins')          # CHANMOD: an extension Claude loads from there passes both the hook and the deny rules
+
+
+def rule_path(path):
+    """CHANMOD: the absolute path form Claude Code matches in a permission rule: `//c/Users/x` for `C:\\Users\\x` (drive in lower case, no colon;
+    `//C:/Users/x` never matched on Windows), `//host/share/x` for a UNC path, `//home/x` for `/home/x`."""
+    text = str(plain_form(path)).replace('\\', '/')
+    drive = re.match(r'([A-Za-z]):(?:/|$)', text)
+    if drive: return '//' + drive.group(1).lower() + '/' + text[drive.end():].lstrip('/')
+    return '//' + text.lstrip('/')
+
+
+def claude_folders():
+    """~/.claude and, when CLAUDE_CONFIG_DIR is set (and not empty), that folder made absolute (`~`, `..` and a drive-relative `C:x` spelled out):
+    where Claude Code keeps its settings and extensions."""
     config = os.environ.get('CLAUDE_CONFIG_DIR')
-    return list(dict.fromkeys([Path.home() / '.claude' / 'settings.json', *([Path(config) / 'settings.json'] if config else [])]))
+    return list(dict.fromkeys([Path.home() / '.claude', *([Path(os.path.abspath(os.path.expanduser(config)))] if config else [])]))
+
+
+def extension_rules():
+    """CHANMOD: Edit rules for dev-mods/**, plugins/** and the user's settings.json and settings.local.json in every Claude folder; reading stays allowed."""
+    rules = []
+    for folder in claude_folders():
+        rules += ['Edit(' + rule_path(folder / name).rstrip('/') + '/**)' for name in EXTENSION_DIRS]
+        rules += ['Edit(' + rule_path(folder / name) + ')' for name in ('settings.json', 'settings.local.json')]
+    return list(dict.fromkeys(rules))
+
+
+def user_deny_rules(settings_file):
+    """CHANMOD: the deny rules `hook user install` writes into a user settings file: the observation rules, extension_rules(), and the Read rule of
+    that file (it may hold the observation key)."""
+    return [*OBSERVATION_DENY_RULES, *extension_rules(), 'Read(' + rule_path(settings_file) + ')']
 
 
 def deny_rules(state_root):
-    """permissions.deny: the one list the checkout print and `onecrew init` both write."""
-    root = str(state_root).replace('\\', '/')
-    deny = ['Edit(//' + root.lstrip('/') + '/**)',                       # Edit rules cover Write, MultiEdit and NotebookEdit too
-            'Edit(//' + str(where.registry_file()).replace('\\', '/').lstrip('/') + ')',      # the registry of project -> state root, outside the project
-            'Edit(//' + str(where.observation_keys_file()).replace('\\', '/').lstrip('/') + ')',      # P2-1: the hashes of the observation keys
-            *('Read(//' + str(path).replace('\\', '/').lstrip('/') + ')' for path in user_settings_files()),     # P2-1: the user's settings hold the observation key
+    """permissions.deny: the one list the checkout print and `onecrew init` both write. Every absolute rule is in the form of rule_path (CHANMOD)."""
+    deny = ['Edit(' + rule_path(state_root).rstrip('/') + '/**)',                       # Edit rules cover Write, MultiEdit and NotebookEdit too
+            'Edit(' + rule_path(where.registry_file()) + ')',      # the registry of project -> state root, outside the project
+            'Edit(' + rule_path(where.observation_keys_file()) + ')',      # P2-1: the hashes of the observation keys
+            *dict.fromkeys('Read(' + rule_path(path) + ')' for path in user_settings_files()),     # P2-1: the user's settings hold the observation key
             'Edit(**/plans/**)', 'Edit(**/*.sqlite*)', 'Edit(.onecrew/active-plan.json)', 'Edit(.onecrew/violations.jsonl)', 'Edit(.onecrew/hook-state.json)', 'Edit(.onecrew/config.json)',
             'Edit(.claude/settings*.json)',
             'Bash(git push:*)', 'Bash(git * push*)', 'PowerShell(git push *)', 'PowerShell(git * push*)',
@@ -2804,7 +2837,8 @@ def deny_rules(state_root):
             'Bash(*git.cmd*push*)', 'PowerShell(*git.cmd*push*)', 'Bash(*-c*alias.*push*)', 'PowerShell(*-c*alias.*push*)',   # C14: git.cmd and an alias given with -c
             'Bash(*-c*alias.*send-pack*)', 'PowerShell(*-c*alias.*send-pack*)', 'Bash(*--config-env*)', 'PowerShell(*--config-env*)',
             'Bash(git config * alias.*)', 'PowerShell(git config * alias.*)',
-            'Edit(//' + str(Path.home()).replace('\\', '/').lstrip('/') + '/.claude/CLAUDE.md)', 'Edit(//' + str(Path.home()).replace('\\', '/').lstrip('/') + '/.claude/agents/**)']
+            'Edit(' + rule_path(Path.home() / '.claude' / 'CLAUDE.md') + ')', 'Edit(' + rule_path(Path.home() / '.claude' / 'agents') + '/**)',
+            *extension_rules()]
     for verb in OWNER_DENY:
         deny += ['Bash(*' + verb + '*)', 'PowerShell(*' + verb + '*)']                # git tag is left to the hook: a permission rule cannot tell `git tag -l` from `git tag v1`
     return deny + OBSERVATION_DENY_RULES

@@ -783,9 +783,14 @@ def user_hook(verb, settings_file=None, program=None, *, observe=False):
     ownership_file = path.with_name(path.name + '.onecrew-observation-rules.json')
     ownership, error = read_settings(ownership_file)
     # P2-1 (S7 review, 5): with the observation hook, the settings file holds its key; Claude's Read tool is denied that file in every session
-    read_rule = 'Read(//' + str(path).replace('\\', '/').lstrip('/') + ')'
-    all_rules = [*hook_cli.OBSERVATION_DENY_RULES, read_rule]
-    rules = [*hook_cli.OBSERVATION_DENY_RULES, *([read_rule] if key else [])]
+    # CHANMOD (way MAY): every install also writes the Edit rules of Claude's extension folders and user settings, and that Read rule, in the form
+    # Claude Code matches (hook_cli.rule_path); the old //C:/ form of the Read rule stays known, so an earlier install's record is still undone
+    old_read_rule = 'Read(//' + str(path).replace('\\', '/').lstrip('/') + ')'
+    rules = hook_cli.user_deny_rules(path)
+    all_rules = list(dict.fromkeys([*rules, old_read_rule]))
+    if not error and isinstance(ownership, dict) and isinstance(ownership.get('added'), list):       # an install made under another HOME or CLAUDE_CONFIG_DIR
+        all_rules += [r for r in ownership['added'] if isinstance(r, str) and r not in all_rules
+                      and re.fullmatch(r'Edit\(//.+/(?:dev-mods/\*\*|plugins/\*\*|settings\.json|settings\.local\.json)\)', r)]
     if not error and ownership and (
         not isinstance(ownership.get('added'), list)
         or any(r not in all_rules for r in ownership['added'])

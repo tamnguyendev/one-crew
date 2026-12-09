@@ -292,7 +292,7 @@ class Observe(unittest.TestCase):
                 keys.add(handlers[0]['args'][3])
             key, = keys                                                              # one key per settings file, kept by the second install
             self.assertTrue(session_observe.accepted(key))
-            read_rule = 'Read(//' + str(settings.resolve()).replace('\\', '/').lstrip('/') + ')'      # the file now holds the key (S7 review, 5)
+            read_rule = 'Read(' + hook_cli.rule_path(settings.resolve()) + ')'      # the file now holds the key (S7 review, 5)
             self.assertIn(read_rule, configured['permissions']['deny'])
             self.assertNotIn(key, where.observation_keys_file().read_text(encoding='utf-8'))      # only its hash is kept
             self.assertEqual(install.user_hook('uninstall', settings), 0)
@@ -420,5 +420,5 @@ class Observe(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertNotIn('Claude Code settings', str(hook_cli.judge_shell({}, self.root, self.root, command, powershell=ps)))
         rules = hook_cli.deny_rules(self.ledger.state_root)
-        self.assertIn('Read(//' + str(install.user_settings_file()).replace('\\', '/').lstrip('/') + ')', rules)
-        self.assertIn('Edit(//' + str(where.observation_keys_file()).replace('\\', '/').lstrip('/') + ')', rules)
+        self.assertIn('Read(' + hook_cli.rule_path(install.user_settings_file()) + ')', rules)
+        self.assertIn('Edit(' + hook_cli.rule_path(where.observation_keys_file()) + ')', rules)
