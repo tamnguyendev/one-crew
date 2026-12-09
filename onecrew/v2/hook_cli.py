@@ -191,8 +191,9 @@ def appending(lock_path, wait=10.0, required=False):
             handle.close()
 
 
-def record(project, plan, event, tool, reason, rule, subject='', session=None, mode=None):
-    """Append to <project>/.onecrew/violations.jsonl (no ledger lock). Only when .onecrew/ exists: a repo without a plan stays untouched."""
+def record(project, plan, event, tool, reason, rule, subject='', session=None, mode=None, targets=None):
+    """Append to <project>/.onecrew/violations.jsonl (no ledger lock). Only when .onecrew/ exists: a repo without a plan stays untouched.
+    `targets` (BONHO): the resolved memory files a memory_shell command writes, kept in the line as `targets`."""
     if CALL['quiet']: return
     if rule != 'plan_restored' and already_recorded(project, plan, CALL['tool_use_id']): return        # #25 (review P2-4): one call, one record
     folder = Path(project) / '.onecrew'
@@ -204,6 +205,7 @@ def record(project, plan, event, tool, reason, rule, subject='', session=None, m
     line = {'id': uuid.uuid4().hex, 'at': now(), 'event': event, 'tool': tool, 'rule': rule, 'reason': reason[:400], 'subject': subject[:4000 if rule in MEMORY_RULES else 300],
             'plan': (plan or {}).get('plan'), 'revision': (plan or {}).get('revision'), 'mode': mode or (plan or {}).get('mode'), 'session': session,
             'agent_id': CALL['agent_id'], 'agent_type': CALL['agent_type'], 'tool_use_id': CALL['tool_use_id'], 'scope': CALL['scope']}
+    if targets: line['targets'] = [str(target) for target in targets]       # whole: the session start compares them with a file's full path
     data = (json.dumps(line, ensure_ascii=False) + '\n').encode('utf-8')
     try:
         with appending(folder / 'violations.lock'):       # FIX25B (Codex F5): one writer at a time; without it concurrent appends overwrote each other (344 of 360 lines)
@@ -2097,9 +2099,12 @@ def judge_shell(plan, root, cwd, command, limited=False, refuse_unresolvable=Fal
         verdict = judge_path(plan, root, target, 'The command writes there.')
         # BONHO (B3b, way A): a shell write into this project's Claude memory folder leaves no excerpt of what it wrote, so it is the memory_shell
         # verdict: judge_call refuses it in enforce mode and records it as logged in log mode. Any other verdict of the command wins over it.
+        # The verdict carries, third, every memory file the hook judged the command to write (resolved): the record keeps them (targets), and the
+        # session start credits a memory_shell record only to those files, never to a path the command merely mentions or reads.
         if not limited and (verdict is None or verdict[0] == 'outside_owned') and memory_target(root, target) is not None:
             memory = memory or ('memory_shell', f'The command writes {target} in the Claude memory folder of this project. A shell write there leaves no '
-                                                f'trace of what it wrote: write the memory with Write or Edit, which records it in the ledger (memory_write).')
+                                                f'trace of what it wrote: write the memory with Write or Edit, which records it in the ledger (memory_write).', [])
+            memory[2].append(str(plain_form(target)))
             continue
         if verdict: return verdict
     return memory
@@ -2478,8 +2483,9 @@ def judge_call(plan, root, bad_plan, source, event, bad_input, limited=False, re
             verdict = judge_path(plan, root, target, 'Do not edit it.') if touched else None
             # BONHO (B3a): Write/Edit/MultiEdit/NotebookEdit into this project's Claude memory folder passes in both modes, with one logged memory_write
             # record (below) that carries an excerpt of the text; a protected path stays refused, a scratch entry that covers the folder still records
-            # a path with a variable (`$X`, `%X%`) is never taken for memory: normalize expands it, the tool may not, so the record could name another file
-            if (not limited and (verdict is None or verdict[0] == 'outside_owned') and not re.search(r'[$%]', raw)
+            # a path with a variable that expands (`$X`, `%X%` of a set X) is never taken for memory: normalize expands it, the tool may not, so the
+            # record could name another file; a `$` or `%` that expands nothing (100%.md) is part of the file name, the same path for both
+            if (not limited and (verdict is None or verdict[0] == 'outside_owned') and os.path.expandvars(raw) == raw
                     and memory_target(root, target) is not None):
                 memory = (memory_write_reason(tool, data), str(plain_form(target)))
                 verdict = None
@@ -2498,9 +2504,10 @@ def judge_call(plan, root, bad_plan, source, event, bad_input, limited=False, re
         record(root, plan, 'logged', tool, memory[0], 'memory_write', memory[1], session, mode)
         return 0
     if verdict is None: return 0
-    rule, reason = verdict                                  # any verdict, the stopped one included, is exit 2 below in enforce mode
+    rule, reason = verdict[:2]                              # any verdict, the stopped one included, is exit 2 below in enforce mode
     subject = next((str(v) for k, v in (event.get('tool_input') or {}).items() if k in PATH_KEYS + ('command',)), '')
-    record(root, plan, 'blocked' if mode == 'enforce' else 'logged', tool, reason, rule, subject, session, mode)
+    record(root, plan, 'blocked' if mode == 'enforce' else 'logged', tool, reason, rule, subject, session, mode,
+           targets=verdict[2] if len(verdict) > 2 else None)        # BONHO: the memory files a memory_shell command writes
     if mode == 'enforce':
         print(f'Blocked by the OneCrew plan ({rule}): {reason}', file=sys.stderr)
         return 2
@@ -2820,15 +2827,15 @@ def memory_records(root, since):
 
 def memory_record_of(records, folder, name):
     """The newest record that names exactly the file `name` of the memory folder, else None. A memory_write record names it when its subject (the
-    resolved path the hook judged) IS that file, case and separators folded. A memory_shell record (subject = the command) names it when the command
-    holds its full path, or memory/<name>, as a whole path: no file-name character (NAME_CHAR) right before or right after, so note.md.bak or
-    xnote.md is not note.md. Nothing else counts (no match by content)."""
+    resolved path the hook judged) IS that file, case and separators folded. A memory_shell record names it when one of its `targets` (the resolved
+    memory files the hook judged the command to write) IS that file: a path the command only reads or mentions is not a target, and a record without
+    targets names no file. Nothing else counts (no match by content or by the command's text)."""
     full = _fold(folder / name)
-    whole = re.compile(f'(?<!{NAME_CHAR})(?:' + re.escape(full) + '|' + re.escape(_fold('memory/' + name)) + f')(?!{NAME_CHAR})')
     for item in reversed(records):
         subject = str(item.get('subject', ''))
         if item.get('rule') == 'memory_write' and subject and _fold(subject) == full: return item
-        if item.get('rule') == 'memory_shell' and whole.search(_fold(subject)): return item
+        targets = item.get('targets')
+        if item.get('rule') == 'memory_shell' and isinstance(targets, list) and any(_fold(target) == full for target in targets): return item
     return None
 
 
@@ -2843,36 +2850,38 @@ def memory_notice(root):
 
 def memory_changes(root):
     """When the memory folder changed since the snapshot the last session start left in .onecrew/memory-seen.json: a header and at most 10 files
-    (changed, added, removed), each with the time and excerpt of its newest memory record after the snapshot, or 'no recorded write'. Every start saves
-    a new snapshot; the first start (or a snapshot of another folder) lists nothing."""
+    (changed, added, removed), each with the time and excerpt of its newest memory record after the snapshot, or 'no recorded write'. The new snapshot
+    is saved only after the whole list was built: when anything fails, nothing is saved and the old snapshot stays, so the next start lists the change.
+    The first start (or a snapshot of another folder) lists nothing and saves the snapshot."""
     lines = []
     folder = memory_place(root)                          # the same checks as a memory write: a folder that is not safe is not listed
     if folder is None: return lines
     files = memory_files(folder)                         # OSError when the folder cannot be read: memory_notice keeps only the sentence
+    taken = now()                                        # the new snapshot's time: a record written while the list is built is after it
     seen_path = Path(root) / '.onecrew' / MEMORY_SEEN
     try:
         seen = json.loads(seen_path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         seen = None
-    try:
+    if isinstance(seen, dict) and seen.get('folder') == str(folder) and isinstance(seen.get('files'), dict):     # else first start, or another folder
+        before = seen['files']
+        changed = sorted([(name, 'removed') for name in before if name not in files]
+                         + [(name, 'added' if name not in before else 'changed') for name in files if before.get(name) != files[name]])
+        if changed:
+            records = memory_records(root, seen.get('at'))
+            lines.append(f'{MEMORY_HEADER} ({folder}):')
+            for name, how in changed[:MEMORY_MAX_LISTED]:
+                item = memory_record_of(records, folder, name)
+                said = f"recorded {item.get('at')} ({item.get('rule')}): {str(item.get('reason', ''))[:320]}" if item else 'no recorded write'
+                lines.append(f'- {name} ({how}): {said}')
+            if len(changed) > MEMORY_MAX_LISTED: lines.append(f'- ... and {len(changed) - MEMORY_MAX_LISTED} more')
+    try:                                                 # the list is complete: only now the snapshot moves on
         seen_path.parent.mkdir(exist_ok=True)
         temporary = seen_path.with_name(seen_path.name + '.' + uuid.uuid4().hex + '.tmp')
-        temporary.write_text(json.dumps({'folder': str(folder), 'at': now(), 'files': files}, ensure_ascii=False), encoding='utf-8')
+        temporary.write_text(json.dumps({'folder': str(folder), 'at': taken, 'files': files}, ensure_ascii=False), encoding='utf-8')
         os.replace(temporary, seen_path)
     except OSError:
         pass
-    if not isinstance(seen, dict) or seen.get('folder') != str(folder) or not isinstance(seen.get('files'), dict): return lines   # first start, or another folder
-    before = seen['files']
-    changed = sorted([(name, 'removed') for name in before if name not in files]
-                     + [(name, 'added' if name not in before else 'changed') for name in files if before.get(name) != files[name]])
-    if not changed: return lines
-    records = memory_records(root, seen.get('at'))
-    lines.append(f'{MEMORY_HEADER} ({folder}):')
-    for name, how in changed[:MEMORY_MAX_LISTED]:
-        item = memory_record_of(records, folder, name)
-        said = f"recorded {item.get('at')} ({item.get('rule')}): {str(item.get('reason', ''))[:320]}" if item else 'no recorded write'
-        lines.append(f'- {name} ({how}): {said}')
-    if len(changed) > MEMORY_MAX_LISTED: lines.append(f'- ... and {len(changed) - MEMORY_MAX_LISTED} more')
     return lines
 
 
@@ -2900,7 +2909,7 @@ def session(args):
               'Change the contract with `onecrew plan amend` (owner approves).']
     name = event.get('hook_event_name') or 'SessionStart'
     if name != 'SessionStart': return 0                 # PreCompact has no documented way to add context; SessionStart(source=compact) follows it
-    text = '\n'.join(lines[:25] + decision_lines(plan, root) + memory_notice(root))      # BONHO (B3c): only a SessionStart takes the memory snapshot
+    text = '\n'.join(memory_notice(root) + lines[:25] + decision_lines(plan, root))      # BONHO (B3c): only a SessionStart takes the memory snapshot; the sentence comes first, so no cut of the context loses it
     owner_context(None if bad else plan, root, event, 'SessionStart', text)
     return 0
 

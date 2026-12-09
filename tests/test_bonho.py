@@ -413,7 +413,7 @@ class BoNhoMore(Base):
             (self.mem() / 'f500.md').write_text(body, encoding='utf-8')    # only the last file by name order changes
             text = self.start(session)
             self.assertNotIn(HEADER, text)
-            self.assertTrue(text.splitlines()[-1].startswith(NOT_APPROVAL), text)
+            self.assertTrue(text.splitlines()[0].startswith(NOT_APPROVAL), text)
             self.assertEqual(seen.read_bytes(), before)
 
     def test_record_found_behind_a_large_spool(self):
@@ -451,7 +451,47 @@ class BoNhoMore(Base):
         (self.mem() / 'other.md').write_text('x', encoding='utf-8')
         text = self.start('s2')
         self.assertNotIn(HEADER, text)
-        self.assertTrue(text.splitlines()[-1].startswith(NOT_APPROVAL), text)
+        self.assertTrue(text.splitlines()[0].startswith(NOT_APPROVAL), text)
+
+    def test_shell_record_credits_only_the_file_written(self):
+        # `cp a.md b.md` writes b.md only: its record is b.md's, and a.md (read, then changed with no record of its own) has no recorded write
+        self.plan(mode='log')
+        self.mem().mkdir(parents=True, exist_ok=True)
+        (self.mem() / 'a.md').write_text('a\n', encoding='utf-8')
+        self.start('s1')
+        self.assertEqual(self.tool('Bash', command=f'cp "{self.mem().as_posix()}/a.md" "{self.mem().as_posix()}/b.md"')[0], 0)
+        self.assertEqual(len(self.lines('memory_shell')), 1, self.lines())
+        (self.mem() / 'b.md').write_text('a\n', encoding='utf-8')
+        (self.mem() / 'a.md').write_text('a\nb\n', encoding='utf-8')
+        text = self.start('s2')
+        self.assertIn('- a.md (changed): ' + UNRECORDED, text)
+        self.assertIn('- b.md (added): recorded', text)
+
+    def test_failed_list_keeps_the_old_snapshot(self):
+        # anything failing while the list is built: only the sentence, and the snapshot is not moved on, so the next start still lists the change
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        seen = self.root / '.onecrew' / 'memory-seen.json'
+        before = seen.read_bytes()
+        (self.mem() / 'new.md').write_text('x', encoding='utf-8')
+        def broken(*args): raise RuntimeError('forced')
+        with patch.object(hook_cli, 'memory_record_of', broken):
+            text = self.start('s2')
+        self.assertEqual(seen.read_bytes(), before)
+        self.assertNotIn(HEADER, text)
+        self.assertIn(NOT_APPROVAL, text)
+        self.assertIn('- new.md (added): ' + UNRECORDED, self.start('s3'))
+
+    def test_context_begins_with_the_sentence(self):
+        self.plan()
+        self.assertTrue(self.start().startswith(NOT_APPROVAL))
+
+    def test_percent_in_a_memory_file_name(self):
+        # a `%` that expands nothing is part of the name: the write is a memory write like any other
+        self.plan()
+        self.assertEqual(self.tool('Write', file_path=str(self.mem() / '100%.md'), content='MOC-PCT')[0], 0)
+        self.assertEqual(len(self.lines('memory_write')), 1, self.lines())
 
 
 if __name__ == '__main__':
