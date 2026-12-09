@@ -597,5 +597,42 @@ class BoNhoRecords(Base):
         self.assertIn('- new.md (added): recorded', text)
 
 
+class BoNhoUnreadable(Base):
+    """Only a missing snapshot is a first start and only a missing folder is empty; any other error shows only the sentence (pre-MR fixes on 4d9558c)."""
+    def test_unreadable_snapshot_is_not_a_first_start(self):
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        seen = self.root / '.onecrew' / 'memory-seen.json'
+        (self.mem() / 'new.md').write_text('x', encoding='utf-8')
+        for broken in (b'{"folder": "cut', b'["not", "a", "snapshot"]', b'\xff\xfe not utf-8'):
+            seen.write_bytes(broken)
+            text = self.start('s2')
+            self.assertEqual(seen.read_bytes(), broken)          # left as it was, not overwritten as on a first start
+            self.assertNotIn(HEADER, text)
+            self.assertIn(NOT_APPROVAL, text)
+
+    def test_missing_snapshot_is_a_first_start(self):
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.assertNotIn(HEADER, self.start('s1'))
+        self.assertTrue((self.root / '.onecrew' / 'memory-seen.json').exists())
+
+    def test_folder_that_cannot_be_checked_is_not_empty(self):
+        loop = self.base / 'loop'
+        try:
+            os.symlink(loop, loop)                               # a link to itself: checking it fails, it is not "not found"
+        except (OSError, NotImplementedError):
+            self.skipTest('no symbolic link on this machine')
+        with self.assertRaises(OSError):
+            hook_cli.memory_files(loop)
+        self.assertEqual(hook_cli.memory_files(self.base / 'missing'), {})       # a plain missing folder stays empty
+
+    @unittest.skipUnless(os.name == 'nt', 'a name Windows rejects (WinError 123)')
+    def test_folder_name_the_system_rejects_is_not_empty(self):
+        with self.assertRaises(OSError):
+            hook_cli.memory_files(Path(str(self.base) + '\\bad<|>name'))
+
+
 if __name__ == '__main__':
     unittest.main()

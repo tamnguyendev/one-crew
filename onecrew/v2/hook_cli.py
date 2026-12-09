@@ -2801,10 +2801,14 @@ def decision_lines(plan, root):
 
 def memory_files(folder):
     """BONHO (B3c): {posix name in the folder: [size, sha256]} of every file, in name order; a file over 1 MB gives [size, 'mtime <ns>'] instead of its
-    hash. A folder that does not exist is empty. Never a partial list: a folder that cannot be read, holds more than 500 files (or 5000 entries), or
-    holds a link or a junction (the walk follows none) raises OSError, and the session start then shows only the sentence and saves no snapshot, so a
-    huge folder cannot hold the session start past its time limit and no change hides behind a cut."""
-    if not folder.exists(): return {}
+    hash. A folder that does not exist (FileNotFoundError) is empty. Never a partial list: a folder that cannot be checked for another reason (a link
+    loop, a name the system rejects, no permission), cannot be read, holds more than 500 files (or 5000 entries), or holds a link or a junction (the
+    walk follows none) raises OSError, and the session start then shows only the sentence and saves no snapshot, so a huge folder cannot hold the
+    session start past its time limit and no change hides behind a cut."""
+    try:
+        folder.stat()                                    # not exists(): it answers False for every error, and only "not found" is an empty folder
+    except FileNotFoundError:
+        return {}
     found = {}
     def failed(error): raise error
     junction = getattr(os.path, 'isjunction', lambda path: False)
@@ -2908,10 +2912,14 @@ def memory_changes(root):
     files = memory_files(folder)                         # OSError when the folder cannot be read: memory_notice keeps only the sentence
     seen_path = Path(root) / '.onecrew' / MEMORY_SEEN
     try:
-        seen = json.loads(seen_path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        seen = None
-    if isinstance(seen, dict) and seen.get('folder') == str(folder) and isinstance(seen.get('files'), dict):     # else first start, or another folder
+        text = seen_path.read_text(encoding='utf-8')
+    except FileNotFoundError:
+        seen = None                                      # the first start: no snapshot yet
+    else:                                                # any other read or parse error propagates: only the sentence, the old snapshot stays as it is
+        seen = json.loads(text)
+        if not isinstance(seen, dict) or not isinstance(seen.get('folder'), str) or not isinstance(seen.get('files'), dict):
+            raise ValueError('the memory snapshot cannot be read')
+    if seen is not None and seen['folder'] == str(folder):          # else the first start, or a snapshot of another folder
         before = seen['files']
         changed = sorted([(name, 'removed') for name in before if name not in files]
                          + [(name, 'added' if name not in before else 'changed') for name in files if before.get(name) != files[name]])
