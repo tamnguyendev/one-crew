@@ -2401,8 +2401,7 @@ MEMORY_NOTE = ('Claude memory is a note, not an approval: an approval or a permi
 MEMORY_HEADER = 'Claude memory changed since the last session start'
 MEMORY_SEEN = 'memory-seen.json'
 MEMORY_RULES = ('memory_write', 'memory_shell')
-MEMORY_MAX_FILES, MEMORY_MAX_LISTED, MEMORY_HASH_LIMIT = 500, 10, 1 << 20
-MEMORY_HASH_BUDGET, MEMORY_HASH_SMALL = 32 << 20, 64 << 10          # memory_files: over the budget only files up to 64 KB are hashed
+MEMORY_MAX_FILES, MEMORY_MAX_LISTED, MEMORY_HASH_LIMIT = 500, 10, 64 << 10      # memory_files hashes files up to 64 KB: at most 500 x 64 KB = 32 MB
 MEMORY_CASE_FOLD = os.name == 'nt' or sys.platform == 'darwin'      # the file systems Claude Code uses there ignore case; elsewhere Note.md is not note.md
 
 
@@ -2431,6 +2430,15 @@ def memory_key(path):
     NFD is the same name), case folded only where the file system ignores case."""
     text = unicodedata.normalize('NFC', str(plain_form(path)).replace('\\', '/'))
     return text.casefold() if MEMORY_CASE_FOLD else text
+
+
+def long_form(path):
+    """BONHO: a form of an absolute path that Windows opens past 260 characters even with long paths off: `\\\\?\\` (or `\\\\?\\UNC\\`) before
+    the normalized path, for a path of 240 characters or more without a prefix; anything else, and every path elsewhere, as it is."""
+    text = str(path)
+    if os.name != 'nt' or len(text) < 240 or text.startswith('\\\\?\\') or not os.path.isabs(text): return Path(text)
+    text = os.path.normpath(text)
+    return Path('\\\\?\\UNC\\' + text[2:] if text.startswith('\\\\') else '\\\\?\\' + text)
 
 
 def memory_digests(text):
@@ -2462,10 +2470,12 @@ def memory_place(root):
 
 
 def memory_target(root, target):
-    """BONHO: the memory folder (memory_place) when the resolved `target` is in it (or is it), else None."""
+    """BONHO: the memory folder (memory_place) when the resolved `target` is in it (or is it), else None. Both sides in plain_form: resolve() can
+    give a long folder a `\\\\?\\` prefix that the judged target never has."""
     folder = memory_place(root)
-    target = plain_form(target)
-    return folder if folder is not None and (target == folder or folder in target.parents) else None
+    if folder is None: return None
+    plain, target = plain_form(folder), plain_form(target)
+    return folder if target == plain or plain in target.parents else None
 
 
 def memory_written(tool, data):
@@ -2801,7 +2811,7 @@ def decision_lines(plan, root):
 
 
 def memory_files(folder):
-    """BONHO (B3c): {posix name in the folder: [size, sha256]} of every file, in name order; a file over 1 MB gives [size, 'mtime <ns>'] instead of its
+    """BONHO (B3c): {posix name in the folder: [size, sha256]} of every file, in name order; a file over 64 KB gives [size, 'mtime <ns>'] instead of its
     hash. A folder that does not exist (FileNotFoundError) is empty. Never a partial list: a folder that cannot be checked for another reason (a link
     loop, a name the system rejects, no permission), cannot be read, holds more than 500 files (or 5000 entries), or holds a link or a junction (the
     walk follows none) raises OSError, and the session start then shows only the sentence and saves no snapshot, so a huge folder cannot hold the
@@ -2825,14 +2835,12 @@ def memory_files(folder):
             if path.is_symlink(): raise OSError('the memory folder holds a linked file')                         # only the sentence then
             if not path.is_file(): continue
             if len(found) >= MEMORY_MAX_FILES: raise OSError('the memory folder holds more than 500 files')      # only the sentence then
-            found[path.relative_to(folder).as_posix()] = (path, path.stat())
-    # The hash budget: when the files up to 1 MB hold more than MEMORY_HASH_BUDGET bytes in all, only files up to MEMORY_HASH_SMALL are hashed and
-    # the others take the mtime form, so a start never hashes more than 500 x 64 KB = 32 MB (well under the 30 s SessionStart limit) and the list
-    # still comes out. The choice depends on the folder alone, not on the order it is read in.
-    limit = MEMORY_HASH_LIMIT
-    if sum(info.st_size for _, info in found.values() if info.st_size <= MEMORY_HASH_LIMIT) > MEMORY_HASH_BUDGET: limit = MEMORY_HASH_SMALL
-    return {name: [info.st_size, f'mtime {info.st_mtime_ns}' if info.st_size > limit else hashlib.sha256(path.read_bytes()).hexdigest()]
-            for name, (path, info) in found.items()}
+            info = path.stat()
+            # The form of a file depends on that file alone: a file up to 64 KB is hashed, a larger one always takes the mtime form. So a start never
+            # hashes more than 500 x 64 KB = 32 MB (well under the 30 s SessionStart limit), and no file switches form while it is unchanged.
+            found[path.relative_to(folder).as_posix()] = [info.st_size, f'mtime {info.st_mtime_ns}' if info.st_size > MEMORY_HASH_LIMIT
+                                                          else hashlib.sha256(path.read_bytes()).hexdigest()]
+    return found
 
 
 def memory_spools(root):
@@ -2843,26 +2851,27 @@ def memory_spools(root):
     not (a separate git dir, a bare repository), memory_project gives this checkout itself, its memory folder is its own and no other checkout
     shares it, so no other spool can hold a record of it. File reads only, no git process. A missing or unreadable worktrees folder or gitdir file of another checkout is skipped
     (its spool, too, when memory_records reads it), never an error. Each spool once (memory_key of the resolved path), in the order of that key, so
-    the tie rule of memory_record_of does not depend on the order the folders were listed in."""
+    the tie rule of memory_record_of does not depend on the order the folders were listed in. memory_project's path names the memory; every file
+    access here goes through long_form, so a checkout path over 260 characters is still read where Windows long paths are off."""
     from .active_plan import memory_project
     checkouts = [Path(root)]
     try:
         main = memory_project(root)
         checkouts.append(main)
-        listed = sorted((main / '.git' / 'worktrees').iterdir())     # <common>/worktrees: <common> is main/.git (else main is this checkout, memory its own)
+        listed = sorted(long_form(main / '.git' / 'worktrees').iterdir())     # <common>/worktrees: <common> is main/.git (else main is this checkout, memory its own)
     except (OSError, ValueError, RuntimeError):              # no worktrees folder (a plain repository), or one that cannot be listed: skipped
         listed = []
     for entry in listed:
         try:
             text = (entry / 'gitdir').read_text(encoding='utf-8-sig').strip()
-            if text: checkouts.append((entry / text).parent)        # an absolute text replaces entry; a relative one is read against it
+            if text: checkouts.append(Path(os.path.normpath(plain_form(entry) / text)).parent)    # an absolute text replaces entry; a relative one is read against it
         except (OSError, ValueError):
             continue                                         # a stale or broken entry of another checkout: skipped
     spools = {}
     for checkout in checkouts:
         try:
-            spool = (checkout / '.onecrew' / 'violations.jsonl').resolve()
-        except (OSError, RuntimeError):
+            spool = long_form(checkout / '.onecrew' / 'violations.jsonl').resolve()
+        except (OSError, ValueError, RuntimeError):          # a path the system rejects (a NUL in a gitdir file): skipped
             continue
         spools.setdefault(memory_key(spool), spool)
     return [spools[key] for key in sorted(spools)]
@@ -2890,7 +2899,7 @@ def memory_records(spool, since):
                 blocks.append(lines)
                 stamps = [memory_time(stamp.group(1).decode('ascii', 'replace')) for stamp in (re.search(rb'"at": "([^"]*)"', line) for line in lines) if stamp]
                 if bound and any(stamp is not None and stamp < bound for stamp in stamps): break
-    except OSError:
+    except (OSError, ValueError):                            # ValueError: a path the system rejects (a NUL in it)
         return []
     found = []
     for raw in (line for lines in reversed(blocks) for line in lines):

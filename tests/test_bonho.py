@@ -769,24 +769,61 @@ class BoNhoPreMR(Base):
         (self.mem() / 'new.md').write_text('x', encoding='utf-8')
         self.assertIn('- new.md (added): ', self.start('s2'))
 
-    def test_over_the_hash_budget_large_files_take_the_mtime_form(self):
+    def test_form_of_a_file_depends_on_that_file_alone(self):
+        # a real folder over 32 MB (33 files of 1 MB and one of 100 KB): no file switches form between two starts, so nothing unchanged is listed;
+        # a change to the 100 KB file is listed; no file over 64 KB is ever hashed
         import hashlib
         self.plan()
         self.mem().mkdir(parents=True, exist_ok=True)
-        (self.mem() / 'big.md').write_bytes(b'x' * (100 << 10))
+        for i in range(33): (self.mem() / f'f{i:02}.md').write_bytes(b'x' * (1 << 20))
+        (self.mem() / 'mid.md').write_bytes(b'y' * (100 << 10))
         (self.mem() / 'a.md').write_text('a', encoding='utf-8')
         real, sizes = hashlib.sha256, []
         def counted(data=b'', **kwargs):
             sizes.append(len(data))
             return real(data, **kwargs)
-        with patch.object(hook_cli, 'MEMORY_HASH_BUDGET', 50 << 10, create=True), patch.object(hashlib, 'sha256', counted):
-            self.start('s1')
-            files = json.loads((self.root / '.onecrew' / 'memory-seen.json').read_text(encoding='utf-8'))['files']
-            self.assertTrue(files['big.md'][1].startswith('mtime '), files)
-            self.assertFalse(files['a.md'][1].startswith('mtime '), files)
+        with patch.object(hashlib, 'sha256', counted):
+            with patch.object(hook_cli, 'MEMORY_HASH_BUDGET', 1 << 40, create=True):      # an older form: under its budget at the first start
+                self.start('s1')
+            self.assertNotIn(HEADER, self.start('s2'))                       # over 32 MB at the second start: still nothing listed
+            (self.mem() / 'mid.md').write_bytes(b'z' * ((100 << 10) + 1))
             (self.mem() / 'a.md').write_text('b', encoding='utf-8')
-            self.assertIn('- a.md (changed): ', self.start('s2'))         # over the budget the list still comes out
-        self.assertTrue(sizes and max(sizes) <= 64 << 10, sizes)         # no hash read of the large file
+            text = self.start('s3')
+        self.assertIn('- mid.md (changed): ', text)
+        self.assertIn('- a.md (changed): ', text)
+        self.assertTrue(sizes and max(sizes) <= 64 << 10, sizes)          # no hash read of a file over 64 KB
+
+    @unittest.skipUnless(os.name == 'nt', 'a \\\\?\\ prefix is a Windows path form')
+    def test_prefixed_memory_folder_still_takes_memory_writes(self):
+        self.plan()
+        real = hook_cli.memory_folder
+        with patch.object(hook_cli, 'memory_folder', lambda root: Path('\\\\?\\' + str(real(root)))):
+            self.assertEqual(self.tool('Write', file_path=str(self.mem() / 'p.md'), content='MOC-P')[0], 0)
+        self.assertEqual(len(self.lines('memory_write')), 1, self.lines())
+
+    def test_nul_in_a_gitdir_file_skips_only_that_entry(self):
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        self.assertEqual(self.tool('Write', file_path=str(self.mem() / 'note.md'), content='MOC-NUL')[0], 0)
+        (self.mem() / 'note.md').write_text('x', encoding='utf-8')
+        entry = self.repo / '.git' / 'worktrees' / 'x'
+        entry.mkdir(parents=True)
+        (entry / 'gitdir').write_text(str(self.base / 'bad\x00name' / '.git') + '\n', encoding='utf-8')
+        self.assertIn('- note.md (added): recorded', self.start('s2'))
+
+    @unittest.skipUnless(os.name == 'nt', 'a path over 260 characters with long paths off is a Windows case')
+    def test_long_main_checkout_still_lists_its_worktrees(self):
+        # where Windows long paths are on (not this test machine's case: LongPathsEnabled 0), this passes on any version: it is then a guard
+        import shutil
+        top = self.base / ('m' * 130)
+        self.addCleanup(shutil.rmtree, '\\\\?\\' + str(top), True)
+        main, tree = top / ('n' * 130), self.base / 'wt'
+        entry = Path('\\\\?\\' + str(main / '.git' / 'worktrees' / 'wt'))
+        entry.mkdir(parents=True)
+        (entry / 'gitdir').write_text(str(tree / '.git') + '\n', encoding='utf-8')
+        keys = [hook_cli.memory_key(spool) for spool in hook_cli.memory_spools(main)]
+        self.assertIn(hook_cli.memory_key(tree / '.onecrew' / 'violations.jsonl'), keys)
 
 
 if __name__ == '__main__':
