@@ -2830,21 +2830,52 @@ def memory_files(folder):
     return found
 
 
-def memory_records(root, since):
-    """BONHO (B3c): the memory_write / memory_shell lines of <root>/.onecrew/violations.jsonl (the hook's own spool, not the ledger) whose parsed time
+def memory_spools(root):
+    """BONHO (D10, R4): the spools whose memory records the session start reads, each a .onecrew/violations.jsonl: of this checkout, of the main
+    checkout (the parent of the common `.git` folder, active_plan.memory_project) and of each worktree that a <common>/worktrees/*/gitdir file names
+    (that file holds the path of the worktree's `.git` file, absolute as git writes it; a relative one is read against the gitdir file's folder; the
+    checkout is its parent). File reads only, no git process. A missing or unreadable worktrees folder or gitdir file of another checkout is skipped
+    (its spool, too, when memory_records reads it), never an error. Each spool once (memory_key of the resolved path), in the order of that key, so
+    the tie rule of memory_record_of does not depend on the order the folders were listed in."""
+    from .active_plan import memory_project
+    checkouts = [Path(root)]
+    try:
+        main = memory_project(root)
+        checkouts.append(main)
+        listed = sorted((main / '.git' / 'worktrees').iterdir())
+    except (OSError, ValueError, RuntimeError):              # no worktrees folder (a plain repository), or one that cannot be listed: skipped
+        listed = []
+    for entry in listed:
+        try:
+            text = (entry / 'gitdir').read_text(encoding='utf-8-sig').strip()
+            if text: checkouts.append((entry / text).parent)        # an absolute text replaces entry; a relative one is read against it
+        except (OSError, ValueError):
+            continue                                         # a stale or broken entry of another checkout: skipped
+    spools = {}
+    for checkout in checkouts:
+        try:
+            spool = (checkout / '.onecrew' / 'violations.jsonl').resolve()
+        except (OSError, RuntimeError):
+            continue
+        spools.setdefault(memory_key(spool), spool)
+    return [spools[key] for key in sorted(spools)]
+
+
+def memory_records(spool, since):
+    """BONHO (B3c): the memory_write / memory_shell lines of one spool (a .onecrew/violations.jsonl, the hook's own, not the ledger) whose parsed time
     (memory_stamp) is strictly after the snapshot time `since`, in file order; a record without a readable time counts as the oldest, so it is never
-    after the snapshot. With no readable `since`, every memory record. The file is read backwards in 1 MB blocks until a line older than `since` by
-    more than ten minutes: the spool is appended in time order, and the margin (used only for how far back to read) covers hooks whose lines landed
-    out of order, so every record after the snapshot is read however large the file is."""
-    path = Path(root) / '.onecrew' / 'violations.jsonl'
+    after the snapshot. With no readable `since`, every memory record. A spool that is missing or cannot be read gives none. The file is read backwards
+    in blocks (64 KB, doubling to 1 MB) until a line older than `since` by more than ten minutes: the spool is appended in time order, and the margin
+    (used only for how far back to read) covers hooks whose lines landed out of order, so every record after the snapshot is read however large the
+    file is."""
     moment = memory_time(since)
     bound = moment - dt.timedelta(minutes=10) if moment else None      # None: no usable snapshot time, read the whole file
-    blocks = []
+    blocks, size = [], 1 << 16
     try:
-        with path.open('rb') as stream:
+        with Path(spool).open('rb') as stream:
             end, rest = stream.seek(0, os.SEEK_END), b''
             while end > 0:
-                start = max(0, end - (1 << 20))
+                start, size = max(0, end - size), min(size * 2, 1 << 20)
                 stream.seek(start)
                 lines = (stream.read(end - start) + rest).split(b'\n')
                 rest = lines.pop(0) if start > 0 else b''       # a line cut by the block start is finished by the next block
@@ -2860,7 +2891,7 @@ def memory_records(root, since):
         if 'memory_' not in line: continue
         try:
             item = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):                 # a bad line is skipped, never an error of the session start
             continue
         if not isinstance(item, dict) or item.get('rule') not in MEMORY_RULES: continue
         stamp = memory_stamp(item)
@@ -2870,7 +2901,8 @@ def memory_records(root, since):
 
 def memory_record_of(records, folder, name):
     """Among the records that name exactly the file `name` of the memory folder, the one with the newest parsed time (memory_stamp; a time that cannot
-    be read is the oldest; at the same time the later line wins), else None. Paths are compared in one form (memory_key). A memory_write record names
+    be read is the oldest; at the same time the later one in `records` wins: the spools in memory_spools order, a fixed order of their paths, then
+    file order), else None. Paths are compared in one form (memory_key). A memory_write record names
     the file when its subject (the resolved path the hook judged) IS that file. A memory_shell record names it when one of its `targets` (the resolved
     memory files the hook judged the command to write) IS that file: a path the command only reads or mentions is not a target, and a record without
     targets names no file. A refused call (event `blocked`, the way A refusal of a shell write in enforce mode) wrote nothing, so it names no file.
@@ -2924,7 +2956,7 @@ def memory_changes(root):
         changed = sorted([(name, 'removed') for name in before if name not in files]
                          + [(name, 'added' if name not in before else 'changed') for name in files if before.get(name) != files[name]])
         if changed:
-            records = memory_records(root, seen.get('at'))
+            records = [item for spool in memory_spools(root) for item in memory_records(spool, seen.get('at'))]     # D10: every checkout's spool
             lines.append(f'{MEMORY_HEADER} ({folder}):')
             for name, how in changed[:MEMORY_MAX_LISTED]:
                 item = memory_record_of(records, folder, name)

@@ -634,5 +634,91 @@ class BoNhoUnreadable(Base):
             hook_cli.memory_files(Path(str(self.base) + '\\bad<|>name'))
 
 
+class BoNhoSpools(Base):
+    """D10 (revision 3): the session start reads the memory records of every checkout of the repository: this one, the main checkout and each
+    worktree a <common>/worktrees/*/gitdir file names (real `git worktree add`)."""
+    def setUp(self):
+        super().setUp()
+        self.main = self.repo.resolve()
+        self.tree = self.worktree()                          # wf-thu
+        self.other = self.base / 'wf-b'
+        self.git('worktree', 'add', '-q', str(self.other), '-b', 'claude/b')
+        self.other = self.other.resolve()
+        for checkout in (self.main, self.tree, self.other):
+            self.root = checkout; self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+
+    def at(self, checkout):
+        self.root = checkout
+        return self
+
+    def written(self, writer, reader, name='note.md'):
+        # a snapshot in `reader`, a recorded Write in `writer`, the file written; then the session start in `reader`
+        self.at(reader).start('s1')
+        self.assertEqual(self.at(writer).tool('Write', file_path=str(self.mem() / name), content='MOC-' + writer.name)[0], 0)
+        (self.mem() / name).write_text('x', encoding='utf-8')
+        return self.at(reader).start('s2')
+
+    def spool(self, checkout):
+        return checkout / '.onecrew' / 'violations.jsonl'
+
+    def test_main_reads_a_worktree_write(self):
+        self.assertIn('- note.md (added): recorded', self.written(self.tree, self.main))
+
+    def test_worktree_reads_a_main_write(self):
+        self.assertIn('- note.md (added): recorded', self.written(self.main, self.tree))
+
+    def test_worktree_reads_another_worktree_write(self):
+        text = self.written(self.other, self.tree)
+        self.assertIn('- note.md (added): recorded', text)
+        self.assertIn('MOC-wf-b', text)
+
+    def test_each_spool_once_in_a_fixed_order(self):
+        keys = [hook_cli.memory_key(spool) for spool in hook_cli.memory_spools(self.tree)]      # wf-thu is itself listed in worktrees
+        self.assertEqual(len(keys), 3)
+        self.assertEqual(keys, sorted(set(keys)))
+        self.assertEqual(hook_cli.memory_spools(self.main), hook_cli.memory_spools(self.other))
+
+    def test_gitdir_forms_and_stale_entries(self):
+        entries = sorted((self.main / '.git' / 'worktrees').iterdir())
+        gitdir = {entry.name: entry / 'gitdir' for entry in entries}
+        relative = os.path.relpath(self.other / '.git', gitdir['wf-b'].parent).replace('/', '\\') + '\r\n'
+        gitdir['wf-b'].write_text(relative, encoding='utf-8')               # relative, back slashes, a CRLF line end
+        gitdir['wf-thu'].write_text(str(self.base / 'gone' / '.git').replace('\\', '/') + '\n', encoding='utf-8')     # stale: the folder is gone
+        (self.main / '.git' / 'worktrees' / 'empty').mkdir()                                  # no gitdir file at all
+        keys = [hook_cli.memory_key(spool) for spool in hook_cli.memory_spools(self.main)]
+        self.assertIn(hook_cli.memory_key(self.spool(self.other).resolve()), keys)
+        self.assertIn(hook_cli.memory_key((self.base / 'gone' / '.onecrew' / 'violations.jsonl').resolve()), keys)
+        self.assertIn('- note.md (added): recorded', self.written(self.other, self.main))
+
+    def test_plain_repository_reads_its_own_spool(self):
+        plain = self.base / 'plain'
+        plain.mkdir()
+        subprocess.run(['git', '-C', str(plain), 'init', '-q'], check=True, capture_output=True)
+        self.assertEqual(hook_cli.memory_spools(plain), [self.spool(plain).resolve()])
+
+    def test_broken_spools_of_other_checkouts_are_skipped(self):
+        self.at(self.main).start('s1')
+        self.spool(self.other).parent.mkdir(exist_ok=True)
+        self.spool(self.other).mkdir()                                     # a folder where the spool should be
+        self.spool(self.tree).write_bytes(b'{"rule": "memory_write", "at": \n\xff\xfe' + b'[' * 100000 + b' memory_\n')      # bad lines only
+        (self.mem() / 'note.md').write_text('x', encoding='utf-8')
+        text = self.at(self.main).start('s2')
+        self.assertIn('- note.md (added): ' + UNRECORDED, text)          # still the list, never only the sentence
+
+    def test_same_time_in_two_spools_fixed_rule(self):
+        self.at(self.main).start('s1')
+        taken = json.loads((self.main / '.onecrew' / 'memory-seen.json').read_text(encoding='utf-8'))['at']
+        import datetime as dt
+        at = (dt.datetime.fromisoformat(taken) + dt.timedelta(seconds=5)).isoformat()
+        for checkout in (self.tree, self.main, self.other):
+            line = {'id': checkout.name, 'at': at, 'at_exact': at, 'event': 'logged', 'rule': 'memory_write', 'reason': 'MOC-' + checkout.name,
+                    'subject': str((self.mem() / 'note.md').resolve())}
+            with self.spool(checkout).open('a', encoding='utf-8') as stream: stream.write(json.dumps(line) + '\n')
+        (self.mem() / 'note.md').write_text('x', encoding='utf-8')
+        last = hook_cli.memory_spools(self.main)[-1].parent.parent.name       # the spool whose path sorts last wins
+        self.assertIn('MOC-' + last, self.at(self.main).start('s2'))
+
+
 if __name__ == '__main__':
     unittest.main()
