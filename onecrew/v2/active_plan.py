@@ -54,6 +54,14 @@ MEMORY_NAME_MAX = 200           # BONHO (B2): Claude Code cuts a longer folder n
 
 
 def memory_project(project):
+    """BONHO (B1): _memory_project without a `\\\\?\\` or `\\\\.\\` prefix (`\\\\?\\UNC\\host\\share` is `\\\\host\\share`), as hook_cli.plain_form
+    strips it: resolve() can add one to a long Windows path, and Claude Code never sees it in the path it names the folder after."""
+    text = str(_memory_project(project))
+    if text[:8].upper() == '\\\\?\\UNC\\': return Path('\\\\' + text[8:])
+    return Path(text[4:]) if text.startswith(('\\\\?\\', '\\\\.\\')) else Path(text)
+
+
+def _memory_project(project):
     """BONHO (B1): the folder Claude Code names the memory after. Claude Code keeps ONE memory folder per git repository, named after the main checkout
     and shared by every worktree. Only files are read, no git runs: when `<project>/.git` is a FILE `gitdir: X` (X relative to the project when it is
     not absolute) and `X/commondir` exists, the common folder is X/<commondir> (relative to X); when that folder is named `.git`, the main checkout is

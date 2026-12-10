@@ -738,5 +738,56 @@ class BoNhoSpools(Base):
         self.assertIn('MOC-' + last, self.at(self.main).start('s2'))
 
 
+class BoNhoPreMR(Base):
+    """Fixes of the pre-reviews of cc08433 (fixes 3-6 of SUA-MR-BONHO-6)."""
+    def started(self):
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        return self.root / '.onecrew' / 'memory-seen.json'
+
+    @unittest.skipUnless(os.name == 'nt', 'a \\\\?\\ prefix is a Windows path form')
+    def test_prefixed_project_names_the_same_memory_folder(self):
+        self.assertEqual(active_plan.memory_dir('\\\\?\\' + str(self.repo)), active_plan.memory_dir(self.repo))
+
+    def test_snapshot_saved_only_after_the_context_is_printed(self):
+        seen = self.started()
+        before = seen.read_bytes()
+        (self.mem() / 'new.md').write_text('x', encoding='utf-8')
+        with patch.object(hook_cli, 'owner_context', side_effect=RuntimeError('print failed')):
+            with self.assertRaises(RuntimeError):
+                self.start('s2')
+        self.assertEqual(seen.read_bytes(), before)
+        self.assertIn('- new.md (added): ', self.start('s3'))
+
+    def test_snapshot_folder_compared_in_one_form(self):
+        seen = self.started()
+        doc = json.loads(seen.read_text(encoding='utf-8'))
+        other = doc['folder'].replace('\\', '/') if os.name == 'nt' else doc['folder'].replace('/', '\\')
+        if getattr(hook_cli, 'MEMORY_CASE_FOLD', False): other = other.upper()
+        seen.write_text(json.dumps(dict(doc, folder=other)), encoding='utf-8')
+        (self.mem() / 'new.md').write_text('x', encoding='utf-8')
+        self.assertIn('- new.md (added): ', self.start('s2'))
+
+    def test_over_the_hash_budget_large_files_take_the_mtime_form(self):
+        import hashlib
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        (self.mem() / 'big.md').write_bytes(b'x' * (100 << 10))
+        (self.mem() / 'a.md').write_text('a', encoding='utf-8')
+        real, sizes = hashlib.sha256, []
+        def counted(data=b'', **kwargs):
+            sizes.append(len(data))
+            return real(data, **kwargs)
+        with patch.object(hook_cli, 'MEMORY_HASH_BUDGET', 50 << 10, create=True), patch.object(hashlib, 'sha256', counted):
+            self.start('s1')
+            files = json.loads((self.root / '.onecrew' / 'memory-seen.json').read_text(encoding='utf-8'))['files']
+            self.assertTrue(files['big.md'][1].startswith('mtime '), files)
+            self.assertFalse(files['a.md'][1].startswith('mtime '), files)
+            (self.mem() / 'a.md').write_text('b', encoding='utf-8')
+            self.assertIn('- a.md (changed): ', self.start('s2'))         # over the budget the list still comes out
+        self.assertTrue(sizes and max(sizes) <= 64 << 10, sizes)         # no hash read of the large file
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -2402,6 +2402,7 @@ MEMORY_HEADER = 'Claude memory changed since the last session start'
 MEMORY_SEEN = 'memory-seen.json'
 MEMORY_RULES = ('memory_write', 'memory_shell')
 MEMORY_MAX_FILES, MEMORY_MAX_LISTED, MEMORY_HASH_LIMIT = 500, 10, 1 << 20
+MEMORY_HASH_BUDGET, MEMORY_HASH_SMALL = 32 << 20, 64 << 10          # memory_files: over the budget only files up to 64 KB are hashed
 MEMORY_CASE_FOLD = os.name == 'nt' or sys.platform == 'darwin'      # the file systems Claude Code uses there ignore case; elsewhere Note.md is not note.md
 
 
@@ -2824,10 +2825,14 @@ def memory_files(folder):
             if path.is_symlink(): raise OSError('the memory folder holds a linked file')                         # only the sentence then
             if not path.is_file(): continue
             if len(found) >= MEMORY_MAX_FILES: raise OSError('the memory folder holds more than 500 files')      # only the sentence then
-            info = path.stat()
-            found[path.relative_to(folder).as_posix()] = [info.st_size, f'mtime {info.st_mtime_ns}' if info.st_size > MEMORY_HASH_LIMIT
-                                                          else hashlib.sha256(path.read_bytes()).hexdigest()]
-    return found
+            found[path.relative_to(folder).as_posix()] = (path, path.stat())
+    # The hash budget: when the files up to 1 MB hold more than MEMORY_HASH_BUDGET bytes in all, only files up to MEMORY_HASH_SMALL are hashed and
+    # the others take the mtime form, so a start never hashes more than 500 x 64 KB = 32 MB (well under the 30 s SessionStart limit) and the list
+    # still comes out. The choice depends on the folder alone, not on the order it is read in.
+    limit = MEMORY_HASH_LIMIT
+    if sum(info.st_size for _, info in found.values() if info.st_size <= MEMORY_HASH_LIMIT) > MEMORY_HASH_BUDGET: limit = MEMORY_HASH_SMALL
+    return {name: [info.st_size, f'mtime {info.st_mtime_ns}' if info.st_size > limit else hashlib.sha256(path.read_bytes()).hexdigest()]
+            for name, (path, info) in found.items()}
 
 
 def memory_spools(root):
@@ -2926,22 +2931,37 @@ def memory_record_of(records, folder, name):
 
 
 def memory_notice(root):
-    """BONHO (B3c): the session-start lines about Claude's memory: always MEMORY_NOTE, then memory_changes. No git, no ledger, never blocks: when the
-    folder cannot be read (or anything else fails), only MEMORY_NOTE."""
+    """BONHO (B3c): the session-start lines about Claude's memory: always MEMORY_NOTE, then memory_changes; and the new snapshot, which session() saves
+    (memory_save) only after the context was printed. No git, no ledger, never blocks: when the folder or the snapshot cannot be read (or anything
+    else fails), only MEMORY_NOTE and no snapshot."""
     try:
-        return [MEMORY_NOTE] + memory_changes(root)
+        lines, snapshot = memory_changes(root)
+        return [MEMORY_NOTE] + lines, snapshot
     except Exception:                                    # noqa: BLE001 - the session start never fails on the memory list
-        return [MEMORY_NOTE]
+        return [MEMORY_NOTE], None
+
+
+def memory_save(snapshot):
+    """BONHO (B3c): write the snapshot memory_notice gave, (path, document), atomically; nothing for None. A failure leaves the old snapshot."""
+    try:
+        if snapshot is None: return
+        seen_path, document = snapshot
+        seen_path.parent.mkdir(exist_ok=True)
+        temporary = seen_path.with_name(seen_path.name + '.' + uuid.uuid4().hex + '.tmp')
+        temporary.write_text(json.dumps(document, ensure_ascii=False), encoding='utf-8')
+        os.replace(temporary, seen_path)
+    except Exception:                                    # noqa: BLE001 - the session start never fails on the memory snapshot
+        pass
 
 
 def memory_changes(root):
     """When the memory folder changed since the snapshot the last session start left in .onecrew/memory-seen.json: a header and at most 10 files
-    (changed, added, removed), each with the time and excerpt of its newest memory record after the snapshot, or 'no recorded write'. The new snapshot
-    is saved only after the whole list was built: when anything fails, nothing is saved and the old snapshot stays, so the next start lists the change.
-    The first start (or a snapshot of another folder) lists nothing and saves the snapshot."""
+    (changed, added, removed), each with the time and excerpt of its newest memory record after the snapshot, or 'no recorded write'; and the new
+    snapshot (path, document), returned only once the whole list was built: when anything fails, nothing is saved and the old snapshot stays, so the
+    next start lists the change. The first start (or a snapshot of another folder) lists nothing and gives the snapshot to save."""
     lines = []
     folder = memory_place(root)                          # the same checks as a memory write: a folder that is not safe is not listed
-    if folder is None: return lines
+    if folder is None: return lines, None
     taken = memory_now()                                 # the new snapshot's time, before the folder is read: a record written while it is read is after it
     files = memory_files(folder)                         # OSError when the folder cannot be read: memory_notice keeps only the sentence
     seen_path = Path(root) / '.onecrew' / MEMORY_SEEN
@@ -2954,7 +2974,7 @@ def memory_changes(root):
         if (not isinstance(seen, dict) or not isinstance(seen.get('folder'), str) or not isinstance(seen.get('files'), dict)
                 or memory_time(seen.get('at')) is None):  # without a readable time "after the snapshot" means nothing: unreadable too
             raise ValueError('the memory snapshot cannot be read')
-    if seen is not None and seen['folder'] == str(folder):          # else the first start, or a snapshot of another folder
+    if seen is not None and memory_key(seen['folder']) == memory_key(folder):      # else the first start, or a snapshot of another folder
         before = seen['files']
         changed = sorted([(name, 'removed') for name in before if name not in files]
                          + [(name, 'added' if name not in before else 'changed') for name in files if before.get(name) != files[name]])
@@ -2969,14 +2989,7 @@ def memory_changes(root):
                     said += '; the file now differs from what this write put in it: a later change has no record'        # a Write's digests (memory_digests)
                 lines.append(f'- {name} ({how}): {said}')
             if len(changed) > MEMORY_MAX_LISTED: lines.append(f'- ... and {len(changed) - MEMORY_MAX_LISTED} more')
-    try:                                                 # the list is complete: only now the snapshot moves on
-        seen_path.parent.mkdir(exist_ok=True)
-        temporary = seen_path.with_name(seen_path.name + '.' + uuid.uuid4().hex + '.tmp')
-        temporary.write_text(json.dumps({'folder': str(folder), 'at': taken, 'files': files}, ensure_ascii=False), encoding='utf-8')
-        os.replace(temporary, seen_path)
-    except OSError:
-        pass
-    return lines
+    return lines, (seen_path, {'folder': str(folder), 'at': taken, 'files': files})      # the list is complete: session() saves it once it is shown
 
 
 def session(args):
@@ -3003,8 +3016,10 @@ def session(args):
               'Change the contract with `onecrew plan amend` (owner approves).']
     name = event.get('hook_event_name') or 'SessionStart'
     if name != 'SessionStart': return 0                 # PreCompact has no documented way to add context; SessionStart(source=compact) follows it
-    text = '\n'.join(memory_notice(root) + lines[:25] + decision_lines(plan, root))      # BONHO (B3c): only a SessionStart takes the memory snapshot; the sentence comes first, so no cut of the context loses it
+    notice, snapshot = memory_notice(root)              # BONHO (B3c): only a SessionStart takes the memory snapshot
+    text = '\n'.join(notice + lines[:25] + decision_lines(plan, root))      # the sentence comes first, so no cut of the context loses it
     owner_context(None if bad else plan, root, event, 'SessionStart', text)
+    memory_save(snapshot)                               # only once the context was printed: a start that failed before it loses no change
     return 0
 
 
