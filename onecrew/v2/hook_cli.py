@@ -2880,38 +2880,24 @@ def memory_spools(root):
 def memory_records(spool, since):
     """BONHO (B3c): the memory_write / memory_shell lines of one spool (a .onecrew/violations.jsonl, the hook's own, not the ledger) whose parsed time
     (memory_stamp) is strictly after the snapshot time `since`, in file order; a record without a readable time counts as the oldest, so it is never
-    after the snapshot. With no readable `since`, every memory record. A spool that is missing or cannot be read gives none. The file is read backwards
-    in blocks (64 KB, doubling to 1 MB) until a line older than `since` by more than ten minutes: the spool is appended in time order, and the margin
-    (used only for how far back to read) covers hooks whose lines landed out of order, so every record after the snapshot is read however large the
-    file is."""
+    after the snapshot. With no readable `since`, every memory record. A spool that is missing or cannot be read gives none; a bad line is skipped.
+    Every line of the spool is read, from the first to the last, with no bound and no early stop: a line written out of order (an older time after a
+    newer one) cannot hide a newer record."""
     moment = memory_time(since)
-    bound = moment - dt.timedelta(minutes=10) if moment else None      # None: no usable snapshot time, read the whole file
-    blocks, size = [], 1 << 16
+    found = []
     try:
         with Path(spool).open('rb') as stream:
-            end, rest = stream.seek(0, os.SEEK_END), b''
-            while end > 0:
-                start, size = max(0, end - size), min(size * 2, 1 << 20)
-                stream.seek(start)
-                lines = (stream.read(end - start) + rest).split(b'\n')
-                rest = lines.pop(0) if start > 0 else b''       # a line cut by the block start is finished by the next block
-                end = start
-                blocks.append(lines)
-                stamps = [memory_time(stamp.group(1).decode('ascii', 'replace')) for stamp in (re.search(rb'"at": "([^"]*)"', line) for line in lines) if stamp]
-                if bound and any(stamp is not None and stamp < bound for stamp in stamps): break
+            for raw in stream:
+                if b'memory_' not in raw: continue
+                try:
+                    item = json.loads(raw.decode('utf-8', errors='replace'))
+                except (ValueError, RecursionError):         # a bad line is skipped, never an error of the session start
+                    continue
+                if not isinstance(item, dict) or item.get('rule') not in MEMORY_RULES: continue
+                stamp = memory_stamp(item)
+                if moment is None or (stamp is not None and stamp > moment): found.append(item)       # strictly after the snapshot
     except (OSError, ValueError):                            # ValueError: a path the system rejects (a NUL in it)
         return []
-    found = []
-    for raw in (line for lines in reversed(blocks) for line in lines):
-        line = raw.decode('utf-8', errors='replace')
-        if 'memory_' not in line: continue
-        try:
-            item = json.loads(line)
-        except (ValueError, RecursionError):                 # a bad line is skipped, never an error of the session start
-            continue
-        if not isinstance(item, dict) or item.get('rule') not in MEMORY_RULES: continue
-        stamp = memory_stamp(item)
-        if moment is None or (stamp is not None and stamp > moment): found.append(item)       # strictly after the snapshot
     return found
 
 

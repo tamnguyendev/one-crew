@@ -519,6 +519,36 @@ class BoNhoRecords(Base):
         self.assertIn('MOC-NEWER', text)
         self.assertNotIn('MOC-OLDER', text)
 
+    def out_of_order(self, *rows):
+        # rows of the spool, in file order: (seconds after the snapshot, reason) is a memory record of note.md, 'old' a line written out of order 20
+        # minutes before the snapshot, 'pad' 120 KB of other lines after the snapshot (so a backward read in blocks meets the old line first)
+        import datetime as dt
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        taken = self.snapshot_time()
+        for row in rows:
+            if row == 'old':
+                self.craft('note.md', (taken - dt.timedelta(minutes=20)).isoformat(), 'MOC-OUTOFORDER')
+            elif row == 'pad':
+                line = json.dumps({'id': 'pad', 'at': (taken + dt.timedelta(seconds=30)).isoformat(), 'event': 'logged', 'rule': 'outside_owned',
+                                   'reason': 'z' * 1000, 'subject': 'a.txt'}) + '\n'
+                with (self.root / '.onecrew' / 'violations.jsonl').open('a', encoding='utf-8') as stream: stream.write(line * 120)
+            else:
+                self.craft('note.md', (taken + dt.timedelta(seconds=row[0])).isoformat(), row[1])
+        (self.mem() / 'note.md').write_text('x', encoding='utf-8')
+        return self.start('s2')
+
+    def test_old_line_after_the_newest_record_hides_nothing(self):
+        text = self.out_of_order((20, 'MOC-NEWEST'), 'pad', 'old')
+        self.assertIn('MOC-NEWEST', text)
+        self.assertNotIn('MOC-OUTOFORDER', text)
+
+    def test_old_line_between_two_records_hides_nothing(self):
+        text = self.out_of_order((20, 'MOC-NEWEST'), 'pad', 'old', (10, 'MOC-LATER-LINE'))
+        self.assertIn('MOC-NEWEST', text)
+        self.assertNotIn('MOC-LATER-LINE', text)
+
     def test_unreadable_time_counts_as_oldest(self):
         import datetime as dt
         self.plan()
