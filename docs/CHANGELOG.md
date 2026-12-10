@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## v2.5.0.dev40: Claude memory in worktrees, a record of each memory write, a memory reminder at session start
+
+- **Claude memory in worktrees:**
+  - In a git worktree, the hook now lets an AI session write the memory folder Claude Code really uses, the one named after the main checkout; the folder named after the worktree is no longer writable. Paths longer than 200 characters and `CLAUDE_CONFIG_DIR` are handled the way Claude Code names its memory folder.
+- **A record of each memory write:**
+  - Each Write or Edit of the project's Claude memory leaves a hook record with a short excerpt of the text written. A shell command that writes the memory is refused in enforce mode and recorded in log mode.
+- **Memory reminder at session start:**
+  - A session opened under a contract is told that Claude memory is a note, not an approval, and sees the memory files changed since the previous session; a changed file with no recorded write is marked.
+- **Known limits:**
+  - Memory written outside a contracted session, by an interpreter (`python -c`) or a script, or by Claude Code itself, leaves no record of that write.
+  - The reminder is only a reminder: a model can still trust a memory line.
+  - The main checkout is found by reading the worktree's `.git` file; a `.git` file or a link planted to point elsewhere moves the allowed memory folder with it.
+  - Plans exported before this release still treat the worktree-named memory folder as a scratch place until they are exported again.
+
 ## v2.5.0.dev39: observation import that no longer stalls, deny rules for Claude settings and extensions, assignment part one, Docker sandbox backend, clone history
 
 - **Observation import that no longer stalls:**
