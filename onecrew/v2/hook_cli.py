@@ -2834,7 +2834,9 @@ def memory_spools(root):
     """BONHO (D10, R4): the spools whose memory records the session start reads, each a .onecrew/violations.jsonl: of this checkout, of the main
     checkout (the parent of the common `.git` folder, active_plan.memory_project) and of each worktree that a <common>/worktrees/*/gitdir file names
     (that file holds the path of the worktree's `.git` file, absolute as git writes it; a relative one is read against the gitdir file's folder; the
-    checkout is its parent). File reads only, no git process. A missing or unreadable worktrees folder or gitdir file of another checkout is skipped
+    checkout is its parent). <common> is main/.git: memory_project gives the main checkout only when the common folder is named `.git`. When it is
+    not (a separate git dir, a bare repository), memory_project gives this checkout itself, its memory folder is its own and no other checkout
+    shares it, so no other spool can hold a record of it. File reads only, no git process. A missing or unreadable worktrees folder or gitdir file of another checkout is skipped
     (its spool, too, when memory_records reads it), never an error. Each spool once (memory_key of the resolved path), in the order of that key, so
     the tie rule of memory_record_of does not depend on the order the folders were listed in."""
     from .active_plan import memory_project
@@ -2842,7 +2844,7 @@ def memory_spools(root):
     try:
         main = memory_project(root)
         checkouts.append(main)
-        listed = sorted((main / '.git' / 'worktrees').iterdir())
+        listed = sorted((main / '.git' / 'worktrees').iterdir())     # <common>/worktrees: <common> is main/.git (else main is this checkout, memory its own)
     except (OSError, ValueError, RuntimeError):              # no worktrees folder (a plain repository), or one that cannot be listed: skipped
         listed = []
     for entry in listed:
@@ -2949,7 +2951,8 @@ def memory_changes(root):
         seen = None                                      # the first start: no snapshot yet
     else:                                                # any other read or parse error propagates: only the sentence, the old snapshot stays as it is
         seen = json.loads(text)
-        if not isinstance(seen, dict) or not isinstance(seen.get('folder'), str) or not isinstance(seen.get('files'), dict):
+        if (not isinstance(seen, dict) or not isinstance(seen.get('folder'), str) or not isinstance(seen.get('files'), dict)
+                or memory_time(seen.get('at')) is None):  # without a readable time "after the snapshot" means nothing: unreadable too
             raise ValueError('the memory snapshot cannot be read')
     if seen is not None and seen['folder'] == str(folder):          # else the first start, or a snapshot of another folder
         before = seen['files']

@@ -612,6 +612,24 @@ class BoNhoUnreadable(Base):
             self.assertNotIn(HEADER, text)
             self.assertIn(NOT_APPROVAL, text)
 
+    def test_snapshot_without_a_readable_time_is_unreadable(self):
+        # folder and files are fine, but no time to tell "after the snapshot": only the sentence, the snapshot kept (not every record ever written)
+        self.plan()
+        self.mem().mkdir(parents=True, exist_ok=True)
+        self.start('s1')
+        self.assertEqual(self.tool('Write', file_path=str(self.mem() / 'new.md'), content='MOC-OLD')[0], 0)
+        (self.mem() / 'new.md').write_text('x', encoding='utf-8')
+        seen = self.root / '.onecrew' / 'memory-seen.json'
+        doc = json.loads(seen.read_text(encoding='utf-8'))
+        for at in (None, 'x'):
+            broken = dict(doc, at=at) if at else {k: v for k, v in doc.items() if k != 'at'}
+            seen.write_text(json.dumps(broken), encoding='utf-8')
+            before = seen.read_bytes()
+            text = self.start('s2')
+            self.assertEqual(seen.read_bytes(), before)
+            self.assertNotIn(HEADER, text)
+            self.assertIn(NOT_APPROVAL, text)
+
     def test_missing_snapshot_is_a_first_start(self):
         self.plan()
         self.mem().mkdir(parents=True, exist_ok=True)
