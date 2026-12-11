@@ -45,7 +45,7 @@ def _recent(text):
     """True when the ISO time `text` lies inside the window that ends now."""
     try:
         at = dt.datetime.fromisoformat(str(text).replace('Z', '+00:00'))
-        age = (dt.datetime.now(dt.timezone.utc) - at).total_seconds()
+        age = (dt.datetime.fromisoformat(hook_cli.now()) - at).total_seconds()      # the clock the hook stamps the asked record with
     except (ValueError, TypeError):
         return False
     return -SKEW <= age <= WINDOW
@@ -187,7 +187,7 @@ def check_env_inputs(project, contract):
 
 def check_tracked(project):
     try:
-        done = subprocess.run(['git', '-C', str(project), 'status', '--porcelain', '--untracked-files=no'], capture_output=True, text=True,
+        done = subprocess.run(['git', '-C', str(project), '--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'], capture_output=True, text=True,
                               encoding='utf-8', errors='replace', timeout=120)
     except (OSError, subprocess.SubprocessError) as error:
         raise Refused(f'git status cannot run in {project} ({type(error).__name__})') from error
@@ -252,17 +252,23 @@ def _approve(glob, parsed):
         if code != 0 or result.get('error'):
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return code or 2
-        enforce_code, enforced = _captured(hooks.main, glob + ['hook', 'mode', 'enforce', '--by', 'owner', '--plan', name, '--reference', words])
+        # The approval is recorded. Nothing below is a refusal of it: a step that fails is a warning of a command that succeeded.
+        try:
+            enforce_code, enforced = _captured(hooks.main, glob + ['hook', 'mode', 'enforce', '--by', 'owner', '--plan', name, '--reference', words])
+        except Exception as error:                     # noqa: BLE001 - reported below, never as "nothing was approved"
+            enforce_code, enforced = 2, {'error': f'{type(error).__name__}: {error}'}
     report = [f'hook mode: {enforced.get("mode")} ({name} revision {revision})']
-    report += [f'{level} {label}: {detail}' for level, label, detail in install.doctor_facts(project, state_root, claude=None)]
+    try:
+        report += [f'{level} {label}: {detail}' for level, label, detail in install.doctor_facts(project, state_root, claude=None)]
+    except Exception as error:                         # noqa: BLE001 - the same: the approval stands
+        report.append(f'doctor cannot run: {type(error).__name__}: {error}')
     result['chat_approval'] = {'chosen': choose, 'enforce': enforced, 'report': report}
     if enforce_code != 0 or enforced.get('exported') is not True:
-        result['error'] = (f'the approval of {name} revision {revision} IS recorded, but switching the hook to enforce failed: '
-                           f'{enforced.get("error")}')
-        result['type'] = 'LedgerError'
-        enforce_code = enforce_code or 2
+        result['warning'] = (f'the approval of {name} revision {revision} IS recorded, but the hook was NOT switched to enforce: '
+                             f'{enforced.get("error")}. The owner switches it in a terminal of their own: onecrew owner enforce {name} '
+                             '--mode enforce')
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return enforce_code
+    return 0
 
 
 def approve(glob, parsed):

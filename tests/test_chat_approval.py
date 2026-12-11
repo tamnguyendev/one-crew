@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from onecrew import cli
-from onecrew.ledger import Ledger
+from onecrew.ledger import Ledger, LedgerError
 from onecrew.v2 import hook_cli, install, ownership, plan as plans
 from tests.v2_fixture import milestone, option, plan_json
 
@@ -35,8 +35,11 @@ def posix(path):
     return '//' + text[0].lower() + '/' + text[3:] if re.match(r'[A-Za-z]:/', text) else '//' + text.lstrip('/')
 
 
+CLOCK = dt.datetime(2026, 1, 2, 3, 4, 5, tzinfo=dt.timezone.utc)      # the one clock of these cases: the hook's and the verb's
+
+
 def ago(minutes):
-    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=minutes)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+    return (CLOCK - dt.timedelta(minutes=minutes)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
 
 
 class ChatApproval(unittest.TestCase):
@@ -57,7 +60,9 @@ class ChatApproval(unittest.TestCase):
         self.exe.parent.mkdir(); self.exe.write_text('x')
         self.ai = True
         for target, name, value in ((ownership, 'in_ai_session', lambda: self.ai), (ownership, 'declared_ai_actor', lambda: False),
-                                    (install, 'installed_exe', lambda: self.exe)):
+                                    (ownership, 'started_by_check', lambda: False),
+                                    (install, 'installed_exe', lambda: self.exe),
+                                    (hook_cli, 'now', lambda: CLOCK.isoformat(timespec='seconds'))):
             patcher = patch.object(target, name, value); patcher.start(); self.addCleanup(patcher.stop)
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.root)
@@ -143,7 +148,7 @@ class ChatApproval(unittest.TestCase):
 
     def asked(self, words=WORDS, revision=1, name='P1', session=SESSION, minutes=1):
         """An asked record as the hook writes it, for the cases that change one field."""
-        time = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=minutes)).isoformat(timespec='seconds')
+        time = (CLOCK - dt.timedelta(minutes=minutes)).isoformat(timespec='seconds')
         self.write_json(self.state / 'chat-approval' / f'r{len(self.records()) if (self.state / "chat-approval").is_dir() else 0}.json',
                         {'session_id': session, 'tool_use_id': 'toolu_x', 'plan': name, 'revision': revision,
                          'words_sha256': hashlib.sha256(words.encode('utf-8')).hexdigest(), 'time': time})
@@ -231,7 +236,7 @@ class ChatApproval(unittest.TestCase):
         record = self.records()[0]
         self.assertEqual((record['session_id'], record['tool_use_id'], record['plan'], record['revision'], record['words_sha256']),
                          (SESSION, 'toolu_1', 'P1', 1, hashlib.sha256(WORDS.encode('utf-8')).hexdigest()))
-        self.assertLess(abs((dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(record['time'])).total_seconds()), 120)
+        self.assertEqual(dt.datetime.fromisoformat(record['time']), CLOCK)
 
     def other_forms(self):
         """The single command chained, substituted, inside an interpreter, or without one of its two options."""
@@ -284,7 +289,11 @@ class ChatApproval(unittest.TestCase):
         os.environ['CLAUDE_CONFIG_DIR'] = str(config)
         deny = hook_cli.deny_rules(self.state)
         for folder in (self.claude, config):
-            self.assertIn(f'Edit({posix(folder / "projects")}/**/*.jsonl)', deny)
+            self.assertIn(f'Edit({posix(folder / "projects")}/*/*.jsonl)', deny)
+        # `*` stops at a slash and `**` does not: no rule may reach a .jsonl of a memory folder
+        written = posix(self.claude / 'projects') + '/p/memory/notes.jsonl'
+        glob = lambda rule: re.escape(rule[5:-1]).replace(r'\*\*/', '(?:.*/)?').replace(r'\*\*', '.*').replace(r'\*', '[^/]*')
+        self.assertEqual([rule for rule in deny if rule.startswith('Edit(//') and re.fullmatch(glob(rule), written)], [])
         self.assertEqual([rule for rule in deny if 'memory' in rule], [])
 
     def test_hook_matcher_covers_scheduling(self):
@@ -331,8 +340,49 @@ class ChatApproval(unittest.TestCase):
 
     def test_memory_write_still_allowed(self):
         self.scratch_plan()
-        code, out, err = self.hook('check', 'Write', {'file_path': str(self.claude / 'projects' / 'p' / 'memory' / 'x.md'), 'content': 'x'})
-        self.assertEqual(code, 0, err)
+        for name in ('x.md', 'x.jsonl'):
+            with self.subTest(name=name):
+                code, out, err = self.hook('check', 'Write', {'file_path': str(self.claude / 'projects' / 'p' / 'memory' / name), 'content': 'x'})
+                self.assertEqual(code, 0, err)
+
+    def test_transcript_write_is_refused_without_an_enforce_plan(self):
+        (self.root / '.onecrew' / hook_cli.FILE).unlink(missing_ok=True)
+        transcript = self.claude / 'projects' / 'p' / 's.jsonl'
+        memory = self.claude / 'projects' / 'p' / 'memory' / 'x.jsonl'
+        for mode in (None, 'log'):
+            if mode: self.scratch_plan(mode=mode)
+            with self.subTest(mode=mode):
+                for tool in ('Write', 'Edit'):
+                    code, out, err = self.hook('check', tool, {'file_path': str(transcript)})
+                    self.assertEqual(code, 2, err); self.assertIn('transcript', err)
+                for tool in ('Bash', 'PowerShell'):
+                    code, out, err = self.shell(f'echo x >> "{transcript.as_posix()}"', tool=tool)
+                    self.assertEqual(code, 2, err); self.assertIn('transcript', err)
+                self.assertEqual(self.hook('check', 'Write', {'file_path': str(memory), 'content': 'x'})[0], 0)
+                self.assertEqual(self.shell(f'echo x >> "{memory.as_posix()}"')[0], 0)
+                self.assertEqual(self.shell(f'cat "{transcript.as_posix()}" | wc -l')[0], 0)      # reading it stays free
+                for tool, form in (('Bash', 'echo x >> "$HOME/.claude/projects/p/s.jsonl"'), ('Bash', 'echo x >> ~/.claude/projects/p/s.jsonl'),
+                                   ('PowerShell', 'Add-Content -Path "$env:USERPROFILE\\.claude\\projects\\p\\s.jsonl" -Value x'),
+                                   ('Bash', 'echo x >> "$CLAUDE_CONFIG_DIR/projects/p/s.jsonl"'),
+                                   ('Bash', "echo x >> ~/.claude/projects/p/s.json''l"), ('Bash', 'echo x >> "$(echo ~/.claude/projects/p/s.jsonl)"'),
+                                   ('Bash', 'P=~/.claude/projects/p; echo x >> $P/s.jsonl'),
+                                   ('Bash', 'cd "$HOME/.claude/projects/p" && echo x >> s.jsonl'), ('Bash', "echo x >> ~/.claude/proj''ects/p/s.jsonl"),
+                                   ('Bash', 'echo x >> "$HOME/.claude/projects/p/memory/../s.jsonl"'), ('Bash', 'echo x >> "$HOME/.claude/projects/p/s.json?"')):
+                    code, out, err = self.shell(form, tool=tool)
+                    self.assertEqual(code, 2, f'{form}: {err}')
+                for form in ('echo x >> "$HOME/.claude/projects/p/memory/x.jsonl"', 'echo x >> "$HOME/notes.jsonl"'):
+                    self.assertEqual(self.shell(form)[0], 0, form)
+
+    def test_the_asked_records_are_not_written_from_a_shell(self):
+        self.scratch_plan()
+        code, out, err = self.shell(f'echo x > "{(self.state / "chat-approval" / "r.json").as_posix()}"')
+        self.assertEqual(code, 2, err)
+
+    def test_a_cmd_shim_is_not_asked(self):
+        self.assertIsNone(hook_cli.approve_command('onecrew.cmd owner approve P1 --revision 1 --reference x'))
+        for words in ("'a&calc'", "'a|b'", "'a%PATH%'", "'a^b'", '"a<b"'):      # what cmd.exe would read from a bare onecrew that is a shim
+            self.assertIsNone(hook_cli.approve_command(f'onecrew owner approve P1 --revision 1 --reference {words}', powershell=True), words)
+        self.assertEqual(hook_cli.approve_command("onecrew owner approve P1 --revision 1 --reference 'dong y'", powershell=True)['words'], 'dong y')
 
     # ---- the verb -------------------------------------------------------------------------------------------------------------
 
@@ -437,6 +487,11 @@ class ChatApproval(unittest.TestCase):
         code, out = self.owner_approve()
         self.assertEqual(code, 0, out)
         self.assertTrue(ownership.owner_refused())
+        with ownership.chat_approval_exemption():          # it lifts the two steps of an approval and nothing else
+            self.assertEqual([ownership.owner_refused(what) for what in ('Approving a plan', 'Changing the hook mode')], [False, False])
+            for what in ('An owner verdict', 'Changing enforcement', 'recording a decision as the owner', 'support rollback'):
+                with self.subTest(what=what), self.assertRaises(LedgerError):
+                    ownership.refuse_in_ai_session(what)
         before = self.events()
         code, out = self.cli('owner', 'accept', 'P1', '--artifact-sha', 'a' * 40, '--reference', WORDS)
         self.assertEqual(code, 2, out)
@@ -519,6 +574,30 @@ class ChatApproval(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(hook_cli.approve_command(command))
         self.assertIsNone(hook_cli.approve_command('onecrew owner approve P1 --revision 1 --reference a,b', powershell=True))
+
+    def approve_with_enforce_failing(self, main, cause):
+        """The approval is written, then the switch to enforce fails: the command succeeds and warns, it never says refused."""
+        self.ready()
+        with patch.object(hook_cli, 'main', main):
+            code, out = self.owner_approve()
+        self.assertEqual(code, 0, out)
+        result = json.loads(out)
+        self.assertNotIn('error', result)
+        self.assertIn('IS recorded', result['warning'])
+        self.assertIn(cause, result['warning'])
+        self.assertEqual([p['revision'] for k, p in self.events() if k == 'plan.approved'], [1])
+        self.assertTrue(ownership.owner_refused())
+
+    def test_a_refused_switch_to_enforce_is_a_warning(self):
+        def refused(argv):
+            print(json.dumps({'error': 'no export', 'type': 'LedgerError'}))
+            return 2
+        self.approve_with_enforce_failing(refused, 'no export')
+
+    def test_a_crashing_switch_to_enforce_is_a_warning(self):
+        def broken(argv):
+            raise OSError('no disk')
+        self.approve_with_enforce_failing(broken, 'no disk')
 
     def test_doctor_warns_while_the_ask_rule_is_missing_or_the_old_deny_stays(self):
         hook = lambda: next(level for level, name, _ in install.doctor_facts(self.root, self.state, claude=None) if name == install.t('doctor.hook'))

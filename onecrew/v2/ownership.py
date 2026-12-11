@@ -108,12 +108,14 @@ def claude_session():
 
 
 _CHAT_APPROVAL = False      # BANDUYET: true only inside chat_approval_exemption()
+CHAT_APPROVAL_STEPS = ('Approving a plan', 'Changing the hook mode')   # the only two refusals it lifts: owner approve and its switch to enforce
 
 
 @contextlib.contextmanager
 def chat_approval_exemption():
     """BANDUYET (D4): the one exemption of an AI session. Only chat_approval.approve enters it, after every check passed, around the approval and
-    the switch to enforce; it ends with them. A declared non-owner actor or a OneCrew check is refused inside it too."""
+    the switch to enforce; it ends with them. It lifts the refusal of CHAT_APPROVAL_STEPS alone: every other owner verb stays refused inside it,
+    and so do a declared non-owner actor and a OneCrew check."""
     global _CHAT_APPROVAL
     previous, _CHAT_APPROVAL = _CHAT_APPROVAL, True
     try:
@@ -122,11 +124,11 @@ def chat_approval_exemption():
         _CHAT_APPROVAL = previous
 
 
-def owner_refused():
+def owner_refused(what=None):
     """dev25: the one test of every refusal of an owner verb: an AI session (in_ai_session) or a process that declares a non-owner actor (P1.c).
     Kept apart from in_ai_session, which also decides how an ordinary decision is attributed (decisions.record), so a worker that records its own
     decision under its own name is not treated as a Claude session there."""
-    if _CHAT_APPROVAL: return started_by_check() or declared_ai_actor()
+    if _CHAT_APPROVAL and what in CHAT_APPROVAL_STEPS: return started_by_check() or declared_ai_actor()
     return in_ai_session() or declared_ai_actor()
 
 
@@ -139,7 +141,7 @@ def why():
 
 
 def refuse_in_ai_session(what):
-    if owner_refused():
+    if owner_refused(what):
         raise LedgerError(f'{what} refused: {why()}. The owner runs it in a terminal of their own.')
 
 

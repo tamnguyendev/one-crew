@@ -2079,7 +2079,7 @@ def judge_shell(plan, root, cwd, command, limited=False, refuse_unresolvable=Fal
         return 'bash_deny', ('The command names owner approve but is not the one single command the owner is asked about: onecrew owner approve '
                              '<plan> --revision N --reference "<the words the owner typed>", with no chain, substitution or interpreter.')
     state_root = _fold(plan.get('state_root', ''))
-    items = [(state_root + '/plans', ''), (state_root + '/claude-observations', 'whole'), ('policy.json', ''), ('.sqlite', ''), ('active-plan.json', ''), ('violations.jsonl', ''), ('hook-state.json', ''),
+    items = [(state_root + '/plans', ''), (state_root + '/claude-observations', 'whole'), (state_root + '/' + ASKED, ''), ('policy.json', ''), ('.sqlite', ''), ('active-plan.json', ''), ('violations.jsonl', ''), ('hook-state.json', ''),
              (where.REGISTRY, ''), (where.OBSERVATION_KEYS, ''), ('.claude/settings', ''), ('.onecrew', 'whole'), ('onecrew/plans', 'start')]
     # P2-1: the user's settings file holds the observation key; even a read-only command may not open it. Only the words that could name a file
     # count (not an echo, a commit message or a search pattern); a here-document body that is a script counts whole. A guard, not a boundary.
@@ -2341,7 +2341,7 @@ def has_project_hook(project, same=None):
 # a substitution included, falls through to the plan's own rules. A guard, not a boundary: see ownership's module docstring.
 
 ASKED = 'chat-approval'
-APPROVE_PROGRAMS = ('onecrew', 'onecrew.exe', 'onecrew.cmd')
+APPROVE_PROGRAMS = ('onecrew', 'onecrew.exe')      # not onecrew.cmd: cmd.exe would read what PowerShell passes through as a command line
 
 
 def single_command_words(command, powershell=False):
@@ -2359,6 +2359,7 @@ def single_command_words(command, powershell=False):
             body = text[index + 1:end]
             if first == '"' and ('$' in body or '`' in body or (not powershell and re.search(r'\\(?:["\\\n]|$)', body))): return None
             if powershell and any(mark in body for mark in ('‘’‚‛' if first == "'" else '“”„')): return None
+            if powershell and re.search(r'[&|%^<>]', body): return None      # a program found as a .cmd shim would hand them to cmd.exe, which reads them as commands
             words.append(body)
             index = end + 1
         else:
@@ -2473,6 +2474,34 @@ def is_transcript(target):
     return False
 
 
+def transcript_written(event):
+    """The session transcript a Write/Edit call or a shell command writes (a path the hook can read), else None. check() asks this whatever the plan:
+    chat approval trusts the owner's words in the transcript in a project without a plan or in log mode just the same."""
+    tool, data = event.get('tool_name'), event.get('tool_input')
+    if not isinstance(data, dict): return None
+    base = event.get('cwd') if isinstance(event.get('cwd'), str) and event.get('cwd') else os.getcwd()
+    try:
+        if tool in EDIT_TOOLS:
+            raw = next((data[k] for k in PATH_KEYS if isinstance(data.get(k), str) and data[k]), None)
+            target = normalize(raw, base) if raw else None
+            return target if target is not None and is_transcript(plain_form(target)) else None
+        # a transcript lives under .../projects/; the quotes and backslashes of `proj''ects` are not part of the name the shell opens
+        if tool in SHELL_TOOLS and isinstance(data.get('command'), str) and 'projects' in re.sub(r'[\'"\\]', '', data['command']).casefold():
+            for raw, here in shell_effects(data['command'], base, tool == 'PowerShell')[0]:
+                if not_a_file(raw, tool == 'PowerShell'): continue
+                raw = re.sub(r'[\'"]', '', raw)            # `s.json''l` is s.jsonl to the shell
+                if re.search(r'[$%`]', raw) or (here is None and not is_absolute_text(raw)):
+                    # a path the hook cannot resolve (a variable, `$(...)`, a name after a `cd` it cannot read): refused when it names a .json* file (a glob
+                    # included) unless it plainly lies in a memory folder
+                    if '.json' in raw.casefold() and (not re.search(r'[\\/]memory[\\/]', raw, re.I) or '..' in raw): return raw
+                    continue
+                target = normalize(raw, here or base)
+                if is_transcript(plain_form(target)): return target
+        return None
+    except (OSError, ValueError, RuntimeError):         # a command the hook cannot read is left to the plan's own rules
+        return None
+
+
 def check(args):
     """Exit 2 when ANY plan that applies to the call blocks it. The plans are the session's (its project: judges the whole call) and the plans of the other
     repositories the call reaches (the repository that holds a path it writes; for a shell command also the one that holds its cwd), which judge only what
@@ -2501,6 +2530,10 @@ def check(args):
         if plan is not None and judge_call(plan, root, bad_plan, source, event, bad_input, limited=role != SESSION, refuse_unresolvable=role == CWD and not watched,
                                            ledger_over=done) == 2: code = 2
     if code == 0 and not bad_input:
+        written = transcript_written(event)             # BANDUYET: a plan in enforce mode has said so above; no plan, a proposed one or log mode say it here
+        if written is not None:
+            print(f'Blocked by OneCrew (protected): {written} is a Claude session transcript: only Claude Code writes it.', file=sys.stderr)
+            return 2
         for (plan, root, bad_plan, _), role in governed:
             if role == SESSION and plan and not bad_plan:
                 owner_context(plan, root, event, 'PreToolUse')
@@ -3318,7 +3351,9 @@ def deny_rules(state_root):
             'Bash(git config * alias.*)', 'PowerShell(git config * alias.*)',
             'Edit(' + rule_path(Path.home() / '.claude' / 'CLAUDE.md') + ')', 'Edit(' + rule_path(Path.home() / '.claude' / 'agents') + '/**)',
             *extension_rules(),
-            *('Edit(' + rule_path(folder / 'projects') + '/**/*.jsonl)' for folder in claude_folders())]      # BANDUYET: transcripts; memory stays open
+            # BANDUYET: the session transcripts, projects/<project>/<session>.jsonl. A permission rule has no exclusion, so it names that level only
+            # and the memory folders below stay writable; any other .jsonl under projects is refused by the hook (is_transcript).
+            *('Edit(' + rule_path(folder / 'projects') + '/*/*.jsonl)' for folder in claude_folders())]
     for verb in OWNER_DENY:
         deny += ['Bash(*' + verb + '*)', 'PowerShell(*' + verb + '*)']                # git tag is left to the hook: a permission rule cannot tell `git tag -l` from `git tag v1`
     return deny + OBSERVATION_DENY_RULES
