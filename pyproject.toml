@@ -67,6 +67,7 @@ py-modules = [
     "onecrew.v2.review_advice",
     "onecrew.v2.authority",
     "onecrew.v2.boundary",
+    "onecrew.v2.chat_approval",
     "onecrew.v2.claude_cli",
     "onecrew.v2.compat",
     "onecrew.v2.compat_cli",

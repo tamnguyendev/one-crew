@@ -105,7 +105,7 @@ class InitTests(Base):
     def test_deny_has_every_owner_verb_in_both_shells(self):
         self.init()
         deny = self.settings()['permissions']['deny']
-        for verb in OWNER_FORMS + ('plan approve', 'plan accept', 'plan enforce', 'verdict record', 'hook mode'):
+        for verb in tuple(f for f in OWNER_FORMS if f != 'owner approve') + ('plan approve', 'plan accept', 'plan enforce', 'verdict record', 'hook mode'):
             for shell in ('Bash', 'PowerShell'):
                 self.assertIn(f'{shell}(*{verb}*)', deny)
         self.assertIn('Bash(git push:*)', deny)                                  # today's list stays
@@ -118,12 +118,12 @@ class InitTests(Base):
         self.settings_path.write_text(original, encoding='utf-8')
         self.assertEqual(self.init()[0], 0)
         merged = self.settings()
-        self.assertEqual((merged['theme'], merged['env'], merged['permissions']['allow'], merged['permissions']['ask']), ('keep-me', {'A': '1'}, ['Bash(ls:*)'], ['Bash(make:*)']))
+        self.assertEqual((merged['theme'], merged['env'], merged['permissions']['allow'], merged['permissions']['ask']), ('keep-me', {'A': '1'}, ['Bash(ls:*)'], ['Bash(make:*)', *hook_cli.ask_rules()]))
         self.assertEqual(merged['permissions']['deny'][0], 'Bash(rm -rf:*)')
-        self.assertIn('Bash(*owner approve*)', merged['permissions']['deny'])
+        self.assertEqual(('Bash(*owner approve*)' in merged['permissions']['ask'], 'Bash(*owner approve*)' in merged['permissions']['deny']), (True, False))
         self.assertEqual(merged['hooks']['Notification'], seed['hooks']['Notification'])
         commands = [h['command'] for e in merged['hooks']['PreToolUse'] for h in e['hooks']]
-        self.assertEqual(commands, ['echo other-tool', str(self.exe.resolve())])
+        self.assertEqual(commands, ['echo other-tool', str(self.exe.resolve()), str(self.exe.resolve())])      # the check entry and the schedule entry
         self.assertEqual(self.settings_path.with_name('settings.local.json.bak').read_text(encoding='utf-8'), original)
 
     def test_init_replaces_its_own_entries_and_never_doubles_them(self):
@@ -132,7 +132,7 @@ class InitTests(Base):
         self.init(exe=moved)
         merged = self.settings()
         for event, entries in merged['hooks'].items():
-            self.assertEqual(len(entries), 1, event)
+            self.assertEqual(len(entries), 2 if event == 'PreToolUse' else 1, event)      # PreToolUse: the check entry and the schedule entry
             self.assertEqual(entries[0]['hooks'][0]['command'], str(moved.resolve()))
         self.assertEqual(len(merged['permissions']['deny']), len(set(merged['permissions']['deny'])))
         self.assertTrue(self.settings_path.with_name('settings.local.json.bak').exists())          # the first run's file was the original of the second

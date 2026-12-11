@@ -165,6 +165,8 @@ def _human_result(parsed, code, output, errors='', *, refused=False, glob=()):
             print(safe(OWNER_HUMAN['sync_error'].format(error=json.dumps(value['post_commit_errors'], ensure_ascii=False)), 2000))
         print(OWNER_HUMAN['next'])
         if value.get('state_root'): print(safe(OWNER_HUMAN['ledger'].format(root=value['state_root']), 1000))
+        for line in (value.get('chat_approval') or {}).get('report') or ():      # BANDUYET: enforce and doctor, as the owner's script printed them
+            print(safe(line, 1000))
     else:
         detail = value.get('error') if isinstance(value, dict) else output
         if parsed.verb == 'enforce' and isinstance(value, dict) and value.get('mode_committed') is True:
@@ -214,7 +216,15 @@ def main(args):
     else:
         parsed = _parser().parse_args(rest)
     module, argv = translate(parsed)
-    if module == 'questions':
+    chat = False
+    if parsed.verb == 'approve':     # BANDUYET: in an AI session the approval is the chat one, which checks the owner's own words
+        from . import ownership
+        ownership.note_argv_state_root(glob)
+        chat = ownership.owner_refused()
+    if chat:
+        from .chat_approval import approve
+        run = lambda _argv: approve(glob, parsed)
+    elif module == 'questions':
         from .questions import main as run
     elif module == 'hook_cli':
         from .hook_cli import main as run
@@ -236,4 +246,4 @@ def main(args):
     except Exception as error:
         code = 1
         output.write(json.dumps({'error': str(error), 'type': type(error).__name__}, ensure_ascii=False))
-    return _human_result(parsed, code, output.getvalue(), errors.getvalue(), glob=glob)
+    return _human_result(parsed, code, output.getvalue(), errors.getvalue(), refused=chat and bool(code), glob=glob)
