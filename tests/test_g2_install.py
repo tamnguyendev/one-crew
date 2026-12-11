@@ -84,14 +84,14 @@ class InitTests(Base):
     def test_the_hook_handlers_name_the_installed_command_and_nothing_else(self):
         self.init()
         handlers = [h for entries in self.settings()['hooks'].values() for e in entries for h in e['hooks']]
-        self.assertEqual(len(handlers), 4)
+        self.assertEqual(len(handlers), 5)      # the four hook events and the schedule entry
         for handler in handlers:
             self.assertEqual(handler['command'], str(self.exe.resolve()))
             self.assertEqual(handler['args'][0], 'hook'); self.assertEqual(len(handler['args']), 2)
             rest = json.dumps(dict(handler, command='')).casefold()
             self.assertEqual([w for w in FORBIDDEN_IN_HANDLER if w.casefold() in rest], [])
         verbs = [h['args'][1] for h in handlers]
-        self.assertEqual(sorted(verbs), ['check', 'prompt', 'session', 'stop'])
+        self.assertEqual(sorted(verbs), ['check', 'prompt', 'schedule', 'session', 'stop'])
         gate = self.settings()['hooks']['PreToolUse'][0]
         self.assertEqual((gate['hooks'][0]['onFailure'], gate['hooks'][0]['timeout']), ('block', 15))      # as `hook install --print` has always said
 
