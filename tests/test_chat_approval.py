@@ -106,7 +106,7 @@ class ChatApproval(unittest.TestCase):
             code = cli.main(self.glob() + list(args))
         return code, out.getvalue()
 
-    def approve(self, words=WORDS, revision=1, *extra):
+    def owner_approve(self, words=WORDS, revision=1, *extra):
         return self.cli('owner', 'approve', 'P1', '--revision', str(revision), '--reference', words, *extra)
 
     def command(self, words=WORDS, revision=1, name='P1'):
@@ -172,7 +172,7 @@ class ChatApproval(unittest.TestCase):
 
     def assert_refused(self, cause, words=WORDS, revision=1, *extra):
         before = self.events()
-        code, out = self.approve(words, revision, *extra)
+        code, out = self.owner_approve(words, revision, *extra)
         self.assertEqual(code, 2, out)
         self.assertIn(cause, out)
         self.assertIn('refused', out)
@@ -338,14 +338,14 @@ class ChatApproval(unittest.TestCase):
 
     def test_chat_approve_records_owner_words(self):
         self.ready()
-        code, out = self.approve()
+        code, out = self.owner_approve()
         self.assert_approved(code, out)
         self.assertIn('"report"', out)
         self.assertIn('hook mode: enforce', out)
 
     def test_chat_approve_human_output_shows_enforce_and_doctor(self):
         self.ready()
-        code, out = self.approve(WORDS, 1, '--human')
+        code, out = self.owner_approve(WORDS, 1, '--human')
         self.assert_approved(code, out)
         self.assertIn('hook mode: enforce', out)
         self.assertIn('PASS ', out)
@@ -378,7 +378,7 @@ class ChatApproval(unittest.TestCase):
                 self.assert_refused('options A, B', words)
         self.turn('Toi dong y, chon B'); self.asked('Toi dong y, chon B')
         self.assert_refused('options A, B', 'Toi dong y, chon B', 1, '--choose', 'A')
-        code, out = self.approve('Toi dong y, chon B')
+        code, out = self.owner_approve('Toi dong y, chon B')
         self.assert_approved(code, out, 'Toi dong y, chon B')
         self.assertEqual([p['chosen'] for k, p in self.events() if k == 'plan.approved'], ['B'])
 
@@ -434,7 +434,7 @@ class ChatApproval(unittest.TestCase):
 
     def test_exemption_does_not_leak(self):
         self.ready()
-        code, out = self.approve()
+        code, out = self.owner_approve()
         self.assertEqual(code, 0, out)
         self.assertTrue(ownership.owner_refused())
         before = self.events()
@@ -492,7 +492,7 @@ class ChatApproval(unittest.TestCase):
         self.propose()
         self.turn('<system-reminder>\r\nnote\r\n</system-reminder>\r\n<system-reminder>two</system-reminder>\n  ' + WORDS + '\n')
         self.shell(self.command())
-        self.assert_approved(*self.approve())
+        self.assert_approved(*self.owner_approve())
 
     def test_words_in_other_session_refused(self):
         self.propose(); self.asked()
