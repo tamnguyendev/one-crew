@@ -8,6 +8,7 @@
   - Each Write or Edit of the project's Claude memory leaves a hook record with a short excerpt of the text written. A shell command that writes the memory is refused in enforce mode and recorded in log mode.
 - **Memory reminder at session start:**
   - A session opened under a contract is told that Claude memory is a note, not an approval, and sees the memory files changed since the previous session; a changed file with no recorded write is marked.
+- **Upgrade script:** `scripts/upgrade-onecrew.ps1 -Apply` no longer rolls back on a machine whose Claude settings lack the deny rules that `hook user install` added in 2.5.0.dev39; it now accepts exactly the rules the new runtime declares.
 - **Known limits:**
   - Memory written outside a contracted session, by an interpreter (`python -c`) or a script, or by Claude Code itself, leaves no record of that write.
   - The reminder is only a reminder: a model can still trust a memory line.

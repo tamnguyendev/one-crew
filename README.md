@@ -131,6 +131,7 @@ For version-specific evidence and limitations, use the [release notes](https://g
 - **Claude memory in worktrees:** in a git worktree the hook lets an AI session write the memory folder Claude Code really uses (named after the main checkout), not the one named after the worktree; long paths and `CLAUDE_CONFIG_DIR` are handled as Claude Code does.
 - **A record of each memory write:** each Write or Edit of the project's Claude memory leaves a hook record with a short excerpt; a shell command writing the memory is refused in enforce mode and recorded in log mode.
 - **Memory reminder:** a session opened under a contract is told that memory is a note, not an approval, and sees the memory files changed since the previous session.
+- **Upgrade script:** `scripts/upgrade-onecrew.ps1 -Apply` no longer rolls back on a machine whose Claude settings lack the deny rules that `hook user install` added in 2.5.0.dev39; it now accepts exactly the rules the new runtime declares.
 - **Known limits:** memory written outside a contracted session, by a script, or by Claude Code itself leaves no record; plans exported before this release still treat the worktree-named memory folder as a scratch place until they are exported again.
 
 ## What's new in 2.5.0.dev39

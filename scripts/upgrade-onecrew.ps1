@@ -358,7 +358,8 @@ function Test-UserSettings([string]$AfterText) {
     $denyBefore = @(Get-Deny $BeforeText)
     $denyAfter = @(Get-Deny $AfterText)
     foreach ($rule in $denyBefore) { if ($denyAfter -notcontains $rule) { throw ('a deny rule was lost: ' + $rule) } }
-    foreach ($rule in $denyAfter) { if ($denyBefore -notcontains $rule -and $rule -notmatch 'hook (observe|sync)|^Read\(') { throw ('an unexpected deny rule: ' + $rule) } }
+    $declared = @(Get-InstallDeny)
+    foreach ($rule in $denyAfter) { if ($denyBefore -notcontains $rule -and $declared -notcontains $rule) { throw ('an unexpected deny rule: ' + $rule) } }
     $after = @(Get-Handlers (ConvertFrom-Settings $AfterText))
     $afterKeys = @($after | ForEach-Object { Get-HandlerKey $_ })
     $beforeKeys = @($Before | ForEach-Object { Get-HandlerKey $_ })
@@ -380,6 +381,19 @@ function Test-UserSettings([string]$AfterText) {
     }
     $user = @($after | Where-Object { $_.Args -eq $UserArgs -and (Test-OneCrewProgram $_.Command) })
     if ($user.Count -ne 1 -or (Get-Norm $user[0].Command) -ne (Get-Norm $NewExe)) { throw 'the user hook does not run the new runtime' }
+}
+
+# The deny rules the new runtime's `hook user install` writes into $Settings, asked from that runtime (hook_cli.user_deny_rules, the list the
+# install itself uses): the upgrade keeps no list of its own, so a release that adds a deny rule does not make this check fail (#99).
+function Get-InstallDeny {
+    $code = 'import json, os, sys; from pathlib import Path; from onecrew.v2 import hook_cli; print(json.dumps(hook_cli.user_deny_rules(Path(os.path.realpath(sys.argv[1])))))'
+    $asked = Invoke-Program $RuntimePython @('-I', '-c', $code, $Settings)
+    if ($asked.Code -ne 0) { throw ('the new runtime did not list the deny rules of hook user install (exit ' + $asked.Code + ')') }
+    $parsed = ConvertFrom-Json -InputObject $asked.Out
+    $rules = @()
+    foreach ($rule in $parsed) { $rules += [string]$rule }
+    if (-not $rules.Count) { throw 'the new runtime listed no deny rule for hook user install' }
+    return $rules
 }
 
 # Replaces the program of the hook entries that run $OldExe, in the text itself, so every other byte of the file stays.
