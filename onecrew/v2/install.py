@@ -38,7 +38,7 @@ from .messages import TEXT, t
 from .session_observe import KEY_FLAG, KEY_MIN, OBSERVE_EVENTS, SPOOL_INDEX, accepted as accepted_key, key_id, registered_keys
 
 EXE_NAMES = ('onecrew', 'onecrew.exe', 'onecrew.cmd')
-HOOK_VERBS = tuple(verb for _, verb, _, _, _ in hook_cli.HOOK_EVENTS) + ('background', 'remind')      # BG-A: `hook background`, GSDP-A: `hook remind` are ours too (opt-in)
+HOOK_VERBS = tuple(verb for _, verb, _, _, _ in hook_cli.HOOK_EVENTS) + ('background', 'remind', 'schedule')      # BG-A: `hook background`, GSDP-A: `hook remind` are ours too (opt-in)
 
 
 def remind_text(key, **values):
@@ -200,6 +200,7 @@ def is_ours(handler):
 
 def merge_settings(existing, ours):
     """`existing` with OneCrew's hooks and deny rules put in. Other keys, other tools' hooks, allow/deny entries stay; OneCrew's own entries are replaced in place."""
+    ours = hook_cli.with_schedule(ours)      # BANDUYET: the scheduled-prompt entry goes into every settings file OneCrew writes
     merged = copy.deepcopy(existing)
     hooks = merged.setdefault('hooks', {})
     if not isinstance(hooks, dict): raise SettingsShape('hooks', 'object')
@@ -222,6 +223,12 @@ def merge_settings(existing, ours):
     deny = permissions.setdefault('deny', [])
     if not isinstance(deny, list): raise SettingsShape('permissions.deny', 'list')
     deny += [rule for rule in ours['permissions']['deny'] if rule not in deny]
+    wanted = ours['permissions'].get('ask') or []
+    if wanted:      # BANDUYET (D11): an older init denied what is asked now, and a deny rule beats an ask rule: those strings leave the deny list
+        deny[:] = [rule for rule in deny if rule not in wanted]
+        ask = permissions.setdefault('ask', [])
+        if not isinstance(ask, list): raise SettingsShape('permissions.ask', 'list')
+        ask += [rule for rule in wanted if rule not in ask]
     return merged
 
 
@@ -572,7 +579,11 @@ def check_hooks(root, state, exe):
             results.append(('FAIL', t('doctor.hook_stale', path=path, command=gone[0])))
             continue
         want = hook_cli.portable_settings(exe or sorted(commands)[0], state, remind=has_remind(data))      # GSDP-A: the reminder entry is ours, not a stray
-        same = our_entries(data) == our_entries(want) and all(rule in ((data.get('permissions') or {}).get('deny') or []) for rule in want['permissions']['deny'])
+        permissions = data.get('permissions') or {}
+        deny, ask, asked = permissions.get('deny') or [], permissions.get('ask') or [], want['permissions']['ask']
+        forms = (our_entries(hook_cli.with_schedule(want)), our_entries(want))    # BANDUYET: with the schedule entry (what init writes) or without it
+        same = (our_entries(data) in forms and all(rule in deny for rule in want['permissions']['deny'])
+                and all(rule in ask and rule not in deny for rule in asked))      # BANDUYET: the ask rules there, the old deny of them gone
         results.append(('PASS', t('doctor.hook_ok', path=path)) if same else ('WARN', t('doctor.hook_differs', path=path)))
     for level in ('FAIL', 'WARN'):
         bad = next((r for r in results if r[0] == level), None)

@@ -21,6 +21,7 @@ Said plainly: this REDUCES, it does not close, the risk. A script that removes t
 another TEMP, reaches a real ledger through a hardlink, or writes the sqlite file itself still gets through: an environment variable is a claim.
 Only signing the owner's decisions with something an AI cannot use (roadmap D4) closes it.
 """
+import contextlib
 import json
 import os
 import tempfile
@@ -106,10 +107,28 @@ def claude_session():
     return any(name in os.environ for name in ('CLAUDECODE', *AI_MARKERS)) or owner_refused()
 
 
-def owner_refused():
+_CHAT_APPROVAL = False      # BANDUYET: true only inside chat_approval_exemption()
+CHAT_APPROVAL_STEPS = ('Approving a plan', 'Changing the hook mode')   # the only two refusals it lifts: owner approve and its switch to enforce
+
+
+@contextlib.contextmanager
+def chat_approval_exemption():
+    """BANDUYET (D4): the one exemption of an AI session. Only chat_approval.approve enters it, after every check passed, around the approval and
+    the switch to enforce; it ends with them. It lifts the refusal of CHAT_APPROVAL_STEPS alone: every other owner verb stays refused inside it,
+    and so do a declared non-owner actor and a OneCrew check."""
+    global _CHAT_APPROVAL
+    previous, _CHAT_APPROVAL = _CHAT_APPROVAL, True
+    try:
+        yield
+    finally:
+        _CHAT_APPROVAL = previous
+
+
+def owner_refused(what=None):
     """dev25: the one test of every refusal of an owner verb: an AI session (in_ai_session) or a process that declares a non-owner actor (P1.c).
     Kept apart from in_ai_session, which also decides how an ordinary decision is attributed (decisions.record), so a worker that records its own
     decision under its own name is not treated as a Claude session there."""
+    if _CHAT_APPROVAL and what in CHAT_APPROVAL_STEPS: return started_by_check() or declared_ai_actor()
     return in_ai_session() or declared_ai_actor()
 
 
@@ -122,7 +141,7 @@ def why():
 
 
 def refuse_in_ai_session(what):
-    if owner_refused():
+    if owner_refused(what):
         raise LedgerError(f'{what} refused: {why()}. The owner runs it in a terminal of their own.')
 
 
@@ -132,8 +151,9 @@ def session_info():
     itself the owner (ONECREW_ACTOR=user|owner). 'unknown' = no marker and no declaration: an AI that unset the marker looks the same, so nothing is
     claimed. dev25: 'started_by': 'onecrew-check' when the check marker counts."""
     actor = os.environ.get('ONECREW_ACTOR')
-    info = {'actor_env': actor, 'ai_session': True if owner_refused() else (False if actor in OWNER_ACTORS else 'unknown')}
+    info = {'actor_env': actor, 'ai_session': True if _CHAT_APPROVAL or owner_refused() else (False if actor in OWNER_ACTORS else 'unknown')}
     if started_by_check(): info['started_by'] = 'onecrew-check'
+    if _CHAT_APPROVAL: info['approved_in'] = 'chat'      # BANDUYET: the ledger says the process was an AI session and how the owner approved
     return info
 
 
@@ -175,6 +195,8 @@ def refuse_argv(argv):
     verb = words[:2] if words[:2] in OWNER_VERBS else words[:3] if owner_form and words[:3] in OWNER_FORMS else words[:2]
     if flag_form: verb = (*words[:2], '--venv')
     if not (words[:2] in OWNER_VERBS or owner_form or flag_form) or not owner_refused(): return None
+    if words[:2] == ('owner', 'approve') and not (declared_ai_actor() or started_by_check()):
+        return None             # BANDUYET: owner_cli hands it to chat_approval, which checks the owner's words and refuses otherwise
     print(json.dumps({'error': f'{" ".join(verb)} refused: {why()}. The owner runs it in a terminal of their own.',
                       'type': 'LedgerError'}))
     return 2

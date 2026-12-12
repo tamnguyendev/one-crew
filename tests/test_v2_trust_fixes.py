@@ -470,7 +470,7 @@ class InitKeepsWhatIsNotItsOwn(unittest.TestCase):
         merged = install.merge_settings(existing, ours)
         kept = [h for entry in merged['hooks']['PreToolUse'] for h in entry['hooks']]
         for handler in self.MENTIONS: self.assertIn(handler, kept)
-        self.assertEqual(sum(1 for h in kept if install.is_ours(h)), 1)
+        self.assertEqual(sum(1 for h in kept if install.is_ours(h)), 2)      # the check entry and the schedule entry
         self.assertEqual(install.merge_settings(merged, ours), merged)                 # a second merge replaces its own entry and changes nothing else
 
     def test_every_form_onecrew_itself_wrote_is_still_ours(self):
@@ -565,7 +565,7 @@ class InitKeepsWhatIsNotItsOwn(unittest.TestCase):
         for label, handler in keep.items():
             with self.subTest('merge keeps ' + label):
                 self.assertIn(handler, kept)
-        self.assertEqual(sum(1 for h in kept if install.is_ours(h)), 1)
+        self.assertEqual(sum(1 for h in kept if install.is_ours(h)), 2)      # the check entry and the schedule entry
 
     def test_doctor_looks_for_the_program_of_a_command_line_handler_not_for_the_whole_line(self):
         with tempfile.TemporaryDirectory() as temp:
