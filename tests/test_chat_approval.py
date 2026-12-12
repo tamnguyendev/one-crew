@@ -515,6 +515,11 @@ class ChatApproval(unittest.TestCase):
                 if path == self.settings_path: self.settings_path.write_text(original, encoding='utf-8')
                 else: path.unlink()
 
+    def test_refused_with_allow_rule_with_options_between(self):
+        self.propose(); self.turn(); self.asked()
+        self.edit_settings(lambda data: data['permissions'].update(allow=['Bash(onecrew owner --human approve:*)']))
+        self.assert_refused('allow rule')
+
     def test_exemption_does_not_leak(self):
         self.ready()
         code, out = self.owner_approve()

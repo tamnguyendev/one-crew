@@ -27,7 +27,7 @@ WINDOW = 15 * 60          # seconds an asked record and a typed turn stay usable
 SKEW = 60                 # seconds a time may lie in the future (two clocks, rounding)
 WORDS_MAX = 500           # the limit of a reference (plan.approve)
 REMINDER = re.compile(r'\A\s*<system-reminder>.*?</system-reminder>', re.S)
-ALLOWS = re.compile(r'owner[\s*:?]*approve', re.I)
+ALLOWS = re.compile(r'owner[^)]*approve', re.I)        # `owner --human approve` too
 
 
 class Refused(Exception):
