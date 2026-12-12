@@ -158,6 +158,8 @@ def masked_whole(value):
         window = text[start:start + MASK_WINDOW]
         out = masked(window)[0]
         if out == window: continue
+        # the shared filter gives no positions: the stretches the mask did not keep are found by matching its output (runs of 8 or more kept);
+        # what masked() itself withholds, such as a long token, is withheld here too
         head = len(os.path.commonprefix([window, out]))
         tail = len(os.path.commonprefix([window[head:][::-1], out[head:][::-1]]))
         a, b, at = window[head:len(window) - tail], out[head:len(out) - tail], 0
@@ -267,9 +269,10 @@ def _whole(text, room):
     body = masked_whole(text)
     if len(body) <= CUT: return body, len(body), None, {}
     data = body.encode('utf-8')
-    cap = 'text' if len(data) > WHOLE_CAP else 'run' if room is not None and len(data) > room.left else None
+    sha = hashlib.sha256(data).hexdigest()
+    cap = 'text' if len(data) > WHOLE_CAP else 'run' if room is not None and sha not in room.seen and len(data) > room.left else None
     if cap: return body, len(body), None, {'capped': cap}
-    return body, len(body), data, {'sha': hashlib.sha256(data).hexdigest()}
+    return body, len(body), data, {'sha': sha}
 
 
 def prepare(writer, fields):
@@ -373,7 +376,7 @@ class Room:
     """What a run may still store of whole texts, in bytes."""
 
     def __init__(self, left):
-        self.left = left
+        self.left, self.seen = left, set()
 
 
 def record(ledger, task_id, writer, fields, room=None):
@@ -382,9 +385,9 @@ def record(ledger, task_id, writer, fields, room=None):
     prepared, whole = _prepare(writer, fields, room)
     if whole is not None:
         from ..snapshots import Snapshots
-        store = Snapshots(ledger.state_root)
-        fresh = not (store.root / 'blobs' / prepared['sha']).exists()
-        store.blob(whole)
-        if fresh and room is not None: room.left -= len(whole)      # the room counts the bytes stored: a text already there costs nothing
+        Snapshots(ledger.state_root).blob(whole)
+        if room is not None and prepared['sha'] not in room.seen:      # a run pays once for each text it stores, wherever else it is stored
+            room.seen.add(prepared['sha'])
+            room.left -= len(whole)
     with ledger.transaction(write=True) as conn:
         return prepared if write(ledger, conn, task_id, prepared) else None

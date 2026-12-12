@@ -2088,18 +2088,19 @@ def _detail(state_root, selector, *, project_id=None, now=None, timeline_limit=2
             item.update(kind='onecrew-tracking-detail', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
             _add_parts(conn, row, item, reader.state_root)
-            _add_assignment(conn, row, item)
+            _add_assignment(conn, row, item, reader.state_root)
             return item
     return _observed(read, now, reuse_seconds, stop=True, comparison=comparison)
 
 
-def _add_assignment(conn, row, item):
+def _add_assignment(conn, row, item, state_root=None):
     """PHANCONG (I6): `assignment`, the Phân công block of the last sandbox run of this plan, read from the ledger only (D5); absent when the plan
     was never run in a sandbox, so a task without it reads as before."""
-    from . import sandbox_run, tracking_web
+    from . import sandbox_run, tracking_gop, tracking_web
     done = sandbox_run.summary(sandbox_run.events(conn, row['id']))
     if done:
-        done['plan'], done['project_id'] = row['request_key'], row['project_id']     # the whole-text link names them
+        done['plan'], done['project_id'] = row['request_key'], row['project_id']     # the whole-text link names them, and the ledger (so) they are in
+        done['so'] = tracking_gop.ledger_id(state_root) if state_root else ''
         done['talk'] = sandbox_run.talk(conn, row['id'], done['run'])      # L0: what the lead and its roles told each other, from the exchange gate's records
         item['assignment'] = {'run': done['run'], 'html': tracking_web.assignment_html(done, 'en' if tracking_text.en() else 'vi'), 'talk': done['talk']}
 

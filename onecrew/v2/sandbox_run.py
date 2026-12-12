@@ -535,11 +535,12 @@ def run(ledger, name, chosen, *, minutes=None):
     session = chosen.open(work, {'rules': rules})
     try:
         # HOITHOAI D1: the roles' text reaches the stream only with this variable (a flag would stop a claude that lacks it)
-        began = time.monotonic()
-        process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id, 'CLAUDE_CODE_FORWARD_SUBAGENT_TEXT': '1'}, limit_minutes * 60)
-        timer = threading.Timer(limit_minutes * 60, lambda: (stream._stop('time', f'{limit_minutes:g} minutes are over'), process.stop()))
+        held = []           # D11: the timer is armed before the launch, so it owns the cap: the backend's deadline, as long, starts later
+        timer = threading.Timer(limit_minutes * 60, lambda: (stream._stop('time', f'{limit_minutes:g} minutes are over'), [p.stop() for p in held]))
         timer.daemon = True
         timer.start()
+        process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id, 'CLAUDE_CODE_FORWARD_SUBAGENT_TEXT': '1'}, limit_minutes * 60)
+        held.append(process)
 
         def quiet():                                             # D10: IDLE_TAIL seconds without a line after a result that left nothing pending
             with stream.lock:
@@ -557,8 +558,7 @@ def run(ledger, name, chosen, *, minutes=None):
                     idle.daemon = True
                     idle.start()
             if idle is not None: idle.cancel()
-            if stream.ending is None and time.monotonic() - began >= limit_minutes * 60 - 1:      # the backend's own deadline closed the stream first
-                stream._stop('time', f'{limit_minutes:g} minutes are over')
+            timer.cancel()                                           # a lead that exited is not stopped by the cap afterwards
             with stream.lock:
                 stream.ending = stream.ending or ('limit' if stream.limit is not None else 'exited')      # D11
             if stream.ending != 'exited': process.stop()

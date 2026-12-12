@@ -2534,7 +2534,7 @@ def _talk_html(talk, w, e, done=None):
 
     def link(m):
         if not m.get('sha'): return ''
-        query = urllib.parse.urlencode({'plan': done.get('plan') or '', 'project_id': done.get('project_id') or '', 'sha': m['sha']})
+        query = urllib.parse.urlencode({'plan': done.get('plan') or '', 'project_id': done.get('project_id') or '', 'so': done.get('so') or '', 'sha': m['sha']})
         return f' <a href="/api/whole?{e(query)}" target="_blank" rel="noopener">{e(w["talk_whole"])}</a>'
 
     def step(m):
