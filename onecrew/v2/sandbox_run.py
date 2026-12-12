@@ -7,10 +7,11 @@ The run copies the project's tracked files into a folder under the state root, p
 .claude/agents/<name>.md, gives the lead the general rules through --append-system-prompt-file (outside the work folder, read-only), and reads
 the lead's stream-json from outside the sandbox (D5): every write to a lead file is an assignment.changed event, every helper call an
 assignment.call and, exactly once, an assignment.call_done (status, report LENGTH, usage; never the report text, D19). The words themselves
-(the lead's delegation, a role's report, the lead's text at the end of a turn) go only through the shared exchange gate (L0, Talk). The run holds the time,
-usage and model limits itself (D6: it stops the lead), ends a turn by the three-condition rule (every task_started has its task_notification, a
-result follows the last close, no owner message is pending), records the start and end role sets, and keeps CLAUDE.local.md, doi-vai.md and
-untracked role files out of the diff it brings back.
+(the lead's delegation, a role's report, every result line, the lead's text, a role's text and the steps of the lead and of each role) go only through
+the shared exchange gate (L0, HOITHOAI: Talk), whole and masked. The run holds the time, usage and model limits itself (D6: it stops the lead), reads
+the stream until the lead exits (or is silent IDLE_TAIL seconds after a result that left nothing pending), ends a turn by the three-condition rule
+(every task_started has its task_notification, a result follows the last close, no owner message is pending), records the start and end role sets,
+and keeps CLAUDE.local.md, doi-vai.md and untracked role files out of the diff it brings back.
 """
 import datetime as dt
 import difflib
@@ -32,7 +33,8 @@ from . import assignment, authority, exchange, plan as plans
 LEAD_ARGV = ('claude', '-p')
 ALIASES = ('opus', 'sonnet', 'haiku')
 MAX_TEXT = 4000                 # the lead's last text kept in the ledger
-TAIL_WAIT = 30                  # seconds the run waits for the lead to exit after its turn ended
+TAIL_WAIT = 30                  # seconds the run waits for the lead to exit after its stream ended
+IDLE_TAIL = 60                  # HOITHOAI D10: seconds of silence after a result that left no role pending, then the lead is stopped
 
 
 # ---- the pinned interface (D18, D20) ----------------------------------------------------------------------------------------------------
@@ -109,6 +111,8 @@ A role file is not reloaded in the middle of a session: a role you add or edit n
 edited role through the general-purpose helper, with a description that opens "vai <name>:" (name in a-z, 0-9 and -) and the role's text at the
 start of the prompt. A role of the approved set that you did not change is called by its own name.
 
+Never run a role in the background (no run_in_background): call one role at a time and wait for its report before you go on.
+
 Models you may give a helper: {models}.
 '''
 
@@ -135,9 +139,10 @@ def lead_argv(contract, block):
 
 # ---- what the lead and its roles tell each other (L0): the shared exchange gate, written from outside the sandbox ---------------------------------
 
-WRITER = exchange.Writer('sandbox_run', vendor='anthropic', token_unit='tokens')    # L0: the one writer of this module; the gate checks every record against it
-SCRUB_WINDOW = 8000             # the key is scrubbed from this much of a text (the gate reads 2 x CUT and keeps CUT)
-EDGE = 512                      # a text cut at SCRUB_WINDOW also loses this much of its scrubbed end: no piece of a key the cut split is kept
+# L0: the one writer of this module; the gate checks every record against it. HOITHOAI D13: it keeps whole texts (masked over all, stored by sha256)
+WRITER = exchange.Writer('sandbox_run', vendor='anthropic', token_unit='tokens', whole=True)
+RUN_CAP = 64_000_000            # D13: bytes of whole texts one run may store; past it a row keeps its head and says why
+ROW_CAP = 2000                  # D13: rows of a role's text and of steps one run may write; past it they are counted (left_out), not written
 HANDBACK = '[Subagent hand-back]'
 
 
@@ -159,11 +164,12 @@ def _blocks_text(content):
 
 
 class Talk:
-    """The writer of a run's exchange records (the lead's delegation text, a role's report, the lead's last text), one door per run. Nothing here
+    """The writer of a run's exchange records (the lead's words and steps, its delegations, the roles' words, steps and reports), one per run. Nothing here
     decides anything about the run: a record the door refuses, or a write that fails, is counted in `refused` and the run goes on."""
 
     def __init__(self, ledger, task_id, run, scrub=None):
         self.ledger, self.task_id, self.run, self.scrub, self.refused = ledger, task_id, run, scrub, []
+        self.room, self.rows, self.left_out = exchange.Room(RUN_CAP), 0, 0
 
     def hide(self, value):
         """The run's own Claude key out of one text, verbatim, before the gate's masks; a scrubber that fails lets nothing of the text through."""
@@ -173,12 +179,15 @@ class Talk:
         except Exception:
             return '[withheld]'
 
-    def say(self, direction, key, sender, receiver, text, *, model=None, when=None, spent=None, host=None):
+    def say(self, direction, key, sender, receiver, text, *, model=None, when=None, spent=None, host=None, capped=False):
         if not isinstance(text, str) or not text.strip(): return
-        hide = self.hide           # every text the lead could have written goes through it: the words, the role's name, the model, the call id
-        cut = len(text) > SCRUB_WINDOW
-        text, key, model = hide(text[:SCRUB_WINDOW]), hide(str(key)), hide(model)
-        if cut: text = text[:max(0, len(text) - EDGE)]       # the scrubber cannot know a key whose end the cut took off
+        if capped:                 # D13: a role's text or a step counts against ROW_CAP; delegations, reports, results and the lead's text never do
+            if self.rows >= ROW_CAP:
+                self.left_out += 1
+                return
+            self.rows += 1
+        hide = self.hide           # every text the lead could have written goes through it, whole: the words, the role's name, the model, the call id
+        text, key, model = hide(text), hide(str(key)), hide(model)
         sender, receiver = ({k: hide(v) for k, v in party.items()} for party in (sender, receiver))
         if isinstance(when, str) and when.endswith('Z'): when = when[:-1] + '+00:00'      # the stream's UTC mark, for every Python the package allows
         try:
@@ -187,10 +196,10 @@ class Talk:
             when = None
         fields = {'session': self.run, 'direction': direction, 'from': sender, 'to': receiver, 'keys': [f'{self.run}:{key}'], 'text': text,
                   'model': model if isinstance(model, str) and 0 < len(model) <= 120 else None, 'observed_at': when, 'once': [direction, key],
-                  'host': {k: hide(v) for k, v in dict({'run': self.run, 'task': self.task_id, 'call': key}, **(host or {})).items()}}
+                  'host': {k: hide(v) for k, v in dict({'run': self.run, 'task': self.task_id}, **(host or {})).items()}}
         if type(spent) is int: fields.update(spent=spent, unit=WRITER.token_unit)
         try:
-            exchange.record(self.ledger, self.task_id, WRITER, {k: v for k, v in fields.items() if v is not None})
+            exchange.record(self.ledger, self.task_id, WRITER, {k: v for k, v in fields.items() if v is not None}, room=self.room)
         except Exception as error:      # refused by the gate, the ledger busy, anything: the words are only shown, the run never depends on them
             self.refused.append(getattr(error, 'code', None) or type(error).__name__)
 
@@ -229,6 +238,7 @@ class Stream:
         self.aliases, self.answered = {}, set()                 # task_id -> tool_use_id; calls whose tool_result came
         self.lead_tokens, self.task_tokens = {}, 0
         self.last_result, self.ended, self.limit, self.order, self.seen_tools = None, False, None, [], set()
+        self.ending, self.heard, self.said, self.tools = None, time.monotonic(), 0, {}   # HOITHOAI: how the run ended, the last line's time, steps
         self.lock = threading.RLock()                           # the time limit stops from its own thread
 
     def tokens(self):
@@ -260,7 +270,8 @@ class Stream:
             return
         if not isinstance(obj, dict): return
         with self.lock:
-            if self.limit is not None: return                      # nothing after a stop is recorded
+            if self.limit is not None or self.ending is not None: return      # nothing after a stop is recorded
+            self.heard = time.monotonic()
             kind = obj.get('type')
             if kind == 'system' and obj.get('subtype') == 'init': self.root, self.lead_model = obj.get('cwd') or self.root, obj.get('model') or self.lead_model
             elif kind == 'assistant': self._assistant(obj)
@@ -268,12 +279,14 @@ class Stream:
             elif kind == 'system' and obj.get('subtype') == 'task_started':
                 if obj.get('task_id') and obj.get('tool_use_id'): self.aliases[obj['task_id']] = obj['tool_use_id']
                 self.started.setdefault(self._key(obj), {'description': obj.get('description'), 'subagent_type': obj.get('subagent_type')})
+                self.ended = False                                 # HOITHOAI: a task started after a result reopens the turn
             elif kind == 'system' and obj.get('subtype') == 'task_notification': self._notification(obj)
             elif kind == 'result': self._result(obj)
 
     def _assistant(self, obj):
         message = obj.get('message') or {}
-        if obj.get('parent_tool_use_id') is not None: return       # a helper's own line: its writes, calls and words are not the lead's (L0: no record)
+        if obj.get('parent_tool_use_id') is not None:              # a helper's own line: its writes and calls are not the lead's; its words and steps
+            return self._role(obj['parent_tool_use_id'], message, obj.get('timestamp'))       # are rows of its call (HOITHOAI D1)
         if message.get('id'):
             self.lead_tokens[message['id']] = _usage_tokens(message.get('usage'))
             if self.max_tokens and self.tokens() > self.max_tokens:
@@ -281,12 +294,45 @@ class Stream:
                 return
         for block in message.get('content') or []:
             if self.limit is not None: return
-            # only tool_use blocks are read: thinking and the lead's text between calls give no record (L0)
-            if not isinstance(block, dict) or block.get('type') != 'tool_use' or block.get('id') in self.seen_tools: continue
+            if not isinstance(block, dict): continue
+            if block.get('type') == 'text':                         # HOITHOAI: the lead's words between calls (thinking blocks give no record)
+                self._words(LEAD, block.get('text'), message.get('model') or self.lead_model, obj.get('timestamp'), {}, False)
+            if block.get('type') != 'tool_use' or block.get('id') in self.seen_tools: continue
             self.seen_tools.add(block.get('id'))
             data = block.get('input') or {}
-            if block.get('name') in ('Agent', 'Task'): self._call(block.get('id'), data, obj.get('timestamp'))
-            elif block.get('name') in ('Write', 'Edit', 'MultiEdit'): self._write(block.get('id'), block['name'], data)
+            if block.get('name') in ('Agent', 'Task'):
+                self._call(block.get('id'), data, obj.get('timestamp'))
+                continue
+            if block.get('name') in ('Write', 'Edit', 'MultiEdit'): self._write(block.get('id'), block['name'], data)
+            self._step(LEAD, block, None, obj.get('timestamp'), self.lead_model, False)       # HOITHOAI: the lead's own tool call
+
+    def _words(self, party, text, model, when, host, capped):
+        self.said += 1
+        self._tell('internal', f'text-{self.said}', party, party, text, model=model, when=when, host=dict(host, part='text'), capped=capped)
+
+    def _step(self, party, block, call, when, model, capped):
+        """HOITHOAI: one step: a tool call (its name and input) or its result, of the lead (call None) or of the role of `call`."""
+        tool = block.get('tool_use_id') if block.get('type') == 'tool_result' else block.get('id')
+        if block.get('type') == 'tool_use':
+            self.tools[tool] = name = str(block.get('name') or '')
+            text, part = name + ' ' + json.dumps(block.get('input'), ensure_ascii=False), 'use'
+        else:
+            name, text, part = self.tools.get(tool, ''), _blocks_text(block.get('content')), 'result'
+        host = {'part': part, 'tool': name, 'call': call, 'is_error': 'true' if block.get('is_error') else None}
+        self._tell('internal', f'{part}-{tool}', party, party, text, model=model, when=when, host={k: v for k, v in host.items() if v}, capped=capped)
+
+    def _role(self, call, message, when, user=False):
+        """HOITHOAI D1: a line of the role of `call` (parent_tool_use_id): its text and its tool calls (assistant), its tool results (user), as rows
+        of that call; thinking gives none. A line whose call is unknown (a role a role started) gives none."""
+        info = self.calls.get(call)
+        if info is None: return
+        model = message.get('model') or info['resolved'] or info['model']
+        model = self.lead_model if model == 'inherit' else model
+        party = role_party(info['role'])
+        for block in message.get('content') if isinstance(message.get('content'), list) else []:
+            kind = block.get('type') if isinstance(block, dict) else None
+            if kind == 'text' and not user: self._words(party, block.get('text'), model, when, {'call': call}, True)
+            elif kind == ('tool_result' if user else 'tool_use'): self._step(party, block, call, when, model, True)
 
     def _call(self, call, data, when):
         subagent = data.get('subagent_type') or 'general-purpose'
@@ -294,7 +340,8 @@ class Stream:
         model = data.get('model') or (self.models.get(subagent) if subagent != 'general-purpose' else None)
         self.calls[call] = {'role': role, 'model': model, 'done': False, 'resolved': None, 'background': bool(data.get('run_in_background')), 'late': None}
         self.order.append(call)
-        self._tell('delegate', call, LEAD, role_party(role), data.get('prompt'), model=model, when=when)
+        self.ended = False                                       # HOITHOAI: a call after a result reopens the turn
+        self._tell('delegate', call, LEAD, role_party(role), data.get('prompt'), model=model, when=when, host={'call': call})
         self.emit('assignment.call', {'run': self.run, 'call': call, 'role': role, 'model': model, 'description': str(data.get('description') or '')[:300],
                                       'subagent_type': subagent, 'background': bool(data.get('run_in_background')), 'time': when})
         if not model_allowed(model, self.allowed): self._stop('model', f'call {call} of {role} asked for model {model}, not in the list ({", ".join(self.allowed)})')
@@ -317,12 +364,14 @@ class Stream:
         self.writes[tool] = (rel, before, after)
 
     def _user(self, obj):
-        if obj.get('parent_tool_use_id') is not None: return       # a tool result inside a helper (L0: no record)
+        if obj.get('parent_tool_use_id') is not None:              # a tool result inside a helper: a step of its call (HOITHOAI D1)
+            return self._role(obj['parent_tool_use_id'], obj.get('message') or {}, obj.get('timestamp'), user=True)
         content = (obj.get('message') or {}).get('content')
         for block in content if isinstance(content, list) else []:
             if not isinstance(block, dict) or block.get('type') != 'tool_result': continue
             tool = block.get('tool_use_id')
             if tool in self.calls: self.answered.add(tool)
+            else: self._step(LEAD, block, None, obj.get('timestamp'), self.lead_model, False)      # HOITHOAI: the result of the lead's own tool call
             if tool in self.writes and not block.get('is_error'):
                 rel, before, after = self.writes.pop(tool)
                 self.texts[rel] = after
@@ -371,8 +420,9 @@ class Stream:
                              'api_error_status': None if obj.get('api_error_status') is None else str(obj.get('api_error_status'))})
         cost = obj.get('total_cost_usd')
         if self.max_usd and isinstance(cost, (int, float)) and cost > self.max_usd: self._stop('usage', f'{cost:.4f} USD, over the ceiling {self.max_usd}')
-        # a result after the last close (every started task closed, every helper call answered); no owner message in part A
-        if set(self.started) <= self.closed and all(c in self.answered or c in self.closed for c in self.calls): self.ended = True
+        # a result after the last close (every started task closed, every helper call answered); no owner message in part A. HOITHOAI: the
+        # stream is read on, so the last result decides (a call or a task after it reopens the turn)
+        self.ended = set(self.started) <= self.closed and all(c in self.answered or c in self.closed for c in self.calls)
 
     def _tell(self, direction, key, sender, receiver, text, **extra):
         if self.talk is not None: self.talk.say(direction, key, sender, receiver, text, **extra)
@@ -385,7 +435,8 @@ class Stream:
         info = self.calls[call]
         model = resolved or info['resolved'] or info['model']             # the model it ran on first, then the one it asked for
         if model == 'inherit': model = self.lead_model
-        self._tell('return', call, role_party(info['role']), LEAD, text, model=model, when=when, spent=tokens, host={'status': status})
+        self._tell('return', call, role_party(info['role']), LEAD, text, model=model, when=when, spent=tokens,
+                   host={'status': status, 'call': call, **({'background': 'true'} if info['background'] else {})})
 
     def close_open_calls(self):
         """Every call without its call_done gets one (status no_report), so each call has exactly one."""
@@ -483,15 +534,31 @@ def run(ledger, name, chosen, *, minutes=None):
                     talk=Talk(ledger, state['task_id'], run_id, getattr(chosen, 'scrub', None)))     # L0: a backend that knows the run's key has scrub(text)
     session = chosen.open(work, {'rules': rules})
     try:
-        process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id}, limit_minutes * 60)
+        # HOITHOAI D1: the roles' text reaches the stream only with this variable (a flag would stop a claude that lacks it)
+        process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id, 'CLAUDE_CODE_FORWARD_SUBAGENT_TEXT': '1'}, limit_minutes * 60)
         timer = threading.Timer(limit_minutes * 60, lambda: (stream._stop('time', f'{limit_minutes:g} minutes are over'), process.stop()))
         timer.daemon = True
         timer.start()
+
+        def quiet():                                             # D10: IDLE_TAIL seconds without a line after a result that left nothing pending
+            with stream.lock:
+                if not (stream.ended and stream.ending is None and stream.limit is None and time.monotonic() - stream.heard >= IDLE_TAIL - 0.05): return
+                stream.ending = 'idle'
+            process.stop()
+        idle = None
         try:
-            for line in process.lines():
-                stream.feed(line)                                    # a line read after the timer's stop is not recorded
-                if stream.limit is not None or stream.ended: break
-            if stream.limit is not None: process.stop()
+            for line in process.lines():                           # D10: read until the lead exits or a limit stops it, never at a result
+                stream.feed(line)                                    # a line read after a stop is not recorded
+                if stream.limit is not None or stream.ending is not None: break
+                if idle is not None: idle.cancel()
+                if stream.ended:
+                    idle = threading.Timer(IDLE_TAIL, quiet)
+                    idle.daemon = True
+                    idle.start()
+            if idle is not None: idle.cancel()
+            with stream.lock:
+                stream.ending = stream.ending or ('limit' if stream.limit is not None else 'exited')      # D11
+            if stream.ending != 'exited': process.stop()
             elif process.wait(TAIL_WAIT) is None: process.stop()
             process.wait(TAIL_WAIT)
         finally:
@@ -536,13 +603,17 @@ def _finish(ledger, name, state, contract, block, run_id, folder, result, manife
             for rel in removed: (Path(ledger.project) / rel).unlink()
             applied = True
     last = stream.last_result or {}
-    # L0 reads nothing here and adds no field: an is_error or api_error_status result line ends as release 40 has it (D5); its words are a send record
+    # an is_error or api_error_status result line ends as release 40 has it (D5); its words are a send record. HOITHOAI adds how the lead ended
+    # (D11: exited, idle or limit), whether it concluded (it exited by itself and its last result came after the last report: the turn rule held at
+    # that result), the calls that ran in the background (D12) and the rows left out past ROW_CAP (D13); it never asks the lead again
     finished_state = 'stopped' if stream.limit else 'done' if stream.ended else 'incomplete'
     if outside and finished_state == 'done': finished_state = 'outside_scope'
     record = {'plan': name, 'run': run_id, 'state': finished_state, 'turn_ended': stream.ended, 'limit': stream.limit,
               'last_text': str(last.get('result') or '')[:MAX_TEXT], 'cost_usd': last.get('total_cost_usd'), 'tokens': stream.tokens(),
               'resolved_models': {c: v['resolved'] for c, v in stream.calls.items() if v['resolved']},
-              'changed': changed, 'removed': removed, 'outside': outside, 'applied': applied, 'apply_note': note}
+              'changed': changed, 'removed': removed, 'outside': outside, 'applied': applied, 'apply_note': note,
+              'ending': stream.ending, 'concluded': stream.ending == 'exited' and stream.ended,
+              'background': [c for c in stream.order if stream.calls[c]['background']], 'left_out': stream.talk.left_out if stream.talk else 0}
     emit('sandbox.finished', record)
     from . import report
     for lang in ('vi', 'en'):
@@ -609,16 +680,18 @@ def summary(rows, run=None):
 
 
 def talk(conn, task_id, run):
-    """L0: the exchange records this module wrote for one run (the lead's delegations, the roles' reports, the lead's words to the owner), in the
-    order they were written, as the Phân công block shows them. Read only; the run's status is not read here and not decided here."""
+    """L0: the exchange records this module wrote for one run (delegations, reports, result lines; HOITHOAI: the lead's text, a role's text and
+    the steps, `call` naming the call a row belongs to), in the order they were written, as the Phân công block shows them. Read only."""
     out = []
     for (payload,) in conn.execute("SELECT payload FROM events WHERE task_id=? AND kind=? AND json_extract(payload,'$.source')=? "
                                    "AND json_extract(payload,'$.session')=? ORDER BY seq", (task_id, exchange.KIND, WRITER.name, run)):
         row = json.loads(payload)
         host = row.get('host') or {}
         out.append({'direction': row.get('direction'), 'at': row.get('observed_at'), 'from': row.get('from'), 'to': row.get('to'), 'text': row.get('text'),
-                    'cut': bool(row.get('cut_from')), 'model': row.get('model'), 'status': host.get('status'), 'tokens': row.get('spent'), 'unit': row.get('unit'),
-                    'call': host.get('call'), 'task': host.get('task'), 'subtype': host.get('subtype'), 'is_error': host.get('is_error') == 'true' if 'is_error' in host else None,
+                    'cut': bool(row.get('cut_from')), 'length': row.get('cut_from'), 'sha': row.get('sha'), 'capped': row.get('capped'),
+                    'model': row.get('model'), 'status': host.get('status'), 'tokens': row.get('spent'), 'unit': row.get('unit'), 'call': host.get('call'),
+                    'part': host.get('part'), 'tool': host.get('tool'), 'background': host.get('background') == 'true',
+                    'task': host.get('task'), 'subtype': host.get('subtype'), 'is_error': host.get('is_error') == 'true' if 'is_error' in host else None,
                     'api_error_status': host.get('api_error_status')})
     return out
 

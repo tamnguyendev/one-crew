@@ -2099,6 +2099,7 @@ def _add_assignment(conn, row, item):
     from . import sandbox_run, tracking_web
     done = sandbox_run.summary(sandbox_run.events(conn, row['id']))
     if done:
+        done['plan'], done['project_id'] = row['request_key'], row['project_id']     # the whole-text link names them
         done['talk'] = sandbox_run.talk(conn, row['id'], done['run'])      # L0: what the lead and its roles told each other, from the exchange gate's records
         item['assignment'] = {'run': done['run'], 'html': tracking_web.assignment_html(done, 'en' if tracking_text.en() else 'vi'), 'talk': done['talk']}
 
@@ -2199,6 +2200,22 @@ def evidence(state_root, selector, key, *, project_id=None):
         pass
     clean_text, redaction = redact(text)
     return outward({'key': key, 'kind': 'blob', 'bytes': len(data), 'truncated': truncated, 'text': clean_text, 'redaction': redaction, 'read_only': True})
+
+
+def whole_text(state_root, selector, sha, *, project_id=None):
+    """HOITHOAI: the whole masked text a sandbox_run row of this plan names by sha256, uncut; any other key is refused."""
+    if not isinstance(sha, str) or not HEX64.fullmatch(sha): raise LedgerError(tracking_text.t('Mã bằng chứng không hợp lệ.'))
+    reader, source = _source(state_root)
+    if source['status'] != 'ok': raise LedgerError(source['detail'])
+    with reader.transaction() as conn:
+        if conn is None: raise LedgerError(tracking_text.t('Sổ không mở được.'))
+        row = _find(conn, reader, selector, project_id)
+        named = conn.execute("SELECT 1 FROM events WHERE task_id=? AND kind='hook.exchange' AND json_extract(payload,'$.source')='sandbox_run' "
+                             "AND json_extract(payload,'$.sha')=? LIMIT 1", (row['id'], sha)).fetchone()
+    if not named: raise PermissionError(tracking_text.t('Bằng chứng này không thuộc root đã chọn; không mở.'))
+    from ..snapshots import Snapshots
+    data = Snapshots(state_root).read_blob(sha)
+    return {'sha': sha, 'text': data.decode('utf-8', 'replace'), 'bytes': len(data), 'read_only': True}
 
 
 # ---- plain text (the `track list` / `track show` lines) -----------------------------------------------------------------------------

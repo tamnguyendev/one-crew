@@ -1253,7 +1253,9 @@ ASSIGN_WORDS = {
            'edits': 'Các lần lead ghi tệp vai hay hướng dẫn (theo thời gian): {n}', 'edit': '  - {time} {file}',
            'incomplete_stream': 'Danh sách từng lần đổi không đủ: luồng thiếu dòng; ảnh đầu/cuối vẫn đủ để so.',
            'work': 'Tệp việc đổi: {v}', 'no_work': 'Tệp việc đổi: không', 'outside': 'Ngoài phạm vi (không chép vào dự án): {v}',
-           'applied': 'Đã chép các thay đổi vào dự án.', 'not_applied': 'Chưa chép vào dự án: {v}'},
+           'applied': 'Đã chép các thay đổi vào dự án.', 'not_applied': 'Chưa chép vào dự án: {v}',
+           'lead_done': 'Lead đã kết luận.', 'lead_stop': 'Lead dừng khi chưa kết luận', 'why_idle': 'im 60 giây sau lời cuối', 'why_limit': 'chạm trần',
+           'why_exited': 'thoát khi chưa kết luận', 'left_out': '{n} dòng bước và chữ của vai không ghi (quá 2000 dòng)'},
     'en': {'head': 'ASSIGNMENT REPORT: {plan} — run {run}', 'none': 'No sandbox run yet.', 'state': 'Outcome: {v}',
            'done': 'the turn ended (every helper reported, a result came after the last report)', 'stopped': 'stopped at a limit',
            'incomplete': 'not finished: the stream ended before the turn did', 'outside_scope': 'finished, with files outside the scope',
@@ -1269,7 +1271,21 @@ ASSIGN_WORDS = {
            'edits': 'Writes of the lead to role files or the guide (in time order): {n}', 'edit': '  - {time} {file}',
            'incomplete_stream': 'The list of single changes is incomplete: the stream lost lines; the start and end sets still compare.',
            'work': 'Work files changed: {v}', 'no_work': 'Work files changed: none', 'outside': 'Outside the scope (not copied into the project): {v}',
-           'applied': 'The changes were copied into the project.', 'not_applied': 'Not copied into the project: {v}'}}
+           'applied': 'The changes were copied into the project.', 'not_applied': 'Not copied into the project: {v}',
+           'lead_done': 'The lead concluded.', 'lead_stop': 'The lead stopped without concluding', 'why_idle': 'silent 60 seconds after its last words',
+           'why_limit': 'a limit was reached', 'why_exited': 'it exited before concluding',
+           'left_out': '{n} step and role-text rows were not written (over 2000 rows)'}}
+
+
+def outcome_lines(done, lang='vi'):
+    """HOITHOAI: whether the lead concluded (why not), and the rows left out; [] for a run going or an older record."""
+    w, fin = ASSIGN_WORDS[lang], (done or {}).get('finished') or {}
+    lines = []
+    if 'concluded' in fin:
+        why = w.get('why_' + str(fin.get('ending')))
+        lines.append(w['lead_done'] if fin['concluded'] else w['lead_stop'] + (f' ({why})' if why else '') + '.')
+    if isinstance(fin.get('left_out'), int) and fin['left_out'] > 0: lines.append(w['left_out'].format(n=fin['left_out']))
+    return lines
 
 
 def assignment_lines(done, lang='vi', plan=''):
@@ -1314,7 +1330,7 @@ def assignment_lines(done, lang='vi', plan=''):
     if fin.get('outside'): lines.append(w['outside'].format(v=', '.join(fin['outside'])))
     if fin.get('applied'): lines.append(w['applied'])
     elif fin.get('apply_note'): lines.append(w['not_applied'].format(v=fin['apply_note']))
-    return lines
+    return lines + outcome_lines(done, lang)
 
 
 def render_assignment(state_root, name, run=None, lang='vi', project_id=None):

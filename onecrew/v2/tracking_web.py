@@ -603,7 +603,10 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                                 + f"{word(', cắt') if value['truncated'] else ''}); {word('lọc bí mật')}: {value['redaction']['rule']}\n\n")
                         return self._send(HTTPStatus.OK, (head + value['text']).encode('utf-8'), 'text/plain; charset=utf-8')
                     return self._send(HTTPStatus.OK, value)
-                return self._send(HTTPStatus.NOT_FOUND, {'error': tracking_text.t('không có đường dẫn này'), 'paths': ['/', '/api/health', '/api/overview', '/api/task?plan=', '/api/activity?task_id=', '/api/evidence?plan=&key=']})
+                if url.path == '/api/whole':          # HOITHOAI: the whole text of one recorded message of a sandbox run, uncut, plain text
+                    if not q.get('plan') or not q.get('sha'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan hoặc key')})
+                    return self._send(HTTPStatus.OK, tracking.whole_text(root, q['plan'], q['sha'], project_id=scope)['text'].encode('utf-8'), 'text/plain; charset=utf-8')
+                return self._send(HTTPStatus.NOT_FOUND, {'error': tracking_text.t('không có đường dẫn này'), 'paths': ['/', '/api/health', '/api/overview', '/api/task?plan=', '/api/activity?task_id=', '/api/evidence?plan=&key=', '/api/whole?plan=&sha=']})
             except PermissionError as error:
                 return self._send(HTTPStatus.FORBIDDEN, {'error': str(error), 'read_only': True})
             except LedgerError as error:
@@ -2458,13 +2461,15 @@ ASSIGN_HTML = {
            'no_reason': 'không ghi lý do', 'times': 'lần', 'last': 'Lời cuối của lead', 'set': 'Thay đổi so với bộ bạn đã duyệt',
            'added': 'thêm vai', 'edited': 'sửa vai', 'removed': 'bỏ vai', 'guide': 'sửa hướng dẫn', 'model': 'model', 'tools': 'công cụ', 'as_lead': 'như lead',
            'talk': 'Trao đổi công việc', 'talk_lead': 'Điều phối', 'talk_owner': 'Bạn', 'talk_state': 'trạng thái', 'talk_tokens': 'token', 'talk_cut': 'đã cắt bớt',
-           'talk_more': 'Xem hết lời', 'talk_error': 'lượt kết thúc có lỗi', 'talk_note': 'Lời của AI ghi lại nguyên văn đã che bí mật, tối đa 2000 ký tự mỗi lời; bước bên trong của vai không ghi.'},
+           'talk_more': 'Xem hết lời', 'talk_error': 'lượt kết thúc có lỗi', 'talk_note': 'Lời của AI ghi nguyên văn, đã che bí mật; lời dài mở hết bằng "Xem hết". Không hiện: suy nghĩ của lead và của các vai, và bước của vai do một vai khác khởi động.',
+           'talk_whole': 'Xem hết', 'talk_steps': '{n} bước', 'talk_bg': 'chạy nền'},
     'en': {'title': 'Assignment', 'start': 'Start set (you approved it)', 'changes': 'Changes (in time order)', 'end': 'End set', 'calls': 'Calls per role',
            'none': 'none', 'before': 'before', 'after': 'after', 'unread': '(not readable from the stream)', 'absent': '(none yet)', 'reason': 'reason',
            'no_reason': 'no reason written', 'times': 'calls', 'last': 'The lead\'s last text', 'set': 'Changes against the set you approved',
            'added': 'role added', 'edited': 'role edited', 'removed': 'role removed', 'guide': 'guide edited', 'model': 'model', 'tools': 'tools', 'as_lead': 'as the lead',
            'talk': 'Work exchanges', 'talk_lead': 'Lead', 'talk_owner': 'You', 'talk_state': 'state', 'talk_tokens': 'tokens', 'talk_cut': 'cut short',
-           'talk_more': 'Show the whole message', 'talk_error': 'the turn ended with an error', 'talk_note': 'The AI\'s words are recorded as written, secrets masked, at most 2000 characters each; the inner steps of a role are not recorded.'}}
+           'talk_more': 'Show the whole message', 'talk_error': 'the turn ended with an error', 'talk_note': 'The AI\'s words are recorded as written, secrets masked; a long text opens whole with "See all". Not shown: the thinking of the lead and of the roles, and the steps of a role that another role started.',
+           'talk_whole': 'See all', 'talk_steps': '{n} steps', 'talk_bg': 'ran in the background'}}
 
 
 def assignment_html(done, lang='vi'):
@@ -2502,12 +2507,14 @@ def assignment_html(done, lang='vi'):
     out.append(f'<h4>{e(w["calls"])}</h4><ul>' + (''.join(calls) or f'<li class="mut">{e(w["none"])}</li>') + '</ul>')
     last = (done.get('finished') or {}).get('last_text')
     if last: out.append(f'<h4>{e(w["last"])}</h4><pre>{e(last)}</pre>')
-    if done.get('talk'): out.append(_talk_html(done['talk'], w, e))
+    out += [f'<p class="small" data-k="talk-end">{e(line)}</p>' for line in report.outcome_lines(done, lang)]
+    if done.get('talk'): out.append(_talk_html(done['talk'], w, e, done))
     return ''.join(out) + '</section>'
 
 
-def _talk_html(talk, w, e):
-    """L0: the conversation of a sandbox run, one bubble per message in the order it was recorded: who to whom, when, model; a report with its state
+def _talk_html(talk, w, e, done=None):
+    """L0: the conversation of a sandbox run, one bubble per message in the order it was recorded, grouped by call (HOITHOAI: the rows of a call under
+    its delegation, steps folded, "Xem hết" to the whole text): who to whom, when, model; a report with its state
     and tokens; a long text folds. Every recorded word is HTML-escaped here; the AI's words are not translated. Built on the server into the
     block's html, which the plan page already shows: the page script PAGE is not changed (D3)."""
     def who(party):
@@ -2522,10 +2529,38 @@ def _talk_html(talk, w, e):
             return (moment.astimezone() if moment.tzinfo else moment).strftime('%Y-%m-%d %H:%M:%S')
         except (TypeError, ValueError, OverflowError, OSError):
             return str(at or '')[:19].replace('T', ' ')
-    rows = []
-    for m in talk:
-        kind = {'delegate': 'giao', 'return': 'tra', 'send': 'gui'}.get(m['direction'], 'khac')
-        meta = [f'{who(m["from"])} → {who(m["to"])}', when(m.get('at'))]
+    done = done or {}
+    background = set((done.get('finished') or {}).get('background') or []) | {m.get('call') for m in talk if m.get('background')}
+
+    def link(m):
+        if not m.get('sha'): return ''
+        query = urllib.parse.urlencode({'plan': done.get('plan') or '', 'project_id': done.get('project_id') or '', 'sha': m['sha']})
+        return f' <a href="/api/whole?{e(query)}" target="_blank" rel="noopener">{e(w["talk_whole"])}</a>'
+
+    def step(m):
+        text = ('→ ' if m.get('part') == 'result' else '') + (m.get('text') or '')
+        more = f'<details><summary>…</summary><span class="mut">{e(text[300:])}</span></details>' if len(text) > 300 else ''      # the rest, closed
+        return f'<li data-talk="buoc"><span class="mut">{e(who(m["from"]))} · {e(when(m.get("at")))}</span> <code>{e(text[:300])}</code>{more}{link(m)}</li>'
+
+    def render(items):
+        """Bubbles in order; consecutive steps fold into one closed details; a group nests under its delegation."""
+        out, run = [], []
+
+        def flush():
+            if run: out.append(f'<li><details class="sbx-steps"><summary>{e(w["talk_steps"].format(n=len(run)))}</summary><ol>{"".join(step(s) for s in run)}</ol></details></li>')
+            run.clear()
+        for m in items:
+            if m.get('part') in ('use', 'result'): run.append(m); continue
+            flush()
+            if 'items' in m: out.append(bubble(m['head'], f'<ol>{render(m["items"])}</ol>') if m['head'] else render(m['items']))
+            else: out.append(bubble(m))
+        flush()
+        return ''.join(out)
+
+    def bubble(m, inner=''):
+        kind = {'delegate': 'giao', 'return': 'tra', 'send': 'gui'}.get(m['direction'], 'loi')
+        meta = [who(m['from']) if m['direction'] == 'internal' else f'{who(m["from"])} → {who(m["to"])}', when(m.get('at'))]
+        if m.get('call') in background and m['direction'] in ('delegate', 'return'): meta.append(w['talk_bg'])
         if m.get('model'): meta.append(f'{w["model"]} {m["model"]}')
         if m['direction'] == 'return' and m.get('status'): meta.append(f'{w["talk_state"]} {m["status"]}')
         if m['direction'] == 'return' and m.get('tokens') is not None: meta.append(f'{m["tokens"]} {w["talk_tokens"]}')
@@ -2534,8 +2569,15 @@ def _talk_html(talk, w, e):
         text = m.get('text') or ''
         body = (f'<details class="deep-d"><summary>{e(text[:160])}… <span class="mut">{e(w["talk_more"])}</span></summary><div class="chain-message">{e(text)}</div></details>' if len(text) > 400
                 else f'<div class="chain-message">{e(text)}</div>')
-        rows.append(f'<li data-talk="{kind}" data-direction="{e(m["direction"])}"><p class="b-muc">{e(" · ".join(meta))}</p>{body}</li>')
-    return f'<h4>{e(w["talk"])}</h4><p class="small mut">{e(w["talk_note"])}</p><ol class="run-talk sbx-talk">' + ''.join(rows) + '</ol>'
+        return f'<li data-talk="{kind}" data-direction="{e(m["direction"])}"><p class="b-muc">{e(" · ".join(meta))}</p>{body}{link(m)}{inner}</li>'
+    top, groups = [], {}
+    for m in talk:
+        call = m.get('call')
+        if not call: top.append(m); continue
+        if call not in groups: groups[call] = {'head': None, 'items': []}; top.append(groups[call])
+        if m['direction'] == 'delegate' and groups[call]['head'] is None: groups[call]['head'] = m
+        else: groups[call]['items'].append(m)
+    return f'<h4>{e(w["talk"])}</h4><p class="small mut">{e(w["talk_note"])}</p><ol class="run-talk sbx-talk">' + render(top) + '</ol>'
 
 
 def _assemble():

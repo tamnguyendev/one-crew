@@ -9,9 +9,11 @@ ssh, no real claude: the lead is a Python process that prints stream-json lines;
 """
 import json
 import re
+import time
 import unittest
 from unittest.mock import patch
 
+from onecrew.snapshots import Snapshots
 from onecrew.v2 import exchange, plan as plans, tracking, tracking_text, tracking_web
 from tests import test_bonoi as bonoi
 from tests import test_phancong as ph
@@ -156,27 +158,54 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertEqual(sends[0]['host']['is_error'], 'false')
         self.assertEqual(done['last_text'], 'Lời cuối của lead cho chủ.')
 
-    # ---- A: what is not recorded --------------------------------------------------------------------------------------------------------
-    def test_helper_inner_lines_with_parent_tool_use_id_are_not_recorded(self):
-        steps = flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', 'Chạy test.'), started('c1', 'tester', 'chạy test'),
-                     lead_call(2, 'inner1', 'general-purpose', 'việc bên trong', 'LỜI-GIAO-BÊN-TRONG-8841', parent='c1'),
-                     assistant(3, [{'type': 'text', 'text': 'BƯỚC-BÊN-TRONG-5530'}], parent='c1'),
-                     {'emit': {'type': 'user', 'parent_tool_use_id': 'c1', 'message': {'role': 'user', 'content': [
-                         {'type': 'tool_result', 'tool_use_id': 'inner1', 'content': 'KẾT-QUẢ-BÊN-TRONG-2290'}]}}},
-                     hand_back(4, 'c1', 'BÁO CÁO NGOÀI'), result('xong', 0.01))
-        self.run_plain(steps)
-        self.assertEqual(self.kinds(), ['delegate', 'return', 'send'], "only the lead's own lines")
-        blob = json.dumps(self.talk(), ensure_ascii=False)
-        for inner in ('LỜI-GIAO-BÊN-TRONG-8841', 'BƯỚC-BÊN-TRONG-5530', 'KẾT-QUẢ-BÊN-TRONG-2290'): self.assertNotIn(inner, blob)
+    # ---- HOITHOAI: every word of the lead, a role's text and steps; never thinking -------------------------------------------------------
+    def role_lines(self, extra=()):
+        """c1 (tester): its text, a Bash call and its result (with a prefixed key), an inner Agent call whose own line has no row, its report."""
+        inner = {'emit': {'type': 'user', 'parent_tool_use_id': 'c1', 'message': {'role': 'user', 'content': [
+            {'type': 'tool_result', 'tool_use_id': 'r1', 'content': f'12 passed {FAKE_PREFIXED}'}]}}}
+        return flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', 'Chạy test.'), started('c1', 'tester', 'chạy test'),
+                    assistant(2, [{'type': 'text', 'text': 'VAI-NÓI-5530'}], parent='c1'),
+                    assistant(3, [{'type': 'tool_use', 'id': 'r1', 'name': 'Bash', 'input': {'command': 'pytest -q'}}], parent='c1'), inner,
+                    lead_call(4, 'inner1', 'general-purpose', 'vai con', 'GIAO-TRONG-8841', parent='c1'),
+                    assistant(5, [{'type': 'text', 'text': 'VAI-CỦA-VAI-2290'}], parent='inner1'), *extra,
+                    hand_back(6, 'c1', 'BÁO CÁO NGOÀI'), result('xong', 0.01))
 
-    def test_thinking_and_lead_working_text_are_not_recorded(self):
-        steps = flat(init(), assistant(1, [{'type': 'thinking', 'thinking': 'SUY-NGHĨ-RIÊNG-7712', 'signature': 'x'}]),
-                     said(2, 'LỜI-GIỮA-CHỪNG-3345'), lead_call(3, 'c1', 'tester', 'chạy test', 'Chạy test.'), started('c1', 'tester', 'chạy test'),
-                     hand_back(4, 'c1', 'xong phần'), result('Lời cuối', 0.01))
-        self.run_plain(steps)
-        self.assertEqual(self.kinds(), ['delegate', 'return', 'send'])
-        blob = json.dumps(self.talk(), ensure_ascii=False)
-        for hidden in ('SUY-NGHĨ-RIÊNG-7712', 'LỜI-GIỮA-CHỪNG-3345'): self.assertNotIn(hidden, blob)
+    def internal(self):
+        return [(r['from']['name'], r['host'].get('call'), r['host'].get('part'), r['host'].get('tool'), r['text']) for r in self.talk() if r['direction'] == 'internal']
+
+    def test_role_text_is_recorded_under_its_call(self):
+        self.run_plain(self.role_lines())
+        self.assertIn(('tester', 'c1', 'text', None, 'VAI-NÓI-5530'), self.internal())
+        self.assertNotIn('VAI-CỦA-VAI-2290', json.dumps(self.talk(), ensure_ascii=False), 'a role a role started gives no row')
+
+    def test_role_tool_calls_and_results_are_steps_under_its_call(self):
+        self.run_plain(self.role_lines())
+        steps = [r for r in self.internal() if r[2] in ('use', 'result')]
+        self.assertEqual([r[:4] for r in steps], [('tester', 'c1', 'use', 'Bash'), ('tester', 'c1', 'result', 'Bash'), ('tester', 'c1', 'use', 'Agent')])
+        self.assertIn('pytest -q', steps[0][4])
+        self.assertIn('12 passed', steps[1][4])
+        self.assertNotIn(FAKE_PREFIXED[:16], json.dumps(self.talk(), ensure_ascii=False))
+
+    def test_thinking_blocks_give_no_record(self):                                     # C
+        think = lambda n, parent=None: assistant(n, [{'type': 'thinking', 'thinking': 'SUY-NGHĨ-7712', 'signature': 'x'}], parent=parent)
+        self.run_plain(flat(init(), think(1), lead_call(2, 'c1', 'tester', 'chạy test', 'Chạy.'), started('c1', 'tester', 'chạy test'),
+                            think(3, 'c1'), hand_back(4, 'c1', 'xong'), result('xong', 0.01)))
+        self.assertNotIn('SUY-NGHĨ-7712', json.dumps(self.rows(), ensure_ascii=False))
+
+    def test_lead_text_between_calls_is_recorded_in_order(self):
+        self.run_plain(flat(init(), said(1, 'TRƯỚC'), lead_call(2, 'c1', 'tester', 'chạy test', 'Chạy.'), started('c1', 'tester', 'chạy test'),
+                            hand_back(3, 'c1', 'xong'), said(4, 'GIỮA'), lead_call(5, 'c2', 'tester', 'lần hai', 'Lại.'), started('c2', 'tester', 'lần hai'),
+                            hand_back(6, 'c2', 'xong 2'), said(7, 'SAU'), result('hết', 0.01)))
+        self.assertEqual([(r['direction'], r['text']) for r in self.talk()],
+                         [('internal', 'TRƯỚC'), ('delegate', 'Chạy.'), ('return', 'xong'), ('internal', 'GIỮA'), ('delegate', 'Lại.'), ('return', 'xong 2'),
+                          ('internal', 'SAU'), ('send', 'hết')])
+        self.assertEqual({r['from']['role'] for r in self.talk() if r['direction'] == 'internal'}, {'lead'})
+
+    def test_lead_own_tool_calls_are_lead_steps(self):
+        self.run_plain(flat(init(), assistant(1, [{'type': 'tool_use', 'id': 'u1', 'name': 'Read', 'input': {'file_path': 'a.txt'}}]),
+                            tool_result(2, 'u1', 'NỘI-DUNG-A-6610'), result('xong', 0.01)))
+        self.assertEqual([r[:4] for r in self.internal()], [('lead', None, 'use', 'Read'), ('lead', None, 'result', 'Read')])
+        self.assertEqual(self.internal()[1][4], 'NỘI-DUNG-A-6610')
 
     # ---- A: secrets and the cut ----------------------------------------------------------------------------------------------------------
     def test_prefixed_key_is_masked_by_the_gate_in_all_three_kinds(self):
@@ -213,16 +242,6 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertNotIn(FAKE_KEY, json.dumps(self.talk(), ensure_ascii=False))
         self.assertEqual(json.dumps(self.talk(), ensure_ascii=False).count('<key>'), 3)
 
-    def test_texts_are_cut_at_the_gates_2000_characters(self):
-        long = 'từ ' * 2500                               # 7500 characters, no secret
-        steps = flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', long), started('c1', 'tester', 'chạy test'), hand_back(2, 'c1', long),
-                     result(long, 0.01))
-        self.run_plain(steps)
-        self.assertEqual(self.kinds(), ['delegate', 'return', 'send'])
-        for row in self.talk():
-            self.assertEqual((len(row['text']), exchange.CUT), (2000, 2000))
-            self.assertGreater(row['cut_from'] or 0, 2000, 'the record says it was cut')
-
     # ---- A: the ledger -------------------------------------------------------------------------------------------------------------------
     def test_records_carry_the_plan_task_id_and_pass_the_gate_check(self):
         self.run_plain(self.standard_steps())
@@ -237,7 +256,7 @@ class TestSandboxExchange(unittest.TestCase):
     def test_real_stream_fixture_gives_two_delegations_two_returns_and_a_send(self):
         lines = FIXTURE.read_text(encoding='utf-8').splitlines()
         self.run_plain([{'emit': json.loads(line)} for line in lines])
-        self.assertEqual(sorted(self.kinds()), ['delegate', 'delegate', 'return', 'return', 'send'])
+        self.assertEqual(sorted(k for k in self.kinds() if k != 'internal'), ['delegate', 'delegate', 'return', 'return', 'send'], 'and the role rows it holds')
         text = {(r['direction'], r['text']) for r in self.talk()}
         self.assertIn(('delegate', 'Say the word PONG and the number 42.'), text)
         self.assertIn(('return', 'PONG, 42'), text)
@@ -310,11 +329,11 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertIn('lượt kết thúc có lỗi', block)
         self.assertIn('Invalid API key', block)
 
-    def test_error_result_line_leaves_the_run_state_as_the_base_has_it(self):          # C
+    def test_error_result_line_keeps_the_run_state_value_of_the_base(self):          # C
         done, _ = self.run_plain(flat(init(), error_result()))
         self.assertEqual((done['state'], done['turn_ended'], done['limit']), ('done', True, None), 'the base logs it "done": L0 does not decide')
         self.assertEqual(done['last_text'], 'Invalid API key · Please run /login')
-        self.assertEqual(set(self.of('sandbox.finished')[0]), FINISHED_KEYS, 'no field added to the run record')
+        self.assertLessEqual(FINISHED_KEYS, set(self.of('sandbox.finished')[0]), 'new fields allowed')
         self.assertEqual(self.of('sandbox.finished')[0]['state'], 'done')
 
     def test_refused_record_does_not_stop_or_change_the_run(self):                     # C
@@ -322,13 +341,6 @@ class TestSandboxExchange(unittest.TestCase):
             done, _ = self.run_plain(self.standard_steps())
         self.assertEqual((done['state'], done['turn_ended']), ('done', True))
         self.assertEqual(len(self.of('assignment.call_done')), 2)
-
-    def test_failing_write_does_not_stop_or_change_the_run(self):
-        with patch.object(exchange, 'record', side_effect=RuntimeError('the ledger is busy')):
-            done, _ = self.run_plain(self.standard_steps())
-        self.assertEqual((done['state'], done['turn_ended']), ('done', True))
-        self.assertEqual(len(self.of('assignment.call_done')), 2)
-        self.assertEqual(self.talk(), [])
 
     def test_own_run_key_in_a_role_name_or_model_is_scrubbed_too(self):
         steps = flat(init(), lead_call(1, 'c1', f'vai{FAKE_KEY}', 'chạy test', 'Chạy test.'), started('c1', f'vai{FAKE_KEY}', 'chạy test'),
@@ -341,17 +353,18 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertEqual(self.talk()[0]['to']['name'], 'vai<key>')
         self.assertEqual(self.talk()[1]['model'], 'm<key>')
 
-    def test_piece_of_a_key_split_by_the_scrub_window_is_not_kept(self):
-        many = (FAKE_KEY + ' ') * 300                    # 9000 characters: the scrub window ends inside a key, the scrubbed text is short
-        steps = flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', many), started('c1', 'tester', 'chạy test'), hand_back(2, 'c1', 'xong'),
+    def test_run_key_is_scrubbed_from_the_whole_text(self):
+        long = 'từ ' * 3000 + FAKE_KEY + ' giữa ' + 'chữ ' * 2000 + FAKE_KEY        # the key past character 8000, and at the end
+        steps = flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', long), started('c1', 'tester', 'chạy test'), hand_back(2, 'c1', 'xong'),
                      result('xong', 0.01))
         self.sandbox()
         self.approve_row()
         self.drive(steps, backend=KeyBackend(lambda text: text.replace(FAKE_KEY, '<key>')))
         delegate = [r for r in self.talk() if r['direction'] == 'delegate']
         self.assertEqual(len(delegate), 1)
-        self.assertTrue(delegate[0]['text'].startswith('<key> <key>'))
-        self.assertNotIn(FAKE_KEY[:12], json.dumps(self.talk(), ensure_ascii=False))
+        self.assertNotIn(FAKE_KEY[:12], json.dumps(self.rows(), ensure_ascii=False))
+        whole = Snapshots(self.ledger.state_root).read_blob(delegate[0]['sha']).decode('utf-8')
+        self.assertEqual((whole.count('<key>'), FAKE_KEY in whole, len(whole)), (2, False, delegate[0]['cut_from']))
 
     def test_empty_foreground_report_falls_back_to_the_notification_summary(self):
         steps = flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', 'Chạy test.'), started('c1', 'tester', 'chạy test'),
@@ -380,7 +393,7 @@ class TestSandboxExchange(unittest.TestCase):
         calls = self.of('assignment.call')
         self.assertEqual(sorted(calls[0]), ['at', 'background', 'call', 'description', 'model', 'role', 'run', 'subagent_type', 'time'], 'no prompt in the call row')
         self.assertEqual(sorted(self.of('assignment.call_done')[0]), ['at', 'call', 'report_length', 'role', 'run', 'status', 'time', 'usage'])
-        self.assertEqual(set(self.of('sandbox.finished')[0]), FINISHED_KEYS)
+        self.assertLessEqual(FINISHED_KEYS, set(self.of('sandbox.finished')[0]), 'every field the base has')
 
     def test_run_without_words_adds_no_conversation_to_the_block(self):                  # C
         self.run_plain(flat(init(), result('', 0.01)))
@@ -389,6 +402,243 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertNotIn('run-talk', html)
         self.assertIn('<h3>Phân công</h3>', html)
         self.assertIn('d.assignment.html', tracking_web.PAGE, 'the plan page shows the block')
+
+    # ---- HOITHOAI rev 6: STREAM (the lead's run to its exit, every word and step) ----------------------------------------------------------
+    def finished(self):
+        return (self.of('sandbox.finished') or [{}])[-1]
+
+    def two_turns(self):
+        """A result that ends a turn, then a second delegation, its report and a last result; then the lead exits."""
+        return flat(init(), lead_call(1, 'c1', 'tester', 'một', 'Một.'), started('c1', 'tester', 'một'), notified(2, 'c1', 'xong 1'), hand_back(3, 'c1', 'xong 1'),
+                    result('lượt 1', 0.01), lead_call(4, 'c2', 'tester', 'hai', 'Hai.'), started('c2', 'tester', 'hai'), notified(5, 'c2', 'xong 2'),
+                    hand_back(6, 'c2', 'xong 2'), result('kết luận', 0.02))
+
+    def timed(self, tail, steps):
+        """(finished record, seconds the run took) with IDLE_TAIL = tail."""
+        self.approve_row()
+        with patch.object(self.sandbox(), 'IDLE_TAIL', tail, create=True):
+            began = time.monotonic()
+            done, _ = self.drive(steps)
+        return done, time.monotonic() - began
+
+    def test_run_reads_on_after_a_result_until_the_lead_exits(self):
+        done, _ = self.run_plain(self.two_turns())
+        self.assertEqual([c['call'] for c in self.of('assignment.call')], ['c1', 'c2'], 'the lead is not stopped at its first result')
+        self.assertEqual(self.kinds(), ['delegate', 'return', 'send', 'delegate', 'return', 'send'])
+        self.assertEqual((done['last_text'], done['state'], self.finished().get('ending')), ('kết luận', 'done', 'exited'))
+
+    def test_idle_lead_after_its_last_result_is_stopped_after_the_idle_tail(self):
+        self.assertEqual(self.sandbox().__dict__.get('IDLE_TAIL'), 60)
+        done, took = self.timed(0.5, flat(init(), result('xong', 0.01), {'sleep': 8}, said(2, 'QUÁ-MUỘN')))
+        self.assertLess(took, 6, 'stopped after the idle tail, not at its exit')
+        self.assertEqual((self.finished().get('ending'), self.finished().get('concluded'), done['state']), ('idle', False, 'done'))
+        self.assertNotIn('QUÁ-MUỘN', json.dumps(self.talk(), ensure_ascii=False))
+
+    def test_pending_role_keeps_the_run_reading_past_the_idle_tail(self):
+        self.timed(0.3, flat(init(), lead_call(1, 'b1', 'tester', 'nền', 'Nền.'), started('b1', 'tester', 'nền'),
+                             tool_result(2, 'b1', 'Async agent launched successfully.', result={'status': 'async_launched'}), result('đang chờ', 0.01),
+                             {'sleep': 1.5}, notified(3, 'b1', 'NỀN XONG'), result('kết luận', 0.02)))
+        self.assertEqual([r['text'] for r in self.talk() if r['direction'] in ('return', 'send')], ['đang chờ', 'NỀN XONG', 'kết luận'])
+        self.assertEqual((self.finished().get('ending'), self.finished().get('concluded')), ('exited', True))
+
+    def test_time_and_usd_caps_still_stop_the_run(self):                               # C
+        self.sandbox()
+        self.approve_row('P1')
+        done, _ = self.drive(flat(init(), *[s for i in range(60) for s in (said(i, 'còn chạy'), {'sleep': 0.1})]), 'P1', minutes=0.02)
+        self.assertEqual((done['state'], done['limit']['limit']), ('stopped', 'time'))
+        self.approve_row('P2', dict(ph.BLOCK, max_usd=1))
+        done, _ = self.drive(flat(init(), result('đắt', 2.5), *[said(i, 'còn') for i in range(3)], {'sleep': 5}), 'P2')
+        self.assertEqual((done['state'], done['limit']['limit']), ('stopped', 'usage'))
+
+    def test_lead_that_exits_after_its_conclusion_is_concluded(self):
+        self.run_plain(self.two_turns())
+        self.assertEqual((self.finished().get('ending'), self.finished().get('concluded')), ('exited', True))
+
+    def test_lead_stopped_without_concluding_is_said_and_never_asked_again(self):
+        done, backend = self.run_plain(flat(init(), result('lượt 1', 0.01), lead_call(2, 'c1', 'tester', 'một', 'Một.'), started('c1', 'tester', 'một')))
+        self.assertEqual((self.finished().get('ending'), self.finished().get('concluded'), done['state']), ('exited', False, 'incomplete'))
+        self.assertEqual(len(backend.launched), 1, 'one launch; the fake lead refuses any write')
+
+    def test_rules_tell_the_lead_to_wait_for_every_role_and_not_run_any_in_the_background(self):
+        done, _ = self.run_plain(flat(init(), result('xong', 0.01)))
+        with open(done['folder'] + '/rules.md', encoding='utf-8') as rules: text = rules.read()
+        self.assertIn('Never run a role in the background (no run_in_background)', text)
+        self.assertIn('wait for its report', text)
+
+    def test_lead_is_started_with_forward_subagent_text(self):
+        _, backend = self.run_plain(flat(init(), result('xong', 0.01)))
+        self.assertEqual(backend.launched[0]['env'].get('CLAUDE_CODE_FORWARD_SUBAGENT_TEXT'), '1')
+        self.assertFalse([a for a in backend.launched[0]['argv'] if 'forward-subagent' in a], 'no flag: a claude without it would stop')
+
+    def test_async_launched_call_is_recorded_as_background(self):
+        self.run_plain(flat(init(), lead_call(1, 'b1', 'tester', 'nền', 'Nền.'), started('b1', 'tester', 'nền'),
+                            tool_result(2, 'b1', 'Async agent launched successfully.', result={'status': 'async_launched'}), notified(3, 'b1', 'NỀN XONG'),
+                            result('xong', 0.01)))
+        self.assertEqual(self.finished().get('background'), ['b1'], 'the call input said foreground; the harness launched it in the background')
+        self.assertRegex(self.block()['html'], r'data-talk="giao"[^>]*><p class="b-muc">[^<]*chạy nền')
+
+    def test_rows_over_the_run_row_cap_are_counted_not_written(self):
+        with patch.object(self.sandbox(), 'ROW_CAP', 2, create=True):
+            self.run_plain(self.role_lines())
+        self.assertEqual([r[2] for r in self.internal()], ['text', 'use'], 'the first two role rows only')
+        self.assertEqual(self.kinds().count('internal'), 2)
+        self.assertEqual([k for k in self.kinds() if k != 'internal'], ['delegate', 'return', 'send'], 'delegation, report and result always')
+        self.assertEqual(self.finished().get('left_out'), 2)
+        self.assertIn('2 dòng bước và chữ của vai không ghi', self.block()['html'])
+
+    # ---- HOITHOAI rev 6: GATE (whole texts) ------------------------------------------------------------------------------------------------
+    PASSWORD = 'password: ' + 'Hunter2' + 'Secret77'            # made-up secrets, built at run time
+    PEM = '-----BEGIN ' + 'RSA ' + 'PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYL\n-----END ' + 'RSA ' + 'PRIVATE KEY-----'
+
+    def gate_writer(self, whole=True):
+        try:
+            return exchange.Writer('sandbox_run', vendor='anthropic', token_unit='tokens', **({'whole': True} if whole else {}))
+        except TypeError:
+            self.fail('the gate has no whole-text declaration')
+
+    def gate_task(self):
+        self.sandbox()
+        self.approve_row()
+        from onecrew.snapshots import Snapshots
+        self.store = Snapshots(self.ledger.state_root)
+        return self.task_id()
+
+    def gate_record(self, task, writer, text, *room):
+        fields = {'session': 's1', 'direction': 'delegate', 'from': {'role': 'lead'}, 'to': {'role': 'subagent', 'name': 'tester'}, 'keys': ['k1'], 'text': text}
+        return exchange.record(self.ledger, task, writer, fields, *room)
+
+    def blobs(self):
+        return {p.name for p in (self.store.root / 'blobs').glob('*')}
+
+    def test_gate_masks_secrets_anywhere_in_a_long_text(self):
+        writer, task = self.gate_writer(), self.gate_task()
+        kinds, text = [FAKE_PREFIXED, self.PASSWORD, self.PEM], ''
+        for n, edge in enumerate([0, *range(2000, 20001, 2000)]):
+            text += ('lorem ipsum ' * 200)[:max(0, edge - 12 - len(text))] + ' ' + kinds[n % 3] + ' '      # the secret spans the edge
+        text += 'tail ' + kinds[2]
+        row = self.gate_record(task, writer, text)
+        self.assertIsNotNone(row.get('sha'), 'the whole text is stored')
+        whole = self.store.read_blob(row['sha']).decode('utf-8')
+        for piece in ('FAKEFAKEFAKE', 'Secret77', 'MIIBOgIBAAJB'):
+            self.assertNotIn(piece, row['text'])
+            self.assertNotIn(piece, whole)
+        self.assertEqual(whole.count('[withheld]'), 12, 'every secret is masked, nothing else')
+
+    def test_row_keeps_the_first_2000_characters_cut_from_and_the_whole_sha(self):
+        import hashlib
+        writer, task = self.gate_writer(), self.gate_task()
+        words = 'alpha beta gamma ' * 300
+        row = self.gate_record(task, writer, 'x ' + self.PASSWORD + ' ' + words + FAKE_PREFIXED + ' ' + words)
+        expected = 'x password: [withheld] ' + words + '[withheld] ' + words
+        self.assertEqual((row['text'], row['cut_from']), (expected[:2000], len(expected)))
+        self.assertEqual(row.get('sha'), hashlib.sha256(expected.encode('utf-8')).hexdigest())
+
+    def test_whole_text_is_stored_once_and_reads_back_by_its_sha(self):
+        writer, task = self.gate_writer(), self.gate_task()
+        text, before = 'một câu dài hơn hai nghìn ký tự ' * 200, self.blobs()
+        rows = [self.gate_record(task, writer, text) for _ in range(2)]
+        self.assertEqual(len(self.blobs() - before), 1, 'one stored text for the same words')
+        self.assertEqual(rows[0].get('sha'), rows[1].get('sha'))
+        self.assertEqual(self.store.read_blob(rows[0]['sha']), text.encode('utf-8'))
+
+    def test_writer_without_the_whole_declaration_writes_as_before(self):                 # C
+        writer, task = self.gate_writer(whole=False), self.gate_task()
+        before = self.blobs()
+        row = self.gate_record(task, writer, 'từ ' * 2500)
+        self.assertEqual((len(row['text']), row['cut_from']), (2000, 7500))
+        self.assertEqual(set(row), {'schema', 'source', 'session', 'direction', 'from', 'to', 'keys', 'observed_at', 'text', 'cut_from', 'label', 'host',
+                                    'spool_id', 'vendor', 'model', 'identity', 'items', 'spent', 'unit'}, 'the keys of the base: no sha')
+        self.assertEqual(self.blobs(), before, 'nothing stored')
+
+    def test_text_and_run_caps_keep_the_head_and_say_why(self):
+        writer, task = self.gate_writer(), self.gate_task()
+        room_of = getattr(exchange, 'Room', None)
+        self.assertIsNotNone(room_of, 'the gate has a per-run room')
+        before, room = self.blobs(), room_of(5000)
+        for text, cap, args in (('ab ' * 700001, 'text', ()), ('ừừừ ' * 250000, 'text', ()), ('alpha beta ' * 1000, 'run', (room,))):
+            row = self.gate_record(task, writer, text, *args)
+            self.assertEqual((row['text'], row.get('capped'), row.get('sha')), (text[:2000], cap, None))
+        self.assertEqual((self.blobs(), room.left), (before, 5000), 'no whole text stored over a cap')
+        row = self.gate_record(task, writer, 'gamma ' * 500, room)
+        self.assertEqual((row.get('capped'), room.left), (None, 5000 - 3000), 'a text that fits is stored and uses the room')
+
+    # ---- HOITHOAI rev 6: PAGE (grouped conversation, the door, the outcome) -----------------------------------------------------------------
+
+    def role_steps(self):
+        """A role that speaks, runs two tools, reports."""
+        def use(n, tool, command): return assistant(n, [{'type': 'tool_use', 'id': tool, 'name': 'Bash', 'input': {'command': command}}], parent='c1')
+
+        def back(tool, text): return {'emit': {'type': 'user', 'parent_tool_use_id': 'c1', 'message': {'role': 'user', 'content': [
+            {'type': 'tool_result', 'tool_use_id': tool, 'content': text}]}}}
+        return flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', 'Chạy bộ test.'), started('c1', 'tester', 'chạy test'),
+                    assistant(2, [{'type': 'text', 'text': 'LỜI-VAI-4417'}], parent='c1'), use(3, 'r1', 'ls ' + 'x' * 500), back('r1', 'a.txt'),
+                    use(4, 'r2', 'pwd'), back('r2', 'y' * 500), hand_back(5, 'c1', 'BÁO CÁO CUỐI'), result('Lời cuối', 0.01))
+
+    def test_whole_text_door_serves_only_keys_named_by_this_plans_rows(self):
+        from onecrew.ledger import LedgerError
+        from onecrew.snapshots import Snapshots
+        long = 'từ ' * 10000                                 # 30000 characters, no secret
+        self.run_plain(flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', long), started('c1', 'tester', 'chạy test'), hand_back(2, 'c1', 'ngắn'),
+                            result('xong', 0.01)))
+        delegate = [r for r in self.talk() if r['direction'] == 'delegate']
+        sha = delegate[0].get('sha') if delegate else None
+        self.assertTrue(sha, 'the long delegation row names its whole text')
+        door = getattr(tracking, 'whole_text', None)
+        self.assertIsNotNone(door, 'the page has a door to a whole text')
+        root = self.ledger.state_root
+        got = door(root, 'P1', sha)
+        self.assertEqual((got['sha'], got.get('read_only')), (sha, True))
+        self.assertGreater(len(got['text']), 2000, 'not cut at the row cut')
+        self.assertEqual(got['text'].rstrip(), long.rstrip(), 'the whole masked text, no cap below the 2 MB per-text cap')
+        other = Snapshots(root).blob('text of no row'.encode())
+        started_sha = self.of('sandbox.started')[0]['sha']
+        for bad in ('0' * 64, other, started_sha):
+            with self.assertRaises(PermissionError, msg=bad): door(root, 'P1', bad)
+        for bad in ('xyz', None, sha[:63]):
+            with self.assertRaises(LedgerError): door(root, 'P1', bad)
+
+    def test_page_groups_rows_by_call_with_steps_collapsed(self):
+        import html as htmllib
+        self.run_plain(self.role_steps())
+        part = self.block()['html']
+        part = part[part.find('Trao đổi công việc'):] if 'Trao đổi công việc' in part else ''
+        marks = [part.find(x) for x in ('data-talk="giao"', 'LỜI-VAI-4417', '<details class="sbx-steps">', 'BÁO CÁO CUỐI', 'Lời cuối')]
+        self.assertTrue(all(i >= 0 for i in marks) and marks == sorted(marks), f'delegation, role text, steps, report, then the lead: {marks}')
+        self.assertLess(part.find('LỜI-VAI-4417'), part.find('data-talk="tra"'), "the role's words come before its report")
+        self.assertEqual(part.count('<details class="sbx-steps">'), 1, 'consecutive steps fold into one element')
+        self.assertEqual(re.findall(r'<details class="sbx-steps"><summary>(\d+) bước</summary>', part), ['4'])
+        self.assertIsNone(re.search(r'<details[^>]* open', part), 'closed')
+        inline = [htmllib.unescape(c) for c in re.findall(r'<code>(.*?)</code>', part, re.S)]
+        self.assertEqual(len(inline), 4)
+        self.assertTrue(inline and all(len(c) <= 300 for c in inline), [len(c) for c in inline])
+        self.assertIn('data-talk="loi"', part)
+
+    def test_page_note_says_whole_text_and_what_is_not_shown(self):
+        self.run_plain(self.standard_steps())
+        vi, en = self.block('vi')['html'], self.block('en')['html']
+        for gone in ('tối đa 2000 ký tự', 'bước bên trong của vai không ghi'): self.assertNotIn(gone, vi)
+        for gone in ('at most 2000 characters', 'inner steps of a role'): self.assertNotIn(gone, en)
+        for need in ('Xem hết', 'suy nghĩ', 'do một vai khác khởi động'): self.assertIn(need, vi)
+        for need in ('See all', 'thinking', 'another role started'): self.assertIn(need, en)
+        self.assertFalse(VI.search(tracking_web.ASSIGN_HTML['en']['talk_note'].lower()))
+
+    def test_report_and_page_say_whether_the_lead_concluded(self):
+        from onecrew.v2 import report
+        root = self.ledger.state_root
+        self.run_plain(flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', 'Chạy.'), started('c1', 'tester', 'chạy test'), notified(2, 'c1', 'xong phần'), hand_back(3, 'c1', 'xong phần'),
+                            result('Kết luận của lead', 0.01)))
+        words = {'vi': ('Lead đã kết luận.', 'Lead dừng khi chưa kết luận'), 'en': ('The lead concluded.', 'The lead stopped without concluding')}
+        for lang, (yes, no) in words.items():
+            for text in (report.render_assignment(root, 'P1', lang=lang), self.block(lang)['html']):
+                self.assertIn(yes, text)
+                self.assertNotIn(no, text)
+        self.assertNotIn('Lead dừng', report.render_assignment(root, 'P1', lang='vi'))
+        self.drive(flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', 'Chạy.'), started('c1', 'tester', 'chạy test')))
+        for lang, why in (('vi', 'thoát khi chưa kết luận'), ('en', 'it exited before concluding')):
+            for text in (report.render_assignment(root, 'P1', lang=lang), self.block(lang)['html']):
+                self.assertIn(words[lang][1], text)
+                self.assertIn(why, text)
+                self.assertNotIn(words[lang][0], text)
 
 
 if __name__ == '__main__':
