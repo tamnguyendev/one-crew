@@ -204,6 +204,23 @@ class SandboxKey(unittest.TestCase):
         self.assertEqual(self.source(sk, store, asked).obtain({sk.TOKEN_VARIABLE: key}), (key, 'variable'))
         self.assertEqual((store.calls, asked), ([], []))
 
+    def test_variable_taken_once_and_empty_refused(self):
+        sk = self.load()
+        Refused, = self.need(sk, 'Refused')
+        stored, key = fake_key(), fake_key()
+        store, asked = FakeStore(sk, key=stored), []
+        source, environ = self.source(sk, store, asked), {sk.TOKEN_VARIABLE: key}
+        self.assertEqual(source.obtain(environ), (key, 'variable'))
+        self.assertNotIn(sk.TOKEN_VARIABLE, environ)          # taken out: a second obtain cannot use it again
+        self.assertEqual(store.calls, [])
+        self.assertEqual(source.obtain(environ), (stored, 'store'))
+        store, asked = FakeStore(sk, key=stored), []
+        environ = {sk.TOKEN_VARIABLE: ''}
+        with self.assertRaises(Refused) as caught:              # set but empty: refused, never the stored key instead
+            self.source(sk, store, asked).obtain(environ)
+        self.assertEqual((store.calls, asked, environ), ([], [], {}))
+        self.assertIn(sk.TOKEN_VARIABLE, str(caught.exception))
+
     def test_ai_session_refused_before_store(self):
         sk = self.load()
         Refused, = self.need(sk, 'Refused')
@@ -259,7 +276,8 @@ class SandboxKey(unittest.TestCase):
         t, out, seen = self.terminal(sk, ['L', '30'], [key])
         self.assertEqual(ask(store, None, T0, t), (key, True))
         self.assertEqual(seen, ['setup-token', 'getpass', 'clear'])
-        self.assertIs(sk.Terminal(environ={}).getpass, sk._getpass.getpass)     # the real window reads the key without echo
+        quiet = sk.Terminal(stdin=Tty(''), out=Tty(''), run=lambda: None, clear=lambda: None, environ={})
+        self.assertIs(quiet.getpass, sk._getpass.getpass)     # by default the key is read without echo (never called here)
         self.assertEqual(store.written, [(key, 30, T0)])
         self.assertNotIn(key, out.getvalue())
 
@@ -343,6 +361,28 @@ class SandboxKey(unittest.TestCase):
                 mock.patch.object(sk.subprocess, 'run', side_effect=AssertionError('nothing may start')):
             with self.assertRaises(Refused):
                 t.run()
+        self.assertEqual(store.calls, [])
+
+    def test_screen_cleared_however_the_paste_ends(self):
+        sk = self.load()
+        ask, Refused, Terminal = self.need(sk, 'ask', 'Refused', 'Terminal')
+        store = FakeStore(sk)
+        t, out, seen = self.terminal(sk, ['L', '30'], ['bad'] * 5)          # five bad pastes after setup-token printed a key
+        with self.assertRaises(Refused):
+            ask(store, None, T0, t)
+        self.assertEqual((seen[0], seen[-1], seen.count('clear')), ('setup-token', 'clear', 1))
+
+        def eof(prompt): raise EOFError
+
+        def interrupt(prompt): raise KeyboardInterrupt
+        for getpass, error in ((eof, Refused), (interrupt, KeyboardInterrupt)):
+            with self.subTest(getpass=getpass.__name__):
+                seen = []
+                t = Terminal(stdin=Tty(''), out=Tty(''), getpass=getpass, run=lambda: seen.append('setup-token'),
+                             clear=lambda: seen.append('clear'), environ={})
+                with self.assertRaises(error):
+                    ask(store, None, T0, t)
+                self.assertEqual(seen, ['setup-token', 'clear'])
         self.assertEqual(store.calls, [])
 
     def test_ask_refuses_a_redirected_output(self):
@@ -507,7 +547,7 @@ class SandboxKey(unittest.TestCase):
         sk = self.load()
         main, = self.need(sk, 'main')
         store = FakeStore(sk, key=fake_key())
-        self.assertEqual(main(['forget'], environ={}, store=store, out=io.StringIO()), 0)
+        self.assertEqual(main(['forget'], environ={}, store=store, clock=lambda: T0, out=io.StringIO()), 0)
         self.assertIsNone(store.entry)
         key = fake_key()
         t, out, seen = self.terminal(sk, ['L', '9'], [key])
@@ -522,13 +562,13 @@ class SandboxKey(unittest.TestCase):
         self.assertEqual(main(['new'], environ={}, store=store, terminal=t, clock=lambda: T0, out=out), 1)
         self.assertEqual((store.written, seen), ([], []))
         self.assertIn('refused', out.getvalue())
-        self.assertEqual(main(['show', 'extra'], environ={}, store=store, out=io.StringIO()), 2)
+        self.assertEqual(main(['show', 'extra'], environ={}, store=store, clock=lambda: T0, out=io.StringIO()), 2)
 
     def test_key_cli_refused_in_ai_session(self):
         sk = self.load()
         main, = self.need(sk, 'main')
         store, out = FakeStore(sk, key=fake_key()), io.StringIO()
-        self.assertEqual(main(['show'], environ={sk.AI_SESSION_MARKERS[0]: '1'}, store=store, out=out), 2)
+        self.assertEqual(main(['show'], environ={sk.AI_SESSION_MARKERS[0]: '1'}, store=store, clock=lambda: T0, out=out), 2)
         self.assertEqual(store.calls, [])
         self.assertIn('refused', out.getvalue())
 

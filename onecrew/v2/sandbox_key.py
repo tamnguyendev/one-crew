@@ -239,14 +239,16 @@ def ask(store, old, now, terminal=None):
                       'PowerShell window, without a redirect')
     if old is not None: t.say(f'A new Claude key is needed: {usable(old, now) or "you asked for one"}.')
     t.say('claude setup-token opens the sign-in page and prints a key; copy it, then paste it here.')
-    t.run()
-    for _ in range(MAX_TRIES):
-        key = t.secret('Paste the key (it is not shown): ')
-        if good_shape(key): break
-        t.say('That is not one key (one word, 20-400 printable characters). Paste it again.')
-    else:
-        raise Refused(f'no key pasted after {MAX_TRIES} tries: nothing stored')
-    t.clear()
+    try:            # setup-token prints the key on the screen: it is cleared however this part ends (pasted, 5 bad pastes, EOF, Ctrl+C)
+        t.run()
+        for _ in range(MAX_TRIES):
+            key = t.secret('Paste the key (it is not shown): ')
+            if good_shape(key): break
+            t.say('That is not one key (one word, 20-400 printable characters). Paste it again.')
+        else:
+            raise Refused(f'no key pasted after {MAX_TRIES} tries: nothing stored')
+    finally:
+        t.clear()
     for _ in range(MAX_TRIES):
         choice = t.line('L = store it on this machine and reuse it; M = use it once, store nothing. Type L or M: ').upper()
         if choice in ('L', 'M'): break
@@ -282,7 +284,10 @@ class KeySource:
         """(key, source) with source 'variable', 'store', 'asked' (and stored) or 'once'; raises Refused (with the reason) otherwise."""
         marker = ai_marker(environ)
         if marker: raise Refused(f'running inside an AI session ({marker} is set): the stored key is not read')
-        if environ.get(TOKEN_VARIABLE): return environ[TOKEN_VARIABLE], 'variable'
+        if TOKEN_VARIABLE in environ:                 # used once: taken out of the mapping; the store is neither read nor written
+            key = environ.pop(TOKEN_VARIABLE)
+            if not key: raise Refused(f'{TOKEN_VARIABLE} is set but empty: set the key, or remove the variable to use the stored key')
+            return key, 'variable'
         now = self.clock()
         entry = self.store.read()
         if usable(entry, now) is None:
