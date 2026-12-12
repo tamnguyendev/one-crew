@@ -2407,30 +2407,32 @@ def words_sha256(words):
 
 def write_asked_record(event, asked):
     """One file per call (session and tool_use_id), written once whichever hook comes first, in the state root the verb of that command will open.
-    Never raises and never creates a state root: without the record the verb refuses."""
+    Never raises and never creates a state root: without the record the verb refuses. True when the record of this call is there."""
     try:
         base = event.get('cwd') if isinstance(event.get('cwd'), str) and event.get('cwd') else os.getcwd()
         project = normalize(asked['project'], base) if asked['project'] else Path(base).resolve()
         explicit = normalize(asked['state_root'], base) if asked['state_root'] else None
         state = Path(where.state_root_for(project, explicit) or where.default_state_root()).resolve()
-        if not state.is_dir(): return
+        if not state.is_dir(): return False
         (state / ASKED).mkdir(exist_ok=True)
         session, call = str(event.get('session_id') or ''), str(event.get('tool_use_id') or uuid.uuid4().hex)
         name = hashlib.sha256(f'{session}\0{call}'.encode('utf-8', errors='surrogatepass')).hexdigest()[:32] + '.json'
         with open(state / ASKED / name, 'x', encoding='utf-8') as handle:
             json.dump({'session_id': session, 'tool_use_id': call, 'plan': asked['plan'], 'revision': asked['revision'],
                        'words_sha256': words_sha256(asked['words']), 'time': now()}, handle)
+        return True
+    except FileExistsError:                            # the other hook of this call came first
+        return True
     except (OSError, ValueError, RuntimeError):
-        pass
+        return False
 
 
 def ask_owner_approve(event):
-    """True when the call is the single command of chat approval: the record is written and the answer "ask" is printed."""
+    """True when the call is the single command of chat approval: the record is written and the answer "ask" is printed. No record, no ask."""
     tool, data = event.get('tool_name'), event.get('tool_input')
     if tool not in SHELL_TOOLS or not isinstance(data, dict) or not isinstance(data.get('command'), str): return False
     asked = approve_command(data['command'], tool == 'PowerShell')
-    if asked is None: return False
-    write_asked_record(event, asked)
+    if asked is None or not write_asked_record(event, asked): return False
     reason = (f'OneCrew: duyệt {asked["plan"]} bản {asked["revision"]} (approve revision {asked["revision"]}) với lời: «{asked["words"][:500]}». '
               'Bấm Allow chỉ khi đó đúng là lời bạn vừa gõ (allow only if you just typed these words).')
     if asked['program'].casefold() not in APPROVE_PROGRAMS: reason += f' Chương trình (program): {asked["program"]}'
@@ -2470,29 +2472,38 @@ def is_transcript(target):
         rel = relative(os.path.normcase(str(target)), os.path.normcase(str(plain_form(Path(folder).resolve() / 'projects'))))
         if rel is None: continue
         parts = rel.split('/')
-        if not (len(parts) > 2 and parts[1].casefold() == 'memory'): return True
+        if not (len(parts) > 2 and (parts[1].casefold() if os.name == 'nt' else parts[1]) == 'memory'): return True      # `MEMORY` is another folder where case counts
     return False
 
 
-MEMORY_HOME = r'(?:~[\\/]\.claude|\$\{?HOME\}?[\\/]\.claude|\$env:USERPROFILE[\\/]\.claude|%USERPROFILE%[\\/]\.claude|\$\{?CLAUDE_CONFIG_DIR\}?|\$env:CLAUDE_CONFIG_DIR|%CLAUDE_CONFIG_DIR%)'
+MEMORY_HOME = r'(?:(?:~|\$\{?HOME\}?|\$env:USERPROFILE|%USERPROFILE%)[\\/]\.claude|\$\{?CLAUDE_CONFIG_DIR\}?|\$env:CLAUDE_CONFIG_DIR|%CLAUDE_CONFIG_DIR%)'
 
 
-def in_project_memory(raw):
-    """An unresolved write target that plainly lies in the memory folder DIRECTLY under one project of a Claude folder written as the shell writes it
-    (`$HOME/.claude/projects/<name>/memory/<file>`): nothing open (variable, glob) after the Claude folder and no `..` anywhere."""
-    return '..' not in raw and re.fullmatch(MEMORY_HOME + r'[\\/]projects[\\/][^\\/$%`*?\[\]]+[\\/]memory[\\/][^$%`*?\[\]]*', raw.strip(), re.I) is not None
+def in_project_memory(raw, cwd=None):
+    """An unresolved target plainly inside the memory folder directly under one project: no variable but the Claude folder's, no `..`, only the last
+    component may be open (it matches inside the folder). `cwd`: where a relative path starts."""
+    text = raw.strip()
+    if '..' in text: return False
+    if re.fullmatch(MEMORY_HOME + r'[\\/]projects[\\/][^\\/$%`*?\[\]{}]+[\\/]memory[\\/](?:[^\\/$%`*?\[\]{}]+[\\/])*[^\\/$%`]*', text, re.I if os.name == 'nt' else 0): return True
+    folder, _, name = text.replace('\\', '/').rpartition('/')              # a literal folder: only the file name is open
+    if re.search(r'[$%`*?\[\]{}()]', folder) or re.search(r'[$%`]', name) or folder.startswith('~') or (not folder and is_absolute_text(text)): return False
+    if cwd is None and not is_absolute_text(text): return False
+    try:
+        return not is_transcript(plain_form(normalize(folder or '.', cwd or os.getcwd()) / 'x.jsonl'))     # a .jsonl there is no transcript: a memory folder
+    except (OSError, ValueError, RuntimeError):
+        return False
 
 
 def could_be_transcript(raw):
-    """A write target the hook cannot resolve (a variable, `$(...)`, a glob, a name after a `cd` it cannot read) that may end up a transcript: it names
-    a .js* file, or its last component is itself open (`> $FILE`, `> *`), and the literal folder in front of the first open character is not
-    plainly elsewhere (an absolute folder that neither holds nor lies inside a projects folder)."""
+    """A write target the hook cannot resolve (variable, glob, brace, a name after a `cd` it cannot read) that may end up a transcript: it names a .js*
+    file or its last component is open (`> $FILE`, `s.[j]sonl`), and the literal folder before the first open character is not plainly elsewhere."""
     text = raw.strip()
-    ending = re.search(r'\.([^.$%`*?\\/]+)$', text)
-    if ending and not ending.group(1).casefold().startswith('js'): return False         # `$NAME.log` is a log whatever NAME is
-    if not ('.js' in text.casefold() or re.search(r'[$%`*?]', re.split(r'[\\/]', text)[-1])): return False
-    folder = re.split(r'[$%`*?\[]', text)[0].replace('\\', '/').rpartition('/')[0]
-    if not folder or not is_absolute_text(folder) or folder.startswith('~'): return True
+    ending = re.search(r'\.(\w+)$', text)                                                  # a plain ending: `.@(jsonl)` is not one
+    if ending and not ending.group(1).casefold().startswith('js') and not re.search(r'[$%`]', re.split(r'[\\/]', text)[-1]): return False   # `$p.log` may be a property
+    if not ('.js' in text.casefold() or re.search(r'[$%`*?\[\]{}()]', re.split(r'[\\/]', text)[-1])): return False
+    folder = re.split(r'[$%`*?\[\]{}()]', text)[0].replace('\\', '/').rpartition('/')[0]
+    if not folder or not is_absolute_text(folder) or folder.startswith('~') or '..' in text or re.search(r'[$%`{}]', re.split(r'[\\/][^\\/]*$', text)[0]): return True
+    # (`..` after a glob, or a variable or brace in a folder name, can leave the literal folder)
     try:
         here = os.path.normcase(str(plain_form(normalize(folder, os.getcwd()))))
         for claude in claude_folders():
@@ -2514,19 +2525,27 @@ def transcript_written(event):
             raw = next((data[k] for k in PATH_KEYS if isinstance(data.get(k), str) and data[k]), None)
             target = normalize(raw, base) if raw else None
             return target if target is not None and is_transcript(plain_form(target)) else None
-        # EVERY shell command is read, not only one that names `projects`: with the cwd already inside a project folder `echo x >> s.jsonl` names none.
-        # A relative path is resolved from the hook input's cwd (`base`) or from the folder an earlier `cd` of the command reached (`here`).
+        # EVERY shell command is read: with the cwd already inside a project folder `echo x >> s.jsonl` names no `projects`. A relative path starts at the
+        # hook input's cwd (`base`) or the folder an earlier `cd` reached (`here`).
         if tool in SHELL_TOOLS and isinstance(data.get('command'), str):
+            # a command that sets HOME, USERPROFILE or CLAUDE_CONFIG_DIR moves what they stand for: no memory exemption then
+            moved_home = re.search(r'(?i)\b(?:HOME|USERPROFILE|CLAUDE_CONFIG_DIR)\b\s*\+?=|\bset(?:x|-item)?\b[^\n;|&]*\b(?:HOME|USERPROFILE|CLAUDE_CONFIG_DIR)\b',
+                                   data['command']) is not None
+            linking = re.search(r'\bln\b|\bmklink\b|\b(?:Symbolic|Hard)Link\b|\bJunction\b', data['command'], re.I) is not None
             for raw, here in shell_effects(data['command'], base, tool == 'PowerShell')[0]:
-                if raw == CODE_PATH or not_a_file(raw, tool == 'PowerShell'): continue      # a path interpreter code computes is the residual rev 8 names: the plan's own rule judges it
-                raw = re.sub(r'[\'"]', '', raw)            # `s.json''l` is s.jsonl to the shell
-                if re.search(r'[$%`*?\[]', raw) or (here is None and not is_absolute_text(raw)):
-                    # a path the hook cannot resolve (a variable, `$(...)`, a glob, a name after a `cd` it cannot read): refused when it could be a .jsonl
-                    # file, unless it plainly lies in the memory folder of a project (nothing open after `memory`, no `..`)
-                    if could_be_transcript(raw) and not in_project_memory(raw): return raw
-                    continue
-                target = normalize(raw, here or base)
-                if is_transcript(plain_form(target)): return target
+                if raw == CODE_PATH or not_a_file(raw, tool == 'PowerShell'): continue      # an interpreter's computed path: the documented residual
+                # `mem'ory`: shell_effects dropped quotes that join a name's pieces
+                spliced = raw not in re.sub(r'''(?<=[\\/\s])["']|["'](?=[\\/\s])|^["']|["']$''', '', data['command'])
+                raw = re.sub(r'[\'"]', '', raw)
+                if linking and re.search(r'\.js', raw, re.I): return raw             # a link made by the command may lead anywhere, even into projects
+                # bash reads `s.json\l` as s.jsonl: judged without backslashes as well (not for a drive or UNC path, whose backslashes separate)
+                for form in (raw, raw.replace('\\', '')) if tool != 'PowerShell' and '\\' in raw and not re.match(r'^(?:[A-Za-z]:\\|\\\\)', raw) else (raw,):
+                    if re.search(r'[$%`*?\[\]{}()]', form) or (here is None and not is_absolute_text(form)):
+                        # unresolvable: refused when it could be a .jsonl file, unless it plainly lies in the memory folder of a project
+                        if could_be_transcript(form) and (spliced or moved_home or not in_project_memory(form, here)): return form
+                        continue
+                    target = normalize(form, here or base)
+                    if is_transcript(plain_form(target)): return target
         return None
     except (OSError, ValueError, RuntimeError):         # a command the hook cannot read is left to the plan's own rules
         return None

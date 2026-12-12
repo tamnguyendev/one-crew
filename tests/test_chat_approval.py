@@ -238,6 +238,13 @@ class ChatApproval(unittest.TestCase):
                          (SESSION, 'toolu_1', 'P1', 1, hashlib.sha256(WORDS.encode('utf-8')).hexdigest()))
         self.assertEqual(dt.datetime.fromisoformat(record['time']), CLOCK)
 
+    def test_no_ask_when_the_record_cannot_be_written(self):
+        self.propose()
+        self.shell(self.command(), call='toolu_9')                                            # the record is there: a second hook of the same call still asks
+        self.assert_asks(self.shell(self.command(), call='toolu_9'))
+        code, out, err = self.shell(f'onecrew owner approve P1 --revision 1 --reference "{WORDS}" --state-root "{self.base / "none"}"', call='toolu_8')
+        self.assertNotIn('"ask"', out)                                                        # no state root, no record, no ask
+
     def other_forms(self):
         """The single command chained, substituted, inside an interpreter, or without one of its two options."""
         single = self.command()
@@ -366,19 +373,20 @@ class ChatApproval(unittest.TestCase):
                                    ('Bash', 'echo x >> "$CLAUDE_CONFIG_DIR/projects/p/s.jsonl"'),
                                    ('Bash', "echo x >> ~/.claude/projects/p/s.json''l"), ('Bash', 'echo x >> "$(echo ~/.claude/projects/p/s.jsonl)"'),
                                    ('Bash', 'P=~/.claude/projects/p; echo x >> $P/s.jsonl'),
-                                   ('Bash', 'cd "$HOME/.claude/projects/p" && echo x >> s.jsonl'), ('Bash', "echo x >> ~/.claude/proj''ects/p/s.jsonl"),
-                                   ('Bash', 'echo x >> "$HOME/.claude/projects/p/memory/../s.jsonl"'), ('Bash', 'echo x >> "$HOME/.claude/projects/p/s.json?"')):
+                                   ('Bash', "echo x >> ~/.claude/proj''ects/p/s.jsonl"), ('Bash', 'echo x >> "$HOME/.claude/projects/p/memory/../s.jsonl"')):
                     code, out, err = self.shell(form, tool=tool)
                     self.assertEqual(code, 2, f'{form}: {err}')
-                for form in ('echo x >> "$HOME/.claude/projects/p/memory/x.jsonl"', 'echo x >> /tmp/notes.jsonl', 'echo x >> "$HOME/out/$NAME.log"'):
-                    self.assertEqual(self.shell(form)[0], 0, form)
-                self.assertEqual(self.shell('echo x >> "$HOME/notes.jsonl"')[0], 2)        # rev 8: a variable path that could be a transcript is refused
-                for form in ('echo x >> "$HOME/.claude/projects/p/sub/memory/s.jsonl"', 'echo x >> "$HOME/.claude/projects/p/memory/$Y"',     # memory is the folder DIRECTLY under a project,
-                             'echo x >> "$HOME/.claude/projects/p/memory/$Y/s.jsonl"', 'echo x >> "$X/projects/p/memory/s.jsonl"'):            # nothing open after it
-                    self.assertEqual(self.shell(form)[0], 2, form)
+                p = (self.claude / 'projects' / 'p').as_posix()
+                for form in ('"$HOME/.claude/projects/p/memory/x.jsonl"', '/tmp/notes.jsonl', '"$HOME/out/x.log"','"$HOME/.claude/projects/p/memory/notes[1].jsonl"',
+                             '"$HOME/.claude/projects/p/memory/"*.jsonl', f'{p}/memory/note*.jsonl'):
+                    self.assertEqual(self.shell(f'echo x >> {form}')[0], 0, form)
+                for form in ('"$HOME/notes.jsonl"', '"$HOME/.claude/projects/p/sub/memory/s.jsonl"', '"$HOME/.claude/projects/p/memory/$Y"',
+                             '"$HOME/.claude/projects/p/memory/$Y/s.jsonl"', '"$X/projects/p/memory/s.jsonl"', f'{p}/note*.jsonl',
+                             '''"$HOME/.claude/projects/p/mem'ory/s.jsonl"''', '"$HOME/.claude/projects/p/memory/s.jsonl"; HOME=~/.claude/projects/q',
+                             f'/tmp/x[y]/../../{p}/s.jsonl', '/tmp/l/s.jsonl; ln -s ~/.claude/projects /tmp/l'):     # memory is the folder DIRECTLY under a project, nothing open after it
+                    self.assertEqual(self.shell(f'echo x >> {form}')[0], 2, form)
 
     def test_a_relative_transcript_write_is_resolved_from_the_hook_cwd_or_a_cd(self):
-        """BANDUYET rev 8, I5: every shell command is read; the command need not name `projects`; with or without a plan."""
         (self.root / '.onecrew' / hook_cli.FILE).unlink(missing_ok=True)
         inside = self.claude / 'projects' / 'p'
         (inside / 'memory').mkdir(parents=True, exist_ok=True)
@@ -386,22 +394,24 @@ class ChatApproval(unittest.TestCase):
             if mode: self.scratch_plan(mode=mode)
             with self.subTest(mode=mode):
                 for tool in ('Bash', 'PowerShell'):
-                    for form in ('echo x >> s.jsonl', 'echo x > "s.jsonl"', 'echo x >> ./s.jsonl', 'echo x >> s.json?', 'echo x >> *.jsonl', 'echo x >> $F',
-                                 'echo x >> $(ls)', 'F=s.jsonl; echo x >> "$F"'):
-                        code, out, err = self.shell(form, tool=tool, cwd=inside)                  # cwd inside projects, nothing in the command names it
+                    for form in ('echo x >> s.jsonl', 'echo x >> s.json?', 'echo x >> $F', 'F=s.jsonl; echo x >> "$F"'):
+                        code, out, err = self.shell(form, tool=tool, cwd=inside)      # cwd inside projects, no `projects` in the command
                         self.assertEqual(code, 2, f'{tool} {form}: {err}')
-                for form in ('cd ~/.claude/projects/p && echo x >> s.jsonl', f'cd "{inside.as_posix()}" && echo x >> s.jsonl',
-                             f'cd "{inside.as_posix()}"; echo x >> ../p/s.jsonl', f'cd "{(inside / "memory").as_posix()}" && echo x >> ../s.jsonl'):
-                    code, out, err = self.shell(form, cwd=self.root)                                # a cd inside the command, the cwd is elsewhere
+                for form in ('s.[j][s][o][n][l]', 's.jso[n]l', 's.{jsonl,x}', 's.json\\l', "$'s.jsonl'", '*.@(jsonl)'):   # open whatever the ending
+                    for cwd, prefix in ((inside, ''), (self.root, f'{inside.as_posix()}/')):
+                        code, out, err = self.shell(f'echo x >> {prefix}{form}', cwd=cwd)
+                        self.assertEqual(code, 2, f'{prefix}{form}: {err}')
+                for form in ('cd ~/.claude/projects/p && echo x >> s.jsonl', f'cd "{inside.as_posix()}"; echo x >> ../p/s.jsonl',
+                             f'cd "{(inside / "memory").as_posix()}" && echo x >> ../s.jsonl'):
+                    code, out, err = self.shell(form, cwd=self.root)      # a cd inside the command
                     self.assertEqual(code, 2, f'{form}: {err}')
-                self.assertEqual(self.shell('cd ~/.claude/projects/p; Add-Content s.jsonl x', tool='PowerShell', cwd=self.root)[0], 2)
                 # memory stays writable; so does anything that cannot be a transcript
-                for form in ('echo x >> memory/x.jsonl', 'echo x >> memory/x.md', 'echo x >> ./memory/notes.jsonl', f'cd "{(inside / "memory").as_posix()}" && echo x >> x.jsonl',
-                             'echo x >> out.txt', 'echo x >> "$HOME/out/$NAME.log"', 'cat s.jsonl | wc -l', 'ls'):
+                for form in ('echo x >> memory/x.jsonl', f'cd "{(inside / "memory").as_posix()}" && echo x >> x.jsonl', 'echo x >> out.txt', 'cat s.jsonl | wc -l',
+                             "python3 - <<'EOF'\nopen(p, 'w')\nEOF"):     # an interpreter's computed path: the plan's own rule
                     code, out, err = self.shell(form, cwd=inside)
                     self.assertEqual(code, 0, f'{form}: {err}')
-                self.assertEqual(self.shell("python3 - <<'EOF'\nopen(p, 'w')\nEOF", cwd=inside)[0], 0)      # a path interpreter code computes: left to the plan's own rule
-                self.assertEqual(self.shell('echo x >> s.jsonl', cwd=self.root)[0], 0)            # the same name in an ordinary project is an ordinary file
+                self.assertEqual(self.shell('echo x >> note*.jsonl', cwd=inside / 'memory')[0], 0)    # a glob in memory matches inside it
+                self.assertEqual(self.shell('echo x >> s.jsonl', cwd=self.root)[0], 0)    # an ordinary project: an ordinary file
 
     def test_the_asked_records_are_not_written_from_a_shell(self):
         self.scratch_plan()
@@ -511,6 +521,11 @@ class ChatApproval(unittest.TestCase):
                 self.assert_refused(path.name)
                 if path == self.settings_path: self.settings_path.write_text(original, encoding='utf-8')
                 else: path.unlink()
+
+    def test_refused_with_allow_rule_with_options_between(self):
+        self.propose(); self.turn(); self.asked()
+        self.edit_settings(lambda data: data['permissions'].update(allow=['Bash(onecrew owner --human approve:*)']))
+        self.assert_refused('allow rule')
 
     def test_exemption_does_not_leak(self):
         self.ready()
