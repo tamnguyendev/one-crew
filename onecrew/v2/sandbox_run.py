@@ -245,7 +245,7 @@ class Stream:
 
     def _stop(self, kind, detail):
         with self.lock:
-            if self.limit is None:
+            if self.limit is None and self.ending is None:       # HOITHOAI D11: once the run's ending is decided no limit changes it
                 self.limit = {'limit': kind, 'detail': detail}
                 self.emit('sandbox.limit', {'run': self.run, 'limit': kind, 'detail': detail})
 
@@ -537,11 +537,18 @@ def run(ledger, name, chosen, *, minutes=None):
     try:
         # HOITHOAI D1: the roles' text reaches the stream only with this variable (a flag would stop a claude that lacks it)
         held = []           # D11: the timer is armed before the launch, so it owns the cap: the backend's deadline, as long, starts later
-        timer = threading.Timer(limit_minutes * 60, lambda: (stream._stop('time', f'{limit_minutes:g} minutes are over'), [p.stop() for p in held]))
+        def cap():
+            stream._stop('time', f'{limit_minutes:g} minutes are over')
+            with stream.lock: stop = list(held) if stream.ending is None else []
+            for p in stop: p.stop()
+        timer = threading.Timer(limit_minutes * 60, cap)
         timer.daemon = True
         timer.start()
         process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id, 'CLAUDE_CODE_FORWARD_SUBAGENT_TEXT': '1'}, limit_minutes * 60)
-        held.append(process)
+        with stream.lock:
+            held.append(process)
+            late = stream.limit is not None                      # the cap fired while the lead was being launched
+        if late: process.stop()
 
         def quiet():                                             # D10: IDLE_TAIL seconds without a line after a result that left nothing pending
             with stream.lock:
