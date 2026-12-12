@@ -6,11 +6,13 @@ onecrew/v2/sandbox_<name>.py, which calls register_backend when it is imported).
 The run copies the project's tracked files into a folder under the state root, places the guide as CLAUDE.local.md and the roles as
 .claude/agents/<name>.md, gives the lead the general rules through --append-system-prompt-file (outside the work folder, read-only), and reads
 the lead's stream-json from outside the sandbox (D5): every write to a lead file is an assignment.changed event, every helper call an
-assignment.call and, exactly once, an assignment.call_done (status, report LENGTH, usage; never the report text, D19). The run holds the time,
+assignment.call and, exactly once, an assignment.call_done (status, report LENGTH, usage; never the report text, D19). The words themselves
+(the lead's delegation, a role's report, the lead's text at the end of a turn) go only through the shared exchange gate (L0, Talk). The run holds the time,
 usage and model limits itself (D6: it stops the lead), ends a turn by the three-condition rule (every task_started has its task_notification, a
 result follows the last close, no owner message is pending), records the start and end role sets, and keeps CLAUDE.local.md, doi-vai.md and
 untracked role files out of the diff it brings back.
 """
+import datetime as dt
 import difflib
 import hashlib
 import importlib
@@ -25,7 +27,7 @@ from pathlib import Path
 from typing import Callable, Iterator, Mapping, Optional, Protocol
 
 from ..ledger import LedgerError
-from . import assignment, authority, plan as plans
+from . import assignment, authority, exchange, plan as plans
 
 LEAD_ARGV = ('claude', '-p')
 ALIASES = ('opus', 'sonnet', 'haiku')
@@ -131,6 +133,72 @@ def lead_argv(contract, block):
     return argv
 
 
+# ---- what the lead and its roles tell each other (L0): the shared exchange gate, written from outside the sandbox ---------------------------------
+
+WRITER = exchange.Writer('sandbox_run', vendor='anthropic', token_unit='tokens')    # L0: the one writer of this module; the gate checks every record against it
+SCRUB_WINDOW = 8000             # the key is scrubbed from this much of a text (the gate reads 2 x CUT and keeps CUT)
+HANDBACK = '[Subagent hand-back]'
+
+
+def unwrapped(text):
+    """The report inside the harness's "[Subagent hand-back]" frame (the lines after "The report follows:", indented by two, up to the
+    agentId/usage trailer); a text without the frame is returned as it is."""
+    if not isinstance(text, str) or not text.startswith(HANDBACK): return text
+    head, mark, body = text.partition('The report follows:\n')
+    if not mark: return ''
+    for stop in ('\nagentId: ', '\n<usage>'):
+        body = body.split(stop, 1)[0]
+    return '\n'.join(line[2:] if line.startswith('  ') else line for line in body.split('\n')).strip()
+
+
+def _blocks_text(content):
+    """The text of a tool_result's content: a string, or the text blocks of a list."""
+    if isinstance(content, str): return content
+    return '\n'.join(b['text'] for b in content if isinstance(b, dict) and b.get('type') == 'text' and isinstance(b.get('text'), str)) if isinstance(content, list) else ''
+
+
+class Talk:
+    """The writer of a run's exchange records (the lead's delegation text, a role's report, the lead's last text), one door per run. Nothing here
+    decides anything about the run: a record the door refuses, or a write that fails, is counted in `refused` and the run goes on."""
+
+    def __init__(self, ledger, task_id, run, scrub=None):
+        self.ledger, self.task_id, self.run, self.scrub, self.refused = ledger, task_id, run, scrub, []
+
+    def hide(self, value):
+        """The run's own Claude key out of one text, verbatim, before the gate's masks; a scrubber that fails lets nothing of the text through."""
+        if self.scrub is None or not isinstance(value, str): return value
+        try:
+            return str(self.scrub(value))
+        except Exception:
+            return '[withheld]'
+
+    def say(self, direction, key, sender, receiver, text, *, model=None, when=None, spent=None, host=None):
+        if not isinstance(text, str) or not text.strip(): return
+        hide = self.hide           # every text the lead could have written goes through it: the words, the role's name, the model, the call id
+        text, key, model = hide(text[:SCRUB_WINDOW]), hide(str(key)), hide(model)
+        sender, receiver = ({k: hide(v) for k, v in party.items()} for party in (sender, receiver))
+        try:
+            dt.datetime.fromisoformat(when)
+        except (TypeError, ValueError):
+            when = None
+        fields = {'session': self.run, 'direction': direction, 'from': sender, 'to': receiver, 'keys': [f'{self.run}:{key}'], 'text': text,
+                  'model': model if isinstance(model, str) and 0 < len(model) <= 120 else None, 'observed_at': when, 'once': [direction, key],
+                  'host': {k: hide(v) for k, v in dict({'run': self.run, 'task': self.task_id, 'call': key}, **(host or {})).items()}}
+        if type(spent) is int: fields.update(spent=spent, unit=WRITER.token_unit)
+        try:
+            exchange.record(self.ledger, self.task_id, WRITER, {k: v for k, v in fields.items() if v is not None})
+        except Exception as error:      # refused by the gate, the ledger busy, anything: the words are only shown, the run never depends on them
+            self.refused.append(getattr(error, 'code', None) or type(error).__name__)
+
+
+LEAD = {'role': 'lead', 'id': 'lead', 'name': 'lead'}
+OWNER = {'role': 'session', 'id': 'owner', 'name': 'owner'}
+
+
+def role_party(name):
+    return {'role': 'subagent', 'id': name, 'name': name}
+
+
 # ---- reading the stream -------------------------------------------------------------------------------------------------------------
 
 def _usage_tokens(usage):
@@ -147,8 +215,9 @@ def model_allowed(model, allowed):
 class Stream:
     """The run's reading of one lead's stream-json: it records events through `emit(kind, payload)` and says when to stop."""
 
-    def __init__(self, emit, run, start_files, start_roles, allowed, max_tokens=None, max_usd=None):
+    def __init__(self, emit, run, start_files, start_roles, allowed, max_tokens=None, max_usd=None, talk=None):
         self.emit, self.run, self.allowed, self.max_tokens, self.max_usd = emit, run, allowed, max_tokens, max_usd
+        self.talk, self.lead_model, self.returned, self.sent = talk, None, set(), 0       # talk: a Talk, or None (nothing is told to the exchange gate)
         self.texts = dict(start_files)                          # lead file -> text as the stream says it is now
         self.models = {r['name']: r.get('model') for r in start_roles}
         self.root = None                                       # the lead's cwd from its init line
@@ -189,7 +258,7 @@ class Stream:
         with self.lock:
             if self.limit is not None: return                      # nothing after a stop is recorded
             kind = obj.get('type')
-            if kind == 'system' and obj.get('subtype') == 'init': self.root = obj.get('cwd') or self.root
+            if kind == 'system' and obj.get('subtype') == 'init': self.root, self.lead_model = obj.get('cwd') or self.root, obj.get('model') or self.lead_model
             elif kind == 'assistant': self._assistant(obj)
             elif kind == 'user': self._user(obj)
             elif kind == 'system' and obj.get('subtype') == 'task_started':
@@ -218,8 +287,9 @@ class Stream:
         subagent = data.get('subagent_type') or 'general-purpose'
         role = assignment.role_of_call(subagent, data.get('description'), self.models)
         model = data.get('model') or (self.models.get(subagent) if subagent != 'general-purpose' else None)
-        self.calls[call] = {'role': role, 'model': model, 'done': False, 'resolved': None}
+        self.calls[call] = {'role': role, 'model': model, 'done': False, 'resolved': None, 'background': bool(data.get('run_in_background')), 'late': None}
         self.order.append(call)
+        self._tell('delegate', call, LEAD, role_party(role), data.get('prompt'), model=model, when=when)
         self.emit('assignment.call', {'run': self.run, 'call': call, 'role': role, 'model': model, 'description': str(data.get('description') or '')[:300],
                                       'subagent_type': subagent, 'background': bool(data.get('run_in_background')), 'time': when})
         if not model_allowed(model, self.allowed): self._stop('model', f'call {call} of {role} asked for model {model}, not in the list ({", ".join(self.allowed)})')
@@ -255,9 +325,14 @@ class Stream:
             elif tool in self.writes:
                 self.writes.pop(tool)
             elif tool in self.calls and isinstance(obj.get('tool_use_result'), dict):
-                # a foreground report: its text is the "[Subagent hand-back]" wrapper here and the summary in task_notification; only the model
-                # it ran on is kept, the report is taken once from the notification (D19)
+                # a foreground report: its text is the "[Subagent hand-back]" wrapper here and the summary in task_notification; the assignment
+                # events keep only the model it ran on (D19); its words go to the exchange gate below (L0)
                 self.calls[tool]['resolved'] = obj['tool_use_result'].get('resolvedModel') or self.calls[tool]['resolved']
+            if tool in self.calls and not self.calls[tool]['background']:        # L0: a foreground call's report is this tool_result, without the frame
+                result = obj.get('tool_use_result') if isinstance(obj.get('tool_use_result'), dict) else {}
+                text = _blocks_text(result.get('content')) or unwrapped(_blocks_text(block.get('content')))
+                self._report(tool, text, 'failed' if block.get('is_error') else str(result.get('status') or 'completed'),
+                             result.get('totalTokens'), obj.get('timestamp'), result.get('resolvedModel'))
 
     def _notification(self, obj):
         key = self._key(obj)
@@ -267,25 +342,45 @@ class Stream:
         if call is None:                                        # its Agent line was not seen: the role from task_started
             info = self.started.get(key) or {}
             call = self.calls[key] = {'role': assignment.role_of_call(info.get('subagent_type'), info.get('description'), self.models),
-                                      'model': None, 'done': False, 'resolved': None}
+                                      'model': None, 'done': False, 'resolved': None, 'background': True, 'late': None}
             self.order.append(key)
         if call['done']: return
         call['done'] = True
         if type(usage.get('total_tokens')) is int: self.task_tokens += usage['total_tokens']
         summary = obj.get('summary') if isinstance(obj.get('summary'), str) else ''
+        if call['background']: self._report(key, summary, str(obj.get('status') or 'unknown'), usage.get('total_tokens'), obj.get('written_at') or obj.get('timestamp'))
+        else: call['late'] = (summary, str(obj.get('status') or 'unknown'), usage.get('total_tokens'), obj.get('written_at') or obj.get('timestamp'))
         self.emit('assignment.call_done', {'run': self.run, 'call': key, 'role': call['role'], 'status': str(obj.get('status') or 'unknown'),
                                            'report_length': len(summary), 'usage': usage, 'time': obj.get('written_at') or obj.get('timestamp')})
         if self.max_tokens and self.tokens() > self.max_tokens: self._stop('usage', f'{self.tokens()} tokens, over the ceiling {self.max_tokens}')
 
     def _result(self, obj):
         self.last_result = obj
+        self.sent += 1                                           # L0: what the lead says to the owner at the end of a turn, as the result line has it
+        if self.talk is not None:
+            self._tell('send', f'result-{self.sent}', LEAD, OWNER, obj.get('result'), model=self.lead_model, when=obj.get('timestamp') or obj.get('written_at'),
+                       host={'subtype': str(obj.get('subtype') or ''), 'is_error': 'true' if obj.get('is_error') else 'false',
+                             'api_error_status': None if obj.get('api_error_status') is None else str(obj.get('api_error_status'))})
         cost = obj.get('total_cost_usd')
         if self.max_usd and isinstance(cost, (int, float)) and cost > self.max_usd: self._stop('usage', f'{cost:.4f} USD, over the ceiling {self.max_usd}')
         # a result after the last close (every started task closed, every helper call answered); no owner message in part A
         if set(self.started) <= self.closed and all(c in self.answered or c in self.closed for c in self.calls): self.ended = True
 
+    def _tell(self, direction, key, sender, receiver, text, **extra):
+        if self.talk is not None: self.talk.say(direction, key, sender, receiver, text, **extra)
+
+    def _report(self, call, text, status, tokens, when, resolved=None):
+        """L0: the report of one call, once: a role's words to the lead."""
+        if call in self.returned or call not in self.calls: return
+        self.returned.add(call)
+        info = self.calls[call]
+        self._tell('return', call, role_party(info['role']), LEAD, text, model=resolved or info['model'] or info['resolved'], when=when, spent=tokens,
+                   host={'status': status})
+
     def close_open_calls(self):
         """Every call without its call_done gets one (status no_report), so each call has exactly one."""
+        for call in self.order:                                  # L0: a foreground call whose tool_result never came reports what its notification said
+            if self.calls[call]['late'] and call not in self.returned: self._report(call, *self.calls[call]['late'])
         for call in self.order:
             if not self.calls[call]['done']:
                 self.calls[call]['done'] = True
@@ -374,7 +469,8 @@ def run(ledger, name, chosen, *, minutes=None):
                              'limits': {'minutes': limit_minutes, 'max_usd': block.get('max_usd'), 'max_tokens': block.get('max_tokens'), 'models': allowed},
                              'argv': [a if i != 2 else '<task>' for i, a in enumerate(argv)]})
     emit('assignment.snapshot', {'run': run_id, 'which': 'start', **start})
-    stream = Stream(emit, run_id, start_files, start['roles'], allowed, block.get('max_tokens'), block.get('max_usd'))
+    stream = Stream(emit, run_id, start_files, start['roles'], allowed, block.get('max_tokens'), block.get('max_usd'),
+                    talk=Talk(ledger, state['task_id'], run_id, getattr(chosen, 'scrub', None)))     # L0: a backend that knows the run's key has scrub(text)
     session = chosen.open(work, {'rules': rules})
     try:
         process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id}, limit_minutes * 60)
@@ -499,6 +595,21 @@ def summary(rows, run=None):
             'per_role': sorted(per_role.values(), key=lambda v: (v['helper'], v['role'])), 'model_changed': model_changed, 'edits': edits,
             'set_changes': (snaps.get('end') or {}).get('diff', []), 'limits': [p for k, p in mine if k == 'sandbox.limit'],
             'stream_complete': (snaps.get('end') or {}).get('stream_complete')}
+
+
+def talk(conn, task_id, run):
+    """L0: the exchange records this module wrote for one run (the lead's delegations, the roles' reports, the lead's words to the owner), in the
+    order they were written, as the Phân công block shows them. Read only; the run's status is not read here and not decided here."""
+    out = []
+    for (payload,) in conn.execute("SELECT payload FROM events WHERE task_id=? AND kind=? AND json_extract(payload,'$.source')=? "
+                                   "AND json_extract(payload,'$.session')=? ORDER BY seq", (task_id, exchange.KIND, WRITER.name, run)):
+        row = json.loads(payload)
+        host = row.get('host') or {}
+        out.append({'direction': row.get('direction'), 'at': row.get('observed_at'), 'from': row.get('from'), 'to': row.get('to'), 'text': row.get('text'),
+                    'cut': bool(row.get('cut_from')), 'model': row.get('model'), 'status': host.get('status'), 'tokens': row.get('spent'), 'unit': row.get('unit'),
+                    'call': host.get('call'), 'task': host.get('task'), 'subtype': host.get('subtype'), 'is_error': host.get('is_error') == 'true' if 'is_error' in host else None,
+                    'api_error_status': host.get('api_error_status')})
+    return out
 
 
 def read(ledger, name, run=None):

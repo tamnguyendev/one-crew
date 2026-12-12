@@ -2456,11 +2456,15 @@ ASSIGN_HTML = {
     'vi': {'title': 'Phân công', 'start': 'Bộ ban đầu (bạn đã duyệt)', 'changes': 'Các lần đổi (theo thời gian)', 'end': 'Bộ cuối', 'calls': 'Số lần gọi theo vai',
            'none': 'không có', 'before': 'trước', 'after': 'sau', 'unread': '(không đọc được từ luồng)', 'absent': '(chưa có)', 'reason': 'lý do',
            'no_reason': 'không ghi lý do', 'times': 'lần', 'last': 'Lời cuối của lead', 'set': 'Thay đổi so với bộ bạn đã duyệt',
-           'added': 'thêm vai', 'edited': 'sửa vai', 'removed': 'bỏ vai', 'guide': 'sửa hướng dẫn', 'model': 'model', 'tools': 'công cụ', 'as_lead': 'như lead'},
+           'added': 'thêm vai', 'edited': 'sửa vai', 'removed': 'bỏ vai', 'guide': 'sửa hướng dẫn', 'model': 'model', 'tools': 'công cụ', 'as_lead': 'như lead',
+           'talk': 'Trao đổi công việc', 'talk_lead': 'Điều phối', 'talk_owner': 'Bạn', 'talk_state': 'trạng thái', 'talk_tokens': 'token', 'talk_cut': 'đã cắt bớt',
+           'talk_more': 'Xem hết lời', 'talk_error': 'lượt kết thúc có lỗi', 'talk_note': 'Lời của AI ghi lại nguyên văn đã che bí mật, tối đa 2000 ký tự mỗi lời; bước bên trong của vai không ghi.'},
     'en': {'title': 'Assignment', 'start': 'Start set (you approved it)', 'changes': 'Changes (in time order)', 'end': 'End set', 'calls': 'Calls per role',
            'none': 'none', 'before': 'before', 'after': 'after', 'unread': '(not readable from the stream)', 'absent': '(none yet)', 'reason': 'reason',
            'no_reason': 'no reason written', 'times': 'calls', 'last': 'The lead\'s last text', 'set': 'Changes against the set you approved',
-           'added': 'role added', 'edited': 'role edited', 'removed': 'role removed', 'guide': 'guide edited', 'model': 'model', 'tools': 'tools', 'as_lead': 'as the lead'}}
+           'added': 'role added', 'edited': 'role edited', 'removed': 'role removed', 'guide': 'guide edited', 'model': 'model', 'tools': 'tools', 'as_lead': 'as the lead',
+           'talk': 'Work exchanges', 'talk_lead': 'Lead', 'talk_owner': 'You', 'talk_state': 'state', 'talk_tokens': 'tokens', 'talk_cut': 'cut short',
+           'talk_more': 'Show the whole message', 'talk_error': 'the turn ended with an error', 'talk_note': 'The AI\'s words are recorded as written, secrets masked, at most 2000 characters each; the inner steps of a role are not recorded.'}}
 
 
 def assignment_html(done, lang='vi'):
@@ -2498,7 +2502,39 @@ def assignment_html(done, lang='vi'):
     out.append(f'<h4>{e(w["calls"])}</h4><ul>' + (''.join(calls) or f'<li class="mut">{e(w["none"])}</li>') + '</ul>')
     last = (done.get('finished') or {}).get('last_text')
     if last: out.append(f'<h4>{e(w["last"])}</h4><pre>{e(last)}</pre>')
+    if done.get('talk'): out.append(_talk_html(done['talk'], w, e))
     return ''.join(out) + '</section>'
+
+
+def _talk_html(talk, w, e):
+    """L0: the conversation of a sandbox run, one bubble per message in the order it was recorded: who to whom, when, model; a report with its state
+    and tokens; a long text folds. Every recorded word is HTML-escaped here; the AI's words are not translated."""
+    def who(party):
+        party = party or {}
+        return w['talk_lead'] if party.get('role') == 'lead' else w['talk_owner'] if party.get('id') == 'owner' else party.get('name') or party.get('id') or ''
+
+    def when(at):
+        """The stream's time (UTC, "Z") in this machine's time, as the rest of the page shows times; a text that is not a time as it is."""
+        import datetime as dt
+        try:
+            moment = dt.datetime.fromisoformat(str(at))
+            return (moment.astimezone() if moment.tzinfo else moment).strftime('%Y-%m-%d %H:%M:%S')
+        except (TypeError, ValueError, OverflowError, OSError):
+            return str(at or '')[:19].replace('T', ' ')
+    rows = []
+    for m in talk:
+        kind = {'delegate': 'giao', 'return': 'tra', 'send': 'gui'}.get(m['direction'], 'khac')
+        meta = [f'{who(m["from"])} → {who(m["to"])}', when(m.get('at'))]
+        if m.get('model'): meta.append(f'{w["model"]} {m["model"]}')
+        if m['direction'] == 'return' and m.get('status'): meta.append(f'{w["talk_state"]} {m["status"]}')
+        if m['direction'] == 'return' and m.get('tokens') is not None: meta.append(f'{m["tokens"]} {w["talk_tokens"]}')
+        if m['direction'] == 'send' and m.get('is_error'): meta.append(w['talk_error'] + (f' ({m["subtype"]})' if m.get('subtype') else ''))
+        if m.get('cut'): meta.append(w['talk_cut'])
+        text = m.get('text') or ''
+        body = (f'<details class="deep-d"><summary>{e(text[:160])}… <span class="mut">{e(w["talk_more"])}</span></summary><div class="chain-message">{e(text)}</div></details>' if len(text) > 400
+                else f'<div class="chain-message">{e(text)}</div>')
+        rows.append(f'<li data-talk="{kind}" data-direction="{e(m["direction"])}"><p class="b-muc">{e(" · ".join(meta))}</p>{body}</li>')
+    return f'<h4>{e(w["talk"])}</h4><p class="small mut">{e(w["talk_note"])}</p><ol class="run-talk sbx-talk">' + ''.join(rows) + '</ol>'
 
 
 def _assemble():

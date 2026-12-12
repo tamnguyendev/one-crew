@@ -2098,7 +2098,9 @@ def _add_assignment(conn, row, item):
     was never run in a sandbox, so a task without it reads as before."""
     from . import sandbox_run, tracking_web
     done = sandbox_run.summary(sandbox_run.events(conn, row['id']))
-    if done: item['assignment'] = {'run': done['run'], 'html': tracking_web.assignment_html(done, 'en' if tracking_text.en() else 'vi')}
+    if done:
+        done['talk'] = sandbox_run.talk(conn, row['id'], done['run'])      # L0: what the lead and its roles told each other, from the exchange gate's records
+        item['assignment'] = {'run': done['run'], 'html': tracking_web.assignment_html(done, 'en' if tracking_text.en() else 'vi'), 'talk': done['talk']}
 
 
 def head(state_root, selector, *, project_id=None, now=None, reuse_seconds=0, comparison=True):
