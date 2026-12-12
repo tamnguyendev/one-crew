@@ -341,6 +341,40 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertEqual(self.talk()[0]['to']['name'], 'vai<key>')
         self.assertEqual(self.talk()[1]['model'], 'm<key>')
 
+    def test_piece_of_a_key_split_by_the_scrub_window_is_not_kept(self):
+        many = (FAKE_KEY + ' ') * 300                    # 9000 characters: the scrub window ends inside a key, the scrubbed text is short
+        steps = flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', many), started('c1', 'tester', 'chạy test'), hand_back(2, 'c1', 'xong'),
+                     result('xong', 0.01))
+        self.sandbox()
+        self.approve_row()
+        self.drive(steps, backend=KeyBackend(lambda text: text.replace(FAKE_KEY, '<key>')))
+        delegate = [r for r in self.talk() if r['direction'] == 'delegate']
+        self.assertEqual(len(delegate), 1)
+        self.assertTrue(delegate[0]['text'].startswith('<key> <key>'))
+        self.assertNotIn(FAKE_KEY[:12], json.dumps(self.talk(), ensure_ascii=False))
+
+    def test_empty_foreground_report_falls_back_to_the_notification_summary(self):
+        steps = flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', 'Chạy test.'), started('c1', 'tester', 'chạy test'),
+                     notified(2, 'c1', 'TÓM TẮT CỦA THÔNG BÁO', tokens=40), tool_result(3, 'c1', '[Subagent hand-back] another frame'), result('xong', 0.01))
+        self.run_plain(steps)
+        self.assertEqual([r['text'] for r in self.talk() if r['direction'] == 'return'], ['TÓM TẮT CỦA THÔNG BÁO'])
+
+    def test_call_the_harness_launched_in_the_background_reports_its_notification(self):
+        steps = flat(init(), lead_call(1, 'b1', 'tester', 'test nền', 'Chạy.'), started('b1', 'tester', 'test nền'),
+                     tool_result(2, 'b1', 'Async agent launched successfully.', result={'status': 'async_launched', 'agentId': 'task-b1'}),
+                     result('chờ', 0.01), {'sleep': 0.3}, notified(3, 'b1', 'NỀN XONG 3141', tokens=70), result('xong', 0.02))
+        self.run_plain(steps)
+        self.assertEqual([r['text'] for r in self.talk() if r['direction'] == 'return'], ['NỀN XONG 3141'])
+
+    def test_inherited_model_of_a_report_is_the_leads_and_a_role_named_owner_is_not_you(self):
+        steps = flat(init(), lead_call(1, 'c1', 'owner', 'việc', 'Làm.', model='inherit'), started('c1', 'owner', 'việc'),
+                     hand_back(2, 'c1', 'BÁO CÁO', with_result=False), result('xong', 0.01))
+        self.run_plain(steps)
+        self.assertEqual([r['model'] for r in self.talk() if r['direction'] == 'return'], ['claude-opus-5-5'])
+        block = self.block()['html']
+        self.assertIn('Điều phối → owner', block)
+        self.assertIn('owner → Điều phối', block)
+
     def test_sandbox_events_keep_their_fields(self):                                    # C
         self.run_plain(self.standard_steps())
         calls = self.of('assignment.call')

@@ -2511,7 +2511,7 @@ def _talk_html(talk, w, e):
     and tokens; a long text folds. Every recorded word is HTML-escaped here; the AI's words are not translated."""
     def who(party):
         party = party or {}
-        return w['talk_lead'] if party.get('role') == 'lead' else w['talk_owner'] if party.get('id') == 'owner' else party.get('name') or party.get('id') or ''
+        return w['talk_lead'] if party.get('role') == 'lead' else w['talk_owner'] if party.get('role') == 'session' else party.get('name') or party.get('id') or ''
 
     def when(at):
         """The stream's time (UTC, "Z") in this machine's time, as the rest of the page shows times; a text that is not a time as it is."""

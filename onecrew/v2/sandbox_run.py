@@ -137,6 +137,7 @@ def lead_argv(contract, block):
 
 WRITER = exchange.Writer('sandbox_run', vendor='anthropic', token_unit='tokens')    # L0: the one writer of this module; the gate checks every record against it
 SCRUB_WINDOW = 8000             # the key is scrubbed from this much of a text (the gate reads 2 x CUT and keeps CUT)
+EDGE = 512                      # a text cut at SCRUB_WINDOW also loses this much of its scrubbed end: no piece of a key the cut split is kept
 HANDBACK = '[Subagent hand-back]'
 
 
@@ -175,8 +176,11 @@ class Talk:
     def say(self, direction, key, sender, receiver, text, *, model=None, when=None, spent=None, host=None):
         if not isinstance(text, str) or not text.strip(): return
         hide = self.hide           # every text the lead could have written goes through it: the words, the role's name, the model, the call id
+        cut = len(text) > SCRUB_WINDOW
         text, key, model = hide(text[:SCRUB_WINDOW]), hide(str(key)), hide(model)
+        if cut: text = text[:max(0, len(text) - EDGE)]       # the scrubber cannot know a key whose end the cut took off
         sender, receiver = ({k: hide(v) for k, v in party.items()} for party in (sender, receiver))
+        if isinstance(when, str) and when.endswith('Z'): when = when[:-1] + '+00:00'      # the stream's UTC mark, for every Python the package allows
         try:
             dt.datetime.fromisoformat(when)
         except (TypeError, ValueError):
@@ -328,8 +332,11 @@ class Stream:
                 # a foreground report: its text is the "[Subagent hand-back]" wrapper here and the summary in task_notification; the assignment
                 # events keep only the model it ran on (D19); its words go to the exchange gate below (L0)
                 self.calls[tool]['resolved'] = obj['tool_use_result'].get('resolvedModel') or self.calls[tool]['resolved']
+            result = obj.get('tool_use_result') if isinstance(obj.get('tool_use_result'), dict) else {}
+            if tool in self.calls and result.get('status') == 'async_launched':   # L0: the harness ran it in the background: this is the launch acknowledgement
+                self.calls[tool]['background'] = True
+                if self.calls[tool]['late']: self._report(tool, *self.calls[tool]['late'])
             if tool in self.calls and not self.calls[tool]['background']:        # L0: a foreground call's report is this tool_result, without the frame
-                result = obj.get('tool_use_result') if isinstance(obj.get('tool_use_result'), dict) else {}
                 text = _blocks_text(result.get('content')) or unwrapped(_blocks_text(block.get('content')))
                 self._report(tool, text, 'failed' if block.get('is_error') else str(result.get('status') or 'completed'),
                              result.get('totalTokens'), obj.get('timestamp'), result.get('resolvedModel'))
@@ -370,12 +377,14 @@ class Stream:
         if self.talk is not None: self.talk.say(direction, key, sender, receiver, text, **extra)
 
     def _report(self, call, text, status, tokens, when, resolved=None):
-        """L0: the report of one call, once: a role's words to the lead."""
-        if call in self.returned or call not in self.calls: return
+        """L0: the report of one call, once: a role's words to the lead. A call whose report has no text yet is not marked: its notification's
+        summary can still be told (close_open_calls)."""
+        if call in self.returned or call not in self.calls or not (isinstance(text, str) and text.strip()): return
         self.returned.add(call)
         info = self.calls[call]
-        self._tell('return', call, role_party(info['role']), LEAD, text, model=resolved or info['model'] or info['resolved'], when=when, spent=tokens,
-                   host={'status': status})
+        model = resolved or info['resolved'] or info['model']             # the model it ran on first, then the one it asked for
+        if model == 'inherit': model = self.lead_model
+        self._tell('return', call, role_party(info['role']), LEAD, text, model=model, when=when, spent=tokens, host={'status': status})
 
     def close_open_calls(self):
         """Every call without its call_done gets one (status no_report), so each call has exactly one."""
