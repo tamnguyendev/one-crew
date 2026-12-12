@@ -620,6 +620,15 @@ class TestSandboxExchange(unittest.TestCase):
                                        tracking_web.ASSIGN_HTML['vi'], htmllib.escape)
         self.assertLess(part.find('GIAO-A'), part.find('LEAD-GIUA'))
         self.assertLess(part.find('LEAD-GIUA'), part.find('BAO-A'), 'a later row of a call never moves above an earlier row')
+        self.assertLess(part.find('LEAD-GIUA'), part.find('data-call="A"'), 'the resumed call has its own group, at its place')
+
+    def test_gate_masks_a_named_secret_across_a_window_edge(self):
+        writer, task = self.gate_writer(), self.gate_task()
+        value = 'zqa kel ' * 190                                   # made up, words (only its name gives it away), from 2990 past the 4000 edge
+        row = self.gate_record(task, writer, 'w ' * 1490 + 'password: "' + value + '" ' + 'w ' * 2000)
+        whole = self.store.read_blob(row['sha']).decode('utf-8')
+        self.assertNotIn('zqa kel', whole)
+        self.assertIn('password: ', whole)
 
     def test_page_note_says_whole_text_and_what_is_not_shown(self):
         self.run_plain(self.standard_steps())

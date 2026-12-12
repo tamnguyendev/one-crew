@@ -1278,7 +1278,8 @@ ASSIGN_WORDS = {
 
 
 def outcome_lines(done, lang='vi'):
-    """HOITHOAI: whether the lead concluded (why not), and the rows left out; [] for a run going or an older record."""
+    """HOITHOAI: whether the lead concluded (why not), and the rows left out; [] for a run going or an older record. The page shows these
+    lines too (tracking_web.assignment_html, data-k="talk-end")."""
     w, fin = ASSIGN_WORDS[lang], (done or {}).get('finished') or {}
     lines = []
     if 'concluded' in fin:

@@ -2552,7 +2552,7 @@ def _talk_html(talk, w, e, done=None):
         for m in items:
             if m.get('part') in ('use', 'result'): run.append(m); continue
             flush()
-            if 'items' in m: out.append(bubble(m['head'], f'<ol>{render(m["items"])}</ol>') if m['head'] else render(m['items']))
+            if 'items' in m: out.append(bubble(m['head'], f'<ol>{render(m["items"])}</ol>') if m['head'] else f'<li data-call="{e(m["call"])}"><ol>{render(m["items"])}</ol></li>')
             else: out.append(bubble(m))
         flush()
         return ''.join(out)
@@ -2571,10 +2571,11 @@ def _talk_html(talk, w, e, done=None):
                 else f'<div class="chain-message">{e(text)}</div>')
         return f'<li data-talk="{kind}" data-direction="{e(m["direction"])}"><p class="b-muc">{e(" · ".join(meta))}</p>{body}{link(m)}{inner}</li>'
     top, group = [], None
-    for m in talk:                     # one pass in recorded order: the rows of a call nest under its delegation while they follow one another
-        call = m.get('call')
+    for m in talk:                     # one pass in recorded order: a call's rows nest while they follow one another; a call resumed later opens a group
+        call = m.get('call')           # of its own at its place (under no delegation), so no row moves
         if call and group is not None and group['call'] == call: group['items'].append(m); continue
-        group = {'call': call, 'head': m, 'items': []} if call and m['direction'] == 'delegate' else None
+        lead = m['direction'] == 'delegate'
+        group = {'call': call, 'head': m if lead else None, 'items': [] if lead else [m]} if call else None
         top.append(group or m)
     return f'<h4>{e(w["talk"])}</h4><p class="small mut">{e(w["talk_note"])}</p><ol class="run-talk sbx-talk">' + render(top) + '</ol>'
 

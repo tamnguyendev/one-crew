@@ -10,9 +10,11 @@ The masking of the words (TRAODOI) lives here: `masked`, SECRET_MASKS and `clean
 A writer that declares `whole` (HOITHOAI) keeps its whole texts: masked over all (`masked_whole`), stored by sha256 within WHOLE_CAP and a Room.
 """
 import datetime as dt
+import difflib
 import hashlib
 import json
 import math
+import os
 import re
 import unicodedata
 import uuid
@@ -144,19 +146,33 @@ def masked(value):
 
 
 def masked_whole(value):
-    """The whole of `value` masked ('' when it is not text): the shape forms over all of it, then masked() in windows of MASK_WINDOW that
-    carry the masked last CUT characters of the window before (re-masking is idempotent), so a secret of up to CUT characters lies whole in one."""
+    """The whole of `value` masked ('' when it is not text): the shape forms over all of it, then masked() on windows of MASK_WINDOW source
+    characters that start every CUT (each character lies in two, a secret of up to CUT characters whole in one). What any window changed,
+    in source positions, is withheld; the rest is the source as it was."""
     if not isinstance(value, str): return ''
     text = unicodedata.normalize('NFC', value.encode('utf-8', 'replace').decode('utf-8'))
     text = _PREFIXED_KEY.sub('[withheld]', _PEM_BLOCK.sub('[withheld]', text))
-    out, carry, at = [], '', 0
-    while True:
-        take = MASK_WINDOW - len(carry)        # at least CUT fresh characters: every window moves on
-        window, at = masked(carry + text[at:at + take])[0], at + take
-        if at >= len(text): return ''.join(out) + window
-        keep = max(0, len(window) - CUT)
-        out.append(window[:keep])
-        carry = window[keep:]
+    if len(text) <= MASK_WINDOW: return masked(text)[0]
+    spans = []
+    for start in range(0, len(text) - CUT, CUT):
+        window = text[start:start + MASK_WINDOW]
+        out = masked(window)[0]
+        if out == window: continue
+        head = len(os.path.commonprefix([window, out]))
+        tail = len(os.path.commonprefix([window[head:][::-1], out[head:][::-1]]))
+        a, b, at = window[head:len(window) - tail], out[head:len(out) - tail], 0
+        for m in [m for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size >= 8 or not m.size]:
+            if m.a > at: spans.append((start + head + at, start + head + m.a))        # a source stretch the mask did not keep
+            at = max(at, m.a + m.size)
+    out = []
+    for lo, hi in sorted(spans):
+        if out and lo <= out[-1][1] + 8: out[-1] = (out[-1][0], max(out[-1][1], hi))        # spans that touch, or keep under 8 characters between, are one
+        else: out.append((lo, hi))
+    pieces, at = [], 0
+    for lo, hi in out:
+        pieces += [text[at:lo], '[withheld]']
+        at = hi
+    return ''.join(pieces) + text[at:]
 
 
 # ---- the writer's declaration -----------------------------------------------------------------------------------------------------------------
@@ -366,8 +382,9 @@ def record(ledger, task_id, writer, fields, room=None):
     prepared, whole = _prepare(writer, fields, room)
     if whole is not None:
         from ..snapshots import Snapshots
-        Snapshots(ledger.state_root).blob(whole)
+        store = Snapshots(ledger.state_root)
+        fresh = not (store.root / 'blobs' / prepared['sha']).exists()
+        store.blob(whole)
+        if fresh and room is not None: room.left -= len(whole)      # the room counts the bytes stored: a text already there costs nothing
     with ledger.transaction(write=True) as conn:
-        written = write(ledger, conn, task_id, prepared)
-    if written and whole is not None and room is not None: room.left -= len(whole)      # only a row written uses the run's room
-    return prepared if written else None
+        return prepared if write(ledger, conn, task_id, prepared) else None

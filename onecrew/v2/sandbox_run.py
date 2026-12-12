@@ -302,7 +302,7 @@ class Stream:
                 self._call(block.get('id'), data, obj.get('timestamp'))
                 continue
             if block.get('name') in ('Write', 'Edit', 'MultiEdit'): self._write(block.get('id'), block['name'], data)
-            self._step(LEAD, block, None, obj.get('timestamp'), self.lead_model, False)       # HOITHOAI: the lead's own tool call
+            self._step(LEAD, block, None, obj.get('timestamp'), self.lead_model, True)        # HOITHOAI: the lead's own tool call (a step: ROW_CAP)
 
     def _words(self, party, text, model, when, host, capped):
         self.said += 1
@@ -369,7 +369,7 @@ class Stream:
             if not isinstance(block, dict) or block.get('type') != 'tool_result': continue
             tool = block.get('tool_use_id')
             if tool in self.calls: self.answered.add(tool)
-            else: self._step(LEAD, block, None, obj.get('timestamp'), self.lead_model, False)      # HOITHOAI: the result of the lead's own tool call
+            else: self._step(LEAD, block, None, obj.get('timestamp'), self.lead_model, True)       # HOITHOAI: the result of the lead's own tool call
             if tool in self.writes and not block.get('is_error'):
                 rel, before, after = self.writes.pop(tool)
                 self.texts[rel] = after
@@ -420,7 +420,7 @@ class Stream:
         if self.max_usd and isinstance(cost, (int, float)) and cost > self.max_usd: self._stop('usage', f'{cost:.4f} USD, over the ceiling {self.max_usd}')
         # a result after the last close (every started task closed, every helper call answered); no owner message in part A. HOITHOAI: the
         # stream is read on, so the last result decides (a call or a task after it reopens the turn)
-        self.ended = set(self.started) <= self.closed and all(c in self.answered or c in self.closed for c in self.calls)
+        self.ended = set(self.started) <= self.closed and all(c in self.closed or (c in self.answered and not i['background']) for c, i in self.calls.items())  # D12: a background role is pending until it closes
 
     def _tell(self, direction, key, sender, receiver, text, **extra):
         if self.talk is not None: self.talk.say(direction, key, sender, receiver, text, **extra)
