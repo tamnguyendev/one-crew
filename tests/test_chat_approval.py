@@ -373,6 +373,9 @@ class ChatApproval(unittest.TestCase):
                 for form in ('echo x >> "$HOME/.claude/projects/p/memory/x.jsonl"', 'echo x >> /tmp/notes.jsonl', 'echo x >> "$HOME/out/$NAME.log"'):
                     self.assertEqual(self.shell(form)[0], 0, form)
                 self.assertEqual(self.shell('echo x >> "$HOME/notes.jsonl"')[0], 2)        # rev 8: a variable path that could be a transcript is refused
+                for form in ('echo x >> "$HOME/.claude/projects/p/sub/memory/s.jsonl"', 'echo x >> "$HOME/.claude/projects/p/memory/$Y"',     # memory is the folder DIRECTLY under a project,
+                             'echo x >> "$HOME/.claude/projects/p/memory/$Y/s.jsonl"', 'echo x >> "$X/projects/p/memory/s.jsonl"'):            # nothing open after it
+                    self.assertEqual(self.shell(form)[0], 2, form)
 
     def test_a_relative_transcript_write_is_resolved_from_the_hook_cwd_or_a_cd(self):
         """BANDUYET rev 8, I5: every shell command is read; the command need not name `projects`; with or without a plan."""

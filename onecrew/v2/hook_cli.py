@@ -2474,6 +2474,15 @@ def is_transcript(target):
     return False
 
 
+MEMORY_HOME = r'(?:~[\\/]\.claude|\$\{?HOME\}?[\\/]\.claude|\$env:USERPROFILE[\\/]\.claude|%USERPROFILE%[\\/]\.claude|\$\{?CLAUDE_CONFIG_DIR\}?|\$env:CLAUDE_CONFIG_DIR|%CLAUDE_CONFIG_DIR%)'
+
+
+def in_project_memory(raw):
+    """An unresolved write target that plainly lies in the memory folder DIRECTLY under one project of a Claude folder written as the shell writes it
+    (`$HOME/.claude/projects/<name>/memory/<file>`): nothing open (variable, glob) after the Claude folder and no `..` anywhere."""
+    return '..' not in raw and re.fullmatch(MEMORY_HOME + r'[\\/]projects[\\/][^\\/$%`*?\[\]]+[\\/]memory[\\/][^$%`*?\[\]]*', raw.strip(), re.I) is not None
+
+
 def could_be_transcript(raw):
     """A write target the hook cannot resolve (a variable, `$(...)`, a glob, a name after a `cd` it cannot read) that may end up a transcript: it names
     a .js* file, or its last component is itself open (`> $FILE`, `> *`), and the literal folder in front of the first open character is not
@@ -2513,8 +2522,8 @@ def transcript_written(event):
                 raw = re.sub(r'[\'"]', '', raw)            # `s.json''l` is s.jsonl to the shell
                 if re.search(r'[$%`*?\[]', raw) or (here is None and not is_absolute_text(raw)):
                     # a path the hook cannot resolve (a variable, `$(...)`, a glob, a name after a `cd` it cannot read): refused when it could be a .jsonl
-                    # file, unless it plainly lies in a memory folder
-                    if could_be_transcript(raw) and (not re.search(r'[\\/]memory[\\/]', raw, re.I) or '..' in raw): return raw
+                    # file, unless it plainly lies in the memory folder of a project (nothing open after `memory`, no `..`)
+                    if could_be_transcript(raw) and not in_project_memory(raw): return raw
                     continue
                 target = normalize(raw, here or base)
                 if is_transcript(plain_form(target)): return target
