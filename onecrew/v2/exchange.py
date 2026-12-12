@@ -247,7 +247,7 @@ def _spool(session, once):
 
 def _whole(text, room):
     """(body, length, bytes to store or None, extra fields) of a text of a writer that keeps whole texts; `capped` says which cap kept the head only."""
-    if len(text) > WHOLE_CAP: return masked(text)[0], len(text), None, {'capped': 'text'}
+    if len(text) > WHOLE_CAP: return masked_whole(text[:MASK_WINDOW + CUT]), len(text), None, {'capped': 'text'}     # its head: CUT characters masked in full
     body = masked_whole(text)
     if len(body) <= CUT: return body, len(body), None, {}
     data = body.encode('utf-8')
@@ -367,6 +367,7 @@ def record(ledger, task_id, writer, fields, room=None):
     if whole is not None:
         from ..snapshots import Snapshots
         Snapshots(ledger.state_root).blob(whole)
-        if room is not None: room.left -= len(whole)
     with ledger.transaction(write=True) as conn:
-        return prepared if write(ledger, conn, task_id, prepared) else None
+        written = write(ledger, conn, task_id, prepared)
+    if written and whole is not None and room is not None: room.left -= len(whole)      # only a row written uses the run's room
+    return prepared if written else None

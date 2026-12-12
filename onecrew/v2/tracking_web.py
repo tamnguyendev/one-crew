@@ -2570,13 +2570,12 @@ def _talk_html(talk, w, e, done=None):
         body = (f'<details class="deep-d"><summary>{e(text[:160])}… <span class="mut">{e(w["talk_more"])}</span></summary><div class="chain-message">{e(text)}</div></details>' if len(text) > 400
                 else f'<div class="chain-message">{e(text)}</div>')
         return f'<li data-talk="{kind}" data-direction="{e(m["direction"])}"><p class="b-muc">{e(" · ".join(meta))}</p>{body}{link(m)}{inner}</li>'
-    top, groups = [], {}
-    for m in talk:
+    top, group = [], None
+    for m in talk:                     # one pass in recorded order: the rows of a call nest under its delegation while they follow one another
         call = m.get('call')
-        if not call: top.append(m); continue
-        if call not in groups: groups[call] = {'head': None, 'items': []}; top.append(groups[call])
-        if m['direction'] == 'delegate' and groups[call]['head'] is None: groups[call]['head'] = m
-        else: groups[call]['items'].append(m)
+        if call and group is not None and group['call'] == call: group['items'].append(m); continue
+        group = {'call': call, 'head': m, 'items': []} if call and m['direction'] == 'delegate' else None
+        top.append(group or m)
     return f'<h4>{e(w["talk"])}</h4><p class="small mut">{e(w["talk_note"])}</p><ol class="run-talk sbx-talk">' + render(top) + '</ol>'
 
 

@@ -181,11 +181,9 @@ class Talk:
 
     def say(self, direction, key, sender, receiver, text, *, model=None, when=None, spent=None, host=None, capped=False):
         if not isinstance(text, str) or not text.strip(): return
-        if capped:                 # D13: a role's text or a step counts against ROW_CAP; delegations, reports, results and the lead's text never do
-            if self.rows >= ROW_CAP:
-                self.left_out += 1
-                return
-            self.rows += 1
+        if capped and self.rows >= ROW_CAP:      # D13: a role's text or a step written counts against ROW_CAP; delegations, reports, results, the lead's text never do
+            self.left_out += 1
+            return
         hide = self.hide           # every text the lead could have written goes through it, whole: the words, the role's name, the model, the call id
         text, key, model = hide(text), hide(str(key)), hide(model)
         sender, receiver = ({k: hide(v) for k, v in party.items()} for party in (sender, receiver))
@@ -199,7 +197,7 @@ class Talk:
                   'host': {k: hide(v) for k, v in dict({'run': self.run, 'task': self.task_id}, **(host or {})).items()}}
         if type(spent) is int: fields.update(spent=spent, unit=WRITER.token_unit)
         try:
-            exchange.record(self.ledger, self.task_id, WRITER, {k: v for k, v in fields.items() if v is not None}, room=self.room)
+            if exchange.record(self.ledger, self.task_id, WRITER, {k: v for k, v in fields.items() if v is not None}, room=self.room) and capped: self.rows += 1
         except Exception as error:      # refused by the gate, the ledger busy, anything: the words are only shown, the run never depends on them
             self.refused.append(getattr(error, 'code', None) or type(error).__name__)
 
@@ -532,9 +530,12 @@ def run(ledger, name, chosen, *, minutes=None):
     emit('assignment.snapshot', {'run': run_id, 'which': 'start', **start})
     stream = Stream(emit, run_id, start_files, start['roles'], allowed, block.get('max_tokens'), block.get('max_usd'),
                     talk=Talk(ledger, state['task_id'], run_id, getattr(chosen, 'scrub', None)))     # L0: a backend that knows the run's key has scrub(text)
+    # (the interface is pinned, D18/D20: a backend that gives the lead a key of its own, docker, has scrub; one without it gives none, the lead
+    # runs on the machine's own login, and the gate's masks alone apply)
     session = chosen.open(work, {'rules': rules})
     try:
         # HOITHOAI D1: the roles' text reaches the stream only with this variable (a flag would stop a claude that lacks it)
+        began = time.monotonic()
         process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id, 'CLAUDE_CODE_FORWARD_SUBAGENT_TEXT': '1'}, limit_minutes * 60)
         timer = threading.Timer(limit_minutes * 60, lambda: (stream._stop('time', f'{limit_minutes:g} minutes are over'), process.stop()))
         timer.daemon = True
@@ -556,6 +557,8 @@ def run(ledger, name, chosen, *, minutes=None):
                     idle.daemon = True
                     idle.start()
             if idle is not None: idle.cancel()
+            if stream.ending is None and time.monotonic() - began >= limit_minutes * 60 - 1:      # the backend's own deadline closed the stream first
+                stream._stop('time', f'{limit_minutes:g} minutes are over')
             with stream.lock:
                 stream.ending = stream.ending or ('limit' if stream.limit is not None else 'exited')      # D11
             if stream.ending != 'exited': process.stop()

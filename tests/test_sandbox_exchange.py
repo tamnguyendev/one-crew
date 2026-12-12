@@ -20,7 +20,7 @@ from tests import test_phancong as ph
 from tests.test_phancong import FIXTURE, assistant, flat, init, notified, result, said, started, tool_result
 
 VI = re.compile('[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]')
-FAKE_KEY = 'zq7Qw3NOPREFIXkeyV4lue9981kdj'      # a made-up Claude key of the run: no prefix any mask knows
+FAKE_KEY = 'zq7Qw3NOPREFIXkeyV4lue9981kdj'      # a made-up Claude key of the run: no prefix any mask knows (not key-shaped; M1 reads this literal)
 FAKE_PREFIXED = 'sk-' + 'ant-api03-FAKEFAKEFAKEFAKE0000'  # a made-up key a mask knows by its prefix (built here: no key-shaped text in the file)
 FINISHED_KEYS = {'plan', 'run', 'state', 'turn_ended', 'limit', 'last_text', 'cost_usd', 'tokens', 'resolved_models', 'changed', 'removed', 'outside',
                  'applied', 'apply_note', 'at'}       # the keys of `sandbox.finished` on the base
@@ -612,6 +612,14 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertEqual(len(inline), 4)
         self.assertTrue(inline and all(len(c) <= 300 for c in inline), [len(c) for c in inline])
         self.assertIn('data-talk="loi"', part)
+
+    def test_page_keeps_recorded_order_when_a_call_resumes(self):
+        import html as htmllib
+        row = lambda d, call, text: {'direction': d, 'call': call, 'text': text, 'from': {'role': 'lead'}, 'to': {'role': 'lead'}}
+        part = tracking_web._talk_html([row('delegate', 'A', 'GIAO-A'), row('internal', None, 'LEAD-GIUA'), row('return', 'A', 'BAO-A')],
+                                       tracking_web.ASSIGN_HTML['vi'], htmllib.escape)
+        self.assertLess(part.find('GIAO-A'), part.find('LEAD-GIUA'))
+        self.assertLess(part.find('LEAD-GIUA'), part.find('BAO-A'), 'a later row of a call never moves above an earlier row')
 
     def test_page_note_says_whole_text_and_what_is_not_shown(self):
         self.run_plain(self.standard_steps())
