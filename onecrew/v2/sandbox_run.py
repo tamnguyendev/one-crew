@@ -142,7 +142,8 @@ def lead_argv(contract, block):
 # L0: the one writer of this module; the gate checks every record against it. HOITHOAI D13: it keeps whole texts (masked over all, stored by sha256)
 WRITER = exchange.Writer('sandbox_run', vendor='anthropic', token_unit='tokens', whole=True)
 RUN_CAP = 64_000_000            # D13: bytes of whole texts one run may store; past it a row keeps its head and says why
-ROW_CAP = 2000                  # D13: rows of a role's text and of steps one run may write; past it they are counted (left_out), not written
+ROW_CAP = 2000                  # D13/I11: rows of text and of steps one run may write; past it they are counted (left_out), not written. The
+                                # delegations, the reports and the final words (result) are always written
 HANDBACK = '[Subagent hand-back]'
 
 
@@ -181,7 +182,7 @@ class Talk:
 
     def say(self, direction, key, sender, receiver, text, *, model=None, when=None, spent=None, host=None, capped=False):
         if not isinstance(text, str) or not text.strip(): return
-        if capped and self.rows >= ROW_CAP:      # D13: a role's text or a step written counts against ROW_CAP; delegations, reports, results, the lead's text never do
+        if capped and self.rows >= ROW_CAP:      # D13/I11: a text or a step written counts against ROW_CAP; delegations, reports, results never do
             self.left_out += 1
             return
         hide = self.hide           # every text the lead could have written goes through it, whole: the words, the role's name, the model, the call id
@@ -294,7 +295,7 @@ class Stream:
             if self.limit is not None: return
             if not isinstance(block, dict): continue
             if block.get('type') == 'text':                         # HOITHOAI: the lead's words between calls (thinking blocks give no record)
-                self._words(LEAD, block.get('text'), message.get('model') or self.lead_model, obj.get('timestamp'), {}, False)
+                self._words(LEAD, block.get('text'), message.get('model') or self.lead_model, obj.get('timestamp'), {}, True)
             if block.get('type') != 'tool_use' or block.get('id') in self.seen_tools: continue
             self.seen_tools.add(block.get('id'))
             data = block.get('input') or {}

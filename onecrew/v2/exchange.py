@@ -159,7 +159,7 @@ def masked_whole(value):
         out = masked(window)[0]
         if out == window: continue
         # the shared filter gives no positions: the stretches the mask did not keep are found by matching its output (runs of 8 or more kept);
-        # what masked() itself withholds, such as a long token, is withheld here too
+        # what masked() itself withholds, such as a long token, is withheld here too; a wrong match only withholds more, never shows a secret
         head = len(os.path.commonprefix([window, out]))
         tail = len(os.path.commonprefix([window[head:][::-1], out[head:][::-1]]))
         a, b, at = window[head:len(window) - tail], out[head:len(out) - tail], 0
@@ -265,7 +265,8 @@ def _spool(session, once):
 
 def _whole(text, room):
     """(body, length, bytes to store or None, extra fields) of a text of a writer that keeps whole texts; `capped` says which cap kept the head only."""
-    if len(text) > WHOLE_CAP: return masked_whole(text[:MASK_WINDOW + CUT]), len(text), None, {'capped': 'text'}     # its head: CUT characters masked in full
+    if len(text.encode('utf-8', 'replace')) > WHOLE_CAP:          # bytes, before any masking: its head only, CUT characters masked in full
+        return masked_whole(text[:MASK_WINDOW + CUT]), len(text), None, {'capped': 'text'}
     body = masked_whole(text)
     if len(body) <= CUT: return body, len(body), None, {}
     data = body.encode('utf-8')
