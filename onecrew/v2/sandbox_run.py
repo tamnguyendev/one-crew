@@ -273,7 +273,7 @@ class Stream:
 
     def _assistant(self, obj):
         message = obj.get('message') or {}
-        if obj.get('parent_tool_use_id') is not None: return       # a helper's own line: its writes and calls are not the lead's
+        if obj.get('parent_tool_use_id') is not None: return       # a helper's own line: its writes, calls and words are not the lead's (L0: no record)
         if message.get('id'):
             self.lead_tokens[message['id']] = _usage_tokens(message.get('usage'))
             if self.max_tokens and self.tokens() > self.max_tokens:
@@ -281,6 +281,7 @@ class Stream:
                 return
         for block in message.get('content') or []:
             if self.limit is not None: return
+            # only tool_use blocks are read: thinking and the lead's text between calls give no record (L0)
             if not isinstance(block, dict) or block.get('type') != 'tool_use' or block.get('id') in self.seen_tools: continue
             self.seen_tools.add(block.get('id'))
             data = block.get('input') or {}
@@ -316,7 +317,7 @@ class Stream:
         self.writes[tool] = (rel, before, after)
 
     def _user(self, obj):
-        if obj.get('parent_tool_use_id') is not None: return       # a tool result inside a helper
+        if obj.get('parent_tool_use_id') is not None: return       # a tool result inside a helper (L0: no record)
         content = (obj.get('message') or {}).get('content')
         for block in content if isinstance(content, list) else []:
             if not isinstance(block, dict) or block.get('type') != 'tool_result': continue
@@ -535,6 +536,7 @@ def _finish(ledger, name, state, contract, block, run_id, folder, result, manife
             for rel in removed: (Path(ledger.project) / rel).unlink()
             applied = True
     last = stream.last_result or {}
+    # L0 reads nothing here and adds no field: an is_error or api_error_status result line ends as release 40 has it (D5); its words are a send record
     finished_state = 'stopped' if stream.limit else 'done' if stream.ended else 'incomplete'
     if outside and finished_state == 'done': finished_state = 'outside_scope'
     record = {'plan': name, 'run': run_id, 'state': finished_state, 'turn_ended': stream.ended, 'limit': stream.limit,

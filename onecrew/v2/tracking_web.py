@@ -2508,7 +2508,8 @@ def assignment_html(done, lang='vi'):
 
 def _talk_html(talk, w, e):
     """L0: the conversation of a sandbox run, one bubble per message in the order it was recorded: who to whom, when, model; a report with its state
-    and tokens; a long text folds. Every recorded word is HTML-escaped here; the AI's words are not translated."""
+    and tokens; a long text folds. Every recorded word is HTML-escaped here; the AI's words are not translated. Built on the server into the
+    block's html, which the plan page already shows: the page script PAGE is not changed (D3)."""
     def who(party):
         party = party or {}
         return w['talk_lead'] if party.get('role') == 'lead' else w['talk_owner'] if party.get('role') == 'session' else party.get('name') or party.get('id') or ''
