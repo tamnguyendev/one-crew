@@ -118,16 +118,16 @@ class ChatApproval(unittest.TestCase):
         return (f'onecrew --project "{self.root.as_posix()}" --state-root "{self.state.as_posix()}" owner approve {name} '
                 f'--revision {revision} --reference "{words}"')
 
-    def hook(self, verb, tool, tool_input, call='toolu_1'):
-        event = json.dumps({'session_id': SESSION, 'tool_use_id': call, 'cwd': str(self.root), 'tool_name': tool, 'tool_input': tool_input})
+    def hook(self, verb, tool, tool_input, call='toolu_1', cwd=None):
+        event = json.dumps({'session_id': SESSION, 'tool_use_id': call, 'cwd': str(cwd or self.root), 'tool_name': tool, 'tool_input': tool_input})
         stdin = type('In', (), {'buffer': io.BytesIO(event.encode('utf-8'))})()
         out, err = io.StringIO(), io.StringIO()
         with patch.object(sys, 'stdin', stdin), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = hook_cli.main(['hook', verb])
         return code, out.getvalue(), err.getvalue()
 
-    def shell(self, command, tool='Bash', call='toolu_1'):
-        return self.hook('check', tool, {'command': command}, call)
+    def shell(self, command, tool='Bash', call='toolu_1', cwd=None):
+        return self.hook('check', tool, {'command': command}, call, cwd)
 
     def written(self, remind=False):
         """The settings `onecrew init` writes into a file that holds nothing yet."""
@@ -370,8 +370,34 @@ class ChatApproval(unittest.TestCase):
                                    ('Bash', 'echo x >> "$HOME/.claude/projects/p/memory/../s.jsonl"'), ('Bash', 'echo x >> "$HOME/.claude/projects/p/s.json?"')):
                     code, out, err = self.shell(form, tool=tool)
                     self.assertEqual(code, 2, f'{form}: {err}')
-                for form in ('echo x >> "$HOME/.claude/projects/p/memory/x.jsonl"', 'echo x >> "$HOME/notes.jsonl"'):
+                for form in ('echo x >> "$HOME/.claude/projects/p/memory/x.jsonl"', 'echo x >> /tmp/notes.jsonl', 'echo x >> "$HOME/out/$NAME.log"'):
                     self.assertEqual(self.shell(form)[0], 0, form)
+                self.assertEqual(self.shell('echo x >> "$HOME/notes.jsonl"')[0], 2)        # rev 8: a variable path that could be a transcript is refused
+
+    def test_a_relative_transcript_write_is_resolved_from_the_hook_cwd_or_a_cd(self):
+        """BANDUYET rev 8, I5: every shell command is read; the command need not name `projects`; with or without a plan."""
+        (self.root / '.onecrew' / hook_cli.FILE).unlink(missing_ok=True)
+        inside = self.claude / 'projects' / 'p'
+        (inside / 'memory').mkdir(parents=True, exist_ok=True)
+        for mode in (None, 'log'):
+            if mode: self.scratch_plan(mode=mode)
+            with self.subTest(mode=mode):
+                for tool in ('Bash', 'PowerShell'):
+                    for form in ('echo x >> s.jsonl', 'echo x > "s.jsonl"', 'echo x >> ./s.jsonl', 'echo x >> s.json?', 'echo x >> *.jsonl', 'echo x >> $F',
+                                 'echo x >> $(ls)', 'F=s.jsonl; echo x >> "$F"'):
+                        code, out, err = self.shell(form, tool=tool, cwd=inside)                  # cwd inside projects, nothing in the command names it
+                        self.assertEqual(code, 2, f'{tool} {form}: {err}')
+                for form in ('cd ~/.claude/projects/p && echo x >> s.jsonl', f'cd "{inside.as_posix()}" && echo x >> s.jsonl',
+                             f'cd "{inside.as_posix()}"; echo x >> ../p/s.jsonl', f'cd "{(inside / "memory").as_posix()}" && echo x >> ../s.jsonl'):
+                    code, out, err = self.shell(form, cwd=self.root)                                # a cd inside the command, the cwd is elsewhere
+                    self.assertEqual(code, 2, f'{form}: {err}')
+                self.assertEqual(self.shell('cd ~/.claude/projects/p; Add-Content s.jsonl x', tool='PowerShell', cwd=self.root)[0], 2)
+                # memory stays writable; so does anything that cannot be a transcript
+                for form in ('echo x >> memory/x.jsonl', 'echo x >> memory/x.md', 'echo x >> ./memory/notes.jsonl', f'cd "{(inside / "memory").as_posix()}" && echo x >> x.jsonl',
+                             'echo x >> out.txt', 'echo x >> "$HOME/out/$NAME.log"', 'cat s.jsonl | wc -l', 'ls'):
+                    code, out, err = self.shell(form, cwd=inside)
+                    self.assertEqual(code, 0, f'{form}: {err}')
+                self.assertEqual(self.shell('echo x >> s.jsonl', cwd=self.root)[0], 0)            # the same name in an ordinary project is an ordinary file
 
     def test_the_asked_records_are_not_written_from_a_shell(self):
         self.scratch_plan()

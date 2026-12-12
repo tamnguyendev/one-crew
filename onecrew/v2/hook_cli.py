@@ -2474,6 +2474,26 @@ def is_transcript(target):
     return False
 
 
+def could_be_transcript(raw):
+    """A write target the hook cannot resolve (a variable, `$(...)`, a glob, a name after a `cd` it cannot read) that may end up a transcript: it names
+    a .js* file, or its last component is itself open (`> $FILE`, `> *`), and the literal folder in front of the first open character is not
+    plainly elsewhere (an absolute folder that neither holds nor lies inside a projects folder)."""
+    text = raw.strip()
+    ending = re.search(r'\.([^.$%`*?\\/]+)$', text)
+    if ending and not ending.group(1).casefold().startswith('js'): return False         # `$NAME.log` is a log whatever NAME is
+    if not ('.js' in text.casefold() or re.search(r'[$%`*?]', re.split(r'[\\/]', text)[-1])): return False
+    folder = re.split(r'[$%`*?\[]', text)[0].replace('\\', '/').rpartition('/')[0]
+    if not folder or not is_absolute_text(folder) or folder.startswith('~'): return True
+    try:
+        here = os.path.normcase(str(plain_form(normalize(folder, os.getcwd()))))
+        for claude in claude_folders():
+            projects = os.path.normcase(str(plain_form(Path(claude).resolve() / 'projects')))
+            if relative(here, projects) is not None or relative(projects, here) is not None: return True
+    except (OSError, ValueError, RuntimeError):
+        return True
+    return False
+
+
 def transcript_written(event):
     """The session transcript a Write/Edit call or a shell command writes (a path the hook can read), else None. check() asks this whatever the plan:
     chat approval trusts the owner's words in the transcript in a project without a plan or in log mode just the same."""
@@ -2485,15 +2505,16 @@ def transcript_written(event):
             raw = next((data[k] for k in PATH_KEYS if isinstance(data.get(k), str) and data[k]), None)
             target = normalize(raw, base) if raw else None
             return target if target is not None and is_transcript(plain_form(target)) else None
-        # a transcript lives under .../projects/; the quotes and backslashes of `proj''ects` are not part of the name the shell opens
-        if tool in SHELL_TOOLS and isinstance(data.get('command'), str) and 'projects' in re.sub(r'[\'"\\]', '', data['command']).casefold():
+        # EVERY shell command is read, not only one that names `projects`: with the cwd already inside a project folder `echo x >> s.jsonl` names none.
+        # A relative path is resolved from the hook input's cwd (`base`) or from the folder an earlier `cd` of the command reached (`here`).
+        if tool in SHELL_TOOLS and isinstance(data.get('command'), str):
             for raw, here in shell_effects(data['command'], base, tool == 'PowerShell')[0]:
                 if not_a_file(raw, tool == 'PowerShell'): continue
                 raw = re.sub(r'[\'"]', '', raw)            # `s.json''l` is s.jsonl to the shell
-                if re.search(r'[$%`]', raw) or (here is None and not is_absolute_text(raw)):
-                    # a path the hook cannot resolve (a variable, `$(...)`, a name after a `cd` it cannot read): refused when it names a .json* file (a glob
-                    # included) unless it plainly lies in a memory folder
-                    if '.json' in raw.casefold() and (not re.search(r'[\\/]memory[\\/]', raw, re.I) or '..' in raw): return raw
+                if re.search(r'[$%`*?\[]', raw) or (here is None and not is_absolute_text(raw)):
+                    # a path the hook cannot resolve (a variable, `$(...)`, a glob, a name after a `cd` it cannot read): refused when it could be a .jsonl
+                    # file, unless it plainly lies in a memory folder
+                    if could_be_transcript(raw) and (not re.search(r'[\\/]memory[\\/]', raw, re.I) or '..' in raw): return raw
                     continue
                 target = normalize(raw, here or base)
                 if is_transcript(plain_form(target)): return target
