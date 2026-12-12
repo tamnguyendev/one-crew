@@ -373,10 +373,10 @@ class ChatApproval(unittest.TestCase):
                 for form in ('"$HOME/.claude/projects/p/memory/x.jsonl"', '/tmp/notes.jsonl', '"$HOME/out/x.log"','"$HOME/.claude/projects/p/memory/notes[1].jsonl"',
                              '"$HOME/.claude/projects/p/memory/"*.jsonl', f'{p}/memory/note*.jsonl'):
                     self.assertEqual(self.shell(f'echo x >> {form}')[0], 0, form)
-                for form in ('"$HOME/notes.jsonl"', '"$HOME/.claude/projects/p/sub/memory/s.jsonl"', '"$HOME/.claude/projects/p/memory/$Y"',      # memory is the folder DIRECTLY
-                             '"$HOME/.claude/projects/p/memory/$Y/s.jsonl"', '"$X/projects/p/memory/s.jsonl"', f'{p}/note*.jsonl',                   # under a project, nothing
+                for form in ('"$HOME/notes.jsonl"', '"$HOME/.claude/projects/p/sub/memory/s.jsonl"', '"$HOME/.claude/projects/p/memory/$Y"',
+                             '"$HOME/.claude/projects/p/memory/$Y/s.jsonl"', '"$X/projects/p/memory/s.jsonl"', f'{p}/note*.jsonl',
                              '''"$HOME/.claude/projects/p/mem'ory/s.jsonl"''', '"$HOME/.claude/projects/p/memory/s.jsonl"; HOME=~/.claude/projects/q',
-                             f'/tmp/x[y]/../../{p}/s.jsonl', '/tmp/l/s.jsonl; ln -s ~/.claude/projects /tmp/l'):                                                                    # open or spliced after it
+                             f'/tmp/x[y]/../../{p}/s.jsonl', '/tmp/l/s.jsonl; ln -s ~/.claude/projects /tmp/l'):     # memory is the folder DIRECTLY under a project, nothing open after it
                     self.assertEqual(self.shell(f'echo x >> {form}')[0], 2, form)
 
     def test_a_relative_transcript_write_is_resolved_from_the_hook_cwd_or_a_cd(self):
@@ -388,23 +388,23 @@ class ChatApproval(unittest.TestCase):
             with self.subTest(mode=mode):
                 for tool in ('Bash', 'PowerShell'):
                     for form in ('echo x >> s.jsonl', 'echo x >> s.json?', 'echo x >> $F', 'F=s.jsonl; echo x >> "$F"'):
-                        code, out, err = self.shell(form, tool=tool, cwd=inside)                  # cwd inside projects, nothing in the command names it
+                        code, out, err = self.shell(form, tool=tool, cwd=inside)      # cwd inside projects, no `projects` in the command
                         self.assertEqual(code, 2, f'{tool} {form}: {err}')
-                for form in ('s.[j][s][o][n][l]', 's.jso[n]l', 's.{jsonl,x}', 's.json\\l', "$'s.jsonl'", '*.@(jsonl)'):          # a glob, a brace, an escape, `$'..'`: open whatever the ending
+                for form in ('s.[j][s][o][n][l]', 's.jso[n]l', 's.{jsonl,x}', 's.json\\l', "$'s.jsonl'", '*.@(jsonl)'):   # open whatever the ending
                     for cwd, prefix in ((inside, ''), (self.root, f'{inside.as_posix()}/')):
                         code, out, err = self.shell(f'echo x >> {prefix}{form}', cwd=cwd)
                         self.assertEqual(code, 2, f'{prefix}{form}: {err}')
                 for form in ('cd ~/.claude/projects/p && echo x >> s.jsonl', f'cd "{inside.as_posix()}"; echo x >> ../p/s.jsonl',
                              f'cd "{(inside / "memory").as_posix()}" && echo x >> ../s.jsonl'):
-                    code, out, err = self.shell(form, cwd=self.root)                                # a cd inside the command, the cwd is elsewhere
+                    code, out, err = self.shell(form, cwd=self.root)      # a cd inside the command
                     self.assertEqual(code, 2, f'{form}: {err}')
                 # memory stays writable; so does anything that cannot be a transcript
                 for form in ('echo x >> memory/x.jsonl', f'cd "{(inside / "memory").as_posix()}" && echo x >> x.jsonl', 'echo x >> out.txt', 'cat s.jsonl | wc -l',
-                             "python3 - <<'EOF'\nopen(p, 'w')\nEOF"):                          # an interpreter's computed path is left to the plan's own rule
+                             "python3 - <<'EOF'\nopen(p, 'w')\nEOF"):     # an interpreter's computed path: the plan's own rule
                     code, out, err = self.shell(form, cwd=inside)
                     self.assertEqual(code, 0, f'{form}: {err}')
-                self.assertEqual(self.shell('echo x >> note*.jsonl', cwd=inside / 'memory')[0], 0)         # a glob in the memory folder matches inside it
-                self.assertEqual(self.shell('echo x >> s.jsonl', cwd=self.root)[0], 0)            # the same name in an ordinary project is an ordinary file
+                self.assertEqual(self.shell('echo x >> note*.jsonl', cwd=inside / 'memory')[0], 0)    # a glob in memory matches inside it
+                self.assertEqual(self.shell('echo x >> s.jsonl', cwd=self.root)[0], 0)    # an ordinary project: an ordinary file
 
     def test_the_asked_records_are_not_written_from_a_shell(self):
         self.scratch_plan()
