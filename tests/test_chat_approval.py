@@ -397,6 +397,7 @@ class ChatApproval(unittest.TestCase):
                              'echo x >> out.txt', 'echo x >> "$HOME/out/$NAME.log"', 'cat s.jsonl | wc -l', 'ls'):
                     code, out, err = self.shell(form, cwd=inside)
                     self.assertEqual(code, 0, f'{form}: {err}')
+                self.assertEqual(self.shell("python3 - <<'EOF'\nopen(p, 'w')\nEOF", cwd=inside)[0], 0)      # a path interpreter code computes: left to the plan's own rule
                 self.assertEqual(self.shell('echo x >> s.jsonl', cwd=self.root)[0], 0)            # the same name in an ordinary project is an ordinary file
 
     def test_the_asked_records_are_not_written_from_a_shell(self):

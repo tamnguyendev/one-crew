@@ -2509,7 +2509,7 @@ def transcript_written(event):
         # A relative path is resolved from the hook input's cwd (`base`) or from the folder an earlier `cd` of the command reached (`here`).
         if tool in SHELL_TOOLS and isinstance(data.get('command'), str):
             for raw, here in shell_effects(data['command'], base, tool == 'PowerShell')[0]:
-                if not_a_file(raw, tool == 'PowerShell'): continue
+                if raw == CODE_PATH or not_a_file(raw, tool == 'PowerShell'): continue      # a path interpreter code computes is the residual rev 8 names: the plan's own rule judges it
                 raw = re.sub(r'[\'"]', '', raw)            # `s.json''l` is s.jsonl to the shell
                 if re.search(r'[$%`*?\[]', raw) or (here is None and not is_absolute_text(raw)):
                     # a path the hook cannot resolve (a variable, `$(...)`, a glob, a name after a `cd` it cannot read): refused when it could be a .jsonl
