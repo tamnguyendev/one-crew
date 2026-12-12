@@ -14,6 +14,9 @@ exactly one runner call, the start of the lead (docker exec -i): its first stdin
 variable, exports as CLAUDE_CODE_OAUTH_TOKEN of the claude process and unsets, then exec's claude. It never touches a file (no key file
 on the server or in the container), and is never in an argv, a -e/--env, a file name, a log line or an error.
 available() refuses, without calling the server, inside an AI session (AI_SESSION_MARKERS) and when the key is missing.
+LUUKHOA: when TOKEN_VARIABLE is not set, the key comes from a key source (sandbox_key.KeySource: the key stored in Windows Credential
+Manager, else asking the owner in their own window), taken in available() after the configuration is read; a lead result line with
+api_error_status 401 or 403 marks such a key refused, so the next run asks for a new one.
 
 Retries live here, not in the runner: a listed read-only command that fails is sent once more; a write command is never sent twice and
 its failure raises SandboxDockerError.
@@ -37,6 +40,7 @@ import time
 from pathlib import Path, PurePosixPath
 
 from . import sandbox_docker_assets as assets
+from . import sandbox_key
 
 TOKEN_VARIABLE = 'ONECREW_SBX_CLAUDE_TOKEN'
 AI_SESSION_MARKERS = ('CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_ENTRYPOINT', 'ONECREW_ACTOR')
@@ -157,11 +161,15 @@ class _Key:
 class DockerBackend:
     """The `docker` sandbox backend. config: a dict of CONFIG_KEYS, or None to read <LOCALAPPDATA>/OneCrew/CONFIG_NAME; runner: the ssh
     layer (call / start), default SshRunner from the configuration; environ: the mapping the key is taken from (None = os.environ);
-    log: a callable taking one line of text (default: the module's logger)."""
+    log: a callable taking one line of text (default: the module's logger); keys: where a missing key is taken from (LUUKHOA,
+    sandbox_key.KeySource; default: the Credential Manager store for the real environment, none when an environ is given)."""
 
-    def __init__(self, config=None, runner=None, environ=None, log=None):
+    def __init__(self, config=None, runner=None, environ=None, log=None, keys=None):
         self.environ = os.environ if environ is None else environ
         self._key = _Key(self.environ.pop(TOKEN_VARIABLE)) if TOKEN_VARIABLE in self.environ else None   # read once, removed at once
+        self._keys = keys if keys is not None else (sandbox_key.KeySource() if environ is None else None)
+        self._key_source = 'variable' if self._key is not None else None
+        self._marked = False
         if self.environ is not os.environ and TOKEN_VARIABLE in os.environ:
             os.environ.pop(TOKEN_VARIABLE)      # given a copy: the process's own environment must not keep it for the ssh children either
         self._given_config = config
@@ -242,6 +250,20 @@ class DockerBackend:
         line or an error holds the key."""
         if self.holds_key(*texts): raise SandboxDockerError(f'{what} holds the Claude key: refused, nothing sent')
 
+    def key_refused(self, status):
+        """LUUKHOA (D4): the lead's result says Anthropic refused the key (401/403). A key from the key source's store (or just stored) is
+        marked refused once, so the next run asks for a new one; a key from TOKEN_VARIABLE or used once is never marked. True when marked."""
+        if self._marked or self._keys is None or self._key_source not in ('store', 'asked'): return False
+        self._marked = True
+        try:
+            marked = self._keys.mark_refused()
+        except sandbox_key.Refused as error:
+            self.say(f'the Claude key was refused (HTTP {status}) but the mark could not be written: {error}')
+            return False
+        self.say(f'the Claude key was refused (HTTP {status}): '
+                 + ('the next run asks for a new one' if marked else 'the stored key has changed since, not marked'))
+        return bool(marked)
+
     def scrub(self, text):
         text = str(text)
         parts, begin = [], 0
@@ -306,6 +328,13 @@ class DockerBackend:
                     f'(this process has {marker} set)')
         config, reason = self.load_config()
         if reason: return reason
+        if self._key is None and self._spent is None and self._keys is not None:     # LUUKHOA (D2): the store, else asking the owner
+            try:
+                text, self._key_source = self._keys.obtain(self.environ)
+            except sandbox_key.Refused as error:
+                return f'no Claude key: {error}'
+            self._key = _Key(text)
+            self.say(f'the Claude key comes from: {self._key_source}')
         # every configured value reaches an argv (ssh -i, user@host, docker run, the proxy's allow list) or a file name: none may hold the key
         held = [name for name in CONFIG_KEYS if self.holds_key([str(v) for v in config[name]] if isinstance(config[name], list) else str(config[name]))]
         if held: return f'the configuration value(s) {", ".join(held)} hold the Claude key: refused, nothing sent'
@@ -368,6 +397,19 @@ class DockerBackend:
     def error(self, text):
         """A SandboxDockerError whose text never holds the key."""
         return SandboxDockerError(self.scrub(text))
+
+
+def refused_status(line):
+    """LUUKHOA (D4): 401 or 403 when the line is the lead's result record with that api_error_status, else None. Never raises (a line
+    nested too deep is no result)."""
+    if not line.startswith('{') or 'api_error_status' not in line: return None
+    try:
+        record = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(record, dict) or record.get('type') != 'result': return None
+    status = record.get('api_error_status')
+    return status if status in (401, 403) and not isinstance(status, bool) else None
 
 
 def config_problem(config):
@@ -686,7 +728,10 @@ class LeadProcess:
         while True:
             raw = self.proc.stdout.readline()
             if not raw: break
-            yield self.session.backend.scrub(raw.decode('utf-8', 'replace').rstrip('\r\n'))    # the lead knows the key: never passed on
+            text = raw.decode('utf-8', 'replace').rstrip('\r\n')
+            status = refused_status(text)
+            if status: self.session.backend.key_refused(status)     # LUUKHOA (D4)
+            yield self.session.backend.scrub(text)    # the lead knows the key: never passed on
         if self._timer is not None: self._timer.cancel()      # the lead's output ended: its time limit no longer applies
 
     def write(self, text):

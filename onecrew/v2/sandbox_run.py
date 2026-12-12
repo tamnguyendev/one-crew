@@ -539,7 +539,8 @@ def keep_template(ledger, name, answer):
 
 def main(argv=None):
     """`onecrew [--project P] [--state-root S] sandbox run <PLAN> --backend <name> [--minutes M] | report <PLAN> [--run R] [--lang vi|en] |
-    keep-template <PLAN> --answer yes|no`. JSON out; exit 0 done, 1 not done, 2 refused (sandbox_unavailable: on stderr, before the plan is read)."""
+    keep-template <PLAN> --answer yes|no | key show|new|forget`. JSON out; exit 0 done, 1 not done, 2 refused (sandbox_unavailable: on stderr,
+    before the plan is read). `key` (LUUKHOA) is sandbox_key.main: the stored Claude key, no plan and no ledger."""
     import argparse
     import sys
     args = list(sys.argv[1:] if argv is None else argv)
@@ -554,7 +555,11 @@ def main(argv=None):
     sub.choices['report'].add_argument('--run')
     sub.choices['report'].add_argument('--lang', choices=['vi', 'en'], default='vi')
     sub.choices['keep-template'].add_argument('--answer', required=True)
+    sub.add_parser('key').add_argument('action', choices=['show', 'new', 'forget'])      # LUUKHOA (D5): the stored Claude key
     parsed = parser.parse_args(args)
+    if parsed.command == 'key':                                 # the key store only: no plan, no ledger
+        from . import sandbox_key
+        return sandbox_key.main([parsed.action])
     if parsed.command == 'run':
         try:
             chosen = backend(parsed.backend)                    # right after the arguments, before the plan is read
