@@ -238,6 +238,13 @@ class ChatApproval(unittest.TestCase):
                          (SESSION, 'toolu_1', 'P1', 1, hashlib.sha256(WORDS.encode('utf-8')).hexdigest()))
         self.assertEqual(dt.datetime.fromisoformat(record['time']), CLOCK)
 
+    def test_no_ask_when_the_record_cannot_be_written(self):
+        self.propose()
+        self.shell(self.command(), call='toolu_9')                                            # the record is there: a second hook of the same call still asks
+        self.assert_asks(self.shell(self.command(), call='toolu_9'))
+        code, out, err = self.shell(f'onecrew owner approve P1 --revision 1 --reference "{WORDS}" --state-root "{self.base / "none"}"', call='toolu_8')
+        self.assertNotIn('"ask"', out)                                                        # no state root, no record, no ask
+
     def other_forms(self):
         """The single command chained, substituted, inside an interpreter, or without one of its two options."""
         single = self.command()

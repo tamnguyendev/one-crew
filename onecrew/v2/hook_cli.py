@@ -2407,30 +2407,32 @@ def words_sha256(words):
 
 def write_asked_record(event, asked):
     """One file per call (session and tool_use_id), written once whichever hook comes first, in the state root the verb of that command will open.
-    Never raises and never creates a state root: without the record the verb refuses."""
+    Never raises and never creates a state root: without the record the verb refuses. True when the record of this call is there."""
     try:
         base = event.get('cwd') if isinstance(event.get('cwd'), str) and event.get('cwd') else os.getcwd()
         project = normalize(asked['project'], base) if asked['project'] else Path(base).resolve()
         explicit = normalize(asked['state_root'], base) if asked['state_root'] else None
         state = Path(where.state_root_for(project, explicit) or where.default_state_root()).resolve()
-        if not state.is_dir(): return
+        if not state.is_dir(): return False
         (state / ASKED).mkdir(exist_ok=True)
         session, call = str(event.get('session_id') or ''), str(event.get('tool_use_id') or uuid.uuid4().hex)
         name = hashlib.sha256(f'{session}\0{call}'.encode('utf-8', errors='surrogatepass')).hexdigest()[:32] + '.json'
         with open(state / ASKED / name, 'x', encoding='utf-8') as handle:
             json.dump({'session_id': session, 'tool_use_id': call, 'plan': asked['plan'], 'revision': asked['revision'],
                        'words_sha256': words_sha256(asked['words']), 'time': now()}, handle)
+        return True
+    except FileExistsError:                            # the other hook of this call came first
+        return True
     except (OSError, ValueError, RuntimeError):
-        pass
+        return False
 
 
 def ask_owner_approve(event):
-    """True when the call is the single command of chat approval: the record is written and the answer "ask" is printed."""
+    """True when the call is the single command of chat approval: the record is written and the answer "ask" is printed. No record, no ask."""
     tool, data = event.get('tool_name'), event.get('tool_input')
     if tool not in SHELL_TOOLS or not isinstance(data, dict) or not isinstance(data.get('command'), str): return False
     asked = approve_command(data['command'], tool == 'PowerShell')
-    if asked is None: return False
-    write_asked_record(event, asked)
+    if asked is None or not write_asked_record(event, asked): return False
     reason = (f'OneCrew: duyệt {asked["plan"]} bản {asked["revision"]} (approve revision {asked["revision"]}) với lời: «{asked["words"][:500]}». '
               'Bấm Allow chỉ khi đó đúng là lời bạn vừa gõ (allow only if you just typed these words).')
     if asked['program'].casefold() not in APPROVE_PROGRAMS: reason += f' Chương trình (program): {asked["program"]}'
