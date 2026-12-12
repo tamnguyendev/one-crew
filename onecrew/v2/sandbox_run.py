@@ -8,8 +8,8 @@ The run copies the project's tracked files into a folder under the state root, p
 the lead's stream-json from outside the sandbox (D5): every write to a lead file is an assignment.changed event, every helper call an
 assignment.call and, exactly once, an assignment.call_done (status, report LENGTH, usage; never the report text, D19). The run holds the time,
 usage and model limits itself (D6: it stops the lead), ends a turn by the three-condition rule (every task_started has its task_notification, a
-result follows the last close, no owner message is pending), records the start and end role sets, and keeps CLAUDE.local.md, doi-vai.md and
-untracked role files out of the diff it brings back.
+result follows the last close, no owner message is pending) applied to the LAST result, as it reads to the end of the lead (SUALOI),
+records the start and end role sets, and keeps CLAUDE.local.md, doi-vai.md and untracked role files out of the diff it brings back.
 """
 import difflib
 import hashlib
@@ -30,7 +30,7 @@ from . import assignment, authority, plan as plans
 LEAD_ARGV = ('claude', '-p')
 ALIASES = ('opus', 'sonnet', 'haiku')
 MAX_TEXT = 4000                 # the lead's last text kept in the ledger
-TAIL_WAIT = 30                  # seconds the run waits for the lead to exit after its turn ended
+TAIL_WAIT = 30                  # seconds of silence after a result that ended the turn before the run stops the lead (and the wait for it to exit)
 
 
 # ---- the pinned interface (D18, D20) ----------------------------------------------------------------------------------------------------
@@ -189,6 +189,7 @@ class Stream:
         with self.lock:
             if self.limit is not None: return                      # nothing after a stop is recorded
             kind = obj.get('type')
+            if self._new_turn(obj): self.ended = False             # SUALOI: the lead went on after a result; only a later result ends it
             if kind == 'system' and obj.get('subtype') == 'init': self.root = obj.get('cwd') or self.root
             elif kind == 'assistant': self._assistant(obj)
             elif kind == 'user': self._user(obj)
@@ -197,6 +198,12 @@ class Stream:
                 self.started.setdefault(self._key(obj), {'description': obj.get('description'), 'subagent_type': obj.get('subagent_type')})
             elif kind == 'system' and obj.get('subtype') == 'task_notification': self._notification(obj)
             elif kind == 'result': self._result(obj)
+
+    @staticmethod
+    def _new_turn(obj):
+        """A line that opens or goes on with a lead turn: its init, a line of the lead itself, a helper that starts."""
+        if obj.get('type') == 'assistant': return obj.get('parent_tool_use_id') is None
+        return obj.get('type') == 'system' and obj.get('subtype') in ('init', 'task_started')
 
     def _assistant(self, obj):
         message = obj.get('message') or {}
@@ -281,8 +288,9 @@ class Stream:
         self.last_result = obj
         cost = obj.get('total_cost_usd')
         if self.max_usd and isinstance(cost, (int, float)) and cost > self.max_usd: self._stop('usage', f'{cost:.4f} USD, over the ceiling {self.max_usd}')
-        # a result after the last close (every started task closed, every helper call answered); no owner message in part A
-        if set(self.started) <= self.closed and all(c in self.answered or c in self.closed for c in self.calls): self.ended = True
+        # a result after the last close (every started task closed, every helper call answered); no owner message in part A. Worked out again at
+        # every result (SUALOI): `claude -p` holds a turn's result back while a helper runs, so the last result, not the first, says how the run ended
+        self.ended = set(self.started) <= self.closed and all(c in self.answered or c in self.closed for c in self.calls)
 
     def close_open_calls(self):
         """Every call without its call_done gets one (status no_report), so each call has exactly one."""
@@ -381,15 +389,26 @@ def run(ledger, name, chosen, *, minutes=None):
         timer = threading.Timer(limit_minutes * 60, lambda: (stream._stop('time', f'{limit_minutes:g} minutes are over'), process.stop()))
         timer.daemon = True
         timer.start()
+        quiet = None
         try:
+            # SUALOI: read to the end of the lead's output. `claude -p` holds a turn's result back while a helper runs and prints it just before
+            # the lead's next turn, so a result that closes every helper is not the end. Only a lead that stays silent for TAIL_WAIT after such a
+            # result is stopped (the run still counts as done); one that keeps printing is stopped by the time limit.
             for line in process.lines():
+                if quiet is not None: quiet.cancel()
+                quiet = None
                 stream.feed(line)                                    # a line read after the timer's stop is not recorded
-                if stream.limit is not None or stream.ended: break
+                if stream.limit is not None: break
+                if stream.ended:
+                    quiet = threading.Timer(TAIL_WAIT, process.stop)
+                    quiet.daemon = True
+                    quiet.start()
             if stream.limit is not None: process.stop()
             elif process.wait(TAIL_WAIT) is None: process.stop()
             process.wait(TAIL_WAIT)
         finally:
             timer.cancel()
+            if quiet is not None: quiet.cancel()
         stream.close_open_calls()
         session.fetch(result)
     finally:

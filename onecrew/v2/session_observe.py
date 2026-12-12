@@ -333,17 +333,36 @@ def _party(role, ident=None, name=None):
 
 # The two tags the app opens a prompt with when it delivers a message: a background task's notification and another session's message. A prompt
 # that OPENS with one of them is an exchange, never owner words. Every other prompt, one that opens with <system-reminder> included, stays the
-# owner's words (owner_prompt). This is a deliberate choice: only a prompt that opens with exactly the app's wrapper becomes an exchange, so
-# words typed in the session are never taken from the owner because they quote one further down.
+# owner's words (owner_prompt), but the forms SUALOI adds below. This is a deliberate choice: only a prompt that opens with exactly the app's
+# wrapper becomes an exchange, so words typed in the session are never taken from the owner because they quote one further down.
 _APP_TAGS = ('task-notification', 'cross-session-message')
 _OPENING_TAG = re.compile('[' + chr(0xFEFF) + r' \t\r\n]*<([\w-]+)(?=[\s/>]|$)')      # only a byte-order mark and blank space may stand before the tag
 
 
+# SUALOI: the other messages the app or another agent delivers, as seen in real sessions (D2: only these forms; any other opening stays the
+# owner's). After any number of the app's <system-reminder> blocks (they hold the notes of a started session) comes ONE of: an app event or a
+# teammate's message as one whole block with nothing after it, an app notice "[Cross-session ...", or the first message of a session that another
+# session started. Words typed after a reminder or after an event, and words that quote these marks further down, stay the owner's.
+_APP_EVENTS = ('side-sessions-event', 'ci-monitor-event', 'agent-message')
+_APP_HEADS = ('[Cross-session ', 'Background (from the session that started this one):', 'Task (from the session that started this one):')
+_BLANK = chr(0xFEFF) + ' \t\r\n'
+_REMINDER = re.compile(r'<system-reminder>.*?</system-reminder>', re.S)
+_EVENT = re.compile(r'<(' + '|'.join(_APP_EVENTS) + r')(?=[\s>])[^>]*>.*?</\1>', re.S)       # one whole block, to its first closing tag
+
+
 def _app_message(prompt):
-    """(tag, the prompt from the tag on) when the prompt opens with one of _APP_TAGS; None for every other prompt."""
+    """(kind, the text to record) when the prompt is a message the app or another agent delivers; None for every other prompt. kind is an
+    _APP_TAGS tag (the prompt from it on), an _APP_EVENTS tag (the whole prompt, reminders and all; an agent-message from its tag on) or 'app'
+    for an _APP_HEADS opening (from it on)."""
     if not isinstance(prompt, str): return None
     found = _OPENING_TAG.match(prompt)
-    return (found.group(1), prompt[found.start(1) - 1:]) if found and found.group(1) in _APP_TAGS else None
+    if found and found.group(1) in _APP_TAGS: return found.group(1), prompt[found.start(1) - 1:]
+    rest = prompt.lstrip(_BLANK)
+    while (block := _REMINDER.match(rest)) is not None: rest = rest[block.end():].lstrip(_BLANK)
+    if rest.startswith(_APP_HEADS): return 'app', rest
+    event = _EVENT.match(rest)
+    if event is None or rest[event.end():].strip(_BLANK): return None       # no app event, or words typed after it: the owner's
+    return event.group(1), rest if event.group(1) == 'agent-message' else prompt
 
 
 def _tagged(text, tag):
@@ -398,6 +417,11 @@ def _exchange_found(event):
     message = _app_message(event.get('prompt')) if name == 'UserPromptSubmit' else None
     if not message: return None
     wrapper, head = message
+    if wrapper == 'agent-message':                              # a teammate in the same session
+        sender = re.match(r'<agent-message\s[^>]*?\bfrom="([^"]*)"', head)
+        return 'receive', _party('subagent', sender.group(1) if sender else None), _party('lead'), [], head, None
+    if wrapper == 'app' or wrapper in _APP_EVENTS:              # the app: a started session's notes or brief, an event, a notice
+        return 'receive', _party('session'), _party('lead'), [], head, None
     if wrapper == 'cross-session-message':
         opening = _CROSS_SESSION.match(head)
         sender = dict(re.findall(r'([\w-]+)="([^"]*)"', opening.group(1))) if opening else {}
