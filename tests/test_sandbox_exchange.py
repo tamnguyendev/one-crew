@@ -1,11 +1,7 @@
-"""L0: what the lead of a sandbox run and its roles tell each other is recorded through the shared exchange gate (onecrew/v2/exchange.py,
-writer `sandbox_run`) and shown in the Phân công block of the plan page ("Trao đổi công việc", one bubble per message).
+"""L0: what a sandbox run's lead and roles tell each other, through the exchange gate (writer `sandbox_run`), shown in the Phân công block.
 
-Kinds of case: A = new behaviour, fails BY ASSERTION on the base aa1669b (it asks the ledger or the page for what only the new code writes, never
-through a name only the new code has: getattr with a default, then an assertion); C = control, passes on the base and must keep passing.
-
-Fixture, fake backend and fake lead: tests/test_phancong.py (its helpers are borrowed by name, its cases are not run again). No provider, no docker, no
-ssh, no real claude: the lead is a Python process that prints stream-json lines; the "Claude key" of the run is a made-up text.
+A = new behaviour, fails BY ASSERTION on the base aa1669b (getattr with a default, then an assertion); C = control, passes on base and candidate.
+Fixture, fake backend and fake lead from tests/test_phancong.py. No provider, docker, ssh or real claude; the run's key is made up.
 """
 import json
 import re
@@ -20,8 +16,9 @@ from tests import test_phancong as ph
 from tests.test_phancong import FIXTURE, assistant, flat, init, notified, result, said, started, tool_result
 
 VI = re.compile('[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]')
-FAKE_KEY = 'zq7Qw3NOPREFIXkeyV4lue9981kdj'      # a made-up Claude key of the run: no prefix any mask knows (not key-shaped; M1 reads this literal)
-FAKE_PREFIXED = 'sk-' + 'ant-api03-FAKEFAKEFAKEFAKE0000'  # a made-up key a mask knows by its prefix (built here: no key-shaped text in the file)
+FAKE_KEY = 'zq7Qw3NOPREFIXkeyV4lue9981kdj'      # a made-up key of the run, not key-shaped (M1 reads this literal)
+built = ''.join                  # made-up secrets are joined at run time
+FAKE_PREFIXED = built(['sk-', 'ant-api03-FAKEFAKEFAKEFAKE0000'])  # a made-up key a mask knows by its prefix
 FINISHED_KEYS = {'plan', 'run', 'state', 'turn_ended', 'limit', 'last_text', 'cost_usd', 'tokens', 'resolved_models', 'changed', 'removed', 'outside',
                  'applied', 'apply_note', 'at'}       # the keys of `sandbox.finished` on the base
 
@@ -64,7 +61,7 @@ class TestSandboxExchange(unittest.TestCase):
         locals()[_name] = getattr(ph.TestPhanCong, _name)
     del _name
 
-    # ---- helpers ---------------------------------------------------------------------------------------------------------------------
+    # ---- helpers
     def task_id(self, name='P1'):
         with self.ledger.transaction() as conn:
             return plans.derive(self.ledger, conn, name)['task_id']
@@ -86,15 +83,14 @@ class TestSandboxExchange(unittest.TestCase):
         return self.drive(steps, backend=backend)
 
     def standard_steps(self):
-        """One foreground call, one background call, two result lines (the first ends a turn while the background call runs): delegate, return,
-        delegate, send, return, send."""
+        """One foreground call, one background call, two result lines: delegate, return, delegate, send, return, send."""
         return flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', 'Hãy chạy bộ test và báo kết quả.', model='claude-haiku-5-5'),
                     started('c1', 'tester', 'chạy test'), notified(2, 'c1', 'BÁO CÁO TEST: 12 đạt', tokens=321), hand_back(3, 'c1', 'BÁO CÁO TEST: 12 đạt', tokens=321),
                     lead_call(4, 'b1', 'front-end', 'sửa trang', 'Sửa trang đăng nhập.', model='claude-sonnet-5-5', background=True),
                     started('b1', 'front-end', 'sửa trang'), tool_result(5, 'b1', 'Async agent launched successfully.'), result('chờ trợ lý nền', 0.01),
                     {'sleep': 0.3}, notified(6, 'b1', 'TRANG ĐÃ SỬA XONG', tokens=654), result('Đã xong cả hai việc, bạn xem lại nhé.', 0.05))
 
-    # ---- A: the writer and the three kinds -------------------------------------------------------------------------------------------
+    # ---- A: the writer and the three kinds
     def test_writer_is_declared_sandbox_run_anthropic_with_token_unit(self):
         sandbox = self.sandbox()
         writer = getattr(sandbox, 'WRITER', None)
@@ -158,7 +154,7 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertEqual(sends[0]['host']['is_error'], 'false')
         self.assertEqual(done['last_text'], 'Lời cuối của lead cho chủ.')
 
-    # ---- HOITHOAI: every word of the lead, a role's text and steps; never thinking -------------------------------------------------------
+    # ---- HOITHOAI: every word of the lead, a role's text and steps; never thinking
     def role_lines(self, extra=()):
         """c1 (tester): its text, a Bash call and its result (with a prefixed key), an inner Agent call whose own line has no row, its report."""
         inner = {'emit': {'type': 'user', 'parent_tool_use_id': 'c1', 'message': {'role': 'user', 'content': [
@@ -207,7 +203,7 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertEqual([r[:4] for r in self.internal()], [('lead', None, 'use', 'Read'), ('lead', None, 'result', 'Read')])
         self.assertEqual(self.internal()[1][4], 'NỘI-DUNG-A-6610')
 
-    # ---- A: secrets and the cut ----------------------------------------------------------------------------------------------------------
+    # ---- A: secrets and the cut
     def test_prefixed_key_is_masked_by_the_gate_in_all_three_kinds(self):
         steps = flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', f'Dùng khóa {FAKE_PREFIXED} để gọi.'), started('c1', 'tester', 'chạy test'),
                      hand_back(2, 'c1', f'Tôi thấy khóa {FAKE_PREFIXED} trong tệp.'), result(f'Đã lộ {FAKE_PREFIXED}', 0.01))
@@ -242,7 +238,19 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertNotIn(FAKE_KEY, json.dumps(self.talk(), ensure_ascii=False))
         self.assertEqual(json.dumps(self.talk(), ensure_ascii=False).count('<key>'), 3)
 
-    # ---- A: the ledger -------------------------------------------------------------------------------------------------------------------
+    def test_a_backend_that_gives_a_key_it_cannot_scrub_lets_no_text_through(self):
+        steps = flat(init(), lead_call(1, 'c1', 'tester', 'chạy test', f'Khóa là {FAKE_KEY}.'), started('c1', 'tester', 'chạy test'),
+                     hand_back(2, 'c1', f'thấy {FAKE_KEY}'), result(f'xong {FAKE_KEY}', 0.01))
+
+        class Keyed(ph.FakeBackend):
+            def take_key(self): return FAKE_KEY
+        self.sandbox()
+        self.approve_row()
+        self.drive(steps, backend=Keyed())
+        self.assertNotIn(FAKE_KEY, json.dumps(self.talk(), ensure_ascii=False))
+        self.assertEqual({r['text'] for r in self.talk()} - {'[withheld]'}, set(), 'no text of it is shown')
+
+    # ---- A: the ledger
     def test_records_carry_the_plan_task_id_and_pass_the_gate_check(self):
         self.run_plain(self.standard_steps())
         task = self.task_id()
@@ -263,7 +271,7 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertIn(('return', 'READY'), text)
         self.assertTrue(any(d == 'send' and 'PONG' in t for d, t in text))
 
-    # ---- A: the page -----------------------------------------------------------------------------------------------------------------------
+    # ---- A: the page
     def test_job_payload_lists_delegate_return_send_in_order(self):
         self.run_plain(self.standard_steps())
         talk = self.block().get('talk') or []
@@ -318,7 +326,7 @@ class TestSandboxExchange(unittest.TestCase):
         for text in ('Trao đổi công việc', 'Điều phối', 'Bạn'): self.assertNotIn(text, english)
         self.assertIn('Hãy chạy bộ test và báo kết quả.', english, "the AI's words are not translated")
 
-    # ---- A and C: the error result -----------------------------------------------------------------------------------------------------------
+    # ---- A and C: the error result
     def test_error_result_line_is_recorded_as_sent_text_with_its_own_fields_and_never_marked_ok(self):
         self.run_plain(flat(init(), error_result()))
         sends = [r for r in self.talk() if r['direction'] == 'send']
@@ -403,7 +411,7 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertIn('<h3>Phân công</h3>', html)
         self.assertIn('d.assignment.html', tracking_web.PAGE, 'the plan page shows the block')
 
-    # ---- HOITHOAI rev 6: STREAM (the lead's run to its exit, every word and step) ----------------------------------------------------------
+    # ---- HOITHOAI rev 6: STREAM (the lead's run to its exit, every word and step)
     def finished(self):
         return (self.of('sandbox.finished') or [{}])[-1]
 
@@ -450,6 +458,29 @@ class TestSandboxExchange(unittest.TestCase):
         done, _ = self.drive(flat(init(), result('đắt', 2.5), *[said(i, 'còn') for i in range(3)], {'sleep': 5}), 'P2')
         self.assertEqual((done['state'], done['limit']['limit']), ('stopped', 'usage'))
 
+    def test_stream_closed_past_the_time_cap_ends_as_limit_though_the_timer_is_late(self):
+        sandbox = self.sandbox()
+        real = sandbox.threading.Timer
+        self.approve_row('P1')
+
+        class Late(real):                                                              # the cap's timer (under a second here) never fires
+            def start(self):
+                if self.interval >= 1: super().start()
+        with patch.object(sandbox.threading, 'Timer', Late):
+            done, _ = self.drive(flat(init(), result('kết luận', 0.01), {'sleep': 1.2}), 'P1', minutes=0.01)
+        self.assertEqual((self.finished().get('ending'), done['limit'] and done['limit']['limit']), ('limit', 'time'))
+
+    def test_a_lead_that_closes_its_stream_but_runs_on_is_waited_for_until_the_cap(self):
+        lines = ph.FakeProcess.lines
+
+        def two(process):                                                              # the stream ends after two lines; the lead sleeps on
+            yield from (line for _, line in zip(range(2), lines(process)))
+        self.sandbox()
+        self.approve_row('P1')
+        with patch.object(ph.FakeProcess, 'lines', two):
+            self.drive(flat(init(), said(1, 'bắt đầu'), {'sleep': 3}, result('không tới', 0.5)), 'P1', minutes=0.02)
+        self.assertEqual(self.finished().get('ending'), 'limit', 'not taken for an exit')
+
     def test_lead_that_exits_after_its_conclusion_is_concluded(self):
         self.run_plain(self.two_turns())
         self.assertEqual((self.finished().get('ending'), self.finished().get('concluded')), ('exited', True))
@@ -486,9 +517,9 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertEqual(self.finished().get('left_out'), 2)
         self.assertIn('2 dòng bước và chữ của vai không ghi', self.block()['html'])
 
-    # ---- HOITHOAI rev 6: GATE (whole texts) ------------------------------------------------------------------------------------------------
-    PASSWORD = 'password: ' + 'Hunter2' + 'Secret77'            # made-up secrets, built at run time
-    PEM = '-----BEGIN ' + 'RSA ' + 'PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYL\n-----END ' + 'RSA ' + 'PRIVATE KEY-----'
+    # ---- HOITHOAI rev 6: GATE (whole texts)
+    PASSWORD = built(['password: ', 'Hunter2', 'Secret77'])
+    PEM = built(['-----BEGIN ', 'RSA ', 'PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYL\n-----END ', 'RSA ', 'PRIVATE KEY-----'])
 
     def gate_writer(self, whole=True):
         try:
@@ -562,7 +593,7 @@ class TestSandboxExchange(unittest.TestCase):
         row = self.gate_record(task, writer, 'gamma ' * 500, room)
         self.assertEqual((row.get('capped'), room.left), (None, 5000 - 3000), 'a text that fits is stored and uses the room')
 
-    # ---- HOITHOAI rev 6: PAGE (grouped conversation, the door, the outcome) -----------------------------------------------------------------
+    # ---- HOITHOAI rev 6: PAGE (grouped conversation, the door, the outcome)
 
     def role_steps(self):
         """A role that speaks, runs two tools, reports."""
@@ -630,7 +661,7 @@ class TestSandboxExchange(unittest.TestCase):
 
     def test_gate_masks_a_named_secret_across_a_window_edge(self):
         writer, task = self.gate_writer(), self.gate_task()
-        value = 'zqa kel ' * 190                                   # made up, words (only its name gives it away), from 2990 past the 4000 edge
+        value = 'zqa kel ' * 190                                   # made-up words, only its name gives it away
         row = self.gate_record(task, writer, 'w ' * 1490 + 'password: "' + value + '" ' + 'w ' * 2000)
         whole = self.store.read_blob(row['sha']).decode('utf-8')
         self.assertNotIn('zqa kel', whole)
@@ -644,13 +675,34 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertEqual(whole.count('A'), 4100, 'only the secret is withheld, not the text round it')
 
     def test_gate_masks_secrets_that_straddle_a_window_start(self):
-        key = 'api_key=' + 'Rk7' + 'Wm2Pq9Lx' * 4                                # made up, built at run time
-        named = ('mật khẩu: ' + 'Hunter2Secret77', 'mysql -p' + 'Hunter2Secret77')                  # masked as the window starts on their name
-        for secret, piece in ((self.PASSWORD, 'Secret77'), (key, 'Wm2Pq9Lx'), (FAKE_PREFIXED, 'FAKEFAKE'), *((n, 'Secret77') for n in named)):
+        key = built(['api_key=', 'Rk7', 'Wm2Pq9Lx' * 4])
+        named = (built(['mật khẩu: ', 'Hunter2Secret77']), built(['mysql -p', 'Hunter2Secret77']))      # masked as the window starts on their name
+        for secret, piece in ((self.PASSWORD, 'Secret77'), (key, 'Wm2Pq9Lx'), (FAKE_PREFIXED, 'FAKEFAKE'), *((n, 'Secret77') for n in named),
+                              (built(['password: withheld', 'ZZ']), 'withheld[')):         # a value that reads like the mark itself
             for edge in (2000, 4000):
                 for back in range(len(secret) + 2):                                  # every place the window start can cut it
                     text = ('lorem ipsum ' * 400)[:edge - back - 1] + ' ' + secret + ' ' + 'lorem ipsum ' * 400
                     self.assertNotIn(piece, exchange.masked_whole(text), (secret[:8], edge, back))
+
+    def test_finding_what_a_window_withholds_is_quick_with_many_secrets(self):
+        window = (self.PASSWORD + ' ' + 'ab' * 30 + '\n') * 46                         # 4000 characters, 46 secrets, a repeated fill
+        began = time.monotonic()
+        spans = getattr(exchange, '_changed', lambda w: [])(window[:4000])
+        self.assertLess(time.monotonic() - began, 0.5)
+        self.assertEqual(len(spans), 46)
+
+    def test_windows_withhold_what_the_masker_withholds_on_the_whole_text(self):
+        def held(spans): return {i for lo, hi in spans for i in range(lo, hi)}
+        value = built(['Hunter2', 'Secret77'])
+        secrets = (self.PASSWORD, built(['mật khẩu: ', value]), built(['api_key=Rk7', 'Wm2Pq9Lx' * 4]), built(['password: ', value, 'A' * 2100]))
+        for fill in ('lorem ipsum ', 'abcde'):
+            for secret in secrets:
+                for back in (-1, 0, 1, 12):                                           # the secret's name at, just past and before a window start
+                    text = (fill * 900)[:2000 + back] + ' ' + secret + ' ' + (fill * 900)[:2300]
+                    with patch.object(exchange, 'MASK_WINDOW', 10 ** 9): oracle = held(exchange._changed(text))     # the whole text in true context
+                    windows = held(getattr(exchange, '_spans', lambda t: [])(text))
+                    self.assertFalse(oracle - windows, (fill, secret[:10], back))
+                    self.assertLessEqual(len(windows - oracle), 12, (fill, secret[:10], back, 'a few characters more at most'))
 
     def test_page_note_says_whole_text_and_what_is_not_shown(self):
         self.run_plain(self.standard_steps())

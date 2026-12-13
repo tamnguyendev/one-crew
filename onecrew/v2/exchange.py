@@ -10,7 +10,6 @@ The masking of the words (TRAODOI) lives here: `masked`, SECRET_MASKS and `clean
 A writer that declares `whole` (HOITHOAI) keeps its whole texts: masked over all (`masked_whole`), stored by sha256 within WHOLE_CAP and a Room.
 """
 import datetime as dt
-import difflib
 import hashlib
 import json
 import math
@@ -25,7 +24,7 @@ KIND = 'hook.exchange'
 CUT = 2000
 # Only this much of a text is masked: the shared filters take quadratic time on a long run without spaces, and the hook has 10 seconds.
 MASK_WINDOW = 2 * CUT
-WHOLE_CAP = 2_000_000       # bytes of a whole masked text (UTF-8) a writer may store: the store's file cap (snapshots.MAX_FILE)
+WHOLE_CAP = 2_000_000       # bytes of a whole masked text a writer may store (snapshots.MAX_FILE)
 DIRECTIONS = ('delegate', 'return', 'send', 'receive', 'internal')
 ROLES = ('lead', 'subagent', 'session', 'new_session', 'worker')
 IDENTITIES = ('declared', 'observed')
@@ -146,18 +145,41 @@ def masked(value):
 
 
 def _changed(window):
-    """The stretches of `window` (positions in it) that masked() did not keep."""
+    """The stretches of `window` (positions in it) that masked() replaced by [withheld]."""
     out = masked(window)[0]
     if out == window: return []
-    # the shared filter gives no positions: the stretches the mask did not keep are found by matching its output (runs of 8 or more kept);
-    # what masked() itself withholds, such as a long token, is withheld here too; a wrong match only withholds more, never shows a secret
+    # the shared filter gives no positions: its kept pieces are found in the window in order (one linear scan), one stretch at each
+    # [withheld], so what is shown is exactly what masked() shows; when they do not fit, all it changed is withheld
+    kept, spans = out.split('[withheld]'), []
+    at = len(kept[0]) if window.startswith(kept[0]) else -1
+    for i, piece in enumerate(kept[1:], 1):
+        end = (len(window) - len(piece) if i == len(kept) - 1 else window.find(piece, at + 1)) if at >= 0 else -1
+        if end < at + 1 or not window.startswith(piece, end):
+            at = -1
+            break
+        if window[at:end] != '[withheld]': spans.append((at, end))        # one the shapes put stays as it is
+        at = end + len(piece)
+    if at == len(window): return spans
     head = len(os.path.commonprefix([window, out]))
-    tail = len(os.path.commonprefix([window[head:][::-1], out[head:][::-1]]))
-    a, b, at, spans = window[head:len(window) - tail], out[head:len(out) - tail], 0, []
-    for m in [m for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size >= 8 or not m.size]:
-        if m.a > at: spans.append((head + at, head + m.a))        # a source stretch the mask did not keep
-        at = max(at, m.a + m.size)
-    return spans
+    return [(head, len(window) - len(os.path.commonprefix([window[head:][::-1], out[head:][::-1]])))]
+
+
+def _spans(text):
+    """The stretches of `text` (source positions, merged) that its windows withhold."""
+    spans = []
+    for start in range(0, len(text) - CUT, CUT):
+        window = text[start:start + MASK_WINDOW]
+        if start and '\n' not in text[start - 1:start + 1]:
+            # mid-line: read after a neutral 'x '; its last 2 characters as they are
+            found = [(max(0, lo - 2), hi - 2) for lo, hi in _changed('x ' + window[:MASK_WINDOW - 2]) if hi > 2]
+            if len(window) > MASK_WINDOW - 2: found += [s for s in _changed(window) if s[0] and s[1] > MASK_WINDOW - 2]
+        else: found = _changed(window)
+        spans += [(start + lo, start + hi) for lo, hi in found]
+    out = []
+    for lo, hi in sorted(spans):
+        if out and lo <= out[-1][1] + 8: out[-1] = (out[-1][0], max(out[-1][1], hi))        # spans that touch, or keep under 8 characters between, are one
+        else: out.append((lo, hi))
+    return out
 
 
 def masked_whole(value):
@@ -168,22 +190,8 @@ def masked_whole(value):
     text = unicodedata.normalize('NFC', value.encode('utf-8', 'replace').decode('utf-8'))
     text = _PREFIXED_KEY.sub('[withheld]', _PEM_BLOCK.sub('[withheld]', text))
     if len(text) <= MASK_WINDOW: return masked(text)[0]
-    spans = []
-    for start in range(0, len(text) - CUT, CUT):
-        window = text[start:start + MASK_WINDOW]
-        found = _changed(window)
-        if start and '\n' not in text[start - 1:start + 1]:
-            # a window that starts inside a line does not start a line: a stretch it withholds from its first character ends where the last
-            # secret the window read after a neutral 'x ' finds in it ends (all of it stays when that finds none there); all else stays too
-            pad = [(max(0, lo - 2), hi - 2) for lo, hi in _changed('x ' + window[:-2]) if hi > 2]
-            found = [(lo, max([p[1] for p in pad if p[0] < hi], default=hi) if lo == 0 else hi) for lo, hi in found] + pad
-        spans += [(start + lo, start + hi) for lo, hi in found]
-    out = []
-    for lo, hi in sorted(spans):
-        if out and lo <= out[-1][1] + 8: out[-1] = (out[-1][0], max(out[-1][1], hi))        # spans that touch, or keep under 8 characters between, are one
-        else: out.append((lo, hi))
     pieces, at = [], 0
-    for lo, hi in out:
+    for lo, hi in _spans(text):
         pieces += [text[at:lo], '[withheld]']
         at = hi
     return ''.join(pieces) + text[at:]
@@ -200,7 +208,7 @@ class Writer:
         for field, value in (('vendor', vendor), ('token_unit', token_unit)):
             if value is not None and not (isinstance(value, str) and 0 < len(value) <= 60): raise Refused('bad_writer', f'{field}: text of 1 to 60 characters')
         self.name, self.vendor, self.token_unit, self.observes_identity = name, vendor, token_unit, bool(observes_identity)
-        self.whole = bool(whole)        # HOITHOAI: this writer keeps whole texts (masked over all, stored by sha256)
+        self.whole = bool(whole)        # HOITHOAI: this writer keeps whole texts, by sha256
 
 
 def writer_of(declaration):
