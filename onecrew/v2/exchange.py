@@ -10,7 +10,6 @@ The masking of the words (TRAODOI) lives here: `masked`, SECRET_MASKS and `clean
 A writer that declares `whole` (HOITHOAI) keeps its whole texts: masked over all (`masked_whole`), stored by sha256 within WHOLE_CAP and a Room.
 """
 import datetime as dt
-import difflib
 import hashlib
 import json
 import math
@@ -146,18 +145,23 @@ def masked(value):
 
 
 def _changed(window):
-    """The stretches of `window` (positions in it) that masked() did not keep."""
+    """The stretches of `window` (positions in it) that masked() replaced by [withheld]."""
     out = masked(window)[0]
     if out == window: return []
-    # the shared filter gives no positions: the stretches the mask did not keep are found by matching its output (runs of 8 or more kept);
-    # what masked() itself withholds, such as a long token, is withheld here too; a wrong match only withholds more, never shows a secret
+    # the shared filter gives no positions: its kept pieces are found in the window in order (one linear scan), one stretch at each
+    # [withheld], so what is shown is exactly what masked() shows; when they do not fit, all it changed is withheld
+    kept, spans = out.split('[withheld]'), []
+    at = len(kept[0]) if window.startswith(kept[0]) else -1
+    for i, piece in enumerate(kept[1:], 1):
+        end = (len(window) - len(piece) if i == len(kept) - 1 else window.find(piece, at + 1)) if at >= 0 else -1
+        if end < at + 1 or not window.startswith(piece, end):
+            at = -1
+            break
+        if window[at:end] != '[withheld]': spans.append((at, end))        # one the shapes put stays as it is
+        at = end + len(piece)
+    if at == len(window): return spans
     head = len(os.path.commonprefix([window, out]))
-    tail = len(os.path.commonprefix([window[head:][::-1], out[head:][::-1]]))
-    a, b, at, spans = window[head:len(window) - tail], out[head:len(out) - tail], 0, []
-    for m in [m for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size >= 8 or not m.size]:
-        if m.a > at: spans.append((head + at, head + m.a))        # a source stretch the mask did not keep
-        at = max(at, m.a + m.size)
-    return spans
+    return [(head, len(window) - len(os.path.commonprefix([window[head:][::-1], out[head:][::-1]])))]
 
 
 def _spans(text):

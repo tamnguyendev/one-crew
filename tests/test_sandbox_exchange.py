@@ -665,11 +665,19 @@ class TestSandboxExchange(unittest.TestCase):
     def test_gate_masks_secrets_that_straddle_a_window_start(self):
         key = 'api_key=' + 'Rk7' + 'Wm2Pq9Lx' * 4                                # made up, built at run time
         named = ('mật khẩu: ' + 'Hunter2Secret77', 'mysql -p' + 'Hunter2Secret77')                  # masked as the window starts on their name
-        for secret, piece in ((self.PASSWORD, 'Secret77'), (key, 'Wm2Pq9Lx'), (FAKE_PREFIXED, 'FAKEFAKE'), *((n, 'Secret77') for n in named)):
+        for secret, piece in ((self.PASSWORD, 'Secret77'), (key, 'Wm2Pq9Lx'), (FAKE_PREFIXED, 'FAKEFAKE'), *((n, 'Secret77') for n in named),
+                              ('password: withheld' + 'ZZ', 'withheld[')):                # a value that reads like the mark itself
             for edge in (2000, 4000):
                 for back in range(len(secret) + 2):                                  # every place the window start can cut it
                     text = ('lorem ipsum ' * 400)[:edge - back - 1] + ' ' + secret + ' ' + 'lorem ipsum ' * 400
                     self.assertNotIn(piece, exchange.masked_whole(text), (secret[:8], edge, back))
+
+    def test_finding_what_a_window_withholds_is_quick_with_many_secrets(self):
+        window = (self.PASSWORD + ' ' + 'ab' * 30 + '\n') * 46                         # 4000 characters, 46 secrets, a repeated fill
+        began = time.monotonic()
+        spans = getattr(exchange, '_changed', lambda w: [])(window[:4000])
+        self.assertLess(time.monotonic() - began, 0.5)
+        self.assertEqual(len(spans), 46)
 
     def test_windows_withhold_what_the_masker_withholds_on_the_whole_text(self):
         def held(spans): return {i for lo, hi in spans for i in range(lo, hi)}
