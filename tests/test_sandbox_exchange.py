@@ -613,6 +613,12 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertTrue(inline and all(len(c) <= 300 for c in inline), [len(c) for c in inline])
         self.assertIn('data-talk="loi"', part)
 
+    def test_head_data_carries_the_assignment_block(self):
+        self.run_plain(self.standard_steps())
+        full = self.block()
+        head = tracking.head(self.ledger.state_root, 'P1', comparison=False).get('assignment') or {}
+        self.assertEqual((head.get('run'), head.get('html')), (full['run'], full['html']), 'the block shows as soon as the task opens')
+
     def test_page_keeps_recorded_order_when_a_call_resumes(self):
         import html as htmllib
         row = lambda d, call, text: {'direction': d, 'call': call, 'text': text, 'from': {'role': 'lead'}, 'to': {'role': 'lead'}}

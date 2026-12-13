@@ -2121,6 +2121,7 @@ def head(state_root, selector, *, project_id=None, now=None, reuse_seconds=0, co
             item.update(kind='onecrew-tracking-head', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
             _add_parts(conn, row, item, reader.state_root)
+            _add_assignment(conn, row, item, reader.state_root)     # HOITHOAI R9: the Phân công block as the full data has it, from the ledger
             return item
     return outward(_observed(read, now, reuse_seconds, comparison=comparison))
 
