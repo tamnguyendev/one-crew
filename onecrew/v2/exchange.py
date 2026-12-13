@@ -24,7 +24,7 @@ KIND = 'hook.exchange'
 CUT = 2000
 # Only this much of a text is masked: the shared filters take quadratic time on a long run without spaces, and the hook has 10 seconds.
 MASK_WINDOW = 2 * CUT
-WHOLE_CAP = 2_000_000       # bytes of a whole masked text (UTF-8) a writer may store: the store's file cap (snapshots.MAX_FILE)
+WHOLE_CAP = 2_000_000       # bytes of a whole masked text a writer may store (snapshots.MAX_FILE)
 DIRECTIONS = ('delegate', 'return', 'send', 'receive', 'internal')
 ROLES = ('lead', 'subagent', 'session', 'new_session', 'worker')
 IDENTITIES = ('declared', 'observed')
@@ -170,7 +170,7 @@ def _spans(text):
     for start in range(0, len(text) - CUT, CUT):
         window = text[start:start + MASK_WINDOW]
         if start and '\n' not in text[start - 1:start + 1]:
-            # mid-line: read after a neutral 'x ' (the window before reads its start in true context); its last 2 characters as it has them
+            # mid-line: read after a neutral 'x '; its last 2 characters as they are
             found = [(max(0, lo - 2), hi - 2) for lo, hi in _changed('x ' + window[:MASK_WINDOW - 2]) if hi > 2]
             if len(window) > MASK_WINDOW - 2: found += [s for s in _changed(window) if s[0] and s[1] > MASK_WINDOW - 2]
         else: found = _changed(window)
@@ -208,7 +208,7 @@ class Writer:
         for field, value in (('vendor', vendor), ('token_unit', token_unit)):
             if value is not None and not (isinstance(value, str) and 0 < len(value) <= 60): raise Refused('bad_writer', f'{field}: text of 1 to 60 characters')
         self.name, self.vendor, self.token_unit, self.observes_identity = name, vendor, token_unit, bool(observes_identity)
-        self.whole = bool(whole)        # HOITHOAI: this writer keeps whole texts (masked over all, stored by sha256)
+        self.whole = bool(whole)        # HOITHOAI: this writer keeps whole texts, by sha256
 
 
 def writer_of(declaration):

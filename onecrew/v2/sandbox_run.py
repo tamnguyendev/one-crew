@@ -33,7 +33,7 @@ from . import assignment, authority, exchange, plan as plans
 LEAD_ARGV = ('claude', '-p')
 ALIASES = ('opus', 'sonnet', 'haiku')
 MAX_TEXT = 4000                 # the lead's last text kept in the ledger
-TAIL_WAIT = 30                  # seconds the run waits for the lead to exit after its stream ended
+TAIL_WAIT = 30                  # seconds the run waits for the lead to go once it exited or was stopped
 IDLE_TAIL = 60                  # HOITHOAI D10: silence after a result with no role pending, then the lead stops
 
 
@@ -570,13 +570,14 @@ def run(ledger, name, chosen, *, minutes=None):
                     idle = threading.Timer(IDLE_TAIL, quiet)
                     idle.daemon = True
                     idle.start()
+            # D10/D11: a closed stream is not an exit: the lead is waited for while the cap and the idle tail stay armed
+            if stream.ending is None and stream.limit is None: process.wait(max(0.0, due - time.monotonic()))
             if idle is not None: idle.cancel()
             timer.cancel()                                           # a lead that exited is not stopped by the cap afterwards
             if time.monotonic() >= due: stream._stop('time', f'{limit_minutes:g} minutes are over')      # D11: the cap was due (a no-op once set)
             with stream.lock:
                 stream.ending = stream.ending or ('limit' if stream.limit is not None else 'exited')      # D11
             if stream.ending != 'exited': process.stop()
-            elif process.wait(TAIL_WAIT) is None: process.stop()
             process.wait(TAIL_WAIT)
         finally:
             timer.cancel()

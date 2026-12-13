@@ -603,7 +603,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                                 + f"{word(', cắt') if value['truncated'] else ''}); {word('lọc bí mật')}: {value['redaction']['rule']}\n\n")
                         return self._send(HTTPStatus.OK, (head + value['text']).encode('utf-8'), 'text/plain; charset=utf-8')
                     return self._send(HTTPStatus.OK, value)
-                if url.path == '/api/whole':          # HOITHOAI: the whole text of one recorded message of a sandbox run, uncut, plain text
+                if url.path == '/api/whole':          # HOITHOAI: one recorded message of a sandbox run, whole, plain text
                     if not q.get('plan') or not q.get('sha'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan hoặc key')})
                     return self._send(HTTPStatus.OK, tracking.whole_text(root, q['plan'], q['sha'], project_id=scope)['text'].encode('utf-8'), 'text/plain; charset=utf-8')
                 return self._send(HTTPStatus.NOT_FOUND, {'error': tracking_text.t('không có đường dẫn này'), 'paths': ['/', '/api/health', '/api/overview', '/api/task?plan=', '/api/activity?task_id=', '/api/evidence?plan=&key=', '/api/whole?plan=&sha=']})
@@ -2571,7 +2571,7 @@ def _talk_html(talk, w, e, done=None):
                 else f'<div class="chain-message">{e(text)}</div>')
         return f'<li data-talk="{kind}" data-direction="{e(m["direction"])}"><p class="b-muc">{e(" · ".join(meta))}</p>{body}{link(m)}{inner}</li>'
     top, group = [], None
-    for m in talk:                     # one pass in recorded order: a call's rows nest while they follow one another; a call resumed later opens a group
+    for m in talk:                     # one pass in recorded order: a call's rows nest while adjacent; a resumed call opens a group
         call = m.get('call')           # of its own at its place (under no delegation), so no row moves
         if call and group is not None and group['call'] == call: group['items'].append(m); continue
         lead = m['direction'] == 'delegate'

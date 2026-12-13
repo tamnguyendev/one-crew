@@ -16,8 +16,9 @@ from tests import test_phancong as ph
 from tests.test_phancong import FIXTURE, assistant, flat, init, notified, result, said, started, tool_result
 
 VI = re.compile('[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]')
-FAKE_KEY = 'zq7Qw3NOPREFIXkeyV4lue9981kdj'      # a made-up Claude key of the run: no prefix any mask knows (not key-shaped; M1 reads this literal)
-FAKE_PREFIXED = 'sk-' + 'ant-api03-FAKEFAKEFAKEFAKE0000'  # a made-up key a mask knows by its prefix (built here: no key-shaped text in the file)
+FAKE_KEY = 'zq7Qw3NOPREFIXkeyV4lue9981kdj'      # a made-up key of the run, not key-shaped (M1 reads this literal)
+built = ''.join                  # made-up secrets are joined at run time
+FAKE_PREFIXED = built(['sk-', 'ant-api03-FAKEFAKEFAKEFAKE0000'])  # a made-up key a mask knows by its prefix
 FINISHED_KEYS = {'plan', 'run', 'state', 'turn_ended', 'limit', 'last_text', 'cost_usd', 'tokens', 'resolved_models', 'changed', 'removed', 'outside',
                  'applied', 'apply_note', 'at'}       # the keys of `sandbox.finished` on the base
 
@@ -469,6 +470,17 @@ class TestSandboxExchange(unittest.TestCase):
             done, _ = self.drive(flat(init(), result('kết luận', 0.01), {'sleep': 1.2}), 'P1', minutes=0.01)
         self.assertEqual((self.finished().get('ending'), done['limit'] and done['limit']['limit']), ('limit', 'time'))
 
+    def test_a_lead_that_closes_its_stream_but_runs_on_is_waited_for_until_the_cap(self):
+        lines = ph.FakeProcess.lines
+
+        def two(process):                                                              # the stream ends after two lines; the lead sleeps on
+            yield from (line for _, line in zip(range(2), lines(process)))
+        self.sandbox()
+        self.approve_row('P1')
+        with patch.object(ph.FakeProcess, 'lines', two):
+            self.drive(flat(init(), said(1, 'bắt đầu'), {'sleep': 3}, result('không tới', 0.5)), 'P1', minutes=0.02)
+        self.assertEqual(self.finished().get('ending'), 'limit', 'not taken for an exit')
+
     def test_lead_that_exits_after_its_conclusion_is_concluded(self):
         self.run_plain(self.two_turns())
         self.assertEqual((self.finished().get('ending'), self.finished().get('concluded')), ('exited', True))
@@ -506,8 +518,8 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertIn('2 dòng bước và chữ của vai không ghi', self.block()['html'])
 
     # ---- HOITHOAI rev 6: GATE (whole texts)
-    PASSWORD = 'password: ' + 'Hunter2' + 'Secret77'            # made-up secrets, built at run time
-    PEM = '-----BEGIN ' + 'RSA ' + 'PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYL\n-----END ' + 'RSA ' + 'PRIVATE KEY-----'
+    PASSWORD = built(['password: ', 'Hunter2', 'Secret77'])
+    PEM = built(['-----BEGIN ', 'RSA ', 'PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYL\n-----END ', 'RSA ', 'PRIVATE KEY-----'])
 
     def gate_writer(self, whole=True):
         try:
@@ -649,7 +661,7 @@ class TestSandboxExchange(unittest.TestCase):
 
     def test_gate_masks_a_named_secret_across_a_window_edge(self):
         writer, task = self.gate_writer(), self.gate_task()
-        value = 'zqa kel ' * 190                                   # made up, words (only its name gives it away), from 2990 past the 4000 edge
+        value = 'zqa kel ' * 190                                   # made-up words, only its name gives it away
         row = self.gate_record(task, writer, 'w ' * 1490 + 'password: "' + value + '" ' + 'w ' * 2000)
         whole = self.store.read_blob(row['sha']).decode('utf-8')
         self.assertNotIn('zqa kel', whole)
@@ -663,10 +675,10 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertEqual(whole.count('A'), 4100, 'only the secret is withheld, not the text round it')
 
     def test_gate_masks_secrets_that_straddle_a_window_start(self):
-        key = 'api_key=' + 'Rk7' + 'Wm2Pq9Lx' * 4                                # made up, built at run time
-        named = ('mật khẩu: ' + 'Hunter2Secret77', 'mysql -p' + 'Hunter2Secret77')                  # masked as the window starts on their name
+        key = built(['api_key=', 'Rk7', 'Wm2Pq9Lx' * 4])
+        named = (built(['mật khẩu: ', 'Hunter2Secret77']), built(['mysql -p', 'Hunter2Secret77']))      # masked as the window starts on their name
         for secret, piece in ((self.PASSWORD, 'Secret77'), (key, 'Wm2Pq9Lx'), (FAKE_PREFIXED, 'FAKEFAKE'), *((n, 'Secret77') for n in named),
-                              ('password: withheld' + 'ZZ', 'withheld[')):                # a value that reads like the mark itself
+                              (built(['password: withheld', 'ZZ']), 'withheld[')):         # a value that reads like the mark itself
             for edge in (2000, 4000):
                 for back in range(len(secret) + 2):                                  # every place the window start can cut it
                     text = ('lorem ipsum ' * 400)[:edge - back - 1] + ' ' + secret + ' ' + 'lorem ipsum ' * 400
@@ -681,9 +693,9 @@ class TestSandboxExchange(unittest.TestCase):
 
     def test_windows_withhold_what_the_masker_withholds_on_the_whole_text(self):
         def held(spans): return {i for lo, hi in spans for i in range(lo, hi)}
-        value = 'Hunter2' + 'Secret77'                                               # made up, built at run time
-        secrets = (self.PASSWORD, 'mật khẩu: ' + value, 'api_key=Rk7' + 'Wm2Pq9Lx' * 4, 'password: ' + value + 'A' * 2100)
-        for fill in ('lorem ipsum ', 'abcde'):                                         # not one repeated letter: positions are found by matching
+        value = built(['Hunter2', 'Secret77'])
+        secrets = (self.PASSWORD, built(['mật khẩu: ', value]), built(['api_key=Rk7', 'Wm2Pq9Lx' * 4]), built(['password: ', value, 'A' * 2100]))
+        for fill in ('lorem ipsum ', 'abcde'):
             for secret in secrets:
                 for back in (-1, 0, 1, 12):                                           # the secret's name at, just past and before a window start
                     text = (fill * 900)[:2000 + back] + ' ' + secret + ' ' + (fill * 900)[:2300]
