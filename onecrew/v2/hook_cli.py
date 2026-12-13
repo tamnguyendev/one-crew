@@ -315,6 +315,8 @@ def judge_path(plan, root, target, action):
     for item in guarded:
         if target == item or item in target.parents:
             return 'protected', f'{target} is protected: the ledger, plans/ and hook files are the owner\'s, not the AI\'s. {action}'
+    if is_transcript(target):                      # BANDUYET: the owner's typed words are read from there (chat_approval)
+        return 'protected', f'{target} is a Claude session transcript: only Claude Code writes it. {action}'
     if rel is not None:
         holds=plan.get('workflow_holds') or {}
         if any(under(rel,path) for path in holds.get('paths',[])):
@@ -2072,8 +2074,12 @@ def judge_shell(plan, root, cwd, command, limited=False, refuse_unresolvable=Fal
             if hit:
                 note = ' Local evidence refs/onecrew must not be published.' if 'refs/onecrew' in form.casefold() else ''
                 return 'bash_deny', f'The command matches the deny rule "{entry[3:] if entry.startswith("re:") else entry}". Approval, acceptance, enforcement, push, tag and installs are the owner\'s. Ask the owner in chat.' + note
+    # BANDUYET: the verb is no longer a deny rule of the permissions (it is asked); any form but the one single command stays refused here
+    if any(OWNER_ASK_FORM.search(form) for form in forms):
+        return 'bash_deny', ('The command names owner approve but is not the one single command the owner is asked about: onecrew owner approve '
+                             '<plan> --revision N --reference "<the words the owner typed>", with no chain, substitution or interpreter.')
     state_root = _fold(plan.get('state_root', ''))
-    items = [(state_root + '/plans', ''), (state_root + '/claude-observations', 'whole'), ('policy.json', ''), ('.sqlite', ''), ('active-plan.json', ''), ('violations.jsonl', ''), ('hook-state.json', ''),
+    items = [(state_root + '/plans', ''), (state_root + '/claude-observations', 'whole'), (state_root + '/' + ASKED, ''), ('policy.json', ''), ('.sqlite', ''), ('active-plan.json', ''), ('violations.jsonl', ''), ('hook-state.json', ''),
              (where.REGISTRY, ''), (where.OBSERVATION_KEYS, ''), ('.claude/settings', ''), ('.onecrew', 'whole'), ('onecrew/plans', 'start')]
     # P2-1: the user's settings file holds the observation key; even a read-only command may not open it. Only the words that could name a file
     # count (not an echo, a commit message or a search pattern); a here-document body that is a script counts whole. A guard, not a boundary.
@@ -2329,6 +2335,222 @@ def has_project_hook(project, same=None):
     return False
 
 
+# ---- BANDUYET: approving in chat -------------------------------------------------------------------------------------------
+# The one single command of chat approval is answered "ask": the app shows its Allow box and the owner decides there. The hook also writes an
+# "asked" record under <state root>/chat-approval/, which the verb (chat_approval.approve) requires. Anything else than that one command, a chain or
+# a substitution included, falls through to the plan's own rules. A guard, not a boundary: see ownership's module docstring.
+
+ASKED = 'chat-approval'
+APPROVE_PROGRAMS = ('onecrew', 'onecrew.exe')      # not onecrew.cmd: cmd.exe would read what PowerShell passes through as a command line
+
+
+def single_command_words(command, powershell=False):
+    """The words of a command that is ONE simple command with literal words only, else None: no operator, redirect, glob, variable, substitution,
+    escape or unquoted line break, and a quoted word stands alone. Anything this reading cannot be sure of is None."""
+    text, words, index = command.strip(' \t\r\n'), [], 0
+    if powershell and text.startswith(('& ', '&\t')): index = 1        # the call operator in front of a quoted program
+    while index < len(text):
+        first = text[index]
+        if first in ' \t':
+            index += 1
+        elif first in '"\'':
+            end = text.find(first, index + 1)
+            if end < 0 or (end + 1 < len(text) and text[end + 1] not in ' \t'): return None
+            body = text[index + 1:end]
+            if first == '"' and ('$' in body or '`' in body or (not powershell and re.search(r'\\(?:["\\\n]|$)', body))): return None
+            if powershell and any(mark in body for mark in ('‘’‚‛' if first == "'" else '“”„')): return None
+            if powershell and re.search(r'[&|%^<>]', body): return None      # a program found as a .cmd shim would hand them to cmd.exe, which reads them as commands
+            words.append(body)
+            index = end + 1
+        else:
+            end = index
+            while end < len(text) and text[end] not in ' \t':
+                if not (text[end].isalnum() or text[end] in '_-.:/=+' or (powershell and text[end] == '\\')): return None
+                end += 1
+            words.append(text[index:end])
+            index = end
+    return words
+
+
+def approve_command(command, powershell=False):
+    """{'program', 'plan', 'revision', 'words', 'project', 'state_root'} of the single command `onecrew [--project P] [--state-root S] owner
+    approve <plan> --revision N --reference "<words>" [--choose X] [--human]`, else None."""
+    words = single_command_words(command, powershell)
+    if not words: return None
+    program, rest = words[0], words[1:]
+    bare = not re.search(r'[\\/]', program)
+    if re.split(r'[\\/]', program)[-1].casefold() not in APPROVE_PROGRAMS or not (bare or re.match(r'[A-Za-z]:[\\/]|[\\/]', program)): return None
+    given = {}
+    while len(rest) >= 2 and rest[0] in ('--project', '--state-root') and rest[0] not in given:
+        given[rest[0]], rest = rest[1], rest[2:]
+    if rest[:2] != ['owner', 'approve']: return None
+    rest, plans = rest[2:], []
+    while rest:
+        word, rest = rest[0], rest[1:]
+        if word in ('--revision', '--reference', '--choose') and word not in given and rest and not rest[0].startswith('-'):
+            given[word], rest = rest[0], rest[1:]
+        elif word == '--human' and word not in given:
+            given[word] = ''
+        elif not word.startswith('-'):
+            plans.append(word)
+        else:
+            return None
+    revision, reference = given.get('--revision', ''), given.get('--reference', '')
+    if len(plans) != 1 or not re.fullmatch(r'[0-9]{1,6}', revision) or not reference.strip(): return None
+    return {'program': program, 'plan': plans[0], 'revision': int(revision), 'words': reference,
+            'project': given.get('--project'), 'state_root': given.get('--state-root')}
+
+
+def words_sha256(words):
+    return hashlib.sha256(words.replace('\r\n', '\n').encode('utf-8', errors='surrogatepass')).hexdigest()
+
+
+def write_asked_record(event, asked):
+    """One file per call (session and tool_use_id), written once whichever hook comes first, in the state root the verb of that command will open.
+    Never raises and never creates a state root: without the record the verb refuses. True when the record of this call is there."""
+    try:
+        base = event.get('cwd') if isinstance(event.get('cwd'), str) and event.get('cwd') else os.getcwd()
+        project = normalize(asked['project'], base) if asked['project'] else Path(base).resolve()
+        explicit = normalize(asked['state_root'], base) if asked['state_root'] else None
+        state = Path(where.state_root_for(project, explicit) or where.default_state_root()).resolve()
+        if not state.is_dir(): return False
+        (state / ASKED).mkdir(exist_ok=True)
+        session, call = str(event.get('session_id') or ''), str(event.get('tool_use_id') or uuid.uuid4().hex)
+        name = hashlib.sha256(f'{session}\0{call}'.encode('utf-8', errors='surrogatepass')).hexdigest()[:32] + '.json'
+        with open(state / ASKED / name, 'x', encoding='utf-8') as handle:
+            json.dump({'session_id': session, 'tool_use_id': call, 'plan': asked['plan'], 'revision': asked['revision'],
+                       'words_sha256': words_sha256(asked['words']), 'time': now()}, handle)
+        return True
+    except FileExistsError:                            # the other hook of this call came first
+        return True
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def ask_owner_approve(event):
+    """True when the call is the single command of chat approval: the record is written and the answer "ask" is printed. No record, no ask."""
+    tool, data = event.get('tool_name'), event.get('tool_input')
+    if tool not in SHELL_TOOLS or not isinstance(data, dict) or not isinstance(data.get('command'), str): return False
+    asked = approve_command(data['command'], tool == 'PowerShell')
+    if asked is None or not write_asked_record(event, asked): return False
+    reason = (f'OneCrew: duyệt {asked["plan"]} bản {asked["revision"]} (approve revision {asked["revision"]}) với lời: «{asked["words"][:500]}». '
+              'Bấm Allow chỉ khi đó đúng là lời bạn vừa gõ (allow only if you just typed these words).')
+    if asked['program'].casefold() not in APPROVE_PROGRAMS: reason += f' Chương trình (program): {asked["program"]}'
+    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask', 'permissionDecisionReason': reason}},
+                     ensure_ascii=False))
+    return True
+
+
+def names_owner_verb(value):
+    """The owner verb that any text of a tool input names (the forms of OWNER_DENY and OWNER_ASK), else None."""
+    if isinstance(value, dict): value = list(value.values())
+    if isinstance(value, list): return next((hit for hit in map(names_owner_verb, value) if hit), None)
+    if not isinstance(value, str): return None
+    gap = r'(?:[\s"\']+(?:--[\w=-]+[\s"\']+)*)'
+    for verb in OWNER_DENY + OWNER_ASK:
+        pattern = gap.join(re.escape(word).replace(r'\*', '.{0,80}?') for word in verb.split())
+        if re.search(r'(?<![\w-])' + pattern + ('' if verb.endswith('--v') else r'(?![\w])'), value, re.I): return verb
+    return None
+
+
+def schedule(args):
+    """PreToolUse of the scheduling tools, an entry of its own: a prompt that names an owner verb is refused in every mode, with or without a plan,
+    so a later turn is never started with the owner's verb as its task. A payload that cannot be read is refused too."""
+    event, bad = read_stdin()
+    verb = None if bad else names_owner_verb(event.get('tool_input'))
+    if not bad and verb is None: return 0
+    why = f'its text names the owner verb "{verb}"' if verb else f'the hook input cannot be read ({bad})'
+    print(f'Blocked by OneCrew: this scheduled prompt is refused, {why}. An owner decision is typed by the owner in the chat, never scheduled.',
+          file=sys.stderr)
+    return 2
+
+
+def is_transcript(target):
+    """A session transcript of Claude Code: a .jsonl file under <claude folder>/projects, the memory folders of the projects left out."""
+    if not target.name.split(':')[0].rstrip(' .').casefold().endswith('.jsonl'): return False
+    for folder in claude_folders():
+        rel = relative(os.path.normcase(str(target)), os.path.normcase(str(plain_form(Path(folder).resolve() / 'projects'))))
+        if rel is None: continue
+        parts = rel.split('/')
+        if not (len(parts) > 2 and (parts[1].casefold() if os.name == 'nt' else parts[1]) == 'memory'): return True      # `MEMORY` is another folder where case counts
+    return False
+
+
+MEMORY_HOME = r'(?:(?:~|\$\{?HOME\}?|\$env:USERPROFILE|%USERPROFILE%)[\\/]\.claude|\$\{?CLAUDE_CONFIG_DIR\}?|\$env:CLAUDE_CONFIG_DIR|%CLAUDE_CONFIG_DIR%)'
+
+
+def in_project_memory(raw, cwd=None):
+    """An unresolved target plainly inside the memory folder directly under one project: no variable but the Claude folder's, no `..`, only the last
+    component may be open (it matches inside the folder). `cwd`: where a relative path starts."""
+    text = raw.strip()
+    if '..' in text: return False
+    if re.fullmatch(MEMORY_HOME + r'[\\/]projects[\\/][^\\/$%`*?\[\]{}]+[\\/]memory[\\/](?:[^\\/$%`*?\[\]{}]+[\\/])*[^\\/$%`]*', text, re.I if os.name == 'nt' else 0): return True
+    folder, _, name = text.replace('\\', '/').rpartition('/')              # a literal folder: only the file name is open
+    if re.search(r'[$%`*?\[\]{}()]', folder) or re.search(r'[$%`]', name) or folder.startswith('~') or (not folder and is_absolute_text(text)): return False
+    if cwd is None and not is_absolute_text(text): return False
+    try:
+        return not is_transcript(plain_form(normalize(folder or '.', cwd or os.getcwd()) / 'x.jsonl'))     # a .jsonl there is no transcript: a memory folder
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def could_be_transcript(raw):
+    """A write target the hook cannot resolve (variable, glob, brace, a name after a `cd` it cannot read) that may end up a transcript: it names a .js*
+    file or its last component is open (`> $FILE`, `s.[j]sonl`), and the literal folder before the first open character is not plainly elsewhere."""
+    text = raw.strip()
+    ending = re.search(r'\.(\w+)$', text)                                                  # a plain ending: `.@(jsonl)` is not one
+    if ending and not ending.group(1).casefold().startswith('js') and not re.search(r'[$%`]', re.split(r'[\\/]', text)[-1]): return False   # `$p.log` may be a property
+    if not ('.js' in text.casefold() or re.search(r'[$%`*?\[\]{}()]', re.split(r'[\\/]', text)[-1])): return False
+    folder = re.split(r'[$%`*?\[\]{}()]', text)[0].replace('\\', '/').rpartition('/')[0]
+    if not folder or not is_absolute_text(folder) or folder.startswith('~') or '..' in text or re.search(r'[$%`{}]', re.split(r'[\\/][^\\/]*$', text)[0]): return True
+    # (`..` after a glob, or a variable or brace in a folder name, can leave the literal folder)
+    try:
+        here = os.path.normcase(str(plain_form(normalize(folder, os.getcwd()))))
+        for claude in claude_folders():
+            projects = os.path.normcase(str(plain_form(Path(claude).resolve() / 'projects')))
+            if relative(here, projects) is not None or relative(projects, here) is not None: return True
+    except (OSError, ValueError, RuntimeError):
+        return True
+    return False
+
+
+def transcript_written(event):
+    """The session transcript a Write/Edit call or a shell command writes (a path the hook can read), else None. check() asks this whatever the plan:
+    chat approval trusts the owner's words in the transcript in a project without a plan or in log mode just the same."""
+    tool, data = event.get('tool_name'), event.get('tool_input')
+    if not isinstance(data, dict): return None
+    base = event.get('cwd') if isinstance(event.get('cwd'), str) and event.get('cwd') else os.getcwd()
+    try:
+        if tool in EDIT_TOOLS:
+            raw = next((data[k] for k in PATH_KEYS if isinstance(data.get(k), str) and data[k]), None)
+            target = normalize(raw, base) if raw else None
+            return target if target is not None and is_transcript(plain_form(target)) else None
+        # EVERY shell command is read: with the cwd already inside a project folder `echo x >> s.jsonl` names no `projects`. A relative path starts at the
+        # hook input's cwd (`base`) or the folder an earlier `cd` reached (`here`).
+        if tool in SHELL_TOOLS and isinstance(data.get('command'), str):
+            # a command that sets HOME, USERPROFILE or CLAUDE_CONFIG_DIR moves what they stand for: no memory exemption then
+            moved_home = re.search(r'(?i)\b(?:HOME|USERPROFILE|CLAUDE_CONFIG_DIR)\b\s*\+?=|\bset(?:x|-item)?\b[^\n;|&]*\b(?:HOME|USERPROFILE|CLAUDE_CONFIG_DIR)\b',
+                                   data['command']) is not None
+            linking = re.search(r'\bln\b|\bmklink\b|\b(?:Symbolic|Hard)Link\b|\bJunction\b', data['command'], re.I) is not None
+            for raw, here in shell_effects(data['command'], base, tool == 'PowerShell')[0]:
+                if raw == CODE_PATH or not_a_file(raw, tool == 'PowerShell'): continue      # an interpreter's computed path: the documented residual
+                # `mem'ory`: shell_effects dropped quotes that join a name's pieces
+                spliced = raw not in re.sub(r'''(?<=[\\/\s])["']|["'](?=[\\/\s])|^["']|["']$''', '', data['command'])
+                raw = re.sub(r'[\'"]', '', raw)
+                if linking and re.search(r'\.js', raw, re.I): return raw             # a link made by the command may lead anywhere, even into projects
+                # bash reads `s.json\l` as s.jsonl: judged without backslashes as well (not for a drive or UNC path, whose backslashes separate)
+                for form in (raw, raw.replace('\\', '')) if tool != 'PowerShell' and '\\' in raw and not re.match(r'^(?:[A-Za-z]:\\|\\\\)', raw) else (raw,):
+                    if re.search(r'[$%`*?\[\]{}()]', form) or (here is None and not is_absolute_text(form)):
+                        # unresolvable: refused when it could be a .jsonl file, unless it plainly lies in the memory folder of a project
+                        if could_be_transcript(form) and (spliced or moved_home or not in_project_memory(form, here)): return form
+                        continue
+                    target = normalize(form, here or base)
+                    if is_transcript(plain_form(target)): return target
+        return None
+    except (OSError, ValueError, RuntimeError):         # a command the hook cannot read is left to the plan's own rules
+        return None
+
+
 def check(args):
     """Exit 2 when ANY plan that applies to the call blocks it. The plans are the session's (its project: judges the whole call) and the plans of the other
     repositories the call reaches (the repository that holds a path it writes; for a shell command also the one that holds its cwd), which judge only what
@@ -2345,6 +2567,7 @@ def check(args):
     session_project = where.project_from_environment(event.get('cwd') if isinstance(event.get('cwd'), str) else None) if user else None
     same = os.path.normcase(os.path.realpath(sys.argv[0])) if user and sys.argv and sys.argv[0] else None
     note_call(event, 'user' if user else 'project', quiet=user and (has_project_hook(session_project, same) if not no_id else has_project_hook(session_project)))
+    if not bad_input and ask_owner_approve(event): return 0      # BANDUYET: before any plan rule; the owner answers the app's box
     governed = [(govern(project_copy, project_root, copy), role) for project_copy, project_root, copy, role in locate_all(args, event)]
     # a path the hook cannot resolve (`$PWD/x`) is judged by the session's plan; when the session has no enforce plan of its own, the plan of the cwd judges it
     from .active_plan import released
@@ -2356,6 +2579,10 @@ def check(args):
         if plan is not None and judge_call(plan, root, bad_plan, source, event, bad_input, limited=role != SESSION, refuse_unresolvable=role == CWD and not watched,
                                            ledger_over=done) == 2: code = 2
     if code == 0 and not bad_input:
+        written = transcript_written(event)             # BANDUYET: a plan in enforce mode has said so above; no plan, a proposed one or log mode say it here
+        if written is not None:
+            print(f'Blocked by OneCrew (protected): {written} is a Claude session transcript: only Claude Code writes it.', file=sys.stderr)
+            return 2
         for (plan, root, bad_plan, _), role in governed:
             if role == SESSION and plan and not bad_plan:
                 owner_context(plan, root, event, 'PreToolUse')
@@ -3065,11 +3292,20 @@ BACKGROUND_EVENTS = (('PostToolUse', 'background', 10, 'Agent|Task|Bash|PowerShe
 # matcher: the check gate fails closed and judges expiry first, so an expired plan would then block the delegation). It never blocks: onFailure continue.
 REMIND_MATCHER = 'Agent|Task|SendMessage|mcp__ccd_session__start_session|mcp__ccd_session_mgmt__send_message'      # = giao_viec.MATCHER
 REMIND_EVENTS = (('PreToolUse', 'remind', 10, REMIND_MATCHER, 'continue'),)
+# BANDUYET: the scheduling tools, a PreToolUse entry of its own after the check and remind entries (the check entry's matcher is unchanged)
+SCHEDULE_MATCHER = 'ScheduleWakeup|CronCreate|RemoteTrigger|mcp__scheduled-tasks__create_scheduled_task|mcp__scheduled-tasks__update_scheduled_task'
 OBSERVATION_DENY_RULES = [f'{tool}(*hook {verb}*)' for tool in ('Bash', 'PowerShell') for verb in ('observe', 'sync')]
 OWNER_DENY = ('plan approve', 'plan accept', 'plan enforce', 'plan goal-pin', 'verdict record', 'hook mode', 'plan unknown close*owner', 'plan poc record*owner',
-              'owner approve', 'owner accept', 'owner enforce', 'owner record', 'owner answer', 'question answer',
+              'owner accept', 'owner enforce', 'owner record', 'owner answer', 'question answer',
               'support confirm', 'support target add', 'support rollback', 'support cleanup*--v',
               'plan batch-confirm', 'owner batch-confirm')                                           # owner-only entry points
+OWNER_ASK = ('owner approve',)      # BANDUYET: asked, not denied: the app shows Allow, and the verb checks the owner's typed words
+OWNER_ASK_FORM = re.compile(r'(?<![\w-])owner(?:\s+--[\w=-]+)*\s+approve(?![\w])', re.I)
+
+
+def ask_rules():
+    """permissions.ask: an ask rule beats an allow rule, so the owner is always asked."""
+    return [f'{tool}(*{verb}*)' for verb in OWNER_ASK for tool in ('Bash', 'PowerShell')]
 
 
 def build_settings(handler, state_root, background=False, remind=False):
@@ -3080,7 +3316,7 @@ def build_settings(handler, state_root, background=False, remind=False):
     hooks = {}
     for event, verb, timeout, matcher, fail in HOOK_EVENTS + (BACKGROUND_EVENTS if background else ()) + (REMIND_EVENTS if remind else ()):
         hooks.setdefault(event, []).append(entry(verb, timeout, matcher, fail))
-    return {'hooks': hooks, 'permissions': {'deny': deny_rules(state_root)}}
+    return {'hooks': hooks, 'permissions': {'deny': deny_rules(state_root), 'ask': ask_rules()}}
 
 
 def portable_settings(exe, state_root, remind=False):
@@ -3093,9 +3329,21 @@ def portable_settings(exe, state_root, remind=False):
 def settings(project, state_root, repo, background=False):
     """The checkout form (`hook install --print` from onecrew_cli.py): this interpreter runs the checkout's hook_cli with explicit --project/--state-root."""
     code = f"import sys; sys.path.insert(0, {str(repo)!r}); from onecrew.v2.hook_cli import main; sys.exit(main(sys.argv[1:]))"
-    return build_settings(lambda verb, timeout, fail: {'type': 'command', 'command': sys.executable,
-                                                       'args': ['-c', code, '--project', str(project), '--state-root', str(state_root), 'hook', verb],
-                                                       'timeout': timeout, 'onFailure': fail}, state_root, background)
+    return with_schedule(build_settings(lambda verb, timeout, fail: {'type': 'command', 'command': sys.executable,
+                                                                     'args': ['-c', code, '--project', str(project), '--state-root', str(state_root), 'hook', verb],
+                                                                     'timeout': timeout, 'onFailure': fail}, state_root, background))
+
+
+def with_schedule(data):
+    """BANDUYET: `data` (a build_settings result) with the schedule entry after its PreToolUse entries, its handler made from the check handler;
+    unchanged when it holds one already or has no check handler. Whoever writes or prints a settings file adds it here (install.merge_settings,
+    settings); portable_settings alone keeps the check entry (and remind), as before."""
+    entries = (data.get('hooks') or {}).get('PreToolUse') or []
+    handlers = [h for entry in entries for h in entry.get('hooks') or []]
+    check = next((h for h in handlers if (h.get('args') or [])[-2:] == ['hook', 'check']), None)
+    if check is None or any((h.get('args') or [])[-2:] == ['hook', 'schedule'] for h in handlers): return data
+    handler = dict(check, args=check['args'][:-1] + ['schedule'], timeout=10, onFailure='block')
+    return dict(data, hooks=dict(data['hooks'], PreToolUse=[*entries, {'matcher': SCHEDULE_MATCHER, 'hooks': [handler]}]))
 
 
 def user_settings_files():
@@ -3151,7 +3399,10 @@ def deny_rules(state_root):
             'Bash(*-c*alias.*send-pack*)', 'PowerShell(*-c*alias.*send-pack*)', 'Bash(*--config-env*)', 'PowerShell(*--config-env*)',
             'Bash(git config * alias.*)', 'PowerShell(git config * alias.*)',
             'Edit(' + rule_path(Path.home() / '.claude' / 'CLAUDE.md') + ')', 'Edit(' + rule_path(Path.home() / '.claude' / 'agents') + '/**)',
-            *extension_rules()]
+            *extension_rules(),
+            # BANDUYET: the session transcripts, projects/<project>/<session>.jsonl. A permission rule has no exclusion, so it names that level only
+            # and the memory folders below stay writable; any other .jsonl under projects is refused by the hook (is_transcript).
+            *('Edit(' + rule_path(folder / 'projects') + '/*/*.jsonl)' for folder in claude_folders())]
     for verb in OWNER_DENY:
         deny += ['Bash(*' + verb + '*)', 'PowerShell(*' + verb + '*)']                # git tag is left to the hook: a permission rule cannot tell `git tag -l` from `git tag v1`
     return deny + OBSERVATION_DENY_RULES
@@ -3173,6 +3424,7 @@ def parser():
     p.add_argument('--plan'); p.add_argument('--reference', required=True)
     verbs.add_parser('background', help='PostToolUse/SubagentStart/SubagentStop/SessionEnd: record background work (BG-A); never blocks.')
     verbs.add_parser('remind', help='PreToolUse (delegation tools): remind a standing plan of missing delegation items (GSDP-A); never blocks.')
+    verbs.add_parser('schedule', help='PreToolUse (scheduling tools): refuse a scheduled prompt that names an owner verb.')
     verbs.add_parser('observe', help='Observe a local Claude session for its target plan (stdin JSON); only as the handler `hook user install --observe` '
                      'wrote it.').add_argument('--install-key', help=argparse.SUPPRESS)
     verbs.add_parser('sessions', help='List local observed session bindings, including unbound sessions.')
@@ -3204,8 +3456,9 @@ def main(argv=None):
         from . import session_observe
         print(json.dumps(session_observe.bindings(), ensure_ascii=False))
         return 0
-    if args.verb in ('check', 'prompt', 'stop', 'session', 'background', 'remind'):
-        return {'check': check, 'prompt': prompt, 'stop': stop, 'session': session, 'background': background_hook, 'remind': remind}[args.verb](args)
+    if args.verb in ('check', 'prompt', 'stop', 'session', 'background', 'remind', 'schedule'):
+        return {'check': check, 'prompt': prompt, 'stop': stop, 'session': session, 'background': background_hook, 'remind': remind,
+                'schedule': schedule}[args.verb](args)
     if args.verb == 'user':                  # #25: no ledger, no project: a file of the user's own
         from . import install
         return install.user_hook(args.action, args.settings_file, args.program, observe=args.observe)

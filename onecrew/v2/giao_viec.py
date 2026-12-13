@@ -57,8 +57,8 @@ EXPIRY_RULE = 'lúc duyệt + {minutes} phút'
 
 # VAI3: the reminder when the OWNER types straight into a session under a standing plan. The app wraps what it sends on its own (another session's
 # message, its events) or heads it "[Cross-session ...]" (its notices about delivery and idle sessions); text that does not start with one of
-# these is taken as the owner's (D3: an unknown wrapper counts as the owner).
-APP_WRAPPERS = ('cross-session-message', 'system-reminder', 'task-notification', 'side-sessions-event', 'ci-monitor-event')
+# these is taken as the owner's (D3: an unknown wrapper counts as the owner). SUALOI: a teammate's <agent-message> is the app's too.
+APP_WRAPPERS = ('cross-session-message', 'system-reminder', 'task-notification', 'side-sessions-event', 'ci-monitor-event', 'agent-message')
 _APP_WRAPPED = re.compile(r'<(?:' + '|'.join(APP_WRAPPERS) + r')(?=[\s/>]|$)|\[Cross-session ')
 OWNER_TEMPLATE_NAME = 'mau-loi-chu.md'      # <state-root>/plans/: the owner's own reminder text; an empty file turns the reminder off (D6)
 OWNER_MAX_CHARS = 4_000

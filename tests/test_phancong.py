@@ -665,7 +665,7 @@ class TestPhanCong(unittest.TestCase):
                          ('b1', 'tester', 'completed', len(summary), 999))
         self.assertEqual((done[1]['call'], done[1]['role'], done[1]['status']), ('b2', 'front-end', 'completed'), 'found through its task_id')
         self.assertEqual((finished['state'], finished['turn_ended']), ('done', True))
-        self.assertNotIn('4711', json.dumps([p for _, p in self.rows()], ensure_ascii=False), 'the report text is never recorded (D19)')
+        self.assertNotIn('4711', json.dumps([p for k, p in self.rows() if k != 'hook.exchange'], ensure_ascii=False), 'the report text is recorded only through the exchange gate (L0 reverses D19)')
 
     def test_foreground_report_taken_once(self):
         self.sandbox()

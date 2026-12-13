@@ -84,14 +84,14 @@ class InitTests(Base):
     def test_the_hook_handlers_name_the_installed_command_and_nothing_else(self):
         self.init()
         handlers = [h for entries in self.settings()['hooks'].values() for e in entries for h in e['hooks']]
-        self.assertEqual(len(handlers), 4)
+        self.assertEqual(len(handlers), 5)      # the four hook events and the schedule entry
         for handler in handlers:
             self.assertEqual(handler['command'], str(self.exe.resolve()))
             self.assertEqual(handler['args'][0], 'hook'); self.assertEqual(len(handler['args']), 2)
             rest = json.dumps(dict(handler, command='')).casefold()
             self.assertEqual([w for w in FORBIDDEN_IN_HANDLER if w.casefold() in rest], [])
         verbs = [h['args'][1] for h in handlers]
-        self.assertEqual(sorted(verbs), ['check', 'prompt', 'session', 'stop'])
+        self.assertEqual(sorted(verbs), ['check', 'prompt', 'schedule', 'session', 'stop'])
         gate = self.settings()['hooks']['PreToolUse'][0]
         self.assertEqual((gate['hooks'][0]['onFailure'], gate['hooks'][0]['timeout']), ('block', 15))      # as `hook install --print` has always said
 
@@ -105,7 +105,7 @@ class InitTests(Base):
     def test_deny_has_every_owner_verb_in_both_shells(self):
         self.init()
         deny = self.settings()['permissions']['deny']
-        for verb in OWNER_FORMS + ('plan approve', 'plan accept', 'plan enforce', 'verdict record', 'hook mode'):
+        for verb in tuple(f for f in OWNER_FORMS if f != 'owner approve') + ('plan approve', 'plan accept', 'plan enforce', 'verdict record', 'hook mode'):
             for shell in ('Bash', 'PowerShell'):
                 self.assertIn(f'{shell}(*{verb}*)', deny)
         self.assertIn('Bash(git push:*)', deny)                                  # today's list stays
@@ -118,12 +118,12 @@ class InitTests(Base):
         self.settings_path.write_text(original, encoding='utf-8')
         self.assertEqual(self.init()[0], 0)
         merged = self.settings()
-        self.assertEqual((merged['theme'], merged['env'], merged['permissions']['allow'], merged['permissions']['ask']), ('keep-me', {'A': '1'}, ['Bash(ls:*)'], ['Bash(make:*)']))
+        self.assertEqual((merged['theme'], merged['env'], merged['permissions']['allow'], merged['permissions']['ask']), ('keep-me', {'A': '1'}, ['Bash(ls:*)'], ['Bash(make:*)', *hook_cli.ask_rules()]))
         self.assertEqual(merged['permissions']['deny'][0], 'Bash(rm -rf:*)')
-        self.assertIn('Bash(*owner approve*)', merged['permissions']['deny'])
+        self.assertEqual(('Bash(*owner approve*)' in merged['permissions']['ask'], 'Bash(*owner approve*)' in merged['permissions']['deny']), (True, False))
         self.assertEqual(merged['hooks']['Notification'], seed['hooks']['Notification'])
         commands = [h['command'] for e in merged['hooks']['PreToolUse'] for h in e['hooks']]
-        self.assertEqual(commands, ['echo other-tool', str(self.exe.resolve())])
+        self.assertEqual(commands, ['echo other-tool', str(self.exe.resolve()), str(self.exe.resolve())])      # the check entry and the schedule entry
         self.assertEqual(self.settings_path.with_name('settings.local.json.bak').read_text(encoding='utf-8'), original)
 
     def test_init_replaces_its_own_entries_and_never_doubles_them(self):
@@ -132,7 +132,7 @@ class InitTests(Base):
         self.init(exe=moved)
         merged = self.settings()
         for event, entries in merged['hooks'].items():
-            self.assertEqual(len(entries), 1, event)
+            self.assertEqual(len(entries), 2 if event == 'PreToolUse' else 1, event)      # PreToolUse: the check entry and the schedule entry
             self.assertEqual(entries[0]['hooks'][0]['command'], str(moved.resolve()))
         self.assertEqual(len(merged['permissions']['deny']), len(set(merged['permissions']['deny'])))
         self.assertTrue(self.settings_path.with_name('settings.local.json.bak').exists())          # the first run's file was the original of the second
