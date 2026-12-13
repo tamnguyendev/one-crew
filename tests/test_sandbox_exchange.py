@@ -636,6 +636,22 @@ class TestSandboxExchange(unittest.TestCase):
         self.assertNotIn('zqa kel', whole)
         self.assertIn('password: ', whole)
 
+    def test_gate_keeps_the_text_round_a_secret_at_a_window_start(self):
+        writer, task = self.gate_writer(), self.gate_task()
+        row = self.gate_record(task, writer, 'A' * 2000 + ' ' + self.PASSWORD + ' ' + 'A' * 2100)        # a window starts inside the line
+        whole = self.store.read_blob(row['sha']).decode('utf-8')
+        self.assertNotIn('Secret77', whole)
+        self.assertEqual(whole.count('A'), 4100, 'only the secret is withheld, not the text round it')
+
+    def test_gate_masks_secrets_that_straddle_a_window_start(self):
+        key = 'api_key=' + 'Rk7' + 'Wm2Pq9Lx' * 4                                # made up, built at run time
+        named = ('mật khẩu: ' + 'Hunter2Secret77', 'mysql -p' + 'Hunter2Secret77')                  # masked as the window starts on their name
+        for secret, piece in ((self.PASSWORD, 'Secret77'), (key, 'Wm2Pq9Lx'), (FAKE_PREFIXED, 'FAKEFAKE'), *((n, 'Secret77') for n in named)):
+            for edge in (2000, 4000):
+                for back in range(len(secret) + 2):                                  # every place the window start can cut it
+                    text = ('lorem ipsum ' * 400)[:edge - back - 1] + ' ' + secret + ' ' + 'lorem ipsum ' * 400
+                    self.assertNotIn(piece, exchange.masked_whole(text), (secret[:8], edge, back))
+
     def test_page_note_says_whole_text_and_what_is_not_shown(self):
         self.run_plain(self.standard_steps())
         vi, en = self.block('vi')['html'], self.block('en')['html']

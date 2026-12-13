@@ -145,6 +145,21 @@ def masked(value):
     return text[:max(0, len(text) - CUT)], len(text) + rest
 
 
+def _changed(window):
+    """The stretches of `window` (positions in it) that masked() did not keep."""
+    out = masked(window)[0]
+    if out == window: return []
+    # the shared filter gives no positions: the stretches the mask did not keep are found by matching its output (runs of 8 or more kept);
+    # what masked() itself withholds, such as a long token, is withheld here too; a wrong match only withholds more, never shows a secret
+    head = len(os.path.commonprefix([window, out]))
+    tail = len(os.path.commonprefix([window[head:][::-1], out[head:][::-1]]))
+    a, b, at, spans = window[head:len(window) - tail], out[head:len(out) - tail], 0, []
+    for m in [m for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size >= 8 or not m.size]:
+        if m.a > at: spans.append((head + at, head + m.a))        # a source stretch the mask did not keep
+        at = max(at, m.a + m.size)
+    return spans
+
+
 def masked_whole(value):
     """The whole of `value` masked ('' when it is not text): the shape forms over all of it, then masked() on windows of MASK_WINDOW source
     characters that start every CUT (each character lies in two, a secret of up to CUT characters whole in one). What any window changed,
@@ -156,16 +171,13 @@ def masked_whole(value):
     spans = []
     for start in range(0, len(text) - CUT, CUT):
         window = text[start:start + MASK_WINDOW]
-        out = masked(window)[0]
-        if out == window: continue
-        # the shared filter gives no positions: the stretches the mask did not keep are found by matching its output (runs of 8 or more kept);
-        # what masked() itself withholds, such as a long token, is withheld here too; a wrong match only withholds more, never shows a secret
-        head = len(os.path.commonprefix([window, out]))
-        tail = len(os.path.commonprefix([window[head:][::-1], out[head:][::-1]]))
-        a, b, at = window[head:len(window) - tail], out[head:len(out) - tail], 0
-        for m in [m for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size >= 8 or not m.size]:
-            if m.a > at: spans.append((start + head + at, start + head + m.a))        # a source stretch the mask did not keep
-            at = max(at, m.a + m.size)
+        found = _changed(window)
+        if start and '\n' not in text[start - 1:start + 1]:
+            # a window that starts inside a line does not start a line: a stretch it withholds from its first character ends where the last
+            # secret the window read after a neutral 'x ' finds in it ends (all of it stays when that finds none there); all else stays too
+            pad = [(max(0, lo - 2), hi - 2) for lo, hi in _changed('x ' + window[:-2]) if hi > 2]
+            found = [(lo, max([p[1] for p in pad if p[0] < hi], default=hi) if lo == 0 else hi) for lo, hi in found] + pad
+        spans += [(start + lo, start + hi) for lo, hi in found]
     out = []
     for lo, hi in sorted(spans):
         if out and lo <= out[-1][1] + 8: out[-1] = (out[-1][0], max(out[-1][1], hi))        # spans that touch, or keep under 8 characters between, are one

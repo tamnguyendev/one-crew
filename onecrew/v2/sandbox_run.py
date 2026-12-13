@@ -544,6 +544,8 @@ def run(ledger, name, chosen, *, minutes=None):
         timer = threading.Timer(limit_minutes * 60, cap)
         timer.daemon = True
         timer.start()
+        # the order holds the cap: our timer is armed above, before session.launch; the backend's deadline, the same length, starts inside
+        # launch, so ours always fires first and the run ends as 'limit', never as 'exited' by the backend's own stop
         process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id, 'CLAUDE_CODE_FORWARD_SUBAGENT_TEXT': '1'}, limit_minutes * 60)
         with stream.lock:
             held.append(process)
