@@ -543,9 +543,10 @@ def run(ledger, name, chosen, *, minutes=None):
             for p in stop: p.stop()
         timer = threading.Timer(limit_minutes * 60, cap)
         timer.daemon = True
+        due = time.monotonic() + limit_minutes * 60
         timer.start()
         # the order holds the cap: our timer is armed above, before session.launch; the backend's deadline, the same length, starts inside
-        # launch, so ours always fires first and the run ends as 'limit', never as 'exited' by the backend's own stop
+        # launch, so ours fires first; a stream that closes once the deadline has passed ends as 'limit' even if the timer is late
         process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id, 'CLAUDE_CODE_FORWARD_SUBAGENT_TEXT': '1'}, limit_minutes * 60)
         with stream.lock:
             held.append(process)
@@ -569,6 +570,7 @@ def run(ledger, name, chosen, *, minutes=None):
                     idle.start()
             if idle is not None: idle.cancel()
             timer.cancel()                                           # a lead that exited is not stopped by the cap afterwards
+            if time.monotonic() >= due: stream._stop('time', f'{limit_minutes:g} minutes are over')      # D11: the cap was due (a no-op once set)
             with stream.lock:
                 stream.ending = stream.ending or ('limit' if stream.limit is not None else 'exited')      # D11
             if stream.ending != 'exited': process.stop()

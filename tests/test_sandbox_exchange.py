@@ -450,6 +450,18 @@ class TestSandboxExchange(unittest.TestCase):
         done, _ = self.drive(flat(init(), result('đắt', 2.5), *[said(i, 'còn') for i in range(3)], {'sleep': 5}), 'P2')
         self.assertEqual((done['state'], done['limit']['limit']), ('stopped', 'usage'))
 
+    def test_stream_closed_past_the_time_cap_ends_as_limit_though_the_timer_is_late(self):
+        sandbox = self.sandbox()
+        real = sandbox.threading.Timer
+        self.approve_row('P1')
+
+        class Late(real):                                                              # the cap's timer (under a second here) never fires
+            def start(self):
+                if self.interval >= 1: super().start()
+        with patch.object(sandbox.threading, 'Timer', Late):
+            done, _ = self.drive(flat(init(), result('kết luận', 0.01), {'sleep': 1.2}), 'P1', minutes=0.01)
+        self.assertEqual((self.finished().get('ending'), done['limit'] and done['limit']['limit']), ('limit', 'time'))
+
     def test_lead_that_exits_after_its_conclusion_is_concluded(self):
         self.run_plain(self.two_turns())
         self.assertEqual((self.finished().get('ending'), self.finished().get('concluded')), ('exited', True))
@@ -651,6 +663,19 @@ class TestSandboxExchange(unittest.TestCase):
                 for back in range(len(secret) + 2):                                  # every place the window start can cut it
                     text = ('lorem ipsum ' * 400)[:edge - back - 1] + ' ' + secret + ' ' + 'lorem ipsum ' * 400
                     self.assertNotIn(piece, exchange.masked_whole(text), (secret[:8], edge, back))
+
+    def test_windows_withhold_what_the_masker_withholds_on_the_whole_text(self):
+        def held(spans): return {i for lo, hi in spans for i in range(lo, hi)}
+        value = 'Hunter2' + 'Secret77'                                               # made up, built at run time
+        secrets = (self.PASSWORD, 'mật khẩu: ' + value, 'api_key=Rk7' + 'Wm2Pq9Lx' * 4, 'password: ' + value + 'A' * 2100)
+        for fill in ('lorem ipsum ', 'abcde'):                                         # not one repeated letter: positions are found by matching
+            for secret in secrets:
+                for back in (-1, 0, 1, 12):                                           # the secret's name at, just past and before a window start
+                    text = (fill * 900)[:2000 + back] + ' ' + secret + ' ' + (fill * 900)[:2300]
+                    with patch.object(exchange, 'MASK_WINDOW', 10 ** 9): oracle = held(exchange._changed(text))     # the whole text in true context
+                    windows = held(getattr(exchange, '_spans', lambda t: [])(text))
+                    self.assertFalse(oracle - windows, (fill, secret[:10], back))
+                    self.assertLessEqual(len(windows - oracle), 12, (fill, secret[:10], back, 'a few characters more at most'))
 
     def test_page_note_says_whole_text_and_what_is_not_shown(self):
         self.run_plain(self.standard_steps())

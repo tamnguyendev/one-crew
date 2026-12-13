@@ -160,6 +160,25 @@ def _changed(window):
     return spans
 
 
+def _spans(text):
+    """The stretches of `text` (source positions, merged) that its windows withhold."""
+    spans = []
+    for start in range(0, len(text) - CUT, CUT):
+        window = text[start:start + MASK_WINDOW]
+        if start and '\n' not in text[start - 1:start + 1]:
+            # a window that starts inside a line does not start a line: it is read after a neutral 'x ' (the window before reads its start in
+            # its true context); its last two characters, past what masked() reads then, are judged as the window has them
+            found = [(max(0, lo - 2), hi - 2) for lo, hi in _changed('x ' + window[:MASK_WINDOW - 2]) if hi > 2]
+            if len(window) > MASK_WINDOW - 2: found += [s for s in _changed(window) if s[0] and s[1] > MASK_WINDOW - 2]
+        else: found = _changed(window)
+        spans += [(start + lo, start + hi) for lo, hi in found]
+    out = []
+    for lo, hi in sorted(spans):
+        if out and lo <= out[-1][1] + 8: out[-1] = (out[-1][0], max(out[-1][1], hi))        # spans that touch, or keep under 8 characters between, are one
+        else: out.append((lo, hi))
+    return out
+
+
 def masked_whole(value):
     """The whole of `value` masked ('' when it is not text): the shape forms over all of it, then masked() on windows of MASK_WINDOW source
     characters that start every CUT (each character lies in two, a secret of up to CUT characters whole in one). What any window changed,
@@ -168,22 +187,8 @@ def masked_whole(value):
     text = unicodedata.normalize('NFC', value.encode('utf-8', 'replace').decode('utf-8'))
     text = _PREFIXED_KEY.sub('[withheld]', _PEM_BLOCK.sub('[withheld]', text))
     if len(text) <= MASK_WINDOW: return masked(text)[0]
-    spans = []
-    for start in range(0, len(text) - CUT, CUT):
-        window = text[start:start + MASK_WINDOW]
-        found = _changed(window)
-        if start and '\n' not in text[start - 1:start + 1]:
-            # a window that starts inside a line does not start a line: a stretch it withholds from its first character ends where the last
-            # secret the window read after a neutral 'x ' finds in it ends (all of it stays when that finds none there); all else stays too
-            pad = [(max(0, lo - 2), hi - 2) for lo, hi in _changed('x ' + window[:-2]) if hi > 2]
-            found = [(lo, max([p[1] for p in pad if p[0] < hi], default=hi) if lo == 0 else hi) for lo, hi in found] + pad
-        spans += [(start + lo, start + hi) for lo, hi in found]
-    out = []
-    for lo, hi in sorted(spans):
-        if out and lo <= out[-1][1] + 8: out[-1] = (out[-1][0], max(out[-1][1], hi))        # spans that touch, or keep under 8 characters between, are one
-        else: out.append((lo, hi))
     pieces, at = [], 0
-    for lo, hi in out:
+    for lo, hi in _spans(text):
         pieces += [text[at:lo], '[withheld]']
         at = hi
     return ''.join(pieces) + text[at:]
