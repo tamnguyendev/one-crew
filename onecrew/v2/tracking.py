@@ -2088,17 +2088,21 @@ def _detail(state_root, selector, *, project_id=None, now=None, timeline_limit=2
             item.update(kind='onecrew-tracking-detail', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
             _add_parts(conn, row, item, reader.state_root)
-            _add_assignment(conn, row, item)
+            _add_assignment(conn, row, item, reader.state_root)
             return item
     return _observed(read, now, reuse_seconds, stop=True, comparison=comparison)
 
 
-def _add_assignment(conn, row, item):
+def _add_assignment(conn, row, item, state_root=None):
     """PHANCONG (I6): `assignment`, the Phân công block of the last sandbox run of this plan, read from the ledger only (D5); absent when the plan
     was never run in a sandbox, so a task without it reads as before."""
-    from . import sandbox_run, tracking_web
+    from . import sandbox_run, tracking_gop, tracking_web
     done = sandbox_run.summary(sandbox_run.events(conn, row['id']))
-    if done: item['assignment'] = {'run': done['run'], 'html': tracking_web.assignment_html(done, 'en' if tracking_text.en() else 'vi')}
+    if done:
+        done['plan'], done['project_id'] = row['request_key'], row['project_id']     # the whole-text link names them, and the ledger (so) they are in
+        done['so'] = tracking_gop.ledger_id(state_root) if state_root else ''
+        done['talk'] = sandbox_run.talk(conn, row['id'], done['run'])      # L0: what the lead and its roles told each other, from the exchange gate's records
+        item['assignment'] = {'run': done['run'], 'html': tracking_web.assignment_html(done, 'en' if tracking_text.en() else 'vi'), 'talk': done['talk']}
 
 
 def head(state_root, selector, *, project_id=None, now=None, reuse_seconds=0, comparison=True):
@@ -2117,6 +2121,7 @@ def head(state_root, selector, *, project_id=None, now=None, reuse_seconds=0, co
             item.update(kind='onecrew-tracking-head', version=VERSION, generated_at=_iso(now), state_root=str(reader.state_root), controls=tracking_text.t(CONTROLS),
                         source=dict(source, last_seq=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events').fetchone()[0]))
             _add_parts(conn, row, item, reader.state_root)
+            _add_assignment(conn, row, item, reader.state_root)     # HOITHOAI R9: the Phân công block as the full data has it, from the ledger
             return item
     return outward(_observed(read, now, reuse_seconds, comparison=comparison))
 
@@ -2197,6 +2202,22 @@ def evidence(state_root, selector, key, *, project_id=None):
         pass
     clean_text, redaction = redact(text)
     return outward({'key': key, 'kind': 'blob', 'bytes': len(data), 'truncated': truncated, 'text': clean_text, 'redaction': redaction, 'read_only': True})
+
+
+def whole_text(state_root, selector, sha, *, project_id=None):
+    """HOITHOAI: the whole masked text a sandbox_run row of this plan names by sha256, uncut; any other key is refused."""
+    if not isinstance(sha, str) or not HEX64.fullmatch(sha): raise LedgerError(tracking_text.t('Mã bằng chứng không hợp lệ.'))
+    reader, source = _source(state_root)
+    if source['status'] != 'ok': raise LedgerError(source['detail'])
+    with reader.transaction() as conn:
+        if conn is None: raise LedgerError(tracking_text.t('Sổ không mở được.'))
+        row = _find(conn, reader, selector, project_id)
+        named = conn.execute("SELECT 1 FROM events WHERE task_id=? AND kind='hook.exchange' AND json_extract(payload,'$.source')='sandbox_run' "
+                             "AND json_extract(payload,'$.sha')=? LIMIT 1", (row['id'], sha)).fetchone()
+    if not named: raise PermissionError(tracking_text.t('Bằng chứng này không thuộc root đã chọn; không mở.'))
+    from ..snapshots import Snapshots
+    data = Snapshots(state_root).read_blob(sha)
+    return {'sha': sha, 'text': data.decode('utf-8', 'replace'), 'bytes': len(data), 'read_only': True}
 
 
 # ---- plain text (the `track list` / `track show` lines) -----------------------------------------------------------------------------

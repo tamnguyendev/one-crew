@@ -87,14 +87,14 @@ class LeadEnd(unittest.TestCase):
 
     def test_silence_inside_a_later_turn_is_not_the_end(self):
         run = self.sandbox()
-        with patch.object(run, 'TAIL_WAIT', 1):
+        with patch.object(run, 'TAIL_WAIT', 1), patch.object(run, 'IDLE_TAIL', 1):
             done = self.run_steps(pc.init(), pc.result(OLD, 0.01), pc.init(), {'sleep': 3}, pc.said(2, REAL), pc.result(REAL, 0.05))
         self.assertEqual((done['state'], done['limit'], done['last_text']), ('done', None, REAL))
 
     def test_silent_process_after_the_last_result_is_stopped(self):
         run = self.sandbox()
         began = time.monotonic()
-        with patch.object(run, 'TAIL_WAIT', 1):
+        with patch.object(run, 'TAIL_WAIT', 1), patch.object(run, 'IDLE_TAIL', 1):
             done = self.run_steps(pc.init(), pc.said(1, REAL), pc.result(REAL, 0.05), {'sleep': 60})
         self.assertLess(time.monotonic() - began, 45, 'the lead process was not stopped')
         self.assertEqual((done['state'], done['limit'], done['last_text']), ('done', None, REAL))
@@ -108,7 +108,7 @@ class LeadEnd(unittest.TestCase):
         run = self.sandbox()
         began = time.monotonic()
         noise = [{'emit': {'type': 'system', 'subtype': 'status', 'status': 'idle'}, 'sleep': 0.3} for _ in range(60)]
-        with patch.object(run, 'TAIL_WAIT', 1):
+        with patch.object(run, 'TAIL_WAIT', 1), patch.object(run, 'IDLE_TAIL', 1):
             done = self.run_steps(pc.init(), pc.said(1, REAL), pc.result(REAL, 0.05), *noise, minutes=0.05)
         self.assertLess(time.monotonic() - began, 15, 'the lead process was not stopped')
         self.assertEqual((done['state'], (done['limit'] or {}).get('limit'), done['last_text']), ('stopped', 'time', REAL))

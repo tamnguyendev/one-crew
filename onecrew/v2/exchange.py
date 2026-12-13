@@ -7,11 +7,14 @@ a declared unit, another unit, an observed identity, a vendor) and writes nothin
 
 This module names no vendor and imports no module of one host; each writer reads its own events and hands the door plain fields.
 The masking of the words (TRAODOI) lives here: `masked`, SECRET_MASKS and `clean`.
+A writer that declares `whole` (HOITHOAI) keeps its whole texts: masked over all (`masked_whole`), stored by sha256 within WHOLE_CAP and a Room.
 """
 import datetime as dt
+import difflib
 import hashlib
 import json
 import math
+import os
 import re
 import unicodedata
 import uuid
@@ -22,6 +25,7 @@ KIND = 'hook.exchange'
 CUT = 2000
 # Only this much of a text is masked: the shared filters take quadratic time on a long run without spaces, and the hook has 10 seconds.
 MASK_WINDOW = 2 * CUT
+WHOLE_CAP = 2_000_000       # bytes of a whole masked text (UTF-8) a writer may store: the store's file cap (snapshots.MAX_FILE)
 DIRECTIONS = ('delegate', 'return', 'send', 'receive', 'internal')
 ROLES = ('lead', 'subagent', 'session', 'new_session', 'worker')
 IDENTITIES = ('declared', 'observed')
@@ -32,7 +36,7 @@ INPUT_FIELDS = frozenset(('session', 'direction', 'from', 'to', 'keys', 'text', 
 # The record as written. The first group is what a record has had since TRAODOI; the second group came with TDCHUNG, and a record without
 # them (an outbox line of the older release, an older ledger) reads as None.
 OLD_FIELDS = ('schema', 'source', 'session', 'direction', 'from', 'to', 'keys', 'observed_at', 'text', 'cut_from', 'label', 'host', 'spool_id')
-NEW_FIELDS = ('vendor', 'model', 'identity', 'items', 'spent', 'unit')
+NEW_FIELDS = ('vendor', 'model', 'identity', 'items', 'spent', 'unit', 'sha', 'capped')
 
 
 class Refused(LedgerError):
@@ -141,17 +145,62 @@ def masked(value):
     return text[:max(0, len(text) - CUT)], len(text) + rest
 
 
+def _changed(window):
+    """The stretches of `window` (positions in it) that masked() did not keep."""
+    out = masked(window)[0]
+    if out == window: return []
+    # the shared filter gives no positions: the stretches the mask did not keep are found by matching its output (runs of 8 or more kept);
+    # what masked() itself withholds, such as a long token, is withheld here too; a wrong match only withholds more, never shows a secret
+    head = len(os.path.commonprefix([window, out]))
+    tail = len(os.path.commonprefix([window[head:][::-1], out[head:][::-1]]))
+    a, b, at, spans = window[head:len(window) - tail], out[head:len(out) - tail], 0, []
+    for m in [m for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size >= 8 or not m.size]:
+        if m.a > at: spans.append((head + at, head + m.a))        # a source stretch the mask did not keep
+        at = max(at, m.a + m.size)
+    return spans
+
+
+def masked_whole(value):
+    """The whole of `value` masked ('' when it is not text): the shape forms over all of it, then masked() on windows of MASK_WINDOW source
+    characters that start every CUT (each character lies in two, a secret of up to CUT characters whole in one). What any window changed,
+    in source positions, is withheld; the rest is the source as it was."""
+    if not isinstance(value, str): return ''
+    text = unicodedata.normalize('NFC', value.encode('utf-8', 'replace').decode('utf-8'))
+    text = _PREFIXED_KEY.sub('[withheld]', _PEM_BLOCK.sub('[withheld]', text))
+    if len(text) <= MASK_WINDOW: return masked(text)[0]
+    spans = []
+    for start in range(0, len(text) - CUT, CUT):
+        window = text[start:start + MASK_WINDOW]
+        found = _changed(window)
+        if start and '\n' not in text[start - 1:start + 1]:
+            # a window that starts inside a line does not start a line: a stretch it withholds from its first character ends where the last
+            # secret the window read after a neutral 'x ' finds in it ends (all of it stays when that finds none there); all else stays too
+            pad = [(max(0, lo - 2), hi - 2) for lo, hi in _changed('x ' + window[:-2]) if hi > 2]
+            found = [(lo, max([p[1] for p in pad if p[0] < hi], default=hi) if lo == 0 else hi) for lo, hi in found] + pad
+        spans += [(start + lo, start + hi) for lo, hi in found]
+    out = []
+    for lo, hi in sorted(spans):
+        if out and lo <= out[-1][1] + 8: out[-1] = (out[-1][0], max(out[-1][1], hi))        # spans that touch, or keep under 8 characters between, are one
+        else: out.append((lo, hi))
+    pieces, at = [], 0
+    for lo, hi in out:
+        pieces += [text[at:lo], '[withheld]']
+        at = hi
+    return ''.join(pieces) + text[at:]
+
+
 # ---- the writer's declaration -----------------------------------------------------------------------------------------------------------------
 
 class Writer:
     """What a writer says about itself. Whatever it does not say is refused by the door: it has no vendor, reports no tokens and observes no
     identity unless it says so."""
 
-    def __init__(self, name, vendor=None, token_unit=None, observes_identity=False):
+    def __init__(self, name, vendor=None, token_unit=None, observes_identity=False, whole=False):
         if not (isinstance(name, str) and WRITER_NAME.fullmatch(name)): raise Refused('bad_writer', 'the name: lower-case letters, digits, _ . -')
         for field, value in (('vendor', vendor), ('token_unit', token_unit)):
             if value is not None and not (isinstance(value, str) and 0 < len(value) <= 60): raise Refused('bad_writer', f'{field}: text of 1 to 60 characters')
         self.name, self.vendor, self.token_unit, self.observes_identity = name, vendor, token_unit, bool(observes_identity)
+        self.whole = bool(whole)        # HOITHOAI: this writer keeps whole texts (masked over all, stored by sha256)
 
 
 def writer_of(declaration):
@@ -226,9 +275,27 @@ def _spool(session, once):
     return hashlib.sha256(json.dumps([session, *once]).encode('utf-8')).hexdigest()
 
 
+def _whole(text, room):
+    """(body, length, bytes to store or None, extra fields) of a text of a writer that keeps whole texts; `capped` says which cap kept the head only."""
+    if len(text.encode('utf-8', 'replace')) > WHOLE_CAP:          # bytes, before any masking: its head only, CUT characters masked in full
+        return masked_whole(text[:MASK_WINDOW + CUT]), len(text), None, {'capped': 'text'}
+    body = masked_whole(text)
+    if len(body) <= CUT: return body, len(body), None, {}
+    data = body.encode('utf-8')
+    sha = hashlib.sha256(data).hexdigest()
+    cap = 'text' if len(data) > WHOLE_CAP else 'run' if room is not None and sha not in room.seen and len(data) > room.left else None
+    if cap: return body, len(body), None, {'capped': cap}
+    return body, len(body), data, {'sha': sha}
+
+
 def prepare(writer, fields):
     """The record `writer` may write for `fields`: checked against the writer's declaration, filled, masked and cut. Writes nothing. Refused
     (with a code) when a field is wrong or says more than the writer declared."""
+    return _prepare(writer, fields)[0]
+
+
+def _prepare(writer, fields, room=None):
+    """(record, whole masked text to store or None): prepare() and, for a writer that keeps whole texts, the bytes its `sha` names."""
     if not isinstance(fields, dict): raise Refused('unknown_field', 'fields')
     if set(fields) - INPUT_FIELDS: raise Refused('unknown_field', ', '.join(sorted(map(str, set(fields) - INPUT_FIELDS))))
     session = fields.get('session')
@@ -238,7 +305,7 @@ def prepare(writer, fields):
     sender, receiver = _party(fields.get('from'), 'from'), _party(fields.get('to'), 'to')
     keys = _keys(fields.get('keys'))
     text = _text(fields.get('text'), 'bad_text', empty=direction == 'internal')
-    body, length = masked(text)
+    body, length, whole, extra = _whole(text, room) if getattr(writer, 'whole', False) else (*masked(text), None, {})
     label = fields.get('label')
     if label is not None: label = _short(_text(label, 'bad_text', empty=True), 160)
     model = fields.get('model')
@@ -263,7 +330,7 @@ def prepare(writer, fields):
     return {'schema': 1, 'source': writer.name, 'vendor': vendor, 'model': model, 'identity': identity, 'session': session, 'direction': direction,
             'from': sender, 'to': receiver, 'keys': keys, 'observed_at': _time(fields.get('observed_at')), 'text': body[:CUT],
             'cut_from': length if length > len(body[:CUT]) else None, 'label': label, 'items': items, 'spent': spent, 'unit': unit,
-            'host': _host(fields.get('host')), 'spool_id': _spool(session, fields.get('once'))}
+            'host': _host(fields.get('host')), 'spool_id': _spool(session, fields.get('once')), **extra}, whole
 
 
 def check(record):
@@ -300,6 +367,8 @@ def check(record):
     host = record['host']
     if host is not None and not (isinstance(host, dict) and len(host) <= 10 and all(isinstance(k, str) for k in host)
                                  and all(v is None or isinstance(v, str) for v in host.values())): raise Refused('bad_host')
+    if 'sha' in record and not (isinstance(record['sha'], str) and re.fullmatch('[0-9a-f]{64}', record['sha'])): raise Refused('bad_text', 'sha')
+    if 'capped' in record and record['capped'] not in ('text', 'run'): raise Refused('bad_text', 'capped')
 
 
 # ---- writing --------------------------------------------------------------------------------------------------------------------------------
@@ -316,9 +385,22 @@ def write(ledger, conn, task_id, record, extra=None):
     return True
 
 
-def record(ledger, task_id, writer, fields):
+class Room:
+    """What a run may still store of whole texts, in bytes."""
+
+    def __init__(self, left):
+        self.left, self.seen = left, set()
+
+
+def record(ledger, task_id, writer, fields, room=None):
     """The door of a writer that runs in OneCrew: prepare, then write in one write transaction. The record written, or None when the same one
-    (`once`) is already there. Refused (nothing written) when the writer may not say it."""
-    prepared = prepare(writer, fields)
+    (`once`) is already there. Refused (nothing written) when the writer may not say it. A whole text is stored before its row (within `room`)."""
+    prepared, whole = _prepare(writer, fields, room)
+    if whole is not None:
+        from ..snapshots import Snapshots
+        Snapshots(ledger.state_root).blob(whole)
+        if room is not None and prepared['sha'] not in room.seen:      # a run pays once for each text it stores, wherever else it is stored
+            room.seen.add(prepared['sha'])
+            room.left -= len(whole)
     with ledger.transaction(write=True) as conn:
         return prepared if write(ledger, conn, task_id, prepared) else None
