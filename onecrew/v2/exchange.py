@@ -166,8 +166,7 @@ def _spans(text):
     for start in range(0, len(text) - CUT, CUT):
         window = text[start:start + MASK_WINDOW]
         if start and '\n' not in text[start - 1:start + 1]:
-            # a window that starts inside a line does not start a line: it is read after a neutral 'x ' (the window before reads its start in
-            # its true context); its last two characters, past what masked() reads then, are judged as the window has them
+            # mid-line: read after a neutral 'x ' (the window before reads its start in true context); its last 2 characters as it has them
             found = [(max(0, lo - 2), hi - 2) for lo, hi in _changed('x ' + window[:MASK_WINDOW - 2]) if hi > 2]
             if len(window) > MASK_WINDOW - 2: found += [s for s in _changed(window) if s[0] and s[1] > MASK_WINDOW - 2]
         else: found = _changed(window)

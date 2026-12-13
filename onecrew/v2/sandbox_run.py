@@ -34,7 +34,7 @@ LEAD_ARGV = ('claude', '-p')
 ALIASES = ('opus', 'sonnet', 'haiku')
 MAX_TEXT = 4000                 # the lead's last text kept in the ledger
 TAIL_WAIT = 30                  # seconds the run waits for the lead to exit after its stream ended
-IDLE_TAIL = 60                  # HOITHOAI D10: seconds of silence after a result that left no role pending, then the lead is stopped
+IDLE_TAIL = 60                  # HOITHOAI D10: silence after a result with no role pending, then the lead stops
 
 
 # ---- the pinned interface (D18, D20) ----------------------------------------------------------------------------------------------------
@@ -137,13 +137,12 @@ def lead_argv(contract, block):
     return argv
 
 
-# ---- what the lead and its roles tell each other (L0): the shared exchange gate, written from outside the sandbox ---------------------------------
+# ---- what the lead and its roles tell each other (L0), through the shared exchange gate
 
-# L0: the one writer of this module; the gate checks every record against it. HOITHOAI D13: it keeps whole texts (masked over all, stored by sha256)
+# L0: this module's one writer; D13: it keeps whole texts (masked, stored by sha256)
 WRITER = exchange.Writer('sandbox_run', vendor='anthropic', token_unit='tokens', whole=True)
-RUN_CAP = 64_000_000            # D13: bytes of whole texts one run may store; past it a row keeps its head and says why
-ROW_CAP = 2000                  # D13/I11: rows of text and of steps one run may write; past it they are counted (left_out), not written. The
-                                # delegations, the reports and the final words (result) are always written
+RUN_CAP = 64_000_000            # D13: bytes of whole texts one run may store; past it a row keeps its head
+ROW_CAP = 2000                  # D13/I11: text and step rows a run may write, then counted (left_out); delegations, reports, results always written
 HANDBACK = '[Subagent hand-back]'
 
 
@@ -164,6 +163,11 @@ def _blocks_text(content):
     return '\n'.join(b['text'] for b in content if isinstance(b, dict) and b.get('type') == 'text' and isinstance(b.get('text'), str)) if isinstance(content, list) else ''
 
 
+def _keyed(text):
+    """The scrubber of a backend that gives the run a key but cannot take it out of a text: it fails, so Talk.hide lets nothing through."""
+    raise LookupError('the backend gives a key it cannot scrub')
+
+
 class Talk:
     """The writer of a run's exchange records (the lead's words and steps, its delegations, the roles' words, steps and reports), one per run. Nothing here
     decides anything about the run: a record the door refuses, or a write that fails, is counted in `refused` and the run goes on."""
@@ -182,10 +186,10 @@ class Talk:
 
     def say(self, direction, key, sender, receiver, text, *, model=None, when=None, spent=None, host=None, capped=False):
         if not isinstance(text, str) or not text.strip(): return
-        if capped and self.rows >= ROW_CAP:      # D13/I11: a text or a step written counts against ROW_CAP; delegations, reports, results never do
+        if capped and self.rows >= ROW_CAP:      # D13/I11: only texts and steps count
             self.left_out += 1
             return
-        hide = self.hide           # every text the lead could have written goes through it, whole: the words, the role's name, the model, the call id
+        hide = self.hide           # every text the lead could have written: words, role name, model, call id
         text, key, model = hide(text), hide(str(key)), hide(model)
         sender, receiver = ({k: hide(v) for k, v in party.items()} for party in (sender, receiver))
         if isinstance(when, str) and when.endswith('Z'): when = when[:-1] + '+00:00'      # the stream's UTC mark, for every Python the package allows
@@ -199,7 +203,7 @@ class Talk:
         if type(spent) is int: fields.update(spent=spent, unit=WRITER.token_unit)
         try:
             if exchange.record(self.ledger, self.task_id, WRITER, {k: v for k, v in fields.items() if v is not None}, room=self.room) and capped: self.rows += 1
-        except Exception as error:      # refused by the gate, the ledger busy, anything: the words are only shown, the run never depends on them
+        except Exception as error:      # refused or failed: the words are only shown, the run never depends on them
             self.refused.append(getattr(error, 'code', None) or type(error).__name__)
 
 
@@ -378,8 +382,8 @@ class Stream:
             elif tool in self.writes:
                 self.writes.pop(tool)
             elif tool in self.calls and isinstance(obj.get('tool_use_result'), dict):
-                # a foreground report: its text is the "[Subagent hand-back]" wrapper here and the summary in task_notification; the assignment
-                # events keep only the model it ran on (D19); its words go to the exchange gate below (L0)
+                # a foreground report: its text is the "[Subagent hand-back]" wrapper here and the summary in task_notification; only the model
+                # it ran on is kept here (D19); its words go to the exchange gate below (L0)
                 self.calls[tool]['resolved'] = obj['tool_use_result'].get('resolvedModel') or self.calls[tool]['resolved']
             result = obj.get('tool_use_result') if isinstance(obj.get('tool_use_result'), dict) else {}
             if tool in self.calls and result.get('status') == 'async_launched':   # L0: the harness ran it in the background: this is the launch acknowledgement
@@ -412,15 +416,15 @@ class Stream:
 
     def _result(self, obj):
         self.last_result = obj
-        self.sent += 1                                           # L0: what the lead says to the owner at the end of a turn, as the result line has it
+        self.sent += 1                                           # L0: the lead's words to the owner at a turn's end
         if self.talk is not None:
             self._tell('send', f'result-{self.sent}', LEAD, OWNER, obj.get('result'), model=self.lead_model, when=obj.get('timestamp') or obj.get('written_at'),
                        host={'subtype': str(obj.get('subtype') or ''), 'is_error': 'true' if obj.get('is_error') else 'false',
                              'api_error_status': None if obj.get('api_error_status') is None else str(obj.get('api_error_status'))})
         cost = obj.get('total_cost_usd')
         if self.max_usd and isinstance(cost, (int, float)) and cost > self.max_usd: self._stop('usage', f'{cost:.4f} USD, over the ceiling {self.max_usd}')
-        # a result after the last close (every started task closed, every helper call answered); no owner message in part A. HOITHOAI: the
-        # stream is read on, so the last result decides (a call or a task after it reopens the turn)
+        # a result after the last close (every started task closed, every helper call answered); no owner message in part A
+        # HOITHOAI: the stream is read on; the last result decides
         self.ended = set(self.started) <= self.closed and all(c in self.closed or (c in self.answered and not i['background']) for c, i in self.calls.items())  # D12: a background role is pending until it closes
 
     def _tell(self, direction, key, sender, receiver, text, **extra):
@@ -439,7 +443,7 @@ class Stream:
 
     def close_open_calls(self):
         """Every call without its call_done gets one (status no_report), so each call has exactly one."""
-        for call in self.order:                                  # L0: a foreground call whose tool_result never came reports what its notification said
+        for call in self.order:                                  # L0: no tool_result came: its notification's words
             if self.calls[call]['late'] and call not in self.returned: self._report(call, *self.calls[call]['late'])
         for call in self.order:
             if not self.calls[call]['done']:
@@ -530,13 +534,12 @@ def run(ledger, name, chosen, *, minutes=None):
                              'argv': [a if i != 2 else '<task>' for i, a in enumerate(argv)]})
     emit('assignment.snapshot', {'run': run_id, 'which': 'start', **start})
     stream = Stream(emit, run_id, start_files, start['roles'], allowed, block.get('max_tokens'), block.get('max_usd'),
-                    talk=Talk(ledger, state['task_id'], run_id, getattr(chosen, 'scrub', None)))     # L0: a backend that knows the run's key has scrub(text)
-    # (the interface is pinned, D18/D20: a backend that gives the lead a key of its own, docker, has scrub; one without it gives none, the lead
-    # runs on the machine's own login, and the gate's masks alone apply)
+                    talk=Talk(ledger, state['task_id'], run_id, getattr(chosen, 'scrub', None) or (_keyed if hasattr(chosen, 'take_key') else None)))
+    # D18/D20: docker gives the lead a key and has scrub; take_key without scrub lets no text through; neither: the gate's masks alone
     session = chosen.open(work, {'rules': rules})
     try:
-        # HOITHOAI D1: the roles' text reaches the stream only with this variable (a flag would stop a claude that lacks it)
-        held = []           # D11: the timer is armed before the launch, so it owns the cap: the backend's deadline, as long, starts later
+        # HOITHOAI D1: the roles' text reaches the stream only with this variable
+        held = []           # D11: armed before the launch, the timer owns the cap
         def cap():
             stream._stop('time', f'{limit_minutes:g} minutes are over')
             with stream.lock: stop = list(held) if stream.ending is None else []
@@ -545,22 +548,21 @@ def run(ledger, name, chosen, *, minutes=None):
         timer.daemon = True
         due = time.monotonic() + limit_minutes * 60
         timer.start()
-        # the order holds the cap: our timer is armed above, before session.launch; the backend's deadline, the same length, starts inside
-        # launch, so ours fires first; a stream that closes once the deadline has passed ends as 'limit' even if the timer is late
+        # D11: our timer starts before launch, the backend's equal deadline inside it, so ours fires first; a stream closed past `due` is 'limit'
         process = session.launch(argv, {'LANG': 'C.UTF-8', 'ONECREW_SANDBOX_RUN': run_id, 'CLAUDE_CODE_FORWARD_SUBAGENT_TEXT': '1'}, limit_minutes * 60)
         with stream.lock:
             held.append(process)
             late = stream.limit is not None                      # the cap fired while the lead was being launched
         if late: process.stop()
 
-        def quiet():                                             # D10: IDLE_TAIL seconds without a line after a result that left nothing pending
+        def quiet():                                             # D10: IDLE_TAIL seconds silent after a result, nothing pending
             with stream.lock:
                 if not (stream.ended and stream.ending is None and stream.limit is None and time.monotonic() - stream.heard >= IDLE_TAIL - 0.05): return
                 stream.ending = 'idle'
             process.stop()
         idle = None
         try:
-            for line in process.lines():                           # D10: read until the lead exits or a limit stops it, never at a result
+            for line in process.lines():                           # D10: read until the lead exits or a limit stops it
                 stream.feed(line)                                    # a line read after a stop is not recorded
                 if stream.limit is not None or stream.ending is not None: break
                 if idle is not None: idle.cancel()
@@ -618,9 +620,8 @@ def _finish(ledger, name, state, contract, block, run_id, folder, result, manife
             for rel in removed: (Path(ledger.project) / rel).unlink()
             applied = True
     last = stream.last_result or {}
-    # an is_error or api_error_status result line ends as release 40 has it (D5); its words are a send record. HOITHOAI adds how the lead ended
-    # (D11: exited, idle or limit), whether it concluded (it exited by itself and its last result came after the last report: the turn rule held at
-    # that result), the calls that ran in the background (D12) and the rows left out past ROW_CAP (D13); it never asks the lead again
+    # HOITHOAI: how the lead ended (D11), whether it concluded (it exited and its last result came after the last report), background
+    # calls (D12), rows left out (D13); the lead is never asked again
     finished_state = 'stopped' if stream.limit else 'done' if stream.ended else 'incomplete'
     if outside and finished_state == 'done': finished_state = 'outside_scope'
     record = {'plan': name, 'run': run_id, 'state': finished_state, 'turn_ended': stream.ended, 'limit': stream.limit,
