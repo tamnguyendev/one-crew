@@ -33,11 +33,11 @@ The [getting-started guide](docs/GETTING-STARTED.en.md) explains what changes on
 <!-- muc: task -->
 ## One example task
 
-A small task: have Claude create one greeting file. `$OneCrew`, `$Project` (a throwaway Git repository)
-and `$State` are set in sections 1 and 2 of the guide. You type the commands in your own terminal.
+A small task: have Claude create one greeting file. First run sections 1 and 2 of the guide; they set
+`$OneCrew`, `$Project` (a throwaway Git repository) and `$State`. You type the commands in your own terminal.
 
 1. Connect the project: `& $OneCrew --project $Project --state-root $State init`
-2. In Claude Code, opened in that project, paste the request from section 3 of the guide.
+2. In a new Claude Code session opened in that project, give it the values and then the request from section 3 of the guide.
    Claude prepares the plan `hello-onecrew` and explains its scope and check.
 3. Approve, then enforce:
    `& $OneCrew --project $Project --state-root $State owner approve hello-onecrew --reference 'Reviewed scope and check'`
@@ -45,7 +45,7 @@ and `$State` are set in sections 1 and 2 of the guide. You type the commands in 
 4. Tell Claude to go ahead. It writes the file and runs `verdict run --plan hello-onecrew --milestone M1`.
 5. Read the file, get its hash with `verdict artifact --plan hello-onecrew`, then accept with
    `owner accept hello-onecrew --artifact-sha <hash> --reference 'Checked the file'`
-   (start both commands with the same `& $OneCrew ...` as above).
+   (start both commands with `& $OneCrew --project $Project --state-root $State`).
 
 <!-- Release rule: each release REPLACES the "What's new" section below; never add a second one. Older releases live in docs/CHANGELOG.en.md. -->
 <!-- muc: new -->

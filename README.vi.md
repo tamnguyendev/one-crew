@@ -33,11 +33,11 @@ powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -Apply
 <!-- muc: task -->
 ## Ví dụ một việc
 
-Việc nhỏ: nhờ Claude tạo một tệp lời chào. `$OneCrew`, `$Project` (một repo Git dùng thử)
-và `$State` được đặt ở mục 1 và 2 của hướng dẫn. Các lệnh do bạn gõ trong terminal của mình.
+Việc nhỏ: nhờ Claude tạo một tệp lời chào. Trước hết chạy mục 1 và 2 của hướng dẫn để có `$OneCrew`,
+`$Project` (một repo Git dùng thử) và `$State`. Các lệnh do bạn gõ trong terminal của mình.
 
 1. Kết nối dự án: `& $OneCrew --project $Project --state-root $State init`
-2. Trong Claude Code mở tại dự án đó, dán lời yêu cầu ở mục 3 của hướng dẫn.
+2. Trong phiên Claude Code mới mở tại dự án đó, đưa các giá trị rồi dán lời yêu cầu ở mục 3 của hướng dẫn.
    Claude soạn plan `hello-onecrew` và giải thích phạm vi cùng phép kiểm.
 3. Duyệt, rồi bật enforce:
    `& $OneCrew --project $Project --state-root $State owner approve hello-onecrew --reference 'Đã xem phạm vi và phép kiểm'`
@@ -45,7 +45,7 @@ và `$State` được đặt ở mục 1 và 2 của hướng dẫn. Các lệnh
 4. Bảo Claude làm. Claude viết tệp và chạy `verdict run --plan hello-onecrew --milestone M1`.
 5. Đọc tệp, lấy mã băm bằng `verdict artifact --plan hello-onecrew`, rồi nghiệm thu bằng
    `owner accept hello-onecrew --artifact-sha <mã băm> --reference 'Đã xem tệp'`
-   (mở đầu cả hai lệnh bằng `& $OneCrew ...` như trên).
+   (mở đầu cả hai lệnh bằng `& $OneCrew --project $Project --state-root $State`).
 
 <!-- Release rule: each release REPLACES the "What's new" section below; never add a second one. Older releases live in docs/CHANGELOG.en.md. -->
 <!-- muc: new -->
