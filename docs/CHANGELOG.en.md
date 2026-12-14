@@ -35,6 +35,14 @@
   - The main checkout is found by reading the worktree's `.git` file; a `.git` file or a link planted to point elsewhere moves the allowed memory folder with it.
   - Plans exported before this release still treat the worktree-named memory folder as a scratch place until they are exported again.
 
+### As published in the README
+
+- **Claude memory in worktrees:** in a git worktree the hook lets an AI session write the memory folder Claude Code really uses (named after the main checkout), not the one named after the worktree; long paths and `CLAUDE_CONFIG_DIR` are handled as Claude Code does.
+- **A record of each memory write:** each Write or Edit of the project's Claude memory leaves a hook record with a short excerpt; a shell command writing the memory is refused in enforce mode and recorded in log mode.
+- **Memory reminder:** a session opened under a contract is told that memory is a note, not an approval, and sees the memory files changed since the previous session.
+- **Upgrade script:** `scripts/upgrade-onecrew.ps1 -Apply` no longer rolls back on a machine whose Claude settings lack the deny rules that `hook user install` added in 2.5.0.dev39; it now accepts exactly the rules the new runtime declares.
+- **Known limits:** memory written outside a contracted session, by a script, or by Claude Code itself leaves no record; plans exported before this release still treat the worktree-named memory folder as a scratch place until they are exported again.
+
 ## v2.5.0.dev39: observation import that no longer stalls, deny rules for Claude settings and extensions, assignment part one, Docker sandbox backend, clone history
 
 - **Observation import that no longer stalls:**
@@ -57,6 +65,15 @@
   - While a Docker run is going, anyone with root or Docker access on that server can read the Claude key; revoke the key after each run.
 - **Packaging:** added `onecrew.v2.assignment`, `onecrew.v2.sandbox_run`, `onecrew.v2.sandbox_docker` and `onecrew.v2.sandbox_docker_assets`.
 
+### As published in the README
+
+- **Observation import that no longer stalls:** importing session observations stops at a time limit between batches and picks up the rest on the next run, without losing a line; `onecrew doctor` reports the observation backlog; the Sessions and overview pages stay fast while the tracking page is left open, and an old question of a replaced revision or a finished task no longer counts as needing you.
+- **Deny rules for your Claude settings and extensions:** AI sessions can no longer edit your Claude settings, plugins or dev-mods folders; `onecrew hook user install` adds those deny rules, and OneCrew's existing path deny rules now take effect even without a contract. Reading stays allowed.
+- **Assignment, part one:** OneCrew drafts a guide and a role list for you to approve, then `onecrew sandbox run` runs the lead in a sandbox and the task page shows each role change and sub-agent call.
+- **Docker sandbox backend:** with `--backend docker` the lead runs in a Docker container on a server you choose, without root and with network only through an allow-list proxy; you type the Claude key in your own PowerShell window.
+- **Clone history:** a daily workflow keeps the repository's clone counts (`docs/clone-traffic.md`).
+- **Known limits:** Claude sessions started outside OneCrew's sandbox run still run without a sandbox; OneCrew's hook does not run inside the container, so a write outside the contract's files is caught only by the final check; while a Docker run is going, anyone with root or Docker access on that server can read the Claude key, so revoke it after each run.
+
 ## v2.5.0.dev38: agent exchange records, one shared gate for exchange records, advisor and approved revisions, multi-session runs, tracking pages for multi-session work, README pictures
 
 - **Agent exchange records:**
@@ -74,6 +91,16 @@
 - **Known limit:**
   - The parts runner starts each Claude session (`claude -p`) under your account with file edits and Bash allowed without prompts; there is no sandbox yet.
 - **Packaging:** added `onecrew.v2.adapters`, `onecrew.v2.execution`, `onecrew.v2.session_runner`, `onecrew.v2.exchange` and `onecrew.v2.tracking_parts`.
+
+### As published in the README
+
+- **Agent exchange records:** with session observation on, the hook records what agents say to each other (hand-overs, replies, messages) in the ledger, with secrets masked and each text cut to a bounded length; the Sessions page shows them in an Exchanges panel.
+- **One shared gate for exchange records:** every writer, the hook and the parts runner alike, checks, masks, cuts and records exchange records through the same gate.
+- **Advisor and approved revisions:** the advisor no longer reports a missing source for your words on a revision you approved, and it compares a new revision with the last one you approved.
+- **Multi-session runs, first step:** a contract can record how the work is carried out; an adapter declares what it supports and is refused anything it did not declare; `onecrew parts run|show|recover` runs the parts of an approved plan as parallel Claude sessions under one lead, and settles a run whose controller crashed.
+- **Tracking pages for multi-session work:** the task page shows the runs of a plan and each part's own exchange, the work list groups part tasks by run, the overview has a card for plans with runs, and a plan under contract shows its parties (who gave work to whom) and a screen for each review, in English too; the ledger records each part's title, its tokens, and why a run stopped.
+- **README pictures:** the README shows the tracking page with pictures and short animations captured from an invented sample ledger, and says plainly that automatic assigning and merging of work is still being built.
+- **Known limit:** the parts runner starts each Claude session (`claude -p`) under your account with file edits and Bash allowed without prompts, and there is no sandbox yet; run it only on a project you are ready to let it change.
 
 ## v2.5.0.dev37: English and Vietnamese tracking pages (#65), approval only for real decisions (#66), temp-folder test ledger (#67), owner-granted model list (#68), worker job page (#69), unregistered-worktree session recording (#70), sessions and sub-agents (#71), approved vs machine-recorded revision (#72), English default and language switch (#73)
 
@@ -99,6 +126,18 @@
 
 <a id="v250dev36-lệnh-nâng-cấp-cho-máy-khác-nangmay-lỗi-đọc-git-không-còn-thành-không-có-test-baovetest-trang-công-việc-của-worker-trangcv-nhận-ba-bản-cli-đang-cài-clipin-hai-sửa-test-a1a2"></a>
 
+### As published in the README
+
+- **English and Vietnamese tracking pages (#65):** the tracking pages can be read in English or in Vietnamese (`lang=en` or `lang=vi`); what people wrote is shown as written.
+- **Approval only for real decisions (#66):** a contract may declare `owner_gate`, so minor amendments are recorded without waiting for you and internal work is confirmed together on one page; without it every amendment and acceptance waits as before.
+- **Temp-folder test ledger (#67):** running OneCrew's own tests now keeps the ledgers they create in the temporary folder.
+- **Owner-granted model list (#68):** a contract may list the allowed `models`; a reviewer, advisor or sub-task using a model outside the list is refused before it is called.
+- **Worker job page (#69):** the task detail page shows the files each step produced with their before and after fingerprints and a bounded diff, which version each check looked at, the shared budget, and the model that was granted and the one observed.
+- **Unregistered-worktree session recording (#70):** with session observation on, a session working in an unregistered worktree that holds an active plan is now recorded.
+- **Sessions and sub-agents (#71):** reading a file no longer attaches a session to a task, and the work tab lists the sub-agents of the lead sessions.
+- **Approved vs machine-recorded revision (#72):** the approval shown is the one you gave, a machine-recorded revision is named separately, and acceptance is refused while a recorded change has not been shown to you.
+- **English default and language switch (#73):** the tracking pages are in English unless you choose otherwise, with an "English · Tiếng Việt" switch the browser remembers; `onecrew init --lang en|vi` saves the choice.
+
 ## v2.5.0.dev36: Command to upgrade the machine for another device (NANGMAY). The error in reading git is no longer “no tests” (BAOVETEST). The worker’s work page (TRANGCV). Three versions of CLI are installed (CLIPIN). Two tests have been fixed (A1A2).
 
 - **NANGMAY, Install and upgrade on other machines:**
@@ -114,6 +153,14 @@
 - **Packaging:** Five more modules added `onecrew.v2.tracking_activity*`.
 
 <a id="v250dev35-mẫu-prompt-có-phiên-bản-qlmau-nhắc-tách-phiên-tachphien-sổ-quyết-định-của-chủ-theo-repo-sqd-cấm-sửa-test-có-sẵn-linttest-đo-ca-đỏ-nền-ngay-trong-lượt-kiểm-ver60b-một-trang-theo-dõi-nhiều-sổ-tranggop-mẫu-vai-đi-cùng-gói-cài-goivai-bản-xuất-kế-hoạch-khớp-sổ-banxuat"></a>
+
+### As published in the README
+
+- **NANGMAY:** one script, `scripts/upgrade-onecrew.ps1`, installs or upgrades OneCrew on another machine; it only says what it would do until you add `-Apply`, and `-Rollback -Apply` puts the last upgrade back.
+- **BAOVETEST:** a failed git read no longer counts as "this project has no tests to protect": `plan lint` warns, and the hook refuses to change files that look like tests until the list can be read again.
+- **TRANGCV:** the task page shows what each worker did, names a worker that failed or whose result is unknown in its headline, and shows what a review concluded.
+- **CLIPIN:** `codex-cli 0.171.0`, Claude Code `2.1.331` and `kiro-cli 3.5.0` are accepted, each with an evidence file from a real run; other versions are still refused.
+- **A1A2:** two test fixes: the packaging check accepts a dev build of any line, and a new test shows that one `plan lint` run reports both of the new test warnings.
 
 ## v2.5.0.dev35: The prompt has a version (QLMAU); it reminds to separate the sessions (TACHPHIEN); the decision logs for the owner according to the repo (SQD); it is forbidden to modify the existing tests (LINTTEST); it checks the background color immediately during the verification process (VER60B); one page for tracking multiple logs (TRANGGOP); the template for accompanying roles in the package (GOIVAI); a plan output that matches the logs (BANXUAT)
 
@@ -137,6 +184,17 @@
 - **Packaging:** Add `onecrew.v2.tach_phien`, `onecrew.v2.sqd`, `onecrew.v2.tracking_gop`, and six files labeled `onecrew/templates/role-*.md`.
 
 <a id="v250dev34-26112026-plan-thường-trực-và-nhắc-lời-giao-việc-gsdp-a-mô-hình-3-vai-vai3-quan-sát-phiên-giữ-tóm-tắt-giao-việc-qsat-trang-theo-dõi-ở-địa-chỉ-cố-định-url9692-nhãn-vai-cho-việc-con-nhanvai-danh-sách-task-đọc-được-tentask-lệnh-chủ-đóng-việc-cũ-dongviec"></a>
+
+### As published in the README
+
+- **QLMAU:** every prompt template carries a name and a version; `onecrew mau list` shows them, `onecrew mau lint` checks them, and a delegation reminder says which template version it used.
+- **TACHPHIEN:** when a session has grown large, has sat past the cache lifetime or its plan reaches a new stage, you are reminded to open a new session; it never blocks.
+- **SQD:** `onecrew decision add|list|show` keeps the owner's decisions per repository, a new session lists the ones in force, and a standing plan's delegation that names none gets one reminder.
+- **LINTTEST:** `plan lint` warns when a contract covers tests that already exist, and the hook refuses to change them unless the contract grants `edit_tests`.
+- **VER60B:** the checker template measures the tests already failing on the base tree in the same run (`--base`), and `plan lint` points out a checker that names a saved baseline file.
+- **TRANGGOP:** `onecrew track open --so <state root>` shows other ledgers of the machine on the same tracking page, all read-only.
+- **GOIVAI:** the six role templates ship with the package, so an installed copy lists them; a project's `docs/vai3` overrides a template of the same name.
+- **BANXUAT:** ending a plan rewrites the plan file the hook reads, `onecrew doctor` reports one that still holds a repository after the ledger ended it, and an expired one of an ended plan no longer locks the repository.
 
 ## v2.5.0.dev34 (26/11/2026): standing plan and task reminder (GSDP-A), three-role model (VAI3), observation of session holding task summary (QSAT), fixed-address tracking page (URL9692), role label for sub-task (NHANVAI), readable task list (TENTASK), owner command to close old task (DONGVIEC)
 
@@ -169,6 +227,56 @@
 - **Known limitations:** The invitation is based on the text layer of the app. The invitation is placed after a layer within the same iteration. If the app changes its format, it may cause an excessive number of invitations. The “self-service” switch in the coordination phase is just a text-based mechanism. The labels and roles remain unchanged. The user interface only changes when the app updates its version.
 
 <a id="v250dev33-23112026-trang-theo-dõi-theo-mockup-uimock-trang-việc-đọc-đúng-trạng-thái-ui58-quan-sát-phiên-claude-obs3-review-ngoài-gắn-việc-sửa-rm1-tệp-phụ-thuộc-của-mốc-lệnh-ver60-chưa-nghiệm-thu-tài-liệu-cat14-chủ-nghiệm-thu-uimock-ui58-obs3-rm1-trên-sổ-phát-triển-2311"></a>
+
+### As published in the README
+
+### Standing plans for a coordinator session
+
+A contract may set `"standing": true` for a long-running coordinator session. A standing plan expires at the owner's approval plus `budget.time` minutes (at most 20 days), and a re-export never extends that. Its Stop hook neither blocks nor writes a violation line per turn. Edits and commands are still judged as under a plain plan; once it has expired in enforce mode, they are blocked until the owner approves again. `plan present` and `owner approve --human` state that the plan is standing. A plain plan keeps the 24-hour expiry and the Stop block.
+
+`onecrew init --remind on` adds a separate PreToolUse entry, `hook remind`. Under a standing plan, it records a `reminded` line when a delegation (Agent, Task, SendMessage, start_session, send_message) lacks an item of the owner's template `<state-root>/plans/mau-giao-viec.md`. It also tells Claude which items are missing. It only reminds and never blocks, and the reminder arrives after the tool has run. `init --remind off` removes the entry. `init --remind on` writes the template when it is missing, one item per line as `- name: keyword, keyword`; matching is by keyword only, so it shows that a heading is present, not that what follows is right.
+
+The owner's way out is `onecrew owner enforce <plan> --mode log`. Deleting the project's hook block is not a way out: the user-scope hook still finds the plan through its copy in the state root. Details: [docs/RESUMING-WORK.en.md](RESUMING-WORK.en.md), section 8.
+
+### A fixed address for the tracking page
+
+A ledger may choose its own port in a `tracking.json` file placed directly in the state root, for example `{"port": 9692}`.
+
+- With that file, `onecrew track open` and `track serve` always use `http://127.0.0.1:<port>/`, so one bookmark keeps working. A server on a fixed port does not stop when nobody is viewing; it stays until `onecrew track stop` for that ledger or a shutdown.
+- Without the file, a free port is used as before and the server stops after 30 minutes without a viewer.
+- `--port N` always overrides the file; `--port 0` always takes a free port.
+- If the port is busy: when this ledger's own tracking server holds it, that address is reused; when anything else holds it, the command reports the port and stops without opening another one. Change the port in `tracking.json` or stop the other program.
+- A malformed `tracking.json` (not `{"port": N}` with N from 1 to 65535) is an error. A file without `port` is accepted only when it has one of the keys of the next section.
+- The page is served to this machine only (127.0.0.1).
+- `onecrew track status` shows whether this ledger's server can be reused; `track open --no-browser` only prints the URL.
+
+### One page over several ledgers
+
+`onecrew track open --so <state root>` (and `track serve`; repeat `--so` for each ledger) or `"so"` in `tracking.json` shows other ledgers of this machine on the same page. Every ledger is opened read-only.
+
+- One task list with a ledger label on each row and a switch to filter by ledger; plans from older OneCrew versions are marked "kiểu cũ".
+- The Claude sessions view (`#phien`) holds the open tasks (not accepted, not closed, older-style plans left out), session cards, the lanes of the latest session and the stream of hand-overs.
+- `"de_xuat_tu": "<markdown file>"` shows that file's bullets as proposals waiting for you; the file is only read.
+- `"phien_claude_thu_muc": [...]` lists the Claude transcript folders the page may read for session names, hand-over details and the `BƯỚC: …` lines agents write before a step. Those lines are shown as unverified and count for nothing. No folder is read unless listed; text is masked by pattern, which is not a guarantee.
+- Without `--so` and these keys the page is unchanged.
+
+Details: [docs/multi-ledger-dashboard.en.md](multi-ledger-dashboard.en.md).
+
+### Three roles: owner, exchange session, coordinator
+
+The "3 vai" model separates talking with the owner from coordinating the work. Under a standing plan, words the owner types straight into the coordinator session get a reminder to log them and tell the exchange session; it never blocks, and its `reminded` line (rule `owner_prompt`) does not contain the typed words. The reminder comes from the `hook prompt` entry that `onecrew init` already writes (no `--remind on` needed). Text that starts with an app wrapper (another session's message, a system notice) is not reminded. Edit the reminder text in `<state-root>/plans/mau-loi-chu.md`; an empty file turns it off. The older budget keyword reminder (`prompt_keywords`) now follows the same source rule on every plan, standing or not. See the [English role templates](guides/README.en.md#session-roles) or the [project templates](vai3/); details in [docs/GETTING-STARTED.en.md](GETTING-STARTED.en.md) and section 9 of [docs/RESUMING-WORK.en.md](RESUMING-WORK.en.md).
+
+### Role labels and short names for sub-tasks
+
+A sub-task of an internal plan may carry a role label (`"role": "backend"`) and a short name for people (`"title"`, one line, at most 80 characters). Both are for display on the tracking page and change nothing about how the sub-task is run or checked. The page shows them in a "Danh sách task" block with status words and a one-line summary taken from ledger figures only; each row opens on the whole goal. Without `"title"`, the page names the sub-task itself: the short opening of its goal when that is readable, otherwise a name built from its work that starts with the action (folder read, number of files, file written). The task detail's table of sub-tasks uses the same names. An optional role table (`roles` in the file given to `onecrew engine revise`) only reports sub-tasks that write outside their role's area; it never blocks. See [docs/subtask-role-labels.en.md](subtask-role-labels.en.md).
+
+### Session observation (optional)
+
+`onecrew hook user install --observe` (an owner command) records, for sessions that run inside a registered project or in the worktree of a running plan (new in dev37), the owner's typed words (filtered), the questions the AI asks, background command names, paths of files written outside the project, and start and end times; it does not record file contents or command output. Every such row is labelled unverified. Observation exists since dev33; new in dev34, a hand-over keeps one masked summary line (at most 160 characters, never the prompt or message), and a session bound to its own project stays bound when it reads or runs commands in another one. `onecrew hook sessions` lists the local session bindings, including unbound sessions. It is not a security boundary.
+
+### Closing old plans
+
+`onecrew owner close <plan> --reference "…"` (an owner command; `--dry-run` writes nothing) closes a proposed, approved or stopped plan without deleting anything, and the hooks stop holding the repository to it. See [docs/closing-tasks.en.md](closing-tasks.en.md).
 
 ## v2.5.0.dev33 (23/11/2026): Page for tracking according to the mockup (UIMOCK); page for reading the correct status (UI58); observation of Claude’s session (OBS3); review outside of the fixing process (RM1); dependent files of the command milestone (VER60), not yet reviewed; document CAT14; main reviewers UIMOCK, UI58, OBS3, RM1 on the development log 23/11
 

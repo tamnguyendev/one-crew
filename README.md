@@ -4,25 +4,42 @@
 
 OneCrew is a local workflow tool for people who delegate work to AI assistants. It adds work contracts, verification records, project knowledge, and a progress dashboard to Claude Code, so you can see what was agreed, what was checked, and what needs your decision.
 
-[Get started](docs/GETTING-STARTED.en.md) · [Releases](https://github.com/tamnguyendev/one-crew/releases) · [Report an issue](https://github.com/tamnguyendev/one-crew/issues) · [Limitations](#current-limitations)
+[Tiếng Việt](README.vi.md) · [Evidence for dev39](#what-was-checked-on-dev39-and-what-was-not) · [Get started](docs/GETTING-STARTED.en.md) · [Releases](https://github.com/tamnguyendev/one-crew/releases) · [Report an issue](https://github.com/tamnguyendev/one-crew/issues) · [Limitations](#current-limitations)
 
-> **Beta:** this README describes **`2.5.0.dev41`**, tested on Windows. The [getting-started guide](docs/GETTING-STARTED.en.md) installs the published `2.5.0.dev41` release. The separate `2.5.0.dev28+mrr.4` release adds experimental multi-repository reading; it does **not** include the later changes (the dev28 tracking list, the dev30 user-level hook, the dev31 background tracking and shared-resource leases, the dev33 session observation and new tracking page, or the [dev34 changes below](#whats-new-in-250dev34)). Choose a release explicitly rather than installing from `main`.
+**Version covered:** `2.5.0.dev41` (beta), tested on Windows. Start with a disposable Git project and a separate ledger. The [installation guide](docs/GETTING-STARTED.en.md) installs the published `2.5.0.dev41` release and covers user-level hook changes and rollback. The [release comparison](#release-and-integration-status) distinguishes the separate multi-repository experiment. Choose a release explicitly rather than installing from `main`.
 
+<!-- muc: choose -->
+## Choose how the work runs
+
+| When you want to… | Entry point | What to inspect afterwards |
+|---|---|---|
+| Work in an existing Claude Code session | Approve a plan, then enable enforcement with the owner commands in the [walkthrough](docs/GETTING-STARTED.en.md). Since dev41 you can instead type your approval in the chat and allow the single `onecrew owner approve` command the app asks about; it also switches the plan to enforce. | Hook decisions, milestone receipts and the final diff. |
+| Run the agreed parts as parallel sessions | `parts run` on an approved plan with an execution configuration. Sessions run under the local account. The runner merges eligible parts, checks the combined result and fast-forwards a clean, unchanged project only when all parts and the check pass. | `parts show` for the run and its exchanges. The Docker backend below applies only to `sandbox run`. |
+| Delegate to a lead with a reviewed guide and roles | Propose a contract containing `assignment`, inspect the generated review folder, then approve. From your own terminal, a configured backend supports `sandbox run <PLAN> --backend docker`. The Claude key can be stored once in Windows Credential Manager (`sandbox key show\|new\|forget`). | `sandbox report <PLAN> --lang en` for role changes, calls and observed models, and the plan page for the recorded conversation. Check the final diff before acceptance. |
+
+**Before running the sandbox:** in this version an unfinished lead can leave in-scope changes in your project. In a disposable dev39 test the returned record contained both `state: incomplete` and `applied: true`. Inspect `changed`, `removed`, `apply_note` and the project diff even after an unsuccessful run. The backend code does not install a OneCrew hook in the container. The lead receives copies of regular, Git-tracked project files, including files outside the edit scope. Choose a host trusted with this source and the run credential.
+
+<!-- muc: demo -->
 ## See it in action
 
-The local tracking page, captured from an invented sample ledger.
+[Watch the short dashboard video (MP4)](docs/images/dev39-walkthrough.mp4) or follow the animation below. The first scene follows a login task to its file diff in an invented ledger. The video then shows a separate dev39 assignment report from a simulated lead.
 
 ![Animation: choosing "Fix the login error" in the work list opens the job, then the diff of login.py is unfolded](docs/images/open-job-deep-view.gif)
 
 - **See what waits for you:** the work list counts the tasks that need you and shows which agent jobs are running or finished.
 - **Look behind "done":** the page can show a job split among several workers: who was given which file, the recorded diff, the merge and the QA verdict.
-- **Not automatic yet:** OneCrew assigning and merging that work by itself is still being built; today the page shows what was recorded.
+- **What ran:** this older dashboard example illustrates recorded worker activity. The reviewed assignment workflow above is available since dev39. The picture alone cannot establish who dispatched or merged any work.
 - **Read-only:** looking at the page approves nothing and does not start or stop a worker.
 
 ![Work list of the tracking page: two tasks need you, four agent jobs and three sub-agents of a lead session](docs/images/jobs-tab.png)
 
 ![Job page of "Fix the login error": QA passed, two Claude workers were assigned a file each, and the diff of login.py is open](docs/images/job-deep-view.png)
 
+![Excerpt from a Vietnamese dev39 assignment report showing two helper calls and one added role](docs/images/dev39-assignment-report.png)
+
+The illustration above quotes a report produced by dev39 from a simulated lead. See [what was checked and what was not](#what-was-checked-on-dev39-and-what-was-not), or the [Vietnamese README](README.vi.md#bang-chung).
+
+<!-- muc: why -->
 ## Why OneCrew?
 
 When an AI says “I'm working on it” or “done,” you still need to know:
@@ -37,6 +54,7 @@ OneCrew records these as plans, events, and evidence in a local ledger. Its dash
 
 Use it when a task needs explicit scope, checkable outputs, or a handoff you can inspect later. For a one-off question with no work to track, the setup may be unnecessary. OneCrew works alongside your assistant; it does not replace the assistant or automatically turn every chat or subagent into a tracked task.
 
+<!-- muc: features -->
 ## What you can do
 
 These capabilities are included in dev41. Their availability does not mean every host, provider, or workflow has been tested end to end.
@@ -52,7 +70,7 @@ These capabilities are included in dev41. Their availability does not mean every
 | **Reuse project knowledge** | Initialize a project wiki, retrieve relevant context, and record or withdraw knowledge with supporting evidence. This is external memory, not model training. |
 | **Resume with context** | Use continuation and handoff records to carry task state and relevant knowledge forward. Reopening a chat alone does not reconnect it automatically. |
 | **Report problems** | Collect local diagnostic information through `support` commands and review it before sharing. |
-| **Keep acceptance explicit** | Owner commands separate approval and final acceptance from AI execution and checking. They are refused when detected inside an AI session. |
+| **Keep acceptance explicit** | Owner commands separate approval and final acceptance from AI execution and checking. They are refused when detected inside an AI session, except the chat approval added in dev41: the single `onecrew owner approve` command with your typed words, which the app asks you to allow. Final acceptance stays in your own terminal. |
 
 ### A typical task
 
@@ -68,10 +86,11 @@ flowchart LR
     D -->|Required checks pass| F[Owner accepts the output]
 ```
 
-The owner approves the work, the assistant implements it, and configured command checks or reviewers produce evidence. Routine work inside the grant does not require a new approval for each edit. A material change outside that grant needs a new decision.
+The owner approves the work (in their own terminal or, since dev41, in chat through the Allow box), the assistant implements it, and configured command checks or reviewers produce evidence. Routine work inside the grant does not require a new approval for each edit. A material change outside that grant needs a new decision.
 
 This workflow also fits documentation and source-analysis tasks: define the expected output and choose an appropriate check. The quickstart uses a small documentation task so you can learn the workflow before applying it to production code.
 
+<!-- muc: start -->
 ## Start here
 
 **Requirements:** Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+, and a working Claude Code CLI login. The project must be a Git repository with at least one commit. Linux and macOS are not verified by this guide.
@@ -80,8 +99,9 @@ The [English getting-started guide](docs/GETTING-STARTED.en.md) walks through do
 
 **Follow that guide from step 1** for a first trial. It is written for the `2.5.0.dev41` release and installs that wheel, including the changes listed under [What's new in 2.5.0.dev41](#whats-new-in-250dev41). At the end, you will have a greeting file checked by a command, a recorded result, and a task visible in the dashboard. The demo does not claim to validate a real-model reviewer or every hook path.
 
-**Already using OneCrew?** Do not replace a shared runtime while tasks are active. Read [upgrading an existing project](docs/GETTING-STARTED.en.md#upgrading-an-existing-project) first. Successful installation does not prove existing plans and consumers can safely switch runtimes.
+**Already using OneCrew?** Do not replace a shared runtime while tasks are active. Read [upgrading an existing project](docs/GETTING-STARTED.en.md#upgrading-an-existing-project) first. Successful installation does not prove existing plans and consumers can safely switch runtimes. A project initialised before dev41 must run `onecrew init` again to get the Allow box for approval from chat.
 
+<!-- muc: dashboard -->
 ## What the dashboard tells you
 
 With the variables from the getting-started guide:
@@ -90,7 +110,7 @@ With the variables from the getting-started guide:
 & $OneCrew --project $Project --state-root $State track open
 ```
 
-The local viewer helps answer **what is happening, what changed, what was checked, and who needs to act next**. It shows recorded tasks, not every Claude conversation on your machine. A connected page means it can read its data source; it does not mean the work has passed verification. A passing check made on older code is shown as needing a recheck and is not counted; a check that timed out is shown as inconclusive, with the reason.
+The local viewer helps answer **what is happening, what changed, what was checked, and who needs to act next**. It shows recorded tasks, not every Claude conversation on your machine. A connected page means it can read its data source; it does not mean the work has passed verification. A passing check made on older code is shown as needing a recheck and is not counted; a check that timed out is shown as inconclusive, with the reason. Since dev41 the assignment block of a plan page also shows what a sandbox run said (delegations, role reports and closing words, with secrets masked) as a conversation.
 
 The page is read-only. Where a validated owner command is available, you can copy it and run it in your own terminal. Opening evidence is not approval; closing the page does not stop a worker. Missing evidence or timing data means unknown, not zero work or success.
 
@@ -98,6 +118,7 @@ With [session observation](#session-observation-optional) turned on, the session
 
 ![Claude sessions page: step counts and a timeline with lanes for the main session, three sub-agents and a background command](docs/images/sessions-subagents.png)
 
+<!-- muc: parts -->
 ## How it fits together
 
 | Component | Responsibility |
@@ -112,20 +133,32 @@ With [session observation](#session-observation-optional) turned on, the session
 
 The ledger and dashboard are local. Model-backed work still uses the provider and credentials you configure; relevant task context may be sent to that provider. OneCrew is not an offline model or a cloud account-wide monitoring service.
 
+<!-- muc: release -->
 ## Release and integration status
 
-| Area | Status |
-|---|---|
-| Contracts, wiki/context, verification, findings, diagnostics, and tracking UI | Included in the **dev41 beta** described here. |
-| Standing plans and delegation reminders, three roles, session hand-over summaries, a fixed address for the tracking page, sub-task role labels and short names | **Included since 2.5.0.dev34.** See [What's new in 2.5.0.dev34](#whats-new-in-250dev34), the [changelog](docs/CHANGELOG.en.md) and [current limitations](#current-limitations). |
-| Reading multiple repositories in one task (MR-R) | **Separate experimental release:** [dev28-mrr.4](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev28-mrr.4). Read-only source use, not arbitrary multi-repo editing; its release notes report no real-model trial. |
-| Claude Code plugin (CP-1) | Separate from the Python wheel. Do not assume installing this release installs a marketplace plugin. |
-| Background-work tracking, one review per request, shared-resource leases, skill delivery | **Included in dev31.** Optional hook events (`hook install --print --background`) let the dashboard show subagents and background commands the host reports; a check request is reviewed and charged once; heavy resources you declare are held across sessions, plans, and ledgers on the machine; an approved, pinned skill can be delivered to a native worker. `onecrew track background` lists the observed subagents and background commands (read-only). Known limits: the [dev31 release notes](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev31), issues [#55](https://github.com/tamnguyendev/one-crew/issues/55), [#32](https://github.com/tamnguyendev/one-crew/issues/32). Roadmap work parked on 2026-11-23 (closed as not planned): [#36](https://github.com/tamnguyendev/one-crew/issues/36), [#41](https://github.com/tamnguyendev/one-crew/issues/41). |
-| User-level hook coverage and shell-parser hardening | **Included since dev30.** Optional `onecrew hook user install` makes every Claude Code session on the machine, subagents included, ask the plan of the project it writes in; git commands that discard uncommitted work outside the owned scope are refused. Check it with `onecrew hook user status`; remove it with `onecrew hook user uninstall` (owner commands). Known limits: the [dev30 release notes](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev30), [issue #25](https://github.com/tamnguyendev/one-crew/issues/25), [issue #12](https://github.com/tamnguyendev/one-crew/issues/12). |
-| Other assistant hosts and providers | Support depends on the adapter and workflow. Claude Code hook behavior is not a guarantee of equivalent protection in another host. |
+The installed wheel contains the v2 workflow, hooks, project knowledge, tracking and sandbox commands. The [English documentation index](docs/README.en.md) links the individual guides.
 
-For version-specific evidence and limitations, use the [release notes](https://github.com/tamnguyendev/one-crew/releases), not a feature name or passing test count alone.
+### Command groups by task
 
+The installed command routes 29 groups (28 in the router plus `decision`) and the `eval plan-metrics` command, all listed below. The top-level `onecrew --help` does not list `sandbox`; use `onecrew sandbox --help` (it lists `run`, `report`, `keep-template` and `key`). A group name tells you where to look; how far each was tested is in [the evidence section](#what-was-checked-on-dev39-and-what-was-not).
+
+| You want to… | Command groups | Main result or limit |
+|---|---|---|
+| Install, diagnose, prepare an upgrade | `init`, `doctor`, `compat` | Set up hooks and the ledger, see the observation backlog, check an older ledger. A passing configuration check does not prove a plan is enforced. |
+| Write a contract and decide | `plan`, `owner`, `decision`, `mau` | Scope, milestones, budget, approved model lists, revisions, owner decisions, versioned prompt templates. Approval and acceptance are separate actions; approval can also be given from chat. |
+| Supervise Claude Code | `hook` | Checks supported operations; optionally records sessions, sub-agents, background commands and masked agent messages. Records can be incomplete. |
+| Orchestrate work | `engine`, `executor`, `parts`, `sandbox` | Pick ready steps, manage runs, hand out parts or roles. Pause, recovery and skill delivery depend on the path used. `sandbox key` manages the stored sandbox Claude key. |
+| Check results and repair | `verdict`, `review`, `findings`, `outcome` | Milestone receipts, findings, repair and recheck. Advice on how to check is not a verdict. A check on old code needs a rerun. |
+| Handle questions and cost | `unknown`, `question`, `estimate` | Record what is unclear, route decisions to the owner, see estimates. A cost ceiling may stop only after the call that crossed it has started. |
+| Reuse knowledge and hand over | `context`, `wiki`, `incident`, `lesson`, `issue`, `continue` | Retrieve sources, record or withdraw knowledge, link incidents to repairs, read a resume pack. Wiki text grants no permission. |
+| Follow and get support | `track`, `notifications`, `desktop`, `support`, `eval plan-metrics` | Tasks, sessions, evidence, several ledgers, notices, diagnostics, plan metrics. The dashboard is read-only. Inspect a diagnostic bundle before sending it. |
+
+- **Other hosts and providers:** supported operations depend on the adapter. Check the evidence for your host before relying on hook coverage.
+- **Experimental multi-repository reading:** [dev28-mrr.4](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev28-mrr.4) is a separate release for read-only source access across repositories. It does **not** include the later changes (the dev28 tracking list, the dev30 user-level hook, the dev31 background tracking and shared-resource leases, the dev33 session observation and new tracking page, or anything added from dev34 on).
+- **Other distributions:** the Claude Code plugin is separate. Historical v1 commands such as `job`, `work` and `delivery` run from a source checkout.
+
+<!-- Release rule: each release REPLACES the "What's new" section below; never add a second one. Older releases live in docs/CHANGELOG.en.md. -->
+<!-- muc: new -->
 ## What's new in 2.5.0.dev41
 
 - **Sandbox key stored once:** `sandbox run` keeps the sandbox Claude key in Windows Credential Manager and asks again only when needed; `sandbox key show|new|forget` manages it.
@@ -134,137 +167,92 @@ For version-specific evidence and limitations, use the [release notes](https://g
 - **What a sandbox run said:** delegations, role reports and closing words are recorded with secrets masked and shown on the plan page.
 - **Known limits:** The hook reads commands as text. Approval from chat is not a security boundary: a session that deliberately works around the hook can still record an approval. Projects initialised before this release must run `onecrew init` again; until then they have no Allow box. Any program running under your Windows account, including an AI session, can read the stored sandbox key. Secret masking catches known forms only; treat a recorded conversation as sensitive.
 
-## What's new in 2.5.0.dev40
+Details of this and earlier releases are in the [changelog](docs/CHANGELOG.en.md).
 
-- **Claude memory in worktrees:** in a git worktree the hook lets an AI session write the memory folder Claude Code really uses (named after the main checkout), not the one named after the worktree; long paths and `CLAUDE_CONFIG_DIR` are handled as Claude Code does.
-- **A record of each memory write:** each Write or Edit of the project's Claude memory leaves a hook record with a short excerpt; a shell command writing the memory is refused in enforce mode and recorded in log mode.
-- **Memory reminder:** a session opened under a contract is told that memory is a note, not an approval, and sees the memory files changed since the previous session.
-- **Upgrade script:** `scripts/upgrade-onecrew.ps1 -Apply` no longer rolls back on a machine whose Claude settings lack the deny rules that `hook user install` added in 2.5.0.dev39; it now accepts exactly the rules the new runtime declares.
-- **Known limits:** memory written outside a contracted session, by a script, or by Claude Code itself leaves no record; plans exported before this release still treat the worktree-named memory folder as a scratch place until they are exported again.
+<!-- muc: carried -->
+## Features carried forward
 
-## What's new in 2.5.0.dev39
+| First included | Still available in dev41 |
+|---|---|
+| dev40 | In git worktrees, AI sessions write the memory folder Claude Code really uses; each memory write leaves a hook record; a session under a contract gets a memory reminder; the upgrade script no longer undoes itself over the newer deny rules. |
+| dev39 | Time-limited observation import, deny rules that stop AI sessions editing your Claude settings and extensions, assignment with a reviewed guide and roles, the Docker sandbox backend, and [repository clone counts](docs/clone-traffic.md) kept by a scheduled workflow. |
+| dev38 | Masked agent exchanges, parallel parts with run recovery, task pages linking each part to its run and reviews. |
+| dev37 | English and Vietnamese tracking, approved model lists, worker diffs, budget details and distinct labels for approved and machine-recorded revisions. |
+| dev36 | Windows upgrade and rollback, protection for existing tests when Git cannot list them, worker summaries and version-pinned CLI checks. |
+| dev35 | Versioned prompts and role templates, session handoff reminders, project decisions, baseline test checks and multi-ledger tracking. |
+| dev34 and earlier | Standing plans, delegation reminders, role labels, a fixed local tracking port, shared resource leases, skill delivery, background tracking and user-level hooks. |
 
-- **Observation import that no longer stalls:** importing session observations stops at a time limit between batches and picks up the rest on the next run, without losing a line; `onecrew doctor` reports the observation backlog; the Sessions and overview pages stay fast while the tracking page is left open, and an old question of a replaced revision or a finished task no longer counts as needing you.
-- **Deny rules for your Claude settings and extensions:** AI sessions can no longer edit your Claude settings, plugins or dev-mods folders; `onecrew hook user install` adds those deny rules, and OneCrew's existing path deny rules now take effect even without a contract. Reading stays allowed.
-- **Assignment, part one:** OneCrew drafts a guide and a role list for you to approve, then `onecrew sandbox run` runs the lead in a sandbox and the task page shows each role change and sub-agent call.
-- **Docker sandbox backend:** with `--backend docker` the lead runs in a Docker container on a server you choose, without root and with network only through an allow-list proxy; you type the Claude key in your own PowerShell window.
-- **Clone history:** a daily workflow keeps the repository's clone counts (`docs/clone-traffic.md`).
-- **Known limits:** Claude sessions started outside OneCrew's sandbox run still run without a sandbox; OneCrew's hook does not run inside the container, so a write outside the contract's files is caught only by the final check; while a Docker run is going, anyone with root or Docker access on that server can read the Claude key, so revoke it after each run.
-
-## What's new in 2.5.0.dev38
-
-- **Agent exchange records:** with session observation on, the hook records what agents say to each other (hand-overs, replies, messages) in the ledger, with secrets masked and each text cut to a bounded length; the Sessions page shows them in an Exchanges panel.
-- **One shared gate for exchange records:** every writer, the hook and the parts runner alike, checks, masks, cuts and records exchange records through the same gate.
-- **Advisor and approved revisions:** the advisor no longer reports a missing source for your words on a revision you approved, and it compares a new revision with the last one you approved.
-- **Multi-session runs, first step:** a contract can record how the work is carried out; an adapter declares what it supports and is refused anything it did not declare; `onecrew parts run|show|recover` runs the parts of an approved plan as parallel Claude sessions under one lead, and settles a run whose controller crashed.
-- **Tracking pages for multi-session work:** the task page shows the runs of a plan and each part's own exchange, the work list groups part tasks by run, the overview has a card for plans with runs, and a plan under contract shows its parties (who gave work to whom) and a screen for each review, in English too; the ledger records each part's title, its tokens, and why a run stopped.
-- **README pictures:** the README shows the tracking page with pictures and short animations captured from an invented sample ledger, and says plainly that automatic assigning and merging of work is still being built.
-- **Known limit:** the parts runner starts each Claude session (`claude -p`) under your account with file edits and Bash allowed without prompts, and there is no sandbox yet; run it only on a project you are ready to let it change.
-
-## What's new in 2.5.0.dev37
-
-- **English and Vietnamese tracking pages (#65):** the tracking pages can be read in English or in Vietnamese (`lang=en` or `lang=vi`); what people wrote is shown as written.
-- **Approval only for real decisions (#66):** a contract may declare `owner_gate`, so minor amendments are recorded without waiting for you and internal work is confirmed together on one page; without it every amendment and acceptance waits as before.
-- **Temp-folder test ledger (#67):** running OneCrew's own tests now keeps the ledgers they create in the temporary folder.
-- **Owner-granted model list (#68):** a contract may list the allowed `models`; a reviewer, advisor or sub-task using a model outside the list is refused before it is called.
-- **Worker job page (#69):** the task detail page shows the files each step produced with their before and after fingerprints and a bounded diff, which version each check looked at, the shared budget, and the model that was granted and the one observed.
-- **Unregistered-worktree session recording (#70):** with session observation on, a session working in an unregistered worktree that holds an active plan is now recorded.
-- **Sessions and sub-agents (#71):** reading a file no longer attaches a session to a task, and the work tab lists the sub-agents of the lead sessions.
-- **Approved vs machine-recorded revision (#72):** the approval shown is the one you gave, a machine-recorded revision is named separately, and acceptance is refused while a recorded change has not been shown to you.
-- **English default and language switch (#73):** the tracking pages are in English unless you choose otherwise, with an "English · Tiếng Việt" switch the browser remembers; `onecrew init --lang en|vi` saves the choice.
-
-## What's new in 2.5.0.dev36
-
-- **NANGMAY:** one script, `scripts/upgrade-onecrew.ps1`, installs or upgrades OneCrew on another machine; it only says what it would do until you add `-Apply`, and `-Rollback -Apply` puts the last upgrade back.
-- **BAOVETEST:** a failed git read no longer counts as "this project has no tests to protect": `plan lint` warns, and the hook refuses to change files that look like tests until the list can be read again.
-- **TRANGCV:** the task page shows what each worker did, names a worker that failed or whose result is unknown in its headline, and shows what a review concluded.
-- **CLIPIN:** `codex-cli 0.171.0`, Claude Code `2.1.331` and `kiro-cli 3.5.0` are accepted, each with an evidence file from a real run; other versions are still refused.
-- **A1A2:** two test fixes: the packaging check accepts a dev build of any line, and a new test shows that one `plan lint` run reports both of the new test warnings.
-
-## What's new in 2.5.0.dev35
-
-- **QLMAU:** every prompt template carries a name and a version; `onecrew mau list` shows them, `onecrew mau lint` checks them, and a delegation reminder says which template version it used.
-- **TACHPHIEN:** when a session has grown large, has sat past the cache lifetime or its plan reaches a new stage, you are reminded to open a new session; it never blocks.
-- **SQD:** `onecrew decision add|list|show` keeps the owner's decisions per repository, a new session lists the ones in force, and a standing plan's delegation that names none gets one reminder.
-- **LINTTEST:** `plan lint` warns when a contract covers tests that already exist, and the hook refuses to change them unless the contract grants `edit_tests`.
-- **VER60B:** the checker template measures the tests already failing on the base tree in the same run (`--base`), and `plan lint` points out a checker that names a saved baseline file.
-- **TRANGGOP:** `onecrew track open --so <state root>` shows other ledgers of the machine on the same tracking page, all read-only.
-- **GOIVAI:** the six role templates ship with the package, so an installed copy lists them; a project's `docs/vai3` overrides a template of the same name.
-- **BANXUAT:** ending a plan rewrites the plan file the hook reads, `onecrew doctor` reports one that still holds a repository after the ledger ended it, and an expired one of an ended plan no longer locks the repository.
-
-## What's new in 2.5.0.dev34
-
-### Standing plans for a coordinator session
-
-A contract may set `"standing": true` for a long-running coordinator session. A standing plan expires at the owner's approval plus `budget.time` minutes (at most 20 days), and a re-export never extends that. Its Stop hook neither blocks nor writes a violation line per turn. Edits and commands are still judged as under a plain plan; once it has expired in enforce mode, they are blocked until the owner approves again. `plan present` and `owner approve --human` state that the plan is standing. A plain plan keeps the 24-hour expiry and the Stop block.
-
-`onecrew init --remind on` adds a separate PreToolUse entry, `hook remind`. Under a standing plan, it records a `reminded` line when a delegation (Agent, Task, SendMessage, start_session, send_message) lacks an item of the owner's template `<state-root>/plans/mau-giao-viec.md`. It also tells Claude which items are missing. It only reminds and never blocks, and the reminder arrives after the tool has run. `init --remind off` removes the entry. `init --remind on` writes the template when it is missing, one item per line as `- name: keyword, keyword`; matching is by keyword only, so it shows that a heading is present, not that what follows is right.
-
-The owner's way out is `onecrew owner enforce <plan> --mode log`. Deleting the project's hook block is not a way out: the user-scope hook still finds the plan through its copy in the state root. Details: [docs/RESUMING-WORK.en.md](docs/RESUMING-WORK.en.md), section 8.
-
-### A fixed address for the tracking page
-
-A ledger may choose its own port in a `tracking.json` file placed directly in the state root, for example `{"port": 9692}`.
-
-- With that file, `onecrew track open` and `track serve` always use `http://127.0.0.1:<port>/`, so one bookmark keeps working. A server on a fixed port does not stop when nobody is viewing; it stays until `onecrew track stop` for that ledger or a shutdown.
-- Without the file, a free port is used as before and the server stops after 30 minutes without a viewer.
-- `--port N` always overrides the file; `--port 0` always takes a free port.
-- If the port is busy: when this ledger's own tracking server holds it, that address is reused; when anything else holds it, the command reports the port and stops without opening another one. Change the port in `tracking.json` or stop the other program.
-- A malformed `tracking.json` (not `{"port": N}` with N from 1 to 65535) is an error. A file without `port` is accepted only when it has one of the keys of the next section.
-- The page is served to this machine only (127.0.0.1).
-- `onecrew track status` shows whether this ledger's server can be reused; `track open --no-browser` only prints the URL.
-
-### One page over several ledgers
-
-`onecrew track open --so <state root>` (and `track serve`; repeat `--so` for each ledger) or `"so"` in `tracking.json` shows other ledgers of this machine on the same page. Every ledger is opened read-only.
-
-- One task list with a ledger label on each row and a switch to filter by ledger; plans from older OneCrew versions are marked "kiểu cũ".
-- The Claude sessions view (`#phien`) holds the open tasks (not accepted, not closed, older-style plans left out), session cards, the lanes of the latest session and the stream of hand-overs.
-- `"de_xuat_tu": "<markdown file>"` shows that file's bullets as proposals waiting for you; the file is only read.
-- `"phien_claude_thu_muc": [...]` lists the Claude transcript folders the page may read for session names, hand-over details and the `BƯỚC: …` lines agents write before a step. Those lines are shown as unverified and count for nothing. No folder is read unless listed; text is masked by pattern, which is not a guarantee.
-- Without `--so` and these keys the page is unchanged.
-
-Details: [docs/multi-ledger-dashboard.en.md](docs/multi-ledger-dashboard.en.md).
-
-### Three roles: owner, exchange session, coordinator
-
-The "3 vai" model separates talking with the owner from coordinating the work. Under a standing plan, words the owner types straight into the coordinator session get a reminder to log them and tell the exchange session; it never blocks, and its `reminded` line (rule `owner_prompt`) does not contain the typed words. The reminder comes from the `hook prompt` entry that `onecrew init` already writes (no `--remind on` needed). Text that starts with an app wrapper (another session's message, a system notice) is not reminded. Edit the reminder text in `<state-root>/plans/mau-loi-chu.md`; an empty file turns it off. The older budget keyword reminder (`prompt_keywords`) now follows the same source rule on every plan, standing or not. See the [English role templates](docs/guides/README.en.md#session-roles) or the [project templates](docs/vai3/); details in [docs/GETTING-STARTED.en.md](docs/GETTING-STARTED.en.md) and section 9 of [docs/RESUMING-WORK.en.md](docs/RESUMING-WORK.en.md).
-
-### Role labels and short names for sub-tasks
-
-A sub-task of an internal plan may carry a role label (`"role": "backend"`) and a short name for people (`"title"`, one line, at most 80 characters). Both are for display on the tracking page and change nothing about how the sub-task is run or checked. The page shows them in a "Danh sách task" block with status words and a one-line summary taken from ledger figures only; each row opens on the whole goal. Without `"title"`, the page names the sub-task itself: the short opening of its goal when that is readable, otherwise a name built from its work that starts with the action (folder read, number of files, file written). The task detail's table of sub-tasks uses the same names. An optional role table (`roles` in the file given to `onecrew engine revise`) only reports sub-tasks that write outside their role's area; it never blocks. See [docs/subtask-role-labels.en.md](docs/subtask-role-labels.en.md).
+See the [changelog](docs/CHANGELOG.en.md), [standing plans and reminders](docs/RESUMING-WORK.en.md), [multi-ledger tracking](docs/multi-ledger-dashboard.en.md) and [role labels](docs/subtask-role-labels.en.md) for configuration and release history.
 
 ### Session observation (optional)
 
-`onecrew hook user install --observe` (an owner command) records, for sessions that run inside a registered project or in the worktree of a running plan (new in dev37), the owner's typed words (filtered), the questions the AI asks, background command names, paths of files written outside the project, and start and end times; it does not record file contents or command output. Every such row is labelled unverified. Observation exists since dev33; new in dev34, a hand-over keeps one masked summary line (at most 160 characters, never the prompt or message), and a session bound to its own project stays bound when it reads or runs commands in another one. `onecrew hook sessions` lists the local session bindings, including unbound sessions. It is not a security boundary.
+`onecrew hook user install --observe` (an owner command) records, for sessions that run inside a registered project or in the worktree of a running plan (new in dev37), the owner's typed words (filtered), the questions the AI asks, background command names, paths of files written outside the project, and start and end times; it does not capture file contents or command output as such, but a recorded message can quote them. Every such row is labelled unverified. Observation exists since dev33; new in dev34, a hand-over keeps one masked summary line (at most 160 characters; that line is never the prompt or message itself), and a session bound to its own project stays bound when it reads or runs commands in another one. `onecrew hook sessions` lists the local session bindings, including unbound sessions. It is not a security boundary. Since dev41, messages the app puts into a chat (side-session events, cross-session notices, agent messages) are recorded as exchanges, not as your words.
+
+Since dev38, observation also records what agents say to each other: the task given to a sub-agent and its reply, messages sent to or received from other sessions, and background-task results. Each text is masked, cut to 2,000 characters, kept in the local ledger and shown in the Exchanges panel of the sessions page. Masking works from patterns and can miss things, and a message can quote file contents or command output: review it before sharing the ledger or a screenshot of that page.
 
 ### Closing old plans
 
 `onecrew owner close <plan> --reference "…"` (an owner command; `--dry-run` writes nothing) closes a proposed, approved or stopped plan without deleting anything, and the hooks stop holding the repository to it. See [docs/closing-tasks.en.md](docs/closing-tasks.en.md).
 
+<!-- muc: limits -->
 ## Current limitations
 
 - **Hooks are not a security boundary.** They cover supported operations in connected sessions. External processes, sessions outside the configured project, and shell forms the parser does not understand may escape that coverage. Do not use this beta to contain untrusted code.
 - **Installation is not enforcement.** `doctor` checks configuration; a proposed plan is not an enforced plan. Verify hook behavior in a disposable project before relying on it.
+- **Approval from chat is not a security boundary.** The hook reads commands as text, so a session that deliberately works around it can still record an approval.
+- **A sandbox key and its recordings are sensitive.** Any program running under your Windows account, including an AI session, can read the stored key. While a Docker run is going, anyone with root or Docker access on that server can read it: use a trusted server and revoke the key after use. OneCrew's hook does not run inside the container. Secret masking catches known forms only.
+- **Memory records have gaps.** Claude memory written outside a contracted session, by a script or by Claude Code itself leaves no record, and the reminder is only a reminder.
 - **Reminders are not enforcement.** The owner-words reminder relies on how the app wraps text today: words placed after a wrapper in the same turn are not reminded, and a format change may cause extra reminders. A reminder does not guarantee that Claude follows it. The coordinator "self-work" switch is written text only. Role labels and the role table do not change permissions. An installed user-level hook changes only when the owner installs the new version.
 - **Tracking is based on recorded events.** OneCrew does not expose hidden model reasoning or automatically capture every subagent action, token, or tool call.
 - **Budgets depend on the execution path.** Contract `max_calls` applies to calls managed by OneCrew; it does not meter every call made by a Claude Code session under hooks.
 - **Checks have a cost.** Repository snapshots and environment checks can be expensive on large trees. This beta does not guarantee shorter development time or complete test coverage.
 - **Provider validation is limited.** Mechanical checks and fixtures do not prove a real-provider workflow. Check the evidence for the release and adapter you use.
-- **Language coverage is incomplete.** This README and the getting-started guide are in English. The tracking pages open in English; the "English · Tiếng Việt" switch at the top of each page changes the language and the browser remembers it, and `lang=en` or `lang=vi` in the address always wins. What people or other programs wrote (task titles, goals, your questions, checker output, reviewer text) is shown as written, and the command line stays Vietnamese. Setting `ONECREW_LANG=en` does not translate the whole product.
+- **An unfinished sandbox run can still write into your project.** See the warning under [Choose how the work runs](#choose-how-the-work-runs) and read `applied` in the result record.
+- **Language coverage is incomplete.** This README and the getting-started guide are in English; [README.vi.md](README.vi.md) is the Vietnamese version of this README. The tracking pages open in English; the "English · Tiếng Việt" switch at the top of each page changes the language and the browser remembers it, and `lang=en` or `lang=vi` in the address always wins. What people or other programs wrote (task titles, goals, your questions, checker output, reviewer text) is shown as written, and the command line stays Vietnamese. Setting `ONECREW_LANG=en` does not translate the whole product.
 
 The [known-issues list](docs/obs2/user-guide/KNOWN-ISSUES.en.md) contains additional version-specific details.
 
+<!-- muc: evidence -->
+## What was checked on dev39, and what was not
+
+The Vietnamese README gives the same section in its own words ([Bằng chứng](README.vi.md#bang-chung)). Results below come from a review on 10 December 2026 on Windows with a local dev39 wheel. They were not reproduced on every platform. The checks were reading the code and running the four test suites named below.
+
+**Found in the code:**
+
+- **An unfinished sandbox run can still write into your project.** When the lead's stream ends without a result event, the end-of-run step records `state: incomplete` and still copies in-scope files back, setting `applied: true` (`onecrew/v2/sandbox_run.py`; the `incomplete` state is exercised in `tests/test_phancong.py`). Read `applied`, `changed`, `removed`, `apply_note` and the diff even when the command fails.
+- **Top-level help lacks `sandbox`.** The help text is built without it; `onecrew sandbox --help` shows `run`, `report` and `keep-template`.
+- **The assignment report has no cost table.** The report shows one USD total taken from the last result and, per role, call counts and model names. Do not use it to split cost per model or role.
+- **The Windows upgrade check** in `scripts/upgrade-onecrew.ps1`, which on dev39 could undo a fresh install, is fixed since 2.5.0.dev40.
+
+**Tests of the new parts.** The 10 December Windows review reported 109 of 110 passing across `tests/test_sonap.py` (observation import), `tests/test_chanmod.py` (deny rules), `tests/test_phancong.py` (assignment) and `tests/test_sandbox_docker.py` (Docker backend). Run again on 11 December on Windows with Python 3.12, all 110 passed. One of them, `test_plan_without_assignment_is_byte_identical`, depends on the Python path and was the one failure of the first review.
+
+```powershell
+$env:PYTHONUTF8 = '1'
+py -m unittest tests.test_sonap tests.test_chanmod tests.test_phancong tests.test_sandbox_docker
+```
+
+**Not checked:**
+
+- The automated tests of the Docker backend use a fake SSH runner and a fake key. One real run on a Docker server, on 10 December 2026, was used to edit this README; one run is not a validation of the backend.
+- The clone-history workflow was read from its YAML and has not run.
+- The wheel was not compared with a remote release by signature or checksum.
+- A single real Claude CLI call on a two-line fixture diff was reported by the review (pass); it was not repeated for this README, and the real-provider path is otherwise unvalidated.
+- The full test suite of the repository was not run; no claim is made about it.
+
+<!-- muc: docs -->
 ## Documentation
 
 - [Current architecture](docs/architecture/README.en.md) · [Development roadmap](docs/roadmap/README.en.md) · [Full documentation index](docs/README.md)
 - [Getting started](docs/GETTING-STARTED.en.md) — installation, first task, troubleshooting, upgrades, and removal.
 - [Changelog](docs/CHANGELOG.en.md) — release history.
+- [Evaluation and verification index](docs/evaluation/README.en.md) — evaluation reports and reviews.
+- [Vietnamese README](README.vi.md) — this README in Vietnamese.
 - [English first-task template](examples/hello-onecrew.template.json) — schema-v2 sample with a content check; fill its provenance before proposing it.
 - [Core and package boundaries](docs/v2-core.en.md) — detailed reference.
 - [Tracking guide](docs/obs2/user-guide/TASK-LIST.en.md) — detailed UI guide, written for dev28; the page layout changed in dev33.
 - [Historical architecture](docs/HISTORY.en.md) — earlier v1 workflows. Checkout-only `job`/`work`/`delivery` commands are not the installed v2 quickstart.
 
+<!-- muc: feedback -->
 ## Feedback and contributions
 
 Useful contributions include reproducible bugs, clearer onboarding, platform validation, and focused fixes with counterexamples.
