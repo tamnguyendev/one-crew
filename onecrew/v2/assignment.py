@@ -12,9 +12,11 @@ from pathlib import Path
 
 from ..ledger import LedgerError, text_field
 from .claude_cli import DEFAULT_MODEL
+from .providers import PROVIDERS
 
 KEYS = ('guide', 'roles', 'models', 'max_usd', 'max_tokens')
-ROLE_KEYS = ('name', 'description', 'tools', 'model', 'prompt')
+ROLE_KEYS = ('name', 'description', 'tools', 'engine', 'model', 'prompt')
+ROLES_FILE = 'assignment-roles.json'     # the user's own role set, under the state root: offered, never applied
 ROLE_NAME = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?')
 TOOL = re.compile(r'[A-Z][A-Za-z0-9]{1,39}')
 MODEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,79}')
@@ -44,6 +46,11 @@ SHIPPED_ROLES = (
 
 # ---- the block ----------------------------------------------------------------------------------------------------------------------
 
+def outside(role):
+    """The engine of a role that another CLI runs (codex or kiro); None for a claude role (no engine, or engine claude)."""
+    return role.get('engine') if role.get('engine') != 'claude' else None
+
+
 def _role(value, index, names, models):
     where = f'assignment.roles[{index}]'
     if not isinstance(value, dict): raise LedgerError(f'{where}: expected an object with name, description, prompt and, if wanted, tools and model.')
@@ -67,10 +74,14 @@ def _role(value, index, names, models):
                 or len(set(tools)) != len(tools)):
             raise LedgerError(f'{where}.tools: a list of 1 to {MAX_TOOLS} different tool names such as Read, Edit, Bash.')
         role['tools'] = list(tools)
+    if 'engine' in value:
+        if value['engine'] not in PROVIDERS: raise LedgerError(f'{where}.engine: one of {", ".join(PROVIDERS)} (absent: claude).')
+        role['engine'] = value['engine']
+    if outside(role) and 'model' not in value: raise LedgerError(f'{where}.model: required for a {outside(role)} role (none is assumed).')
     if 'model' in value:
         model = value['model']
         if not isinstance(model, str) or not MODEL.fullmatch(model): raise LedgerError(f'{where}.model: a model id such as claude-sonnet-5-5.')
-        if models is not None and model not in models:
+        if models is not None and not outside(role) and model not in models:      # the list is of claude models
             raise LedgerError(f'{where}.model: {model} is not in the model list ({", ".join(models)}).')
         role['model'] = model
     role['prompt'] = text_field(value['prompt'], where + '.prompt', MAX_PROMPT)
@@ -111,8 +122,8 @@ def normalize(value, contract_models=None):
 
 
 def allowed_models(block):
-    """The models a run lets a helper use: the block's list, else the models its roles name. Never empty when any is named."""
-    return list(block['models']) if block.get('models') else sorted({r['model'] for r in block['roles'] if r.get('model')})
+    """The models a run lets a helper use: the block's list, else the models its claude roles name. Never empty when any is named."""
+    return list(block['models']) if block.get('models') else sorted({r['model'] for r in block['roles'] if r.get('model') and not outside(r)})
 
 
 def name_looks_like_role(name):
@@ -163,14 +174,15 @@ def list_file(block):
     if not block['roles']: lines += ['(không có vai)', '']
     for role in block['roles']:
         lines += [f'## {role["name"]}', '', f'- description: {role["description"]}', f'- tools: {", ".join(role["tools"]) if role.get("tools") else "(mọi công cụ)"}',
-                  f'- model: {role.get("model") or "(như lead)"}', '', role['prompt'].rstrip('\n'), '']
+                  f'- model: {role.get("model") or "(như lead)"}' + (f' (engine {outside(role)})' if outside(role) else ''), '', role['prompt'].rstrip('\n'), '']
     return '\n'.join(lines)
 
 
 def generated(block):
-    """{relative path: text} of what a run places in the copy: CLAUDE.local.md is the guide, each role a Claude Code role file."""
+    """{relative path: text} of what a run places in the copy: CLAUDE.local.md is the guide, each claude role a Claude Code role file."""
     files = {LOCAL_GUIDE: block['guide']}
-    for role in block['roles']: files[f'{AGENTS_DIR}/{role["name"]}.md'] = role_file(role)
+    for role in block['roles']:
+        if not outside(role): files[f'{AGENTS_DIR}/{role["name"]}.md'] = role_file(role)
     return files
 
 
@@ -220,7 +232,8 @@ def summary_line(block, lang='vi'):
     """One line for the approval card: the guide's length and each role (name, tools, model); never the text itself."""
     def one(role):
         tools = ', '.join(role['tools']) if role.get('tools') else ('mọi công cụ' if lang == 'vi' else 'all tools')
-        return f'{role["name"]} ({tools}; {role.get("model") or ("như lead" if lang == "vi" else "as the lead")})'
+        model = role.get('model') or ('như lead' if lang == 'vi' else 'as the lead')
+        return f'{role["name"]} ({tools}; {outside(role) + " " if outside(role) else ""}{model})'
     roles = '; '.join(one(r) for r in block['roles']) or ('không có vai' if lang == 'vi' else 'no role')
     if lang == 'vi': return f'Phân công: hướng dẫn {len(block["guide"])} ký tự; {len(block["roles"])} vai: {roles}.'
     return f'Assignment: guide of {len(block["guide"])} characters; {len(block["roles"])} roles: {roles}.'
@@ -360,8 +373,12 @@ def template_block(start_block, end_files):
 
 
 def offered_template(state_root, project_id):
-    """The block kept for this repository at an acceptance, or None. A contract is only offered it: the owner reads and approves it again."""
-    try:
-        return normalize(json.loads(template_path(state_root, project_id).read_text(encoding='utf-8'))['block'])
-    except (OSError, ValueError, KeyError, TypeError, LedgerError):     # a broken template is not offered; it never breaks a propose
-        return None
+    """The block kept for this repository at an acceptance, else the user's role set (<state_root>/assignment-roles.json), else None. A
+    contract is only offered it: the owner reads and approves it again."""
+    for path, key in ((template_path(state_root, project_id), 'block'), (Path(state_root) / ROLES_FILE, None)):
+        try:
+            value = json.loads(path.read_text(encoding='utf-8-sig'))
+            return normalize(value[key] if key else value)
+        except (OSError, ValueError, KeyError, TypeError, LedgerError):     # a broken file is not offered; it never breaks a propose
+            pass
+    return None
