@@ -41,6 +41,8 @@ def isolate(work):
         folder = work / 'machine' / name.lower()
         folder.mkdir(parents=True, exist_ok=True)
         os.environ[name] = str(folder)
+    # Edge refuses its debugging port when Windows finds no local app data folder under USERPROFILE.
+    (work / 'machine' / 'userprofile' / 'AppData' / 'Local').mkdir(parents=True, exist_ok=True)
     for name in ('ONECREW_LANG', 'ONECREW_DESKTOP_HOME', 'CLAUDE_PROJECT_DIR'):
         os.environ.pop(name, None)
     os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
@@ -485,8 +487,11 @@ def capture(browser, url, out):
     # the work list
     browser.size(860)
     browser.open(url + '?lang=en', listed)
+    # dev41 lists the two waiting tasks above the counts: a taller still picture keeps the three sub-agents in view (the GIF stays at 860).
+    browser.size(1060)
+    save_png(snap('jobs-tab'), out / 'jobs-tab.png')
+    browser.size(860)
     listing = snap('jobs-tab')
-    save_png(listing, out / 'jobs-tab.png')
 
     # open a job, then look deeper
     target = browser.centre(job_link)
