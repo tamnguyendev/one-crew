@@ -20,6 +20,17 @@
   - Any program running under your Windows account, including an AI session, can read the stored sandbox key.
   - Secret masking catches known forms only; treat a recorded conversation as sensitive.
 
+### Earlier README wording about the tracking page pictures
+
+These lines described pictures of an invented job split among several workers, a view a plain Claude Code session does not show.
+
+- **See what waits for you:** the work list counts the tasks that need you and shows which agent jobs are running or finished.
+- **Look behind "done":** the page can show a job split among several workers: who was given which file, the recorded diff, the merge and the QA verdict.
+- **What ran:** this older dashboard example illustrates recorded worker activity. The reviewed assignment workflow above is available since dev39. The picture alone cannot establish who dispatched or merged any work.
+- Animation: choosing "Fix the login error" in the work list opens the job, then the diff of login.py is unfolded
+- Work list of the tracking page: two tasks need you, four agent jobs and three sub-agents of a lead session
+- Job page of "Fix the login error": QA passed, two Claude workers were assigned a file each, and the diff of login.py is open
+
 ## v2.5.0.dev40: Claude memory in worktrees, a record of each memory write, a memory reminder at session start
 
 - **Claude memory in worktrees:**

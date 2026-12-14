@@ -12,7 +12,7 @@ Hai bên chốt phạm vi trước, kết quả được kiểm, rồi bạn quy
 <!-- muc: demo -->
 ## Xem sản phẩm hoạt động
 
-![Ảnh động: chọn việc “Fix the login error” trong danh sách, mở job rồi mở diff của login.py](docs/images/open-job-deep-view.gif)
+![Ảnh động: mở một hợp đồng từ danh sách việc: việc cần bạn, các bên, mốc và lần kiểm, rồi các phiên Claude đã làm việc này](docs/images/open-job-deep-view.gif)
 
 <!-- muc: install -->
 ## Cài đặt

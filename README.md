@@ -12,7 +12,7 @@ It is a beta, `2.5.0.dev41`, tested on Windows.
 <!-- muc: demo -->
 ## See it in action
 
-![Animation: choosing "Fix the login error" in the work list opens the job, then the diff of login.py is unfolded](docs/images/open-job-deep-view.gif)
+![Animation: a contract opened from the work list: what needs you, the parties, milestones and checks, then the Claude sessions that worked on it](docs/images/open-job-deep-view.gif)
 
 <!-- muc: install -->
 ## Install

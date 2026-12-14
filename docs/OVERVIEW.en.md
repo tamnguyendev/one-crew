@@ -24,20 +24,21 @@ OneCrew is a local workflow tool for people who delegate work to AI assistants. 
 <!-- muc: demo -->
 ## See it in action
 
-Follow the animation below. It follows a login task to its file diff in an invented ledger.
+Follow the animation below. It opens the contract `search-speed` from the work list of an invented ledger, then the Claude sessions that worked on it.
 
-![Animation: choosing "Fix the login error" in the work list opens the job, then the diff of login.py is unfolded](images/open-job-deep-view.gif)
+![Animation: the contract "search-speed" is opened from the work list and read from what needs you down to the Claude sessions that worked on it](images/open-job-deep-view.gif)
 
-- **See what waits for you:** the work list counts the tasks that need you and shows which agent jobs are running or finished.
-- **Look behind "done":** the page can show a job split among several workers: who was given which file, the recorded diff, the merge and the QA verdict.
-- **What ran:** this older dashboard example illustrates recorded worker activity. The reviewed assignment workflow above is available since dev39. The picture alone cannot establish who dispatched or merged any work.
+- **What is waiting:** the work list counts the tasks that need you and lists the sub-agents that observed sessions started.
+- **One contract:** what needs you and the next step, the parties, the milestones and checks, and the Claude sessions that worked on it.
 - **Read-only:** looking at the page approves nothing and does not start or stop a worker.
 
 *The animation and the dashboard pictures were captured again on dev41, from invented data.*
 
-![Work list of the tracking page: two tasks need you, four agent jobs and three sub-agents of a lead session](images/jobs-tab.png)
+![Work list of the tracking page: two tasks need you, and three sub-agents of a lead session](images/jobs-tab.png)
 
-![Job page of "Fix the login error": QA passed, two Claude workers were assigned a file each, and the diff of login.py is open](images/job-deep-view.png)
+![Contract page of "search-speed": it waits for your approval; the parties, and "Milestones and checks" open with M1 not checked yet](images/job-deep-view.png)
+
+**Agent jobs (not pictured).** A plain Claude Code session with hooks creates no agent jobs. Some other ways of running work, such as `parts run`, do; the page then also shows which of them are running or finished, who was given which file, the recorded diff, the merge and the QA verdict.
 
 <!-- muc: why -->
 ## Why OneCrew?

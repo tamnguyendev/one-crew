@@ -25,11 +25,16 @@ OneCrew giúp bạn trả lời ba câu hỏi khi giao việc cho AI: **đã cho
 <!-- muc: demo -->
 ## Xem sản phẩm hoạt động
 
-[Xem GIF](images/open-job-deep-view.gif). Trong sổ minh họa, người xem mở việc “Fix the login error”, chọn job rồi mở diff của `login.py`. Đây là dữ liệu mẫu.
+[Xem GIF](images/open-job-deep-view.gif). Trong sổ minh họa, người xem mở hợp đồng `search-speed` từ danh sách việc: việc cần mình và bước tiếp, các bên, mốc và lần kiểm, rồi mục “Phiên Claude đã làm việc này”. Đây là dữ liệu mẫu; ảnh chụp giao diện tiếng Anh.
 
-![Trang job của việc sửa đăng nhập, với kết quả QA, hai worker và diff của login.py](images/job-deep-view.png)
+![Trang hợp đồng “search-speed”: đang chờ bạn duyệt; các bên, và mục “Mốc và lần kiểm” đang mở, mốc M1 chưa kiểm](images/job-deep-view.png)
 
-![Danh sách việc của trang theo dõi: hai việc cần bạn, bốn job của agent và ba sub-agent của một phiên lead](images/jobs-tab.png)
+![Danh sách việc của trang theo dõi: hai việc cần bạn và ba sub-agent của một phiên lead](images/jobs-tab.png)
+
+**Job của agent (không có trong ảnh).** Phiên Claude Code thường có hook không tạo job của agent. Một số cách chạy khác, như `parts run`, thì có. Ví dụ trên một sổ mẫu, bạn thấy:
+
+- Trang job của việc sửa đăng nhập, với kết quả QA, hai worker và diff của login.py
+- Danh sách việc của trang theo dõi: hai việc cần bạn, bốn job của agent và ba sub-agent của một phiên lead
 
 **Từ dev39 có góc nhìn theo vai.** Trong ví dụ dưới đây, danh sách ban đầu có `front-end` và `tester`. Lead ghi lý do thêm `back-end-2`; báo cáo ghi một lượt gọi vai mới và một lượt gọi tester. Hình trích từ báo cáo do dev39 sinh bằng lead mô phỏng. Hình ảnh một mình không chứng minh ai đã giao hay gộp việc nào.
 
