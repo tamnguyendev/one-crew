@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## v2.5.0.dev41: sandbox key stored once, sandbox runs read to the end, approval from chat, the conversation of a sandbox run
+
+- **Sandbox key stored once:**
+  - `sandbox run` keeps the sandbox Claude key in Windows Credential Manager and reuses it. It asks again only when the key is missing, older than the number of days you chose, refused by the service (401/403), or when you ask for a new one.
+  - `sandbox key show`, `sandbox key new` and `sandbox key forget` manage it.
+- **A sandbox run is read to the end:**
+  - `sandbox run` reads the lead until its output ends, so a lead turn that follows an earlier result is no longer lost. A lead that stays silent after its ending result is stopped and the run still counts as done; time, token and model limits keep applying.
+  - Messages the app puts into a chat (side-session events, cross-session notices, agent messages) are recorded as exchanges, not as your words.
+- **Approval from chat:**
+  - An AI session may run one single command, `onecrew owner approve`, with the words you typed. The app shows its Allow box and you decide there; a chain or any other form is refused.
+  - Scheduling tools cannot carry an owner command into a later turn, and session transcript files cannot be written by the session. Run `onecrew init` again to add the ask rule.
+- **What a sandbox run said:**
+  - `sandbox run` records the lead's delegations, the reports of the roles and the lead's closing words, with secrets masked. The assignment block of the plan page shows them as a conversation.
+- **Known limits:**
+  - The hook reads commands as text: a path that a program computes while it runs is left to the plan's own rules.
+  - Approval from chat is not a security boundary: a session that deliberately works around the hook can still record an approval.
+  - Projects initialised before this release must run `onecrew init` again; until then they have no Allow box.
+  - Any program running under your Windows account, including an AI session, can read the stored sandbox key.
+  - Secret masking catches known forms only; treat a recorded conversation as sensitive.
+
 ## v2.5.0.dev40: Claude memory in worktrees, a record of each memory write, a memory reminder at session start
 
 - **Claude memory in worktrees:**
