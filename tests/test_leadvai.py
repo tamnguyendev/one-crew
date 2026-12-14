@@ -245,6 +245,7 @@ class TestLeadVai(unittest.TestCase):
             self.check([write, self.review(said(PATCH, first)), self.review(said(PATCH, last))], state='ok', patches={PATCH: last})
         self.check([write, self.engine(mode='write', sha=PATCH2), self.review(said(PATCH, 'DAT'))],
                    state='unreviewed', patches={PATCH: 'DAT', PATCH2: None})
+        self.check([write, self.review(said(PATCH, 'DAT')), write], state='ok', patches={PATCH: 'DAT'})   # one return, imported twice
 
     def test_review_line_rules(self):
         self.need()
@@ -255,7 +256,9 @@ class TestLeadVai(unittest.TestCase):
                  'before the patch': [self.review(dat), write],
                  'another prefix': [write, self.review(said(PATCH2, 'DAT'))],
                  'inside a longer line': [write, self.review(f'Kết luận: {dat}\n{dat} nhé')],
-                 'both lines in one reply': [write, self.review(f'{dat}\n{said(PATCH, "KHONG")}')]}
+                 'both lines in one reply': [write, self.review(f'{dat}\n{said(PATCH, "KHONG")}')],
+                 'both lines after a verdict': [write, self.review(dat), self.review(f'{dat}\n{said(PATCH, "KHONG")}')],
+                 'the patch returned again after its review': [write, self.review(dat), self.engine(mode='write', sha=PATCH)]}
         for name, rows in cases.items():
             with self.subTest(name):
                 self.check(rows, state='unreviewed', patches={PATCH: None})

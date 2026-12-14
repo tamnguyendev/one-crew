@@ -61,14 +61,16 @@ def evidence(events):
                 keys = tuple(payload.get('keys') or ())
                 returns.add(keys)
                 if host.get('mode') == 'write':
+                    new = keys not in writes                          # the same return imported twice keeps its verdict
                     writes.add(keys)
                     sha = host.get('patch')
-                    if isinstance(sha, str) and _SHA256.fullmatch(sha): patches.setdefault(sha, None)
+                    if isinstance(sha, str) and _SHA256.fullmatch(sha) and (new or sha not in patches):
+                        patches[sha] = None                           # a patch returned again needs a review after it
             elif payload.get('source') == 'claude' and (payload.get('from') or {}).get('role') == 'subagent':
                 lines = {line.strip() for line in str(payload.get('text') or '').splitlines()}
                 for sha in patches:                                  # only patches returned before this row
                     said = [v for v in VERDICTS if f'SOAT {sha[:12]} {v}' in lines]
-                    if len(said) == 1: patches[sha] = said[0]        # both lines: the brief quoted, no verdict; the latest wins
+                    if said: patches[sha] = said[0] if len(said) == 1 else None    # the latest row wins; both lines: no verdict
     work, delegations = edits + len(writes), len(helpers) + len(returns)
     if not (observed or runs or engine_seen): state = 'blind'
     elif not (work or runs): state = 'no_work'
