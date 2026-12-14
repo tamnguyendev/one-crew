@@ -214,6 +214,11 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
     code, out, _ = _git(root, 'rev-parse', '--show-prefix')
     if code or out.strip(): raise LedgerError('--project: give the root folder of the git repository.')
     mode = 'write' if 'tools' not in role or {'Edit', 'Write'} & set(role['tools']) else 'read'
+    # A patch is kept outside the repository: Ledger refuses a state root inside the project, and here the patch folder itself is taken with every
+    # link followed, checked, and then the only place written.
+    folder = (Path(ledger.state_root) / 'engine-role' / plan).resolve()
+    if mode == 'write' and folder.is_relative_to(Path(root).resolve()):
+        raise LedgerError('--state-root: a patch is kept outside the repository, and this state root leads into the project.')
     prompt = _prompt(mode, ask, [_file(root, f) for f in files], _diff(root, base, diff_file))
     call_id = new_call_id()
     writer = exchange.Writer('engine_role', vendor=providers.reviewer_vendor(engine, model), token_unit='tokens', whole=True)
@@ -237,8 +242,8 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
         else: status, cause, paths, data = _take_patch(root, answer, contract['scope']['owned'])
         if status == 'ok' and mode == 'write':
             sha = hashlib.sha256(data).hexdigest()
-            patch_file = Path(ledger.state_root) / 'engine-role' / plan / f'{call_id}.patch'
-            patch_file.parent.mkdir(parents=True, exist_ok=True)
+            patch_file = folder / f'{call_id}.patch'
+            folder.mkdir(parents=True, exist_ok=True)
             patch_file.write_bytes(data)
             kept = {'patch': sha, 'patch_file': str(patch_file), 'paths': paths,
                     'review_lines': [f'SOAT {sha[:12]} DAT', f'SOAT {sha[:12]} KHONG']}

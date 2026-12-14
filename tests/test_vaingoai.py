@@ -470,6 +470,24 @@ class TestVaiNgoai(unittest.TestCase):
             self.reply(answer)
             self.failed('bad_patch', cause)
 
+    def test_patch_is_never_kept_inside_the_project(self):
+        self.need()
+        with self.assertRaisesRegex(LedgerError, 'outside the project'):
+            Ledger(self.root, self.root / 'inner-state')
+        self.approved()
+        self.reply(fenced(CHANGE))
+        inside, link = self.root / 'kept-here', self.state / 'engine-role'     # a link under the state root that leads into the project
+        inside.mkdir()
+        if os.name == 'nt':
+            import _winapi
+            _winapi.CreateJunction(str(inside), str(link))
+            self.addCleanup(os.rmdir, link)
+        else:
+            os.symlink(inside, link)
+            self.addCleanup(os.unlink, link)
+        self.refused('outside the repository')
+        self.assertEqual(list(inside.iterdir()), [])
+
     def test_read_mode_stores_no_patch(self):
         self.need()
         self.approved()
