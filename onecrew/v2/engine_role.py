@@ -164,6 +164,7 @@ def check_patch(root, data, owned):
         cause, path = _bad_header(line.rstrip('\r'))
         if cause: return 'bad_patch', cause, []
         if path: named.add(path)
+    # --numstat -z prints one name per file (the new one for a rename or copy); the old name is taken from "rename from"/"copy from" by _bad_header.
     code, out, err = _git(root, 'apply', '--numstat', '-z', '-', data=data)       # git's own reading of what the patch writes
     if code: return 'bad_patch', f'git apply cannot read it: {err[:300]}', []
     for entry in filter(None, out.split(b'\0')):
