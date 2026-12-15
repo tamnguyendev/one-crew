@@ -210,12 +210,15 @@ class Base(unittest.TestCase):
         holder = tempfile.TemporaryDirectory()
         self.addCleanup(holder.cleanup)
         self.tmp = Path(holder.name)
-        self.home = self.tmp / 'bell'
+        self.local = self.tmp / 'local'
         self.root = self.tmp / 'ledger'
         self.proj = self.tmp / 'proj'
+        self.local.mkdir()
         self.root.mkdir()
         self.proj.mkdir()
-        env = patch.dict(os.environ, {'ONECREW_SLACK_HOME': str(self.home), 'NO_PROXY': '127.0.0.1,localhost',
+        key = hashlib.sha256(os.path.normcase(os.path.realpath(str(self.root))).encode('utf-8')).hexdigest()[:16]
+        self.home = self.local / 'OneCrew' / 'slack' / key
+        env = patch.dict(os.environ, {'LOCALAPPDATA': str(self.local), 'NO_PROXY': '127.0.0.1,localhost',
                                       'no_proxy': '127.0.0.1,localhost'})
         env.start()
         self.addCleanup(env.stop)
@@ -557,6 +560,50 @@ class SlackPartOneTests(Base):
         self.assertEqual((fake.reads, fake.writes, fake.deletes), (0, 0, 0))
         self.assertEqual(runner.calls, [])
         self.assertTrue(config_file.is_file())
+
+    def test_forget_runs_every_step_when_the_store_cannot_be_read(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+
+        class Unreadable(FakeStore):
+            def __init__(self, delete_fails):
+                super().__init__(FAKE)
+                self.delete_fails = delete_fails
+
+            def read(self):
+                self.reads += 1
+                raise LedgerError('kho đọc lỗi')
+
+            def delete(self):
+                self.deletes += 1
+                if self.delete_fails: raise LedgerError('kho xoá lỗi')
+                return True
+
+        server = self.server()
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        delete_call = ['schtasks', '/Delete', '/TN', 'OneCrew Slack bell', '/F']
+        for delete_fails in (False, True):
+            slack_config.save(self.root, CHANNEL_ID, USER_ID)
+            store, runner = Unreadable(delete_fails), FakeRunner()
+            with self.ai(False):
+                code, out, err = run(slack_cli.main, self.argv('forget'), client=client, runner=runner, store=store)
+            self.assertEqual(server.requests, [])
+            self.assertEqual((store.deletes, runner.calls[0][0]), (1, delete_call))
+            self.assertFalse((self.home / 'config.json').exists())
+            if delete_fails:
+                self.assertEqual(code, 2)
+                self.assertEqual(parse(out)['error'], 'kho xoá lỗi')
+            else:
+                self.assertEqual(code, 0, out)
+                self.assertEqual(parse(out), {'forgotten': True, 'revoked': False})
+
+    def test_state_folder_cannot_be_moved_by_a_variable(self):
+        slack_config, = load(self, 'slack_config')
+        elsewhere = self.tmp / 'elsewhere'
+        with patch.dict(os.environ, {'ONECREW_SLACK_HOME': str(elsewhere), 'ONECREW_SLACK_DIR': str(elsewhere)}):
+            self.assertEqual(slack_config.base_dir(self.root), self.home)
+            slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        self.assertFalse(elsewhere.exists())
+        self.assertTrue((self.home / 'config.json').is_file())
 
     def test_ledger_never_written(self):
         slack_cli, slack_send = load(self, 'slack_cli', 'slack_send')

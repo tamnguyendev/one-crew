@@ -104,13 +104,13 @@ def _run(parsed, client, store):
 def _forget(parsed, client, runner, store):
     ownership.refuse_in_ai_session('slack forget')
     revoked = False
-    held = slack_token.exists(store)
-    if held:
-        try:
+    try:
+        held = slack_token.exists(store)
+        if held:
             made = _client(client, store)
             revoked = bool(made is not None and slack_send.revoke(made))
-        except LedgerError:
-            revoked = False             # no network or Slack refused: the local copy is still removed below
+    except (LedgerError, OSError):
+        revoked = False                 # the store cannot be read, no network or Slack refused: nothing is revoked, the local copy is still removed below
     failure = None
     for step in (lambda: slack_token.forget_local(store), lambda: slack_turns.delete_task(runner) or _no_task(),
                  lambda: slack_config.clear(_root(parsed))):

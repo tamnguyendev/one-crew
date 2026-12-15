@@ -1,6 +1,6 @@
 """slack_config: where the phone bell keeps its small files, and the two ids it needs (a channel and the owner's user id; never the token).
 
-Folder: ONECREW_SLACK_HOME when set (tests), else <LOCALAPPDATA>/OneCrew/slack/<16 hex of the state root>: outside the ledger and outside a venv.
+Folder: <LOCALAPPDATA>/OneCrew/slack/<16 hex of the state root>: outside the ledger and outside a venv. No variable moves it elsewhere.
 config.json holds {"channel": "C...", "user": "U..."}; phase 2 adds sent.json in the same folder."""
 import hashlib
 import json
@@ -13,7 +13,6 @@ from pathlib import Path
 from ..ledger import LedgerError
 from . import where
 
-HOME_VARIABLE = 'ONECREW_SLACK_HOME'
 CONFIG = 'config.json'
 SENT = 'sent.json'
 CHANNEL = re.compile(r'[CG][A-Z0-9]{8,14}')
@@ -37,8 +36,6 @@ def check_user(user):
 
 def base_dir(state_root):
     """The folder of this state root's phone-bell files. Nothing is created here."""
-    override = os.environ.get(HOME_VARIABLE)
-    if override: return Path(override)
     local = os.environ.get('LOCALAPPDATA')
     if not local: raise LedgerError(NO_FOLDER)
     try:
@@ -86,15 +83,7 @@ def clear(state_root):
     folder = base_dir(state_root)
     if not folder.is_dir(): return False
     try:
-        if os.environ.get(HOME_VARIABLE):       # a folder named by hand: only this module's files, then the folder if it is empty
-            for entry in folder.iterdir():
-                if entry.name in (CONFIG, SENT) or (entry.name.startswith(CONFIG + '.') and entry.name.endswith('.tmp')): entry.unlink()
-            try:
-                folder.rmdir()
-            except OSError:
-                pass
-        else:
-            shutil.rmtree(folder)
+        shutil.rmtree(folder)       # the folder is this module's own (named by a hash of the state root), nothing else lives in it
     except OSError:
         raise LedgerError(NOT_CLEARED) from None
     return True
