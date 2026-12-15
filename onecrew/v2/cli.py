@@ -7,7 +7,7 @@ import sys
 
 from .messages import t
 
-GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau', 'sandbox')
+GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau', 'sandbox', 'engine-role')
 # SQD: `decision` is a group of the installed command only. In a checkout the word is v1's JEV verb (`decision configure|doctor`, onecrew/cli.py),
 # which routes GROUPS before it, so it is not listed there; from a checkout: python -m onecrew.v2.cli decision ...
 INSTALLED_GROUPS = ('decision',)
@@ -103,6 +103,9 @@ def route(args, index):
     if args[index] == 'sandbox':                     # PHANCONG: one lead session of a plan with an assignment block, through a sandbox backend
         from .sandbox_run import main as sandbox_main
         return sandbox_main(args)
+    if args[index] == 'engine-role':                 # VAINGOAI1: one role of an approved block, run by codex or kiro
+        from .engine_role import main as engine_role_main
+        return engine_role_main(args)
     if args[index] in ('outcome', 'continue', 'context', 'wiki'):
         from .evidence_cli import main as evidence_main
         return evidence_main(args)
