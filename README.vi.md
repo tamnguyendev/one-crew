@@ -30,7 +30,7 @@ Chạy trên plan dựng tay trong bộ nhớ, không qua đủ chuỗi duyệt.
 - **Đổi phạm vi thì thấy được.** Một vài thay đổi nhỏ, như sửa câu hỏi khi duyệt hay thêm ghi chú rủi ro, chỉ được ghi lại. Thay đổi khác cần bạn duyệt lại, và các bản plan trước đều được giữ. Giới hạn: nó theo dõi plan, không theo dõi chat của bạn.
 - **Một trang cho câu hỏi "việc nào cần tôi?".** Một trang chỉ đọc trên máy bạn liệt kê việc đang chờ bạn, việc đã kiểm và việc đã đổi. Giới hạn: chỉ có những gì OneCrew đã ghi, không phải mọi cuộc chat; thiếu số nghĩa là chưa biết, không phải bằng không.
 - **Làm tiếp từ chỗ dừng.** Khi bạn yêu cầu bằng `continue`, một phiên mới nhận lại yêu cầu, các quyết định, câu hỏi còn mở và bằng chứng còn thiếu. Giới hạn: nó không tự nối lại một cuộc chat cũ.
-- **Chia việc theo vai.** Plan có thể nêu các vai. Lead Claude Code có thể giao từng vai cho sub-agent; công tắc chặn được nghiệm thu khi bản ghi có sửa mà chưa giao vai nào. Giới hạn: cần bật ghi phiên khi cài; bản ghi không chứng minh ai làm; công tắc mặc định tắt.
+- **Chia việc theo vai.** Plan có thể nêu các vai. Lead Claude Code có thể giao từng vai cho sub-agent; công tắc chặn được nghiệm thu khi bản ghi có sửa mà chưa giao vai nào. Giới hạn: cần bật ghi phiên khi cài; bản ghi giả được, không chứng minh ai làm; công tắc mặc định tắt.
 
 ![Trang trên máy bạn: hai việc đang cần bạn, bên dưới là các tác nhân phụ của một phiên lead](docs/images/jobs-tab.png)
 

@@ -30,7 +30,7 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 - **Scope changes are visible.** A few small changes, such as rewording a review question or adding a risk note, are only recorded. Any other change needs your approval again, and every earlier version of the plan is kept. Limit: it tracks the plan, not your chat.
 - **One page for "what needs me?".** A local read-only page lists what waits for you, what was checked and what changed. Limit: it shows only what OneCrew recorded, not every chat, and a missing number means unknown, not zero.
 - **Pick up where you left off.** When you ask with `continue`, a new session gets the request, decisions, open questions and missing evidence. Limit: it does not reconnect an old chat by itself.
-- **Work by role.** A plan can name roles. A Claude Code lead can give a role's work to sub-agents, and your switch can block acceptance when records show edits but no hand-off to a role. Limit: needs session recording at install; records do not prove who did the work; the switch is off by default.
+- **Work by role.** A plan can name roles. A Claude Code lead can give roles' work to sub-agents, and your switch can block acceptance if records show edits but no hand-off. Limit: needs session recording; records can be forged and do not prove who did the work; the switch is off by default.
 
 ![The local page showing two tasks that need you, with the sub-agents of a lead session listed below them](docs/images/jobs-tab.png)
 
