@@ -880,6 +880,47 @@ class SlackPartTwoTests(Base):
         self.assertEqual(len(self.texts(server, seen)), 4)
         self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['sent', 'sent'])
 
+    def test_need_gone_while_sending_is_checked_before_each_message(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        holder = {'value': EMPTY}
+
+        def live(*args, **kwargs):
+            return holder['value']
+
+        def go(client):
+            with self.ai(False), patch('onecrew.v2.tracking.overview', side_effect=live):
+                code, out, err = run(slack_cli.main, self.argv('run'), client=client)
+            self.assertEqual(code, 0, out + err)
+            return parse(out)
+
+        def vanish_on(path):
+            def script(entry):
+                if entry['path'] == path: holder['value'] = EMPTY
+                return default_script(entry)
+            return script
+
+        quiet = self.server()
+        go(slack_send.SlackClient(FAKE, base_url=quiet.url))                      # the first run: nothing waits, so later needs are new ones
+        # 1) the need goes away while the private channel is being opened: nothing is sent
+        opening = self.server(vanish_on('/api/conversations.open'))
+        holder['value'] = bell_overview(bell_task('t1', 'Việc một', {'kind': 'accept'}))
+        self.assertEqual(go(slack_send.SlackClient(FAKE, base_url=opening.url)), dict(COUNTS, dropped=1))
+        self.assertEqual(opening.paths(), ['/api/conversations.open'])
+        self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['dropped'])
+        # 2) it goes away after the private message: the channel message is not sent, the private one counts as sent
+        posting = self.server(vanish_on('/api/chat.postMessage'))
+        holder['value'] = bell_overview(bell_task('t2', 'Việc hai', {'kind': 'accept'}))
+        self.assertEqual(go(slack_send.SlackClient(FAKE, base_url=posting.url)), dict(COUNTS, sent=1, channel_dropped=1))
+        self.assertEqual(posting.paths(), ['/api/conversations.open', '/api/chat.postMessage'])
+        self.assertEqual(self.texts(posting), [(DM_ID, 'Tới lượt bạn: nghiệm thu · Việc hai')])
+        self.assertEqual(sorted(e['state'] for e in self.sent_table()['entries'].values()), ['dropped', 'sent'])
+        # 3) it stays: both messages go out and no channel_dropped shows up
+        steady = self.server()
+        holder['value'] = bell_overview(bell_task('t3', 'Việc ba', {'kind': 'accept'}))
+        self.assertEqual(go(slack_send.SlackClient(FAKE, base_url=steady.url)), dict(COUNTS, sent=1))
+        self.assertEqual(self.texts(steady), self.pairs('Tới lượt bạn: nghiệm thu · Việc ba'))
+
     def test_delete_task_is_gone_only_when_the_list_proves_it(self):
         slack_turns, slack_cli = load(self, 'slack_turns', 'slack_cli')
 

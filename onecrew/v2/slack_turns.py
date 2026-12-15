@@ -152,7 +152,7 @@ class _Sender:
     '''One private message and one channel message per need; the private channel is opened once per run.'''
 
     def __init__(self, client, config):
-        self.client, self.config, self.dm = client, config, None
+        self.client, self.config, self.dm, self.channel_skipped = client, config, None, False
 
     def send_channel(self, channel_text):
         '''(state, code, wait) for the channel message alone: partial means a 429 refused it again, so it is still to send.'''
@@ -164,9 +164,12 @@ class _Sender:
             return (*_failure(error), None)
         return 'sent', None, None
 
-    def send(self, dm_text, channel_text):
+    def send(self, dm_text, channel_text, still=None):
         '''(state, code, wait): sent, unknown and failed are final and the need is never sent again; retry means no message reached Slack (wait: seconds Slack asked for, or None);
-        partial: the private message is out and a 429 refused the channel one. channel_text None sends the private message alone (the first-run summary).'''
+        partial: the private message is out and a 429 refused the channel one; dropped: still() said the need is gone before anything was sent.
+        channel_text None sends the private message alone (the first-run summary). still() is asked right before the private message and again right before the channel one;
+        when the need went away in between, the private message stays sent and self.channel_skipped says the channel one was not.'''
+        self.channel_skipped = False
         if self.dm is None:
             try:
                 self.dm = slack_send.open_dm(self.client, self.config['user'])
@@ -174,6 +177,7 @@ class _Sender:
                 return 'retry', None, error.retry_after
             except slack_send.SendError:
                 return 'retry', None, None
+        if still is not None and not still(): return 'dropped', None, None
         try:
             slack_send.post(self.client, self.dm, dm_text)
         except slack_send.RateLimited as error:
@@ -181,6 +185,9 @@ class _Sender:
         except slack_send.SendError as error:
             return (*_failure(error), None)
         if channel_text is None: return 'sent', None, None
+        if still is not None and not still():
+            self.channel_skipped = True
+            return 'sent', None, None
         return self.send_channel(channel_text)
 
 
@@ -243,7 +250,7 @@ def _deliver(entries, key, kind, stamp, state, code, result):
     '''Record what a send ended with; True when the run goes on (nothing was refused by a 429).'''
     if state == 'retry': entries.pop(key, None)
     else: entries[key] = _entry(state, kind, stamp, code)
-    if state in ('sent', 'unknown', 'failed'): result[state] += 1
+    if state in ('sent', 'unknown', 'failed', 'dropped'): result[state] += 1
     return state != 'retry'
 
 
@@ -291,7 +298,11 @@ def _run(state_root, sender, config, stamp, limit):
             continue
         entries[key] = _entry('sending', item['kind'], stamp)
         save_table(state_root, table)                   # claimed before Slack is called: a run that dies now never sends this need again
-        state, code, wait = sender.send(current['dm'], current['channel'])
+        def still(key=key):
+            return key in {message['key'] for message in messages(state_root, config)}      # read again right before each message
+
+        state, code, wait = sender.send(current['dm'], current['channel'], still)
+        if sender.channel_skipped: result['channel_dropped'] = result.get('channel_dropped', 0) + 1       # the key shows up only when it happened
         goes_on = _deliver(entries, key, item['kind'], stamp, state, code, result)
         save_table(state_root, table)
         if wait is not None: return {'rate_limited': True, 'retry_after': wait}
