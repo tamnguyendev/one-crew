@@ -24,15 +24,15 @@ Chạy trên plan dựng tay trong bộ nhớ, không qua đủ chuỗi duyệt.
 <!-- muc: gets -->
 ## Bạn được gì
 
-- **Sửa gì cũng nằm trong plan.** Trong phiên Claude Code có hook của OneCrew và plan đang enforce, lần sửa ngoài các tệp đã chốt bị chặn và ghi lại. Giới hạn: chỉ với phiên như vậy, và lệnh shell chỉ được đọc như chữ, nên đây không phải sandbox bảo mật.
+- **Sửa nằm trong plan.** Trong phiên Claude Code có hook của OneCrew và plan đang enforce, lần sửa ngoài các tệp đã chốt bị chặn và ghi lại. Giới hạn: chỉ với phiên như vậy, và lệnh shell chỉ được đọc như chữ, nên đây không phải sandbox bảo mật.
 - **"Xong" nghĩa là đã kiểm.** Bạn chỉ nghiệm thu được khi mọi lần kiểm đạt trên đúng bản đó của việc. Sửa thêm thì phải kiểm lại. Với test Python trong plan kiểu workflow, xóa hay làm yếu một test cũng bị tính là trượt. Giới hạn: chỉ test Python, chỉ loại plan đó, chỉ thay đổi nhìn thấy được.
 - **Bạn duyệt, AI không duyệt.** Claude không tự duyệt hay nghiệm thu thay bạn. Duyệt trong chat chỉ có hiệu lực với chữ do chính bạn gõ và hộp Allow của ứng dụng. Nghiệm thu chỉ làm trong terminal của bạn. Giới hạn: chỉ các bước của chính OneCrew; nó chặn sơ suất, không chặn người cố lách.
 - **Đổi phạm vi thì thấy được.** Một vài thay đổi nhỏ, như sửa câu hỏi khi duyệt hay thêm ghi chú rủi ro, chỉ được ghi lại. Thay đổi khác cần bạn duyệt lại, và các bản plan trước đều được giữ. Giới hạn: nó theo dõi plan, không theo dõi chat của bạn.
 - **Một trang cho câu hỏi "việc nào cần tôi?".** Một trang chỉ đọc trên máy bạn liệt kê việc đang chờ bạn, việc đã kiểm và việc đã đổi. Giới hạn: chỉ có những gì OneCrew đã ghi, không phải mọi cuộc chat; thiếu số nghĩa là chưa biết, không phải bằng không.
 - **Làm tiếp từ chỗ dừng.** Khi bạn yêu cầu bằng `continue`, một phiên mới nhận lại yêu cầu, các quyết định, câu hỏi còn mở và bằng chứng còn thiếu. Giới hạn: nó không tự nối lại một cuộc chat cũ.
-- **Chia việc theo vai.** Plan có thể nêu các vai. Lead Claude Code có thể giao từng vai cho sub-agent; công tắc chặn được nghiệm thu khi bản ghi có sửa mà chưa giao vai nào. Giới hạn: cần bật ghi phiên khi cài; bản ghi giả được, không chứng minh ai làm; công tắc mặc định tắt.
+- **Chia việc theo vai.** Plan có thể nêu các vai. Lead Claude Code có thể giao từng vai cho sub-agent; công tắc chặn được nghiệm thu khi bản ghi có sửa mà chưa giao vai nào. Giới hạn: cần bật ghi phiên; bản ghi giả được, không chứng minh ai làm; công tắc mặc định tắt.
 
-![Trang trên máy bạn: hai việc đang cần bạn, bên dưới là các tác nhân phụ của một phiên lead](docs/images/jobs-tab.png)
+![Ảnh động: trang trên máy hiện hai việc cần bạn, một câu hỏi chờ bạn, các phiên Claude và sub-agent](docs/images/tracking-page.gif)
 
 <!-- muc: how -->
 ## Một việc đi qua thế nào
@@ -76,7 +76,7 @@ Từng bước nằm trong [hướng dẫn bắt đầu](docs/GETTING-STARTED.en
 <!-- muc: also -->
 ## Kèm theo
 
-- **Ghi chú dự án cạnh mã.** Lệnh `init` tạo thư mục `docs/wiki` cho ghi chú về dự án; ban đầu trống. Giới hạn: chỉ ghi tệp trong kho, không tự điền.
+- **Ghi chú dự án cạnh mã.** Lệnh `init` tạo thư mục `docs/wiki` với vài trang khung ghi chú dự án. Giới hạn: không ghi đè tệp có sẵn; các trang chưa chứa kiến thức.
 - **Nhiều việc cùng lúc.** Plan có thể chia việc và chạy song song các phiên không người trông, mỗi phiên một worktree. Dự án chỉ cập nhật khi mọi phần và lần kiểm chung đều đạt, dự án sạch và không đổi. Giới hạn: cần thiết lập trước, mỗi phiên tự quyết việc sửa.
 
 <!-- muc: limits -->

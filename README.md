@@ -32,7 +32,7 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 - **Pick up where you left off.** When you ask with `continue`, a new session gets the request, decisions, open questions and missing evidence. Limit: it does not reconnect an old chat by itself.
 - **Work by role.** A plan can name roles. A Claude Code lead can give roles' work to sub-agents, and your switch can block acceptance if records show edits but no hand-off. Limit: needs session recording; records can be forged and do not prove who did the work; the switch is off by default.
 
-![The local page showing two tasks that need you, with the sub-agents of a lead session listed below them](docs/images/jobs-tab.png)
+![Animation: the local page lists two tasks that need you, shows a question waiting for your answer, then the Claude sessions and their sub-agents](docs/images/tracking-page.gif)
 
 <!-- muc: how -->
 ## How a task goes
@@ -76,7 +76,7 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 <!-- muc: also -->
 ## Also included
 
-- **Project notes that stay with the code.** The `init` command creates a `docs/wiki` folder in your repository for notes about the project; it starts empty. Limit: it only writes files in your repository, and nothing fills it for you.
+- **Project notes that stay with the code.** The `init` command gives your repository a `docs/wiki` folder with a few starter pages for notes about the project. Limit: it never overwrites existing files, and the pages hold no knowledge until you add some.
 - **Several tasks at once.** A plan can split the work and run unattended sessions in parallel, each in its own worktree. Your project is updated only if all parts and the combined check pass and it is clean and unchanged. Limit: it needs setup first, and each session decides its own edits.
 
 <a id="current-limitations"></a>

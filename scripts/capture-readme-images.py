@@ -3,7 +3,8 @@
     python scripts/capture-readme-images.py --out docs/images --work <scratch folder>
 
 Everything shown is invented here (project "shop-app" and its tasks), and only what an ordinary user of the hooks has: plans under contract
-and observed sessions, no `sandbox run` job. The page is served by the code of this checkout, in this process, on 127.0.0.1; a headless Edge photographs it and Pillow joins the GIF frames. <out> receives three PNG, one GIF and dom/*.html (the DOM of every
+and observed sessions, no `sandbox run` job. The page is served by the code of this checkout, in this process, on 127.0.0.1; a headless Edge photographs it and Pillow joins the GIF frames. <out> receives three PNG, two GIF (open-job-deep-view.gif, and the shorter
+tracking-page.gif of the README: two tasks that need you, one question, the Claude sessions) and dom/*.html (the DOM of every
 captured page). Nothing is approved or accepted. The machine folders the page looks at and the browser profile live under --work; the sample
 project and ledger live in a temporary folder at the root of the system drive, so that no user folder shows in a page. Both are removed at
 the end; the server and the browser are stopped even when a step fails.
@@ -29,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EDGE = (r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', r'C:\Program Files\Microsoft\Edge\Application\msedge.exe')
 WIDTH = 1280
 GIF_WIDTH = 960
+SHORT_GIF_WIDTH = 1000
 
 
 def isolate(work):
@@ -317,24 +319,27 @@ def ring(image, at):
     return pointer(picture, at)
 
 
-def glide(image, start, end, steps=5):
+def glide(image, start, end, steps=5, ms=130):
     """(frame, milliseconds) of a pointer moving to `end` and clicking there."""
     frames = []
     for n in range(1, steps + 1):
         at = (start[0] + (end[0] - start[0]) * n / steps, start[1] + (end[1] - start[1]) * n / steps)
-        frames.append((pointer(image, at), 130))
+        frames.append((pointer(image, at), ms))
     frames.append((ring(image, end), 350))
     return frames
 
 
-def save_gif(frames, path):
+def save_gif(frames, path, width=GIF_WIDTH, keys=(0, -1)):
+    """Join the frames; the shared palette is taken from the frames of `keys` (default: the first and the last)."""
     from PIL import Image
-    pictures = [image.resize((GIF_WIDTH, round(image.height * GIF_WIDTH / image.width)), Image.LANCZOS) for image, _ in frames]
+    pictures = [image.resize((width, round(image.height * width / image.width)), Image.LANCZOS) for image, _ in frames]
     # One palette for all frames: the most used colours of the first and the last screen that are not near one already taken. The flat
     # backgrounds stay exact and the small coloured marks of the last screen keep their colours (a per-frame median cut loses them).
-    both = Image.new('RGB', (GIF_WIDTH, pictures[0].height + pictures[-1].height))
-    both.paste(pictures[0], (0, 0))
-    both.paste(pictures[-1], (0, pictures[0].height))
+    both = Image.new('RGB', (width, sum(pictures[k].height for k in keys)))
+    top = 0
+    for k in keys:
+        both.paste(pictures[k], (0, top))
+        top += pictures[k].height
     chosen = []
     for _, colour in sorted(both.getcolors(both.width * both.height), reverse=True):
         if all(sum((a - b) ** 2 for a, b in zip(colour, other)) > 40 for other in chosen):
@@ -407,6 +412,25 @@ def capture(browser, url, out):
     click(frames, link, timeline, 'contract-timeline')
     frames[-1] = (snap('contract-timeline'), 2800)
     save_gif(frames, out / 'open-job-deep-view.gif')
+
+    # the short animation of the README: what needs you (the list, one question), then what Claude and its sub-agents did
+    browser.size(860)
+    browser.open(url + '?lang=en', listed)
+    quick, keys = [(snap('tracking-list'), 1400)], [0]
+    text = 'document.querySelector("#detail").innerText'
+
+    def go(element, ready, name, hold):
+        spot = browser.centre(element)
+        quick.extend(glide(quick[-1][0], corner, spot, steps=3, ms=90))
+        browser.js(f'({element}).click()')
+        browser.wait(ready)
+        keys.append(len(quick))
+        quick.append((snap(name), hold))
+
+    go(row.replace('search-speed', 'order-export'), f'{text}.includes("Which columns")', 'tracking-question', 2800)
+    go(row, f'{text}.includes("Speed up product search") && !{text}.includes("could not be read yet")', 'tracking-approve', 2000)
+    go('Array.from(document.querySelectorAll("#detail a")).find(a=>a.textContent.trim()==="Claude sessions")', timeline, 'tracking-sessions', 3000)
+    save_gif(quick, out / 'tracking-page.gif', SHORT_GIF_WIDTH, keys)
 
     # the still picture: the whole contract page, with its milestones and checks open
     browser.size(860)
