@@ -256,7 +256,7 @@ function stFold(){var det=$('#detail');if(!det||!stSelKey()||det.querySelector('
   var o=body.querySelector('#dtitle');if(o){o.id='dtitle-old';o.removeAttribute('data-k')}
   [['div','st-head'],['div','st-turn'],['ol','st-steps'],['div','st-who'],['div','st-talk'],['p','st-hidden']].forEach(function(p){var n=stEl(p[0]);n.id=p[1];box.appendChild(n)});
   box.appendChild(old);if(st)det.appendChild(st);det.appendChild(box)}
-function stEarlier(){var d=ST.key===stSelKey()?ST.data:null,e=d&&d.earlier_failures;
+function stEarlier(){var d=ST.key===stSelKey()?ST.data:null,e=d&&d.earlier_failures;if(!d)return null;   // null: no story yet (loading or failed), so the repair row claims nothing
   return e&&e.length?stF(stW.earlier,e.map(function(x){return stF(stW.eMile,x.milestone,x.failures)}).join('; ')):''}
 function stLoad(force){var k=stSelKey();if(!k||ST.pend===k)return;if(!force&&ST.key===k&&Date.now()-ST.at<3000)return;
   var sel=selected,tok=++ST.tok,ctl=new AbortController(),tm=setTimeout(function(){ctl.abort()},typeof DETAIL_TIMEOUT==='number'?DETAIL_TIMEOUT:45000);ST.pend=k;
@@ -266,7 +266,7 @@ function stLoad(force){var k=stSelKey();if(!k||ST.pend===k)return;if(!force&&ST.
     var same=ST.key===k,sig=JSON.stringify(x[1]),was=same?ST.es:'[]',es=JSON.stringify(x[1].earlier_failures||[]),changed=!same||sig!==ST.sig;
     if(!same)ST.full=false;ST.data=x[1];ST.key=k;ST.at=Date.now();ST.sig=sig;ST.err='';ST.es=es;
     if(changed)stPaint();
-    if(es!==was){var v=viewData();if(v){var s=snapshot();renderDetail(v);restore(s)}}})
+    if(es!==was||!same){var v=viewData();if(v){var s=snapshot();renderDetail(v);restore(s)}}})
   .catch(function(){clearTimeout(tm);if(ST.pend===k)ST.pend='';if(stSelKey()===k&&ST.key!==k){ST.err=k;stPaint()}})}
 /* ---- joined to the page ---- */
 var stHooked=typeof renderDetail==='function'&&typeof render==='function'&&typeof select==='function',stRenderDetail,stRender,stSelect;   // the node test harnesses load only a slice of the page script

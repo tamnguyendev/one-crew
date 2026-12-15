@@ -1,6 +1,6 @@
 """TRANGE3 (part 2): the tracking page after the E3 mock-up, in a real headless Chrome or Edge (the CDP driver of tests/test_ui33_task_first.py).
 
-Cases B01..B07 are new behaviour: on a tree without the new page they fail BY ASSERTION (#story is not there, so the first assert of each case says so).
+Cases B01..B08 are new behaviour: on a tree without the new page they fail BY ASSERTION (#story is not there, so the first assert of each case says so).
 A missing browser or Node.js is a failed case (drive() raises AssertionError), never a silent pass. No hook is installed, no provider or remote tool is called.
 
 One sample ledger (two: Vietnamese words and English words) is built once in setUpModule on a temporary project and state root; the three browser
@@ -120,7 +120,7 @@ const ready=await wait(()=>{const s=$('#story');return s&&s.children.length>0&&n
 if(!ready)return out;
 out.story=true;await sleep(800);
 '''
-DESKTOP = HELP + r'''
+COLOR = r'''
 const parse=s=>{const m=/rgba?\(([^)]+)\)/.exec(s||'');if(!m)return null;const p=m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);return {r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1}};
 const isRed=c=>!!c&&c.a>0.3&&c.r>=120&&c.g<=90&&c.b<=90&&c.r-Math.max(c.g,c.b)>=70;
 const isBlue=c=>!!c&&c.a>0.3&&c.b>=150&&c.b-c.r>=80&&c.b-c.g>=40;
@@ -132,6 +132,8 @@ const paint=e=>{const cs=getComputedStyle(e),f=[];
 const under=r=>r?[r].concat(all('*',r)).filter(vis):[];
 const tone=(els,test)=>els.filter(e=>paint(e).some(p=>test(p[1])));
 const brief=e=>(e.tagName+'.'+String(e.className)+'#'+e.id+' '+norm(e.textContent).slice(0,40));
+'''
+DESKTOP = HELP + COLOR + r'''
 sec('b01',()=>{
   const ids=['st-head','st-turn','st-steps','st-who','st-talk','st-hidden','st-old'],els=ids.map(i=>document.querySelector('#story #'+i));
   out.ids=ids.map((i,n)=>els[n]?i:null);
@@ -144,9 +146,20 @@ sec('b01',()=>{
   out.allLink=norm((document.querySelector('#st-all')||{}).textContent)});
 sec('b03',()=>{
   const reds=tone(all('body *').filter(e=>!/^(SCRIPT|STYLE|TEMPLATE|HEAD)$/.test(e.tagName)&&vis(e)),isRed);
-  const off=reds.filter(e=>!e.closest('.bad,.failed,.st-bad'));
+  const where=e=>{const p=[];for(let n=e;n&&n!==document.body;n=n.parentElement)p.unshift(n.tagName.toLowerCase()+(n.id?'#'+n.id:'')+String(n.className&&n.className.baseVal===undefined?n.className:'').split(' ').filter(Boolean).map(c=>'.'+c).join('')+Array.from(n.attributes).filter(a=>/^data-(plan|key|kind|group|fail)$/.test(a.name)).map(a=>'['+a.name+'='+a.value+']').join(''));return p.join(' > ')+' :: '+norm(e.textContent).slice(0,50)};
+  // The failures of the sample that the selected task (P1) shows: revision 1 failed milestone M1 twice. Each is named by a data-key of its own
+  // block (the step "Máy kiểm", the round of revision 1), never by the general class alone.
+  const KNOWN={step:{sel:'#story #st-steps li[data-key=verdict] em.st-bad',text:'trước đó trượt 2 lần'},
+    round:{sel:'#story #st-talk details.st-round[data-key=rev-1] > summary .st-tag.bad',text:'trượt 2 lần'},
+    line:{sel:'#story #st-talk details.st-round[data-key=rev-1] > .st-body .st-line .st-tag.bad',text:'trượt',ctx:'M1'}};
+  const found={};for(const k of Object.keys(KNOWN))found[k]=all(KNOWN[k].sel).filter(vis);
+  const owners=e=>Object.keys(found).filter(k=>found[k].some(m=>m.contains(e)));
+  const off=reds.filter(e=>owners(e).length!==1);
+  out.known={};for(const k of Object.keys(KNOWN)){const ms=found[k];
+    out.known[k]={n:ms.length,text:ms.map(m=>norm(m.textContent)),ctx:ms.map(m=>norm((m.closest('.st-line')||m).textContent)),red:ms.map(m=>tone(under(m),isRed).length>0)}}
+  out.knownWant=KNOWN;
   const turn=under($('#story #st-turn')),tryLi=under($('#story #st-steps li[data-key=try]'));
-  out.red={count:reds.length,offenders:off.slice(0,8).map(brief),turnFound:turn.length>0,turnBlue:tone(turn,isBlue).length>0,turnRed:tone(turn,isRed).map(brief),
+  out.red={where:reds.map(where),count:reds.length,offenders:off.slice(0,8).map(where),turnFound:turn.length>0,turnBlue:tone(turn,isBlue).length>0,turnRed:tone(turn,isRed).map(brief),
     tryFound:tryLi.length>0,tryBlue:tone(tryLi,isBlue).length>0,tryRed:tone(tryLi,isRed).map(brief),tryClass:((document.querySelector('#story #st-steps li[data-key=try]')||{}).className||'')}});
 sec('b06',()=>{
   out.vi=all('.st-vi').map(e=>({text:norm(e.textContent),visible:vis(e),inWho:!!e.closest('#st-who')}));
@@ -188,6 +201,54 @@ all('details').forEach(d=>{d.open=true});await sleep(4000);all('details').forEac
 all('a').filter(a=>/^(Tiếng Việt|English)$/.test(norm(a.textContent))).forEach(a=>{a.style.display='none'});   // the language switcher is not page text
 out.text=document.body.innerText;out.length=out.text.length;out.nav=all('#st-nav button.st-task').length;
 return out;'''
+# Run last in the desktop session (it breaks the page's connection on purpose). The connection is cut inside the page: every /api/ request is refused,
+# the next poll of the page then writes "MẤT KẾT NỐI" into #health (.hstat.bad) and #conn. The "held" states have no source in the sample ledger, so the
+# page's own held/stale/blocked classes are put on probe elements; the page's style sheet decides their colours.
+LOST = r'''
+const wait=async(f,ms)=>{try{return await until(f,ms||25000,'')}catch(e){return null}};
+const norm=s=>String(s==null?'':s).replace(/\s+/g,' ').trim();
+const all=(s,r)=>Array.from((r||document).querySelectorAll(s));
+const vis=e=>{if(!e)return false;const cs=getComputedStyle(e);return e.getClientRects().length>0&&cs.visibility!=='hidden'&&cs.display!=='none'};
+''' + COLOR + r'''
+const out={errors:{}};
+const real=window.fetch;window.fetch=function(u){const s=String((u&&u.url)||u);if(s.indexOf('/api/')>=0)return Promise.reject(new Error('refused by the test'));return real.apply(this,arguments)};
+try{
+  const h=await wait(()=>{const x=$('#health');return x&&x.classList.contains('bad')&&vis(x)&&/MẤT KẾT NỐI/.test(x.textContent)&&x},90000);
+  await sleep(500);
+  const on=[...all('#health,#conn,#dconn,.hstat,.gstale,.dstatus')].filter(vis);
+  out.lost={health:!!h,text:norm(h&&h.textContent).slice(0,40),cls:h?h.className:'',n:on.length,
+    red:on.map(e=>tone(under(e),isRed).map(brief)).filter(x=>x.length),connBad:!!document.querySelector('#conn.bad')}
+}catch(e){out.errors.lost=String(e&&e.message||e)}
+try{
+  const box=document.createElement('div');box.id='probe-hold';
+  box.innerHTML='<div class="dstatus stale">held: showing old data</div><div class="dstatus err">held: could not load</div><div class="stale-need">held: an old request</div>'
+    +'<span class="stale-tpl">held: old command</span><div class="tl-out">held: blocked output</div><span class="tl-st bad">blocked</span>'
+    +'<table class="mx"><tr><td class="bad">held cell</td></tr></table><span class="hstat bad">held</span><span style="color:var(--blk);border:1px solid var(--blk)">held amber</span>';
+  document.body.appendChild(box);await sleep(300);
+  const els=all('#probe-hold > *, #probe-hold td').filter(vis);
+  out.hold={n:els.length,want:10,red:els.map(e=>tone(under(e),isRed).map(brief)).filter(x=>x.length)}
+}catch(e){out.errors.hold=String(e&&e.message||e)}
+return out;'''
+# B08: the page has no story (the request failed, or never finishes); the repair row of "Xem sâu" must claim nothing about earlier failures
+REPAIR = HELP + r'''
+// The script of the page is closed (no ST, no renderDetail from outside): the page is put in "no story for this task" by refusing (or never answering) /api/story
+// and then opening D1, a task that never failed and whose story was not read; with the real story its repair row says "Chưa có lần kiểm nào không đạt".
+const mode='@MODE@';
+const rep=()=>$('#st-old #deep-repair');
+const loaded=t=>t.length>0&&!/Mở mục này để trang đọc đủ|Đang lấy chi tiết/.test(t);
+const drawn=async ms=>wait(()=>{const x=rep();if(!x)return false;if(!x.open){const s=x.querySelector('summary');if(s)s.click();return false}return loaded(norm(x.textContent))},ms);
+const realFetch=window.fetch;
+if(mode!=='real')window.fetch=function(u){const s=String((u&&u.url)||u);if(s.indexOf('/api/story')>=0)return mode==='err'?Promise.reject(new Error('refused by the test')):new Promise(function(){});return realFetch.apply(this,arguments)};
+const btn=$('#st-nav button.st-task[data-plan=D1]');out.button=!!btn;
+if(btn){btn.click();
+  out.shown=!!await wait(()=>/Việc đã xong/.test(norm((document.querySelector('#st-head h1')||{}).textContent)),40000);
+  const o=$('#st-old');if(o)o.open=true;
+  await wait(()=>rep(),40000);
+  const settled=await drawn(40000);await sleep(mode==='real'?800:2500);
+  const x=rep();out.mode=mode;
+  out.repair={found:!!x,settled:!!settled,open:!!(x&&x.open),text:norm((x||{}).textContent)};
+  out.noStory={turnHidden:!!($('#st-turn')&&$('#st-turn').hidden),stepsHidden:!!($('#st-steps')&&$('#st-steps').hidden),whoHidden:!!($('#st-who')&&$('#st-who').hidden)}}
+return out;'''
 
 
 def spots(text):
@@ -215,16 +276,21 @@ class TrangeBrowser(unittest.TestCase):
             page = self.link(lang, server, 'P1')
             if which == 'phone': return drive(Built.temp.name, [{'nav': page}, {'eval': PHONE}], 390, 844)[0]
             if which == 'english': return {'main': drive(Built.temp.name, [{'nav': page}, {'eval': ENGLISH}], 1280, 900)[0]}
+            if which == 'repair':
+                steps = []
+                for mode in ('err', 'hang', 'real'): steps += [{'nav': page}, {'eval': REPAIR.replace('@MODE@', mode)}]
+                refused, hanging, real = drive(Built.temp.name, steps, 1280, 900)
+                return {'main': refused, 'hang': hanging, 'real': real}
             task = next(t for p in tracking.overview(Built.cases['vi'].ledger.state_root)['projects'] for t in p['tasks'] if t['plan'] == 'P1')
             status, api = server.json('/api/task?plan=' + urllib.parse.quote(task['selector']) + '&project_id=' + task['project_id'])
-            main, clicked, listing = drive(Built.temp.name, [{'nav': page}, {'eval': DESKTOP}, {'eval': CLICK_ALL}, {'eval': OLD_LIST}], 1280, 900)
+            main, clicked, listing, lost = drive(Built.temp.name, [{'nav': page}, {'eval': DESKTOP}, {'eval': CLICK_ALL}, {'eval': OLD_LIST}, {'eval': LOST}], 1280, 900)
             main['api'] = {'status': status, 'parts': bool(api.get('parts')), 'parties': bool(api.get('parties')), 'needs': len(api.get('needs_user') or [])}
-            main['click'], main['listing'] = clicked, listing
+            main['click'], main['listing'], main['conn'] = clicked, listing, lost
             return main
 
     def story(self, which, key=None):
         found = self.facts(which)
-        if which == 'english': found = found['main']
+        if which in ('english', 'repair'): found = found['main']
         self.assertTrue(found.get('story'), '#story is not on the page (or has no content, or the task column holds fewer than six tasks) after 25 s')
         if key: self.assertNotIn(key, found['errors'], 'the script of the page could not be measured: ' + str(found['errors'].get(key)))
         return found
@@ -269,9 +335,31 @@ class TrangeBrowser(unittest.TestCase):
 
     # ---- B03 ---------------------------------------------------------------------------------------------------------------------
     def test_red_only_on_failures(self):
-        f = self.story('desktop', 'b03')['red']
-        self.assertEqual(f['offenders'], [], 'a visible element is red (R>=120, G<=90, B<=90) and neither is nor sits in .bad/.failed/.st-bad')
-        self.assertGreaterEqual(f['count'], 1, 'the sample holds a real failure: something must be red')
+        whole = self.story('desktop', 'b03')
+        f, known = whole['red'], whole['known']
+        # (a) every visible red element is one of the known failures of the sample (revision 1 of P1 failed milestone M1 twice), found by its own data-key
+        self.assertEqual(f['offenders'], [], 'a visible element is red (R>=120, G<=90, B<=90) and is not one failure of the sample (exactly one of: ' + str(sorted(known)) + ')')
+        # (b) every known failure shown on the page is red, and says what failed
+        for name, want in whole['knownWant'].items():
+            seen = known[name]
+            self.assertGreaterEqual(seen['n'], 1, 'the failure "' + name + '" of the sample is not on the page: ' + want['sel'])
+            self.assertTrue(all(seen['red']), 'the failure "' + name + '" is on the page but not red: ' + str(seen))
+            self.assertTrue(all(want['text'] in t for t in seen['text']), (name, seen['text']))
+            if want.get('ctx'): self.assertTrue(all(want['ctx'] in t for t in seen['ctx']), (name, seen['ctx']))
+        self.assertGreaterEqual(f['count'], 3, 'the sample holds a real failure: something must be red')
+        # the failure of F1 is not on this page (the page shows P1): its button in the task column must not be red either (covered by the offenders above)
+        self.assertIn('F1', [b for g in whole['groups'] for b in [t['plan'] for t in g['tasks']]])
+        # (c) lost connection and held states are not red
+        self.assertNotIn('lost', whole['conn']['errors'], str(whole['conn']['errors']))
+        lost = whole['conn']['lost']
+        self.assertTrue(lost['health'], 'after every /api/ request is refused the header never shows "MẤT KẾT NỐI" (.hstat.bad)')
+        self.assertTrue(lost['connBad'], '#conn does not get the class "bad" after the connection is lost')
+        self.assertGreaterEqual(lost['n'], 1)
+        self.assertEqual(lost['red'], [], 'the lost-connection state is red')
+        self.assertNotIn('hold', whole['conn']['errors'], str(whole['conn']['errors']))
+        hold = whole['conn']['hold']
+        self.assertEqual(hold['n'], hold['want'], 'a probe element of a held state is not visible: ' + str(hold))
+        self.assertEqual(hold['red'], [], 'a held/blocked/stale state is red')
         self.assertTrue(f['turnFound'] and f['turnBlue'], 'the owner turn box is not blue')
         self.assertEqual(f['turnRed'], [], 'the owner turn box holds red')
         self.assertTrue(f['tryFound'] and f['tryBlue'], 'the step "Bạn thử" (now) is not blue: ' + f['tryClass'])
@@ -310,6 +398,24 @@ class TrangeBrowser(unittest.TestCase):
         said = 'Chưa có lần kiểm nào không đạt'
         self.assertNotIn(said, f['repair']['text'])
         self.assertNotIn(said, f['oldText'])
+        self.assertIn('mốc M1 trượt 2 lần', f['repair']['text'], 'the repair row of P1 must name the earlier failure (milestone M1 failed twice in the revision before): ' + f['repair']['text'][:300])
+
+    # ---- B08 ---------------------------------------------------------------------------------------------------------------------
+    def test_repair_claims_nothing_without_story(self):
+        f = self.story('repair')
+        more = self.facts('repair')
+        said, earlier = 'Chưa có lần kiểm nào không đạt', 'Ở bản trước'
+        for mode, x in (('real', more['real']), ('err', f), ('hang', more['hang'])):
+            self.assertTrue(x.get('story'), '#story is not on the page (mode ' + mode + ')')
+            self.assertTrue(x.get('button'), 'no task button D1 in the task column (mode ' + mode + ')')
+            self.assertTrue(x.get('shown'), 'the page did not open task D1 (mode ' + mode + ')')
+            self.assertTrue(x['repair']['found'] and x['repair']['settled'], 'the repair row of D1 did not draw (mode ' + mode + '): ' + x['repair']['text'][:200])
+            if mode == 'real':   # control: with the story, D1 (never failed) says so, so this row does reach the sentence the other two modes must not print
+                self.assertIn(said, x['repair']['text'], x['repair']['text'][:300])
+                continue
+            self.assertTrue(x['noStory']['turnHidden'] and x['noStory']['stepsHidden'] and x['noStory']['whoHidden'], 'the story of D1 is on the page, so the case is not in "no story" (' + mode + '): ' + str(x['noStory']))
+            self.assertNotIn(said, x['repair']['text'], 'no story yet (' + mode + '): the row must not claim there was no failure')
+            self.assertNotIn(earlier, x['repair']['text'], 'no story yet (' + mode + '): the row must not name an earlier failure')
 
     # ---- B06 ---------------------------------------------------------------------------------------------------------------------
     def test_result_line_or_raw_italic(self):
