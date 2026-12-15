@@ -43,7 +43,7 @@ def allowed(sentence):
 
 def line(text):
     """The sentence a reply opens with: its first non-empty line must start with 'Kết quả:'; what follows, stripped, when `allowed()`; else None."""
-    first = next((row.strip() for row in str(text or '').splitlines() if row.strip()), '')
+    first = next((row.strip() for row in unicodedata.normalize('NFC', str(text or '')).splitlines() if row.strip()), '')      # the NFC text is what allowed() checks and what is returned
     if not first.startswith(PREFIX): return None
     sentence = first[len(PREFIX):].strip()
     return sentence if allowed(sentence) else None

@@ -22,6 +22,7 @@ SUBTITLES = {'waiting_owner': 'chờ bạn từ {at}', 'running': 'đang chạy 
 EXCHANGE_KINDS = ('hook.exchange',)
 PLAN_KINDS = ('plan.proposed', 'plan.amended', 'plan.approved', plans.RECORD_KIND, 'verdict.recorded')
 DUPLICATE_SECONDS = 60
+CALL_KEY = 'claude:call:'          # the key of one call of a tool (the hook writes it on every row of that call); an agent key is shared by the calls of one agent
 
 
 # ---- time and names ----------------------------------------------------------------------------------------------------------------------
@@ -184,7 +185,15 @@ def _check_entry(e, kind):
             'inconclusive': int(result == 'inconclusive'), 'result': result, 'title': '', '_w': e['when'], '_s': e['seq']}
 
 
-def _plan_entries(events, kinds):
+def _kind_of(p, kinds, by_revision):
+    """The verifier type of one run: the table of the contract of ITS revision, else what its receipt shows (an independence level = a reviewer), else the newest table."""
+    own = by_revision.get(p.get('revision')) or {}
+    if p.get('milestone') in own: return own[p['milestone']]
+    if 'independence' in p: return 'reviewer'
+    return kinds.get(p.get('milestone'), 'command')
+
+
+def _plan_entries(events, kinds, by_revision):
     """[(revision or None, entry)] of the proposals, approvals and checks, in the order of the ledger. An owner-manual check has no entry."""
     out = []
     for e in events:
@@ -195,7 +204,7 @@ def _plan_entries(events, kinds):
             entry = {'kind': 'approval', 'at': e['at'], 'revision': p.get('revision'), 'by': p.get('by') or 'machine',
                      'text': tracking.clean(p.get('reference'), 200) if p.get('reference') else ''}
         elif e['kind'] == 'verdict.recorded':
-            mine = kinds.get(p.get('milestone'), 'command')
+            mine = _kind_of(p, kinds, by_revision)
             if mine == 'owner-manual': continue
             entry = _check_entry(e, 'review' if mine == 'reviewer' else 'verdict')
         else: continue
@@ -275,10 +284,13 @@ def _delegations(rows, roles_at):
         for r in list(pending):
             hits = [d for d in found if d['keys'].intersection(r['keys'])]
             if not hits: continue
-            if len(hits) == 1:
-                d = hits[0]
-                d['keys'].update(r['keys'])
-            else: d = ([x for x in hits if _order(x['start']) <= _order(r)] or hits)[-1]          # a key shared by calls: the latest call before it
+            own = [d for d in hits if any(k.startswith(CALL_KEY) and k in d['keys'] for k in r['keys'])]     # the id of its own call always wins
+            if own: d = ([x for x in own if _order(x['start']) <= _order(r)] or own)[-1]
+            elif len(hits) == 1: d = hits[0]
+            else: d = ([x for x in hits if _order(x['start']) <= _order(r)] or hits)[-1]          # only a key shared by calls: the latest call before it
+            if own or len(hits) == 1:
+                taken = {k for x in found if x is not d for k in x['keys'] if k.startswith(CALL_KEY)}      # learn the agent key, never another call's own key
+                d['keys'].update(k for k in r['keys'] if k not in taken)
             d['members'].append(r)
             pending.remove(r)
             progress = True
@@ -337,25 +349,26 @@ def _earlier_failures(state):
     return [dict(one, revisions=sorted(one['revisions'])) for one in found.values()]
 
 
-def _step(state, item, kinds, key):
-    """('state', 'note') of one check step ('verdict' or 'review') for the latest revision."""
+def _step(state, item, kinds, key, by_revision):
+    """('state', 'note') of one check step ('verdict' or 'review') for the latest revision. The milestones of the latest revision take its
+    verifier types; each past run takes the type of its own revision (`_kind_of`)."""
     wanted = 'reviewer' if key == 'review' else 'command'
     mine = [m for m in item.get('milestones') or [] if kinds.get(m['id'], 'command') == wanted]
-    total = sum(1 for v in state['verdicts'] if kinds.get(v['milestone'], 'command') == wanted and v.get('result') == 'fail')
+    total = sum(1 for v in state['verdicts'] if _kind_of(v, kinds, by_revision) == wanted and v.get('result') == 'fail')
     word = tracking_text.t
     if not mine: return ('done' if state['status'] == 'accepted' else 'todo'), word('không có mốc này')
     if any(m['state'] in ('failed', 'stopped') and m.get('result') == 'fail' and not m.get('stale') for m in mine): return 'failed', word('trượt {n} lần').format(n=total)
     if all(m['state'] == 'passed' and not m.get('stale') and not m.get('needs_recheck') for m in mine):
         return 'done', word('đạt · trước đó trượt {n} lần').format(n=total) if total else word('đạt')
-    ran = any(v['revision'] == state['latest'] and kinds.get(v['milestone'], 'command') == wanted for v in state['verdicts'])
+    ran = any(v['revision'] == state['latest'] and _kind_of(v, kinds, by_revision) == wanted for v in state['verdicts'])
     return ('now' if ran or ((item.get('situation') or {}).get('activity') or {}).get('running') else 'todo'), ''
 
 
-def _steps(state, item, kinds, delegated):
+def _steps(state, item, kinds, delegated, by_revision=None):
     """The five steps of the plan's latest revision: approve, work, verdict, review, try."""
     status, needs = state['status'], {n.get('kind') for n in item.get('needs_user') or []}
     approved = status != 'proposed' and bool(state['approved'] or status == 'accepted')
-    verdict, review = _step(state, item, kinds, 'verdict'), _step(state, item, kinds, 'review')
+    verdict, review = _step(state, item, kinds, 'verdict', by_revision or {}), _step(state, item, kinds, 'review', by_revision or {})
     word = tracking_text.t
     given = word('{n} lần giao').format(n=delegated) if delegated else ''
     if not approved: work = ('todo', '')
@@ -405,9 +418,10 @@ def _build(reader, conn, row, item):
     rd = tracking._Joined(reader.state_root, row['project_id'], row['project_path'], conn)
     state = plans.derive(rd, conn, row['request_key'])
     contracts = _contracts(rd, state)
-    kinds = {}
+    kinds, by_revision = {}, {}
     for revision in sorted(contracts):
-        kinds.update({m['id']: m['verifier']['type'] for m in contracts[revision].get('milestones') or [] if isinstance(m.get('verifier'), dict)})
+        by_revision[revision] = {m['id']: m['verifier']['type'] for m in contracts[revision].get('milestones') or [] if isinstance(m.get('verifier'), dict)}
+        kinds.update(by_revision[revision])          # the newest revision wins: the steps speak of the latest contract
     events = _events(conn, row['id'])
     approvals = _approvals(state, events)
 
@@ -421,7 +435,7 @@ def _build(reader, conn, row, item):
     _join(rows)
     delegations = _delegations(rows, roles_at)
     rounds = _make_rounds(state, events)
-    for revision, entry in _plan_entries(events, kinds): _place(rounds, revision, entry['_w'])['loose'].append(entry)
+    for revision, entry in _plan_entries(events, kinds, by_revision): _place(rounds, revision, entry['_w'])['loose'].append(entry)
     used = {id(x) for d in delegations for x in d['delegates'] + d['replies']}
     for d in delegations:
         entry = _delegation_entry(d)
@@ -457,7 +471,7 @@ def _build(reader, conn, row, item):
     title = item.get('headline') or item.get('title') or ''
     return {'plan': state['name'], 'project_id': row['project_id'], 'short_name': short_name(title), 'group': col['group'], 'sub': col['sub'],
             'subtitle': col['subtitle'], 'since': col['since'], 'turn': _turn(item, col, waiting), 'waiting_since': waiting,
-            'steps': _steps(state, item, kinds, len(delegations)), 'earlier_failures': _earlier_failures(state), 'rounds': out_rounds, 'who': who,
+            'steps': _steps(state, item, kinds, len(delegations), by_revision), 'earlier_failures': _earlier_failures(state), 'rounds': out_rounds, 'who': who,
             'hidden': hidden, 'hidden_text': tracking_text.t('Đã ẩn {n} tin trùng').format(n=hidden) if hidden else '', 'read_only': True}
 
 

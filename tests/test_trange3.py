@@ -30,6 +30,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import unittest
 import uuid
 import urllib.error
@@ -1060,6 +1061,67 @@ class TestTrange3(unittest.TestCase):
         self.assertEqual([r['to'] for r in roles], ['alpha', 'Vai 1', 'beta', 'Vai 2'], roles)
         # rounds run newest first: the round entries carry the same names, whatever the order of the rounds
         self.assertEqual(sorted(e['role'] for e in self.entries(story, 'delegation')), sorted(['alpha', 'Vai 1', 'beta', 'Vai 2']))
+
+    # ---- MR soát bản 4: R2 R3 R1 ----
+    def test_own_call_key_beats_shared_agent_key(self):
+        """R2: two calls share an agent key; a late reply carries the id of the first call and the shared agent key: it belongs to the first call."""
+        self.need()
+        self.propose('P1', self.raw())
+        self.owner_ok('P1', 1)
+        self.freeze()
+        self.tick(5)
+        start_a = self.clock
+        self.put('P1', self.exchanged('delegate', LEAD, {'role': 'subagent', 'name': 'Việc A'}, 'Soát phần một', ['claude:call:c1', 'claude:agent:ag'], 'Việc A', 'Agent'))
+        self.tick(10)
+        self.put('P1', self.exchanged('delegate', LEAD, {'role': 'subagent', 'name': 'Việc B'}, 'Soát phần hai', ['claude:call:c2', 'claude:agent:ag'], 'Việc B', 'Agent'))
+        self.tick(10)
+        end_b = self.clock
+        self.put('P1', self.returned('c2', 'ag', 'Kết quả: Đã xong phần B.', label='Việc B'))
+        self.tick(10)
+        end_a = self.clock
+        self.put('P1', self.returned('c1', 'ag', 'Kết quả: Đã xong phần A.', label='Việc A'))
+        by_label, found = self.delegations_of(self.story())
+        self.assertEqual(sorted(by_label), ['Việc A', 'Việc B'], found)
+        a, b = by_label['Việc A'], by_label['Việc B']
+        self.assertEqual((a['replies'], b['replies']), (1, 1), 'each call keeps the one reply that carries its own call id')
+        self.near(a['start'], start_a, 'start of A')
+        self.near(a['end'], end_a, 'end of A')
+        self.near(b['end'], end_b, 'end of B')
+        self.assertIn('Đã xong phần A', json.dumps(a['result'], ensure_ascii=False))
+        self.assertIn('Đã xong phần B', json.dumps(b['result'], ensure_ascii=False))
+
+    def test_result_line_returns_the_checked_nfc_text(self):
+        """R3: a result line written with loose accents is checked as NFC and comes back as that same NFC text, never longer than 140."""
+        rl = self.need(LINE_MODULE)
+        nfc = 'Đã sửa xong trang ' + 'ế' * 120
+        loose = unicodedata.normalize('NFD', nfc)
+        self.assertGreater(len(loose), 140, 'the loose form is longer than the limit: the test would not bite otherwise')
+        reply = 'Kết quả: ' + loose + '\nChi tiết bên dưới'
+        for found in (rl.line(reply), rl.shown(reply)['text']):
+            self.assertEqual(found, nfc)
+            self.assertLessEqual(len(found), 140)
+            self.assertEqual(found, unicodedata.normalize('NFC', found))
+            self.assertTrue(rl.allowed(found), found)
+        self.assertFalse(rl.shown(reply)['raw'])
+
+    def test_check_kind_follows_the_revision_of_each_run(self):
+        """R1: a milestone that changes its kind of check keeps the runs of the older revision in the place their own revision had."""
+        self.need()
+        self.propose('P1', self.raw([milestone('M1', BAD, max_repairs=3)]))
+        self.owner_ok('P1', 1)
+        self.go('P1', 'M1', 2)
+        self.amend('P1', self.raw([milestone('M1', OK, verifier={'type': 'owner-manual', 'config': {}})]))
+        self.owner_ok('P1', 2)
+        story = self.story()
+        old = self.round_of(story, 1)
+        runs = [e for e in old['entries'] if e['kind'] == 'verdict']
+        self.assertEqual((len(runs), sum(e['failures'] for e in runs), sum(e['runs'] for e in runs)), (1, 2, 2), old['entries'])
+        self.assertEqual(old['failures'], 2)
+        self.assertIn('trượt 2 lần', old['tags'])
+        self.assertFalse([e for e in old['entries'] if e['kind'] == 'review'], 'a command run is not a review')
+        self.assertEqual([(e['milestone'], e['failures'], e['revisions']) for e in self.get(story, 'earlier_failures')], [('M1', 2, [1])])
+        row, = [r for r in self.get(story, 'who') if r.get('kind') == 'verdict']
+        self.assertEqual(row['failures'], 2)
 
 
 if __name__ == '__main__':
