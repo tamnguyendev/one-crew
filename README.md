@@ -9,7 +9,7 @@
 
 OneCrew is a local tool that makes Claude Code agree a plan with you before it works.
 You agree on a short plan: which files it may change and how the result is checked.
-While the plan is enforced in a Claude Code session, edits outside it are blocked.
+While the plan is enforced in a Claude Code session with the OneCrew hook, edits outside it are blocked.
 You can accept the work only after its checks passed.
 This is a beta, version `2.5.0.dev42`, and it runs on Windows only.
 

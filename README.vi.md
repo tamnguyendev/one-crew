@@ -9,7 +9,7 @@
 
 OneCrew là công cụ chạy trên máy bạn, bắt Claude Code chốt một plan với bạn trước khi làm.
 Plan ghi ngắn gọn: được sửa tệp nào và kết quả được kiểm ra sao.
-Khi plan đang enforce trong một phiên Claude Code, các lần sửa ngoài plan bị chặn.
+Khi plan đang enforce trong một phiên Claude Code có hook OneCrew, các lần sửa ngoài plan bị chặn.
 Bạn chỉ nghiệm thu kết quả khi các lần kiểm đã đạt.
 Đây là bản beta `2.5.0.dev42`, chỉ chạy trên Windows.
 
@@ -18,7 +18,7 @@ Bạn chỉ nghiệm thu kết quả khi các lần kiểm đã đạt.
 
 ![Claude Code xin sửa một tệp không có trong plan, và OneCrew từ chối bằng thông báo nêu rõ quy tắc](docs/images/benefit-blocked.png)
 
-Chữ trong ảnh là kết quả thật từ một dự án mẫu bịa ra.
+Chữ trong ảnh là kết quả thật từ dự án mẫu bịa ra.
 Lần kiểm chạy trên một plan dựng tay trong bộ nhớ, không đi qua đủ chuỗi duyệt.
 
 <!-- muc: gets -->
