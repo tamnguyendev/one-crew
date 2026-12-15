@@ -25,12 +25,14 @@ _DIGITS = frozenset(string.digits)
 _PUNCTUATION =frozenset(".,;:!?()-–—%'\"·…")
 _LONG_NUMBER = re.compile(r'\d{6,}')
 _EMAIL = re.compile(r'\S+@\S+')
-_WEB = re.compile(r'://|\bwww\.|\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b', re.I)      # a scheme, 'www.', or a bare name like example.com / abc.vn (a full stop followed by a space or a digit is not one)
+# No address of any form, without chasing each one: a full stop right before a letter (accented or not: example.com, ví.vn, a.b, www.x, TP.HCM)
+# and a colon followed by anything but a space or the end (http://x, data:,x, mailto:x) are refused. 'Xong. Đã', 'bản 2.5', 'Xong.' and 'kiểm 2.5:' pass.
+_WEB = re.compile(r'\.(?=[' + re.escape(''.join(sorted(_LETTERS))) + r'])|:(?! |$)')
 
 
 def allowed(sentence):
     """True when `sentence` is plain words of 1..140 characters: letters (Vietnamese included), digits, the plain space (no tab, line break or odd space) and the usual punctuation only;
-    no '/', backslash or backtick, no run of 6 digits, no e-mail and no web address (a bare name such as example.com included)."""
+    no '/', backslash or backtick, no run of 6 digits, no e-mail and no address (no full stop right before a letter, no colon before anything but a space)."""
     if not isinstance(sentence, str): return False
     sentence = unicodedata.normalize('NFC', sentence)
     if not sentence.strip() or len(sentence) > LIMIT: return False

@@ -869,6 +869,17 @@ class TestTrange3(unittest.TestCase):
             self.assertTrue(rl.allowed(good), good)
             self.assertEqual(rl.line(f'Kết quả: {good}'), good)
 
+    def test_result_line_refuses_any_dotted_name_or_scheme(self):
+        """A full stop right before a letter (accented or not) and a colon followed by anything but a space or the end are refused, so no form of
+        address slips through (data:,x, ví.vn, a.b); a full stop before a space or a digit, at the end, and a colon at the end still pass."""
+        rl = self.need(LINE_MODULE)
+        for bad in ('Mở data:,hello xong', 'Xem ví.vn', 'xem a.b', 'Đã mở TP.HCM', 'Gọi mailto:abc'):
+            self.assertFalse(rl.allowed(bad), bad)
+            self.assertIsNone(rl.line(f'Kết quả: {bad}'), bad)
+        for good in ('Xong. Đã kiểm 2.5:', 'Đã kiểm: hai mốc đạt.', 'Xong.'):
+            self.assertTrue(rl.allowed(good), good)
+            self.assertEqual(rl.line(f'Kết quả: {good}'), good)
+
     def test_story_route_refuses_post(self):
         """/api/story takes GET only: POST, PUT and DELETE (each with a body) get 405 and a JSON error, and the ledger is the same afterwards.
         (The behaviour was already right on the old tree: this case is green there too.)"""
