@@ -590,6 +590,13 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                                                 reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
                     value['server'] = {'pid': os.getpid(), 'instance': identity['instance'], 'read_ms': round((time.perf_counter() - started) * 1000, 1), 'poll_seconds': interval}
                     return self._send(HTTPStatus.OK, value)
+                if url.path == '/api/story':           # TRANGE3: the turn, steps, who gave what to whom and the rounds of one plan (read-only)
+                    if not q.get('plan'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan')})
+                    from . import tracking_rounds
+                    value = tracking_rounds.story(root, q['plan'], project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
+                    if value is None:
+                        return self._send(HTTPStatus.NOT_FOUND, {'error': tracking_text.t('Không có plan {selector} trong sổ này').format(selector=q['plan']) + '.'})
+                    return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/reviews':
                     if not q.get('plan'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan')})
                     return self._send(HTTPStatus.OK, tracking.reviews(root, q['plan'], project_id=scope))
@@ -606,7 +613,7 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                 if url.path == '/api/whole':          # HOITHOAI: one recorded message of a sandbox run, whole, plain text
                     if not q.get('plan') or not q.get('sha'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan hoặc key')})
                     return self._send(HTTPStatus.OK, tracking.whole_text(root, q['plan'], q['sha'], project_id=scope)['text'].encode('utf-8'), 'text/plain; charset=utf-8')
-                return self._send(HTTPStatus.NOT_FOUND, {'error': tracking_text.t('không có đường dẫn này'), 'paths': ['/', '/api/health', '/api/overview', '/api/task?plan=', '/api/activity?task_id=', '/api/evidence?plan=&key=', '/api/whole?plan=&sha=']})
+                return self._send(HTTPStatus.NOT_FOUND, {'error': tracking_text.t('không có đường dẫn này'), 'paths': ['/', '/api/health', '/api/overview', '/api/task?plan=', '/api/story?plan=', '/api/activity?task_id=', '/api/evidence?plan=&key=', '/api/whole?plan=&sha=']})
             except PermissionError as error:
                 return self._send(HTTPStatus.FORBIDDEN, {'error': str(error), 'read_only': True})
             except LedgerError as error:

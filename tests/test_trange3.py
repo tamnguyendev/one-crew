@@ -1,0 +1,733 @@
+"""TRANGE3: the tracking page redesigned after the E3 mock-up (rounds, who-assigned-what table, earlier-revision failures, the Vietnamese result line).
+
+Cases A01..A16 are new behaviour: on a tree without it they fail BY ASSERTION (a module that is not there is loaded through need(), which fails; a
+key the answer lacks is a failure too; HTTP 404 on the new address is an assert). C01 and C02 are controls: green on the old tree and on the new one.
+
+Set-up: a temporary git project and state root (nothing outside TEMP), the rows the session hook and the shared exchange door build, the owner's
+approval written straight as the plan.approved row. Verdict runs are real but small (a command that prints, or exits 3). No hook is installed, no
+provider or remote tool is called, no environment variable is removed.
+
+Assumed keys of the new interface (lead's data interface): story() -> plan, short_name, group, sub, subtitle, since, turn{who,how_to_test},
+waiting_since, steps[{key,label,state,note}], earlier_failures[{milestone,failures,revisions}], rounds[{key,kind,revision,number,title,open,failures,tags,
+entries}], entry kinds approval|proposal|delegation|message|verdict, delegation{label,start,end,followups,replies,result,items[{kind}]},
+verdict{milestone,runs,passes,failures,inconclusive,result,title}, who[{kind,from,to,label,start,end,followups,replies,status,result | passes,
+failures,inconclusive}], hidden, hidden_text; replies counts every return of the sub-agent (the first answer included).
+"""
+import contextlib
+import datetime as dt
+import hashlib
+import importlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from collections import Counter
+from pathlib import Path
+from unittest.mock import patch
+
+import onecrew.ledger as ledger_module
+from onecrew.ledger import Ledger
+from onecrew.snapshots import Snapshots
+from onecrew.v2 import active_plan, exchange, hook_cli, plan as plans, session_observe, tracking, tracking_web, verdict
+from onecrew.v2.verifiers import command
+from tests.ngonngu_vi import keep_vietnamese
+from tests.v2_fixture import AUTHOR, BAD, DECISION, OK, milestone, plan_json, sourced
+
+LEAD = {'role': 'lead'}
+ROLE = {'name': 'front-end', 'description': 'Sửa tệp', 'tools': ['Read', 'Edit'], 'model': 'claude-sonnet-5-5', 'prompt': 'Bạn sửa tệp.'}
+ROUNDS_MODULE, LINE_MODULE = 'onecrew.v2.tracking_rounds', 'onecrew.v2.result_line'
+# C01: sha256 of the three old answers (overview, task head, task) of the sample ledger, measured on the 2.5.0.dev42 tree, normalised by normal()
+OLD_ANSWERS = '93385854ae74b7ad9fbd9d2410959d06343f2f5cbc577d4f5e5deb86efb17135'
+
+
+def when(value):
+    """An ISO time (a trailing Z allowed) as an aware datetime."""
+    text = str(value)
+    if text.endswith('Z'): text = text[:-1] + '+00:00'
+    found = dt.datetime.fromisoformat(text)
+    return found if found.tzinfo else found.replace(tzinfo=dt.timezone.utc)
+
+
+class TestTrange3(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.root = self.base / 'project'
+        self.root.mkdir()
+        for args in (('init', '-q'), ('config', 'user.name', 'T'), ('config', 'user.email', 't@localhost')):
+            self.git(*args)
+        (self.root / 'a.txt').write_text('one\n')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'base')
+        self.ledger = Ledger(self.root, self.base / 'state')
+        keep_vietnamese(self.ledger.state_root)
+        self.serial = 0
+        self.clock = None
+        # the registry of the machine's hook projects sits under the profile folder: point it at an empty folder so /api/overview does not list it
+        patcher = patch.dict(os.environ, {'LOCALAPPDATA': str(self.base / 'local'), 'APPDATA': str(self.base / 'roaming')})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    # ---- the ledger ------------------------------------------------------------------------------------------------------------
+    def git(self, *args):
+        subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
+
+    def need(self, name=ROUNDS_MODULE):
+        try:
+            return importlib.import_module(name)
+        except ImportError as error:
+            self.fail(f'{name} is missing: {error}')
+
+    def story(self, name='P1', **kw):
+        module = self.need()
+        if not hasattr(module, 'story'): self.fail('tracking_rounds.story is missing')
+        found = module.story(self.ledger.state_root, name, **kw)
+        if found is None: self.fail(f'story({name}) answered None for a plan that is in the ledger')
+        return found
+
+    def get(self, value, key, where='the answer'):
+        if not isinstance(value, dict) or key not in value:
+            self.fail(f'{where} has no key {key!r}: {sorted(value) if isinstance(value, dict) else value!r}')
+        return value[key]
+
+    def raw(self, milestones=None, roles=None, edit=True, **extra):
+        value = sourced(plan_json(milestones or [milestone('M1', OK, max_repairs=3)], **extra), decisions=[DECISION])
+        value['authority'] = {'edit': edit}
+        if roles is not None: value['assignment'] = {'guide': '# Việc\n', 'roles': roles}
+        return value
+
+    def propose(self, name='P1', raw=None):
+        with contextlib.redirect_stderr(io.StringIO()):        # several plans on one project: the active-plan export warns, by design
+            plans.propose(self.ledger, name, raw or self.raw(), AUTHOR)
+
+    def amend(self, name='P1', raw=None, reason='sửa lại'):
+        with contextlib.redirect_stderr(io.StringIO()):
+            plans.amend(self.ledger, name, raw, reason, AUTHOR)
+
+    def put(self, name, *rows):
+        with self.ledger.transaction(write=True) as conn:
+            task = plans.derive(self.ledger, conn, name)['task_id']
+            for kind, payload in rows: plans.emit(self.ledger, conn, task, kind, payload)
+
+    def owner_ok(self, name='P1', revision=1):
+        """The row the owner's approval writes (straight into the temporary ledger)."""
+        with self.ledger.transaction() as conn:
+            sha = plans.derive(self.ledger, conn, name)['revisions'][revision]['sha']
+        self.put(name, ('plan.approved', {'plan': name, 'revision': revision, 'sha': sha, 'by': 'owner', 'reference': 'fixture: approved in the owner terminal',
+                                          'ticked': [], 'chosen': None, 'base_artifact': None}))
+
+    def go(self, name='P1', mid='M1', times=1):
+        with contextlib.redirect_stderr(io.StringIO()):
+            for _ in range(times): verdict.run(self.ledger, name, mid)
+
+    def inconclusive(self, name='P1', mid='M1', revision=1, argv=OK):
+        """What verdict.run records when the command passes its max_minutes: a receipt with timed_out and no exit code, judged inconclusive."""
+        with self.ledger.transaction() as conn:
+            state = plans.derive(self.ledger, conn, name)
+        tree = command.artifact_sha(self.root)
+        body = {'kind': 'command-receipt', 'plan': name, 'revision': revision, 'milestone': mid, 'argv': argv, 'exit_code': None, 'timed_out': True,
+                'error': None, 'artifact_sha': tree, 'artifact_sha_after': tree, 'plan_sha': state['revisions'][revision]['sha']}
+        blob = Snapshots(self.ledger.state_root).blob(json.dumps(body, sort_keys=True).encode())
+        self.put(name, ('verdict.receipt_issued', {'plan': name, 'revision': revision, 'milestone': mid, 'receipt': blob}))
+        verdict.record(self.ledger, name, mid, 'inconclusive', 'command', blob, tree)
+
+    def event_time(self, kind, name='P1', last=True):
+        with self.ledger.transaction() as conn:
+            task = plans.derive(self.ledger, conn, name)['task_id']
+        times = [e['created_at'] for e in self.ledger.events(task) if e['kind'] == kind]
+        self.assertTrue(times, f'no {kind} row in the ledger')
+        return when(times[-1] if last else times[0])
+
+    def near(self, found, expected, what, seconds=2.0):
+        self.assertIsNotNone(found, f'{what} is None')
+        self.assertLess(abs((when(found) - expected).total_seconds()), seconds, f'{what}: {found} is not {expected.isoformat()}')
+
+    def freeze(self):
+        """From here on the ledger's clock is ours: rows get the time we set (tick), as the exchange rows' observed_at."""
+        self.clock = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=5)
+        for target in (ledger_module, plans):
+            patcher = patch.object(target, 'utcnow', lambda: self.clock.isoformat())
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def tick(self, seconds):
+        self.clock += dt.timedelta(seconds=seconds)
+
+    # ---- the exchange rows (the shapes the session hook builds) ---------------------------------------------------------------------
+    def exchanged(self, direction, sender, receiver, text, keys, label=None, tool=None):
+        self.serial += 1
+        fields = {'session': 'S1', 'direction': direction, 'from': sender, 'to': receiver, 'keys': keys, 'text': text, 'label': label,
+                  'host': {'hook': 'PreToolUse', 'tool': tool, 'tool_use_id': None, 'agent_id': None, 'agent_type': None}}
+        if self.clock is not None: fields['observed_at'] = self.clock.isoformat()
+        return 'hook.exchange', exchange.prepare(session_observe.WRITER, fields)
+
+    def delegate(self, call, text, label=None, name='general-purpose', kind='Agent'):
+        return self.exchanged('delegate', LEAD, {'role': 'subagent', 'name': label or name}, text, [f'claude:call:{call}'], label, kind)
+
+    def returned(self, call, agent, text, label=None):
+        return self.exchanged('return', {'role': 'subagent', 'id': agent}, LEAD, text, [f'claude:call:{call}', f'claude:agent:{agent}'], label, 'Agent')
+
+    def followup(self, agent, text):
+        return self.exchanged('send', LEAD, {'role': 'session', 'id': agent}, text, [f'claude:call:f{self.serial + 1}'], None, 'SendMessage')
+
+    def replied(self, agent, text):
+        return self.exchanged('return', {'role': 'subagent', 'id': agent}, LEAD, text, [f'claude:agent:{agent}'], None, None)
+
+    def note_to(self, session, text):
+        return self.exchanged('send', LEAD, {'role': 'session', 'id': session}, text, [f'claude:call:n{self.serial + 1}'], None, 'SendMessage')
+
+    # ---- reading a story --------------------------------------------------------------------------------------------------------
+    def entries(self, story, kind=None):
+        found = [e for r in self.get(story, 'rounds') for e in r['entries']]
+        return [e for e in found if kind is None or e.get('kind') == kind]
+
+    def round_of(self, story, revision, kind='approved'):
+        found = [r for r in self.get(story, 'rounds') if r.get('revision') == revision and r.get('kind') == kind]
+        self.assertEqual(len(found), 1, f'rounds of revision {revision} ({kind}): {[(r.get("kind"), r.get("revision")) for r in story["rounds"]]}')
+        return found[0]
+
+    def step(self, story, key):
+        found = [s for s in self.get(story, 'steps') if s.get('key') == key]
+        self.assertEqual(len(found), 1, f'step {key}: {story["steps"]}')
+        return found[0]
+
+    def shown_of(self, result):
+        """(text, raw) of a result: the dict result_line.shown builds (a plain string is its text)."""
+        if isinstance(result, dict): return result.get('text'), result.get('raw')
+        return result, None
+
+    def fixed_then_fix(self):
+        """Revision 1 approved and run twice (two failures, the milestone stops); revision 2 (the command fixed) approved and passed."""
+        self.propose('P1', self.raw([milestone('M1', BAD)]))
+        self.owner_ok('P1', 1)
+        self.go('P1', 'M1', 2)
+        self.amend('P1', self.raw([milestone('M1', OK)]))
+        self.owner_ok('P1', 2)
+        self.go('P1', 'M1')
+
+    # ---- A01..A05, A16: rounds and failures -------------------------------------------------------------------------------------
+    def test_rounds_split_by_approved_revision(self):
+        self.need()
+        self.fixed_then_fix()
+        story = self.story()
+        rounds = self.get(story, 'rounds')
+        self.assertEqual([(r['kind'], r['revision'], r['number'], r['title']) for r in rounds],
+                         [('approved', 2, 2, 'Lần 2 · Bản 2'), ('approved', 1, 1, 'Lần 1 · Bản 1')], rounds)
+        self.assertEqual([r['open'] for r in rounds], [True, False], 'only the newest round is open')
+        newest, oldest = rounds
+        self.assertEqual([e['kind'] for e in oldest['entries'] if e['kind'] == 'approval'], ['approval'])
+        self.assertEqual([e['kind'] for e in newest['entries'] if e['kind'] == 'approval'], ['approval'])
+        failed = [e for e in oldest['entries'] if e['kind'] == 'verdict']
+        passed = [e for e in newest['entries'] if e['kind'] == 'verdict']
+        self.assertEqual((sum(e['failures'] for e in failed), sum(e['passes'] for e in failed)), (2, 0), 'the two failures belong to the round of revision 1')
+        self.assertEqual((sum(e['failures'] for e in passed), sum(e['passes'] for e in passed)), (0, 1), 'the pass belongs to the round of revision 2')
+        for one in rounds:
+            kinds = [e['kind'] for e in one['entries']]
+            self.assertLess(kinds.index('approval'), kinds.index('verdict'), ('entries of a round run oldest first', kinds))
+
+    def test_proposed_revision_is_its_own_round(self):
+        self.need()
+        self.propose('P1', self.raw([milestone('M1', OK, max_repairs=3)]))
+        self.owner_ok('P1', 1)
+        self.amend('P1', self.raw([milestone('M1', [sys.executable, '-c', 'print("two")'], max_repairs=3)]))
+        rounds = self.get(self.story(), 'rounds')
+        self.assertEqual([(r['kind'], r['revision'], r['title']) for r in rounds],
+                         [('proposed', 2, 'Đề xuất bản 2'), ('approved', 1, 'Lần 1 · Bản 1')], rounds)
+        self.assertTrue(rounds[0]['open'])
+        self.assertFalse(rounds[1]['open'])
+        self.assertIn('proposal', [e['kind'] for e in rounds[0]['entries']], 'the proposed revision is in its own round')
+        self.assertNotIn('approval', [e['kind'] for e in rounds[0]['entries']], 'nothing was approved in it')
+        self.assertIn('approval', [e['kind'] for e in rounds[1]['entries']])
+
+    def test_failures_kept_after_new_revision(self):
+        self.need()
+        self.propose('P1', self.raw([milestone('M1', BAD, max_repairs=3)]))
+        self.owner_ok('P1', 1)
+        self.go('P1', 'M1', 2)
+        self.amend('P1', self.raw([milestone('M1', OK, max_repairs=3)]))
+        # revision 2 is only proposed: it has replaced nothing yet
+        waiting = self.story()
+        old = self.round_of(waiting, 1)
+        self.assertEqual(old['failures'], 2)
+        self.assertIn('trượt 2 lần', old['tags'])
+        self.assertNotIn('bản 1 đã thay', old['tags'], 'a proposal the owner has not approved replaces nothing')
+        self.assertEqual(self.get(waiting, 'earlier_failures'), [], 'earlier means: before the newest approved revision')
+        self.owner_ok('P1', 2)
+        self.go('P1', 'M1')
+        story = self.story()
+        old, new = self.round_of(story, 1), self.round_of(story, 2)
+        self.assertEqual(old['failures'], 2, 'the replaced revision keeps its two failures')
+        self.assertIn('trượt 2 lần', old['tags'])
+        self.assertIn('bản 1 đã thay', old['tags'])
+        self.assertEqual(new['failures'], 0)
+        self.assertFalse([t for t in new['tags'] if 'trượt' in t or 'đã thay' in t], new['tags'])
+        self.assertEqual(sum(e['failures'] for e in old['entries'] if e['kind'] == 'verdict'), 2, 'the runs are still listed in the old round')
+
+    def test_inconclusive_is_not_a_failure(self):
+        self.need()
+        self.propose('P1', self.raw([milestone('M1', OK, max_repairs=3)]))
+        self.owner_ok('P1', 1)
+        self.inconclusive()
+        self.inconclusive()
+        self.amend('P1', self.raw([milestone('M1', [sys.executable, '-c', 'print("two")'], max_repairs=3)]))
+        self.owner_ok('P1', 2)
+        self.go('P1', 'M1')
+        story = self.story()
+        old = self.round_of(story, 1)
+        self.assertEqual(old['failures'], 0, 'a run with no conclusion is not a failure')
+        self.assertFalse([t for t in old['tags'] if 'trượt' in t], old['tags'])
+        runs = [e for e in old['entries'] if e['kind'] == 'verdict']
+        self.assertEqual((sum(e['inconclusive'] for e in runs), sum(e['failures'] for e in runs), sum(e['passes'] for e in runs)), (2, 0, 0), runs)
+        self.assertEqual(self.get(story, 'earlier_failures'), [], 'no earlier failure when the earlier runs had no conclusion')
+        verdict_step = self.step(story, 'verdict')
+        self.assertEqual(verdict_step['state'], 'done')
+        self.assertNotIn('trượt', verdict_step.get('note') or '')
+        row, = [r for r in self.get(story, 'who') if r.get('kind') == 'verdict']
+        self.assertEqual((row['passes'], row['failures'], row['inconclusive']), (1, 0, 2))
+
+    def test_verdict_runs_grouped_per_milestone(self):
+        self.need()
+        self.propose('P1', self.raw([milestone('M1', OK, max_repairs=3), milestone('M2', BAD, max_repairs=3)]))
+        self.owner_ok('P1', 1)
+        self.go('P1', 'M1')
+        self.go('P1', 'M2', 2)
+        story = self.story()
+        runs = self.entries(story, 'verdict')
+        self.assertEqual(sorted((e['milestone'], e['runs']) for e in runs), [('M1', 1), ('M2', 2)], 'the two runs of M2 are one entry')
+        self.assertEqual([e['milestone'] for e in runs], ['M1', 'M2'], 'entries of a round run oldest first')
+        m2 = next(e for e in runs if e['milestone'] == 'M2')
+        self.assertEqual((m2['passes'], m2['failures'], m2['inconclusive'], m2['result']), (0, 2, 0, 'fail'))
+        self.assertEqual(m2['title'], 'Máy kiểm chạy 2 lần')
+        m1 = next(e for e in runs if e['milestone'] == 'M1')
+        self.assertEqual((m1['passes'], m1['failures'], m1['result']), (1, 0, 'pass'))
+
+    def test_earlier_revision_failures_by_milestone(self):
+        self.need()
+        self.propose('P1', self.raw([milestone('M1', OK, max_repairs=3), milestone('M2', BAD, max_repairs=3)]))
+        self.owner_ok('P1', 1)
+        self.go('P1', 'M1')
+        self.go('P1', 'M2', 2)
+        self.amend('P1', self.raw([milestone('M1', OK, max_repairs=3), milestone('M2', OK, max_repairs=3)]))
+        self.assertEqual(self.get(self.story(), 'earlier_failures'), [], 'revision 2 is only proposed: revision 1 is still the one in force')
+        self.owner_ok('P1', 2)
+        story = self.story()
+        found = self.get(story, 'earlier_failures')
+        self.assertEqual([(f['milestone'], f['failures'], f['revisions']) for f in found], [('M2', 2, [1])], found)
+        self.assertNotIn('M1', [f['milestone'] for f in found], 'a milestone that passed is not listed')
+
+    # ---- A06..A08: who gave what to whom ------------------------------------------------------------------------------------------
+    def test_delegation_grouped_with_followups_and_replies(self):
+        self.need()
+        self.propose('P1', self.raw(roles=[ROLE]))
+        self.owner_ok('P1', 1)
+        self.put('P1', self.delegate('c1', 'Hãy soát trang mới', label='Soát trang'),
+                 self.returned('c1', 'a1', 'Kết quả: Đã soát xong phần đầu.', label='Soát trang'),
+                 self.followup('a1', 'Soát thêm phần hai'),
+                 self.replied('a1', 'Kết quả: Đã soát xong phần hai.'),
+                 self.note_to('S9', 'Báo cho lead biết'))
+        story = self.story()
+        groups = self.entries(story, 'delegation')
+        self.assertEqual(len(groups), 1, [e['kind'] for e in self.entries(story)])
+        group = groups[0]
+        self.assertEqual(group['label'], 'Soát trang')
+        self.assertEqual(group['followups'], 1)
+        self.assertEqual(Counter(i['kind'] for i in group['items']), Counter({'delegate': 1, 'reply': 2, 'followup': 1}), group['items'])
+        self.assertEqual(group['replies'], 2)
+        self.assertLessEqual(when(group['start']), when(group['end']))
+        loose = [self.shown_of(e.get('text'))[0] for e in self.entries(story, 'message')]
+        self.assertNotIn('Soát thêm phần hai', loose, 'a follow-up to a helper belongs to its delegation')
+        self.assertFalse([t for t in loose if t and 'Đã soát xong' in t], 'a reply of a helper belongs to its delegation')
+        self.assertIn('Báo cho lead biết', loose, 'a message to another session stays a message')
+
+    def test_who_table_rows(self):
+        self.need()
+        self.propose('P1', self.raw(roles=[ROLE]))
+        self.owner_ok('P1', 1)
+        # the role named in the assignment goes first: the numbering counts only the deliveries that match no name
+        self.put('P1', self.delegate('c3', 'Sửa tệp theo mẫu', name='front-end'), self.returned('c3', 'a3', 'Kết quả: Đã sửa tệp.'),
+                 self.delegate('c1', 'Dựng khung trang', label='Dựng khung'), self.returned('c1', 'a1', 'Kết quả: Đã dựng khung.', label='Dựng khung'),
+                 self.delegate('c2', 'Viết ca thử', label='Viết thử'), self.returned('c2', 'a2', 'Kết quả: Đã viết ca thử.', label='Viết thử'),
+                 self.followup('a2', 'Viết thêm một ca'), self.replied('a2', 'Kết quả: Đã viết thêm.'),
+                 # the words of the delivery name the role, its target and label do not: the name is matched on the target and label only
+                 self.delegate('c4', 'Nhờ front-end sửa giúp tệp này', label='Việc khác'), self.returned('c4', 'a4', 'Kết quả: Đã xong việc khác.', label='Việc khác'))
+        self.go('P1', 'M1')
+        who = self.get(self.story(), 'who')
+        roles = [r for r in who if r.get('kind') == 'role']
+        self.assertEqual(len(roles), 4, who)
+        for row in roles:
+            self.assertEqual(row['from'], 'Lead')
+            for key in ('to', 'label', 'start', 'end', 'followups', 'replies', 'status', 'result'): self.assertIn(key, row)
+        self.assertEqual(sorted(r['to'] for r in roles), ['Vai 1', 'Vai 2', 'Vai 3', 'front-end'], 'a role named in the assignment keeps its name, the others are numbered 1, 2, 3')
+        self.assertEqual(next(r['to'] for r in roles if r['label'] == 'Việc khác'), 'Vai 3', 'the words of a delivery do not name its role')
+        by_label = {r['label']: r for r in roles if r['label'] in ('Dựng khung', 'Viết thử')}
+        self.assertEqual(by_label['Dựng khung']['to'], 'Vai 1')
+        self.assertEqual(by_label['Viết thử']['to'], 'Vai 2')
+        self.assertEqual((by_label['Dựng khung']['followups'], by_label['Dựng khung']['replies']), (0, 1))
+        self.assertEqual((by_label['Viết thử']['followups'], by_label['Viết thử']['replies']), (1, 2))
+        checks = [r for r in who if r.get('kind') == 'verdict']
+        self.assertEqual(len(checks), 1, who)
+        self.assertEqual((checks[0]['to'], checks[0]['passes'], checks[0]['failures'], checks[0]['inconclusive']), ('Máy kiểm', 1, 0, 0))
+        self.assertTrue(all(r.get('kind') in ('role', 'verdict', 'review') for r in who), who)
+        reviews = [r for r in who if r.get('kind') == 'review']
+        self.assertEqual(len(reviews), 1, who)
+        self.assertEqual((reviews[0]['to'], reviews[0]['passes'], reviews[0]['failures'], reviews[0]['inconclusive']), ('Soát độc lập', 0, 0, 0))
+
+    def test_duplicate_rows_hidden_and_counted(self):
+        self.need()
+        self.propose('P1', self.raw())
+        self.owner_ok('P1', 1)
+        self.freeze()
+        self.put('P1', self.note_to('S2', 'Làm xong phần đầu'))
+        self.tick(10)
+        self.put('P1', self.note_to('S3', 'Làm xong phần đầu'))        # the same words to another side: not a duplicate
+        self.tick(10)
+        self.put('P1', self.note_to('S2', 'Làm xong phần đầu'))        # 20 s after the first, the same sides, the same words: hidden
+        self.tick(5)
+        self.put('P1', self.note_to('S2', 'Làm xong phần hai'))        # other words: shown
+        self.tick(300)
+        self.put('P1', self.note_to('S2', 'Làm xong phần đầu'))        # long after: shown again
+        story = self.story()
+        texts = Counter(self.shown_of(e['text'])[0] for e in self.entries(story, 'message'))
+        self.assertEqual(texts, Counter({'Làm xong phần đầu': 3, 'Làm xong phần hai': 1}), texts)
+        self.assertEqual(self.get(story, 'hidden'), 1)
+        self.assertEqual(self.get(story, 'hidden_text'), 'Đã ẩn 1 tin trùng')
+
+    # ---- A09, A10: the Vietnamese result line -----------------------------------------------------------------------------------
+    def test_result_line_taken_when_allowed(self):
+        rl = self.need(LINE_MODULE)
+        self.assertEqual(rl.PREFIX, 'Kết quả:')
+        for ok in ('Đã sửa xong trang mới.', 'Xong 3 việc, còn 2 việc nữa, không lỗi!', 'Mã 12345 đã đạt', 'a' * 140):
+            self.assertTrue(rl.allowed(ok), ok)
+        for bad in ('', 'a' * 141, 'Đã sửa tệp src/app.py', r'Đã sửa C:\dir', 'Đã chạy `lệnh` xong', 'Mã 123456 đã đạt', 'Gửi tới nguoi@example.com xong',
+                    'Xem https://example.com', 'Xem www.example.com', 'Mở ://x', 'Đã dùng khóa AB12CD34EF56GH78IJ90 xong'):
+            self.assertFalse(rl.allowed(bad), bad)
+        self.assertIsNone(rl.line('Kết quả: Đã dùng khóa AB12CD34EF56GH78IJ90 xong'), 'a long key-like word is not a result line')
+        self.assertEqual(rl.line('Kết quả: Đã sửa xong trang mới.\nChi tiết: nhiều dòng\nvà tệp src/a.py'), 'Đã sửa xong trang mới.')
+        self.assertEqual(rl.line('\n\nKết quả:   Đã đạt hai mốc.   \nphần còn lại'), 'Đã đạt hai mốc.')
+        self.assertIsNone(rl.line('Mở đầu khác\nKết quả: Đã xong.'), 'only the first line that is not empty counts')
+        self.assertIsNone(rl.line('Kết quả: Đã sửa tệp src/app.py'), 'a line the filter refuses is not taken')
+        self.assertIsNone(rl.line('Kết quả:'))
+        self.assertIsNone(rl.line('Đã xong mà không có dòng kết quả'))
+        shown = rl.shown('Kết quả: Đã sửa xong trang mới.\nChi tiết bên dưới')
+        self.assertEqual((shown['text'], shown['raw']), ('Đã sửa xong trang mới.', False))
+        for text in (rl.RULE_VI, rl.RULE_EN):
+            self.assertTrue(isinstance(text, str) and 'Kết quả:' in text, text)
+        # on the page data: the delegation, its entry and the table row all carry the line
+        self.propose('P1', self.raw(roles=[ROLE]))
+        self.owner_ok('P1', 1)
+        self.put('P1', self.delegate('c1', 'Sửa trang', label='Sửa trang'), self.returned('c1', 'a1', 'Kết quả: Đã sửa xong trang mới.\nChi tiết: src/page.py đã đổi.', label='Sửa trang'))
+        story = self.story()
+        group, = self.entries(story, 'delegation')
+        row, = [r for r in story['who'] if r.get('kind') == 'role']
+        for result in (group['result'], row['result']):
+            self.assertEqual(self.shown_of(result)[0], 'Đã sửa xong trang mới.')
+            self.assertIn(self.shown_of(result)[1], (False, None))
+
+    def test_result_line_falls_back_to_masked_raw(self):
+        rl = self.need(LINE_MODULE)
+        secret = 'hunter2-private-value'
+        for text in (f'Đã sửa xong trang.   Mở  trang\nmới rồi.\npassword = {secret}', f'Kết quả: Đã sửa src/app.py\ntoken: {secret}'):
+            shown = rl.shown(text)
+            self.assertTrue(shown['raw'], text)
+            self.assertNotIn(secret, shown['text'])
+            self.assertNotIn('\n', shown['text'])
+            self.assertNotIn('  ', shown['text'])
+            self.assertLessEqual(len(shown['text']), 200)
+            self.assertTrue(shown['text'].startswith('Đã sửa' if text.startswith('Đã') else 'Kết quả: Đã sửa src/app.py'), shown['text'])
+        self.assertTrue(rl.shown('Kết quả: Đã dùng khóa AB12CD34EF56GH78IJ90 xong')['raw'], 'a long key-like word is not taken as the result line')
+        self.assertEqual(rl.shown('Làm   xong\nnhé')['text'], 'Làm xong nhé')
+        long = rl.shown('Chữ rất dài ' * 60)
+        self.assertEqual((long['raw'], len(long['text']) <= 200), (True, True))
+        self.assertTrue(long['text'].startswith('Chữ rất dài Chữ rất dài'))
+        # on the page data: no line in the reply, so the table and the entry hold the masked raw words
+        self.propose('P1', self.raw(roles=[ROLE]))
+        self.owner_ok('P1', 1)
+        self.put('P1', self.delegate('c1', 'Sửa trang', label='Sửa trang'),
+                 self.returned('c1', 'a1', f'Đã sửa xong trang mới.\npassword = {secret}', label='Sửa trang'))
+        story = self.story()
+        group, = self.entries(story, 'delegation')
+        row, = [r for r in story['who'] if r.get('kind') == 'role']
+        for result in (group['result'], row['result']):
+            text, raw = self.shown_of(result)
+            self.assertIn('Đã sửa xong trang mới.', text)
+            self.assertNotIn(secret, text)
+            self.assertIn(raw, (True, None))
+            if raw is not None: self.assertTrue(raw)
+
+    # ---- A11, A12, A14: who is on turn, the five steps, the groups -----------------------------------------------------------------
+    def test_waiting_since_for_owner_steps(self):
+        self.need()
+        # approve: a proposed revision waits since its proposal
+        self.propose('A1')
+        story = self.story('A1')
+        self.assertEqual(self.get(story['turn'], 'who'), 'owner')
+        self.near(story['waiting_since'], self.event_time('plan.proposed', 'A1'), 'approve')
+        # a revision proposed after an approval waits since that later proposal
+        self.owner_ok('A1', 1)
+        self.amend('A1', self.raw([milestone('M1', OK, max_repairs=2)]))
+        self.near(self.story('A1')['waiting_since'], self.event_time('plan.amended', 'A1'), 'approve (revision 2)')
+        # request: the question waits since it was asked
+        self.propose('B1')
+        self.owner_ok('B1', 1)
+        with self.ledger.transaction() as conn:
+            task = plans.derive(self.ledger, conn, 'B1')['task_id']
+        asked = self.ledger.create_request(task, 'qa', {'schema_version': 1, 'question': 'Chọn cách nào?', 'reason': 'Cần bạn chọn', 'impact': 'Đổi cách làm',
+                                                        'options': [{'id': 'a', 'label': 'Cách A'}, {'id': 'b', 'label': 'Cách B'}], 'recommendation': 'a',
+                                                        'action': {'type': 'owner-choice', 'parameters': {}}})
+        story = self.story('B1')
+        self.assertEqual(story['turn']['who'], 'owner')
+        self.near(story['waiting_since'], when(asked['created_at']), 'request')
+        # owner_try: the owner's own milestone waits since it could be tried (here, since the approval)
+        self.propose('C1', self.raw([milestone('M1', OK, verifier={'type': 'owner-manual', 'config': {}})]))
+        self.owner_ok('C1', 1)
+        story = self.story('C1')
+        self.assertEqual(story['turn']['who'], 'owner')
+        self.near(story['waiting_since'], self.event_time('plan.approved', 'C1'), 'owner_try')
+        # accept: every milestone passed, the owner's acceptance waits since the last pass
+        self.propose('D1')
+        self.owner_ok('D1', 1)
+        self.go('D1', 'M1')
+        story = self.story('D1')
+        self.assertEqual(story['turn']['who'], 'owner')
+        self.near(story['waiting_since'], self.event_time('verdict.recorded', 'D1'), 'accept')
+        self.assertIn('Mở tệp mẫu và đọc nội dung.', json.dumps(story['turn']['how_to_test'], ensure_ascii=False), 'how to test comes from the contract')
+        # nothing waits for the owner: no time
+        self.propose('E1', self.raw([milestone('M1', BAD, max_repairs=3)]))
+        self.owner_ok('E1', 1)
+        self.go('E1', 'M1')
+        story = self.story('E1')
+        self.assertNotEqual(story['turn']['who'], 'owner')
+        self.assertIsNone(story['waiting_since'])
+
+    def test_five_steps_states(self):
+        self.need()
+        self.propose('P1', self.raw([milestone('M1', BAD, max_repairs=3)]))
+        story = self.story()
+        self.assertEqual([(s['key'], s['label']) for s in story['steps']],
+                         [('approve', 'Duyệt'), ('work', 'Làm'), ('verdict', 'Máy kiểm'), ('review', 'Soát độc lập'), ('try', 'Bạn thử')])
+        allowed = {'done', 'now', 'todo', 'failed'}
+        self.assertTrue(all(s['state'] in allowed for s in story['steps']), story['steps'])
+        self.assertEqual([self.step(story, k)['state'] for k in ('approve', 'verdict', 'try')], ['now', 'todo', 'todo'], 'a proposal waits for the owner')
+        self.owner_ok('P1', 1)
+        story = self.story()
+        self.assertEqual(self.step(story, 'approve')['state'], 'done')
+        self.assertEqual(self.step(story, 'verdict')['state'], 'todo')
+        self.go('P1', 'M1')
+        story = self.story()
+        self.assertEqual(self.step(story, 'verdict')['state'], 'failed')
+        self.assertEqual(self.step(story, 'approve')['state'], 'done')
+        # a pass after two failures: done, and it says so
+        self.go('P1', 'M1')
+        self.amend('P1', self.raw([milestone('M1', OK, max_repairs=3)]))
+        self.owner_ok('P1', 2)
+        self.go('P1', 'M1')
+        story = self.story()
+        passed = self.step(story, 'verdict')
+        self.assertEqual(passed['state'], 'done')
+        self.assertIn('trước đó trượt 2 lần', passed['note'])
+        self.assertEqual(self.step(story, 'try')['state'], 'now', 'every milestone passed: the owner tries and accepts')
+        # accepted: the owner's step is done
+        with self.ledger.transaction() as conn:
+            state = plans.derive(self.ledger, conn, 'P1')
+        last = [v for v in state['verdicts'] if v['revision'] == 2][-1]
+        self.put('P1', ('plan.accepted', {'plan': 'P1', 'revision': 2, 'sha': state['revisions'][2]['sha'], 'by': 'owner', 'reference': 'fixture: accepted',
+                                          'artifact_sha': last['artifact_sha'], 'receipts': {'M1': last['receipt']}}))
+        story = self.story()
+        self.assertEqual([self.step(story, k)['state'] for k in ('approve', 'verdict', 'try')], ['done', 'done', 'done'])
+        # stopped: the milestone failed all its repairs and the plan waits with a report
+        self.propose('S1', self.raw([milestone('M1', BAD, max_repairs=1)]))
+        self.owner_ok('S1', 1)
+        self.go('S1', 'M1', 2)
+        with self.ledger.transaction() as conn:
+            self.assertEqual(plans.derive(self.ledger, conn, 'S1')['status'], 'stopped_with_report')
+        story = self.story('S1')
+        stopped = self.step(story, 'verdict')
+        self.assertEqual(stopped['state'], 'failed')
+        self.assertIn('trượt 2 lần', stopped['note'])
+        self.assertNotEqual(self.step(story, 'work')['state'], 'done', 'work that stopped on failed checks is not finished')
+
+    def test_three_groups_and_subtitles(self):
+        module = self.need()
+        if not hasattr(module, 'column'): self.fail('tracking_rounds.column is missing')
+        self.propose('W1')                                                                  # waits for the owner's approval
+        self.propose('F1', self.raw([milestone('M1', BAD, max_repairs=3)]))                  # a failed check: the AI is to fix it
+        self.owner_ok('F1', 1)
+        self.go('F1', 'M1')
+        self.propose('T1')                                                                  # approved, nothing done yet
+        self.owner_ok('T1', 1)
+        self.propose('R1')                                                                  # a check is running (this very process)
+        self.owner_ok('R1', 1)
+        started = dt.datetime.now(dt.timezone.utc)
+        self.put('R1', ('verdict.run_started', {'plan': 'R1', 'revision': 1, 'milestone': 'M1', 'run_id': 'run-live-1', 'kind': 'command', 'pid': os.getpid(),
+                                                 'host': verdict.this_host(), 'started': started.isoformat(), 'max_minutes': 15,
+                                                 'deadline': (started + dt.timedelta(minutes=30)).isoformat()}))
+        self.propose('D1')                                                                  # accepted
+        self.owner_ok('D1', 1)
+        self.go('D1', 'M1')
+        with self.ledger.transaction() as conn:
+            state = plans.derive(self.ledger, conn, 'D1')
+        last = state['verdicts'][-1]
+        self.put('D1', ('plan.accepted', {'plan': 'D1', 'revision': 1, 'sha': state['revisions'][1]['sha'], 'by': 'owner', 'reference': 'fixture: accepted',
+                                          'artifact_sha': last['artifact_sha'], 'receipts': {'M1': last['receipt']}}))
+        items = {t['plan']: t for p in tracking.overview(self.ledger.state_root)['projects'] for t in p['tasks']}
+        self.assertEqual(sorted(items), ['D1', 'F1', 'R1', 'T1', 'W1'])
+        expected = {'W1': ('need', 'waiting_owner', r'chờ bạn từ \d\d:\d\d'), 'F1': ('ai', 'waiting_ai', r'chờ AI từ \d\d:\d\d'),
+                    'T1': ('ai', 'todo', r'chưa bắt đầu'), 'R1': ('ai', 'running', r'đang chạy máy kiểm'), 'D1': ('done', 'done', r'xong lúc \d\d:\d\d')}
+        for name, (group, sub, subtitle) in expected.items():
+            column = module.column(items[name])
+            self.assertEqual((column['group'], column['sub']), (group, sub), (name, column))
+            self.assertRegex(column['subtitle'], '^' + subtitle + '$', name)
+            story = self.story(name)
+            self.assertEqual((story['group'], story['sub']), (group, sub), (name, story['group'], story['sub']))
+            self.assertRegex(story['subtitle'], '^' + subtitle + '$', name)
+            if name in ('W1', 'F1', 'D1'):
+                self.assertTrue(column['since'] and story['since'], name)
+
+    # ---- A13: the new address -----------------------------------------------------------------------------------------------------
+    def serve(self):
+        server = tracking_web.make_server(self.ledger.state_root, interval=1.0)
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.2}, daemon=True)
+        thread.start()
+
+        def stop():
+            try:
+                server.shutdown()
+                server.server_close()
+            except OSError:
+                pass
+        self.addCleanup(stop)
+        return tracking_web.url_of(server)
+
+    def fetch(self, url, path):
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(urllib.request.Request(url + path.lstrip('/')), timeout=30) as reply:
+                return reply.status, reply.read().decode('utf-8')
+        except urllib.error.HTTPError as error:
+            return error.code, error.read().decode('utf-8')
+
+    def test_story_route_answers_and_unknown_plan_404(self):
+        self.propose('P1', self.raw(title='ABC1: trang mới theo mẫu: phần khác'))
+        self.owner_ok('P1', 1)
+        url = self.serve()
+        status, body = self.fetch(url, '/api/story?plan=P1')
+        self.assertEqual(status, 200, body[:200])
+        story = json.loads(body)
+        self.assertEqual(story['plan'], 'P1')
+        self.assertEqual(story['short_name'], 'trang mới theo mẫu', 'the first part of the title, without its code')
+        self.assertEqual([s['key'] for s in story['steps']], ['approve', 'work', 'verdict', 'review', 'try'])
+        self.assertTrue(story['rounds'] and story['rounds'][0]['title'] == 'Lần 1 · Bản 1')
+        self.assertEqual(self.fetch(url, '/api/story?plan=KHONG-CO')[0], 404)
+        self.assertEqual(self.fetch(url, '/api/story')[0], 400)
+        # the module answers the same without the server, and None for a plan it does not know
+        module = self.need()
+        self.assertIsNone(module.story(self.ledger.state_root, 'KHONG-CO'))
+        self.assertEqual(module.story(self.ledger.state_root, 'P1')['short_name'], 'trang mới theo mẫu')
+
+    # ---- A15, C02: the hook's reminder ------------------------------------------------------------------------------------------------
+    def prompt(self, edit, rules=True):
+        self.propose('P1', self.raw(edit=edit))
+        self.owner_ok('P1', 1)
+        with contextlib.redirect_stderr(io.StringIO()):
+            active_plan.export(self.ledger, 'P1', strict=True)
+        if rules:
+            (self.ledger.state_root / 'plans').mkdir(parents=True, exist_ok=True)
+            (self.ledger.state_root / 'plans' / 'owner-rules.md').write_text('# rules\n', encoding='utf-8')
+        event = {'hook_event_name': 'UserPromptSubmit', 'cwd': str(self.root), 'session_id': 's1', 'prompt': 'Làm tiếp nhé.'}
+        stdin = type('Input', (), {'buffer': io.BytesIO(json.dumps(event).encode())})()
+        with patch.object(sys, 'stdin', stdin), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            code = hook_cli.main(['--project', str(self.root), '--state-root', str(self.ledger.state_root), 'hook', 'prompt'])
+        self.assertEqual(code, 0, err.getvalue())
+        return out.getvalue()
+
+    def context(self, out):
+        self.assertTrue(out.strip(), 'the hook gave Claude no context')
+        reply = json.loads(out)
+        self.assertEqual(reply['hookSpecificOutput']['hookEventName'], 'UserPromptSubmit')
+        return reply['hookSpecificOutput']['additionalContext']
+
+    def test_prompt_hook_adds_result_line_rule_for_edit_plans(self):
+        text = self.context(self.prompt(edit=True))
+        self.assertIn('Kết quả:', text, 'the reminder of a plan with edits asks the helper roles for the result line')
+        self.assertIn('owner-rules.md', text, 'the old reminder stays')
+        rl = self.need(LINE_MODULE)
+        self.assertTrue(rl.RULE_VI in text or rl.RULE_EN in text, text)
+
+    def test_prompt_hook_unchanged_for_read_only_plans(self):
+        out = self.prompt(edit=False)
+        rules = self.ledger.state_root / 'plans' / 'owner-rules.md'
+        expected = {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext':
+                    f"The owner's rules are in {rules}; read them before proposing or presenting anything."}}
+        self.assertEqual(json.loads(out), expected)
+        self.assertNotIn('Kết quả', out)
+
+    # ---- C01: the old answers, byte for byte -------------------------------------------------------------------------------------------
+    def normal(self, value):
+        """The answer with what changes from run to run replaced by a place holder: times, hex words, temporary paths, interpreter, host, measures."""
+        paths = {str(self.base), self.base.as_posix(), str(self.base).lower(), self.base.as_posix().lower()}
+        paths |= {p.replace('\\', '\\\\') for p in paths}
+        plain = [(re.compile(re.escape(p), re.I), '<TMP>') for p in sorted(paths, key=len, reverse=True)]
+        plain += [(re.compile(re.escape(p), re.I), '<PY>') for p in sorted({sys.executable, Path(sys.executable).as_posix()}, key=len, reverse=True)]
+        plain += [(re.compile(re.escape(verdict.this_host()), re.I), '<HOST>')]
+        plain += [(re.compile(re.escape(p), re.I), '<HOME>') for p in sorted({str(Path.home()), str(Path.home()).replace('\\', '\\\\'), Path.home().as_posix()}, key=len, reverse=True)]
+        stamp = re.compile(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?')
+        hexed = re.compile(r'[0-9a-fA-F]{8,}')
+        measure = re.compile(r'(?:^|_)(?:ms|seconds|secs?|elapsed|age|pid|port|duration|since|ago|latency)(?:_|$)|_ms$|_seconds$|^seconds$', re.I)
+
+        def text(item):
+            for pattern, mark in plain: item = pattern.sub(mark, item)
+            return hexed.sub('<H>', stamp.sub('<T>', item))
+
+        def walk(item, key=''):
+            if isinstance(item, dict):
+                pairs = [[text(str(k)), walk(v, str(k))] for k, v in item.items() if k not in ('server', 'generated_at')]
+                return sorted(pairs, key=lambda pair: json.dumps(pair, sort_keys=True, ensure_ascii=False))
+            if isinstance(item, list): return [walk(v, key) for v in item]
+            if isinstance(item, bool) or item is None: return item
+            if isinstance(item, (int, float)): return '<N>' if isinstance(item, float) or measure.search(key) else item
+            return text(item) if isinstance(item, str) else item
+        return walk(value)
+
+    def sample(self):
+        """One fixed sample ledger: a failed check with a delegation, a proposal, an open question, an owner step, an accepted one."""
+        self.propose('P1', self.raw([milestone('M1', BAD, max_repairs=3)], roles=[ROLE]))
+        self.owner_ok('P1', 1)
+        self.go('P1', 'M1')
+        self.put('P1', self.delegate('c1', 'Sửa trang', label='Sửa trang'), self.returned('c1', 'a1', 'Kết quả: Đã sửa xong.', label='Sửa trang'),
+                 self.followup('a1', 'Sửa thêm'), self.replied('a1', 'Xong rồi.'))
+        self.propose('P2')
+        self.propose('P3')
+        self.owner_ok('P3', 1)
+        with self.ledger.transaction() as conn:
+            task = plans.derive(self.ledger, conn, 'P3')['task_id']
+        self.ledger.create_request(task, 'qa', {'schema_version': 1, 'question': 'Chọn cách nào?', 'reason': 'Cần bạn chọn', 'impact': 'Đổi cách làm',
+                                                'options': [{'id': 'a', 'label': 'Cách A'}, {'id': 'b', 'label': 'Cách B'}], 'recommendation': 'a',
+                                                'action': {'type': 'owner-choice', 'parameters': {}}})
+        self.propose('P4', self.raw([milestone('M1', OK, verifier={'type': 'owner-manual', 'config': {}})]))
+        self.owner_ok('P4', 1)
+        self.propose('P5')
+        self.owner_ok('P5', 1)
+        self.go('P5', 'M1')
+
+    def test_old_answers_byte_identical(self):
+        self.sample()
+        url = self.serve()
+        answers = []
+        for path in ('/api/overview', '/api/task?plan=P1&part=head', '/api/task?plan=P1', '/api/task?plan=P3', '/api/task?plan=P4&part=head', '/api/task?plan=P5'):
+            status, body = self.fetch(url, path)
+            self.assertEqual(status, 200, (path, body[:200]))
+            answers.append([path, self.normal(json.loads(body))])
+        digest = hashlib.sha256(json.dumps(answers, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
+        self.assertEqual(digest, OLD_ANSWERS, 'an old answer changed (the new address must not alter /api/overview or /api/task)')
+
+
+if __name__ == '__main__':
+    unittest.main()
