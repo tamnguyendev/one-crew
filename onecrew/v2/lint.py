@@ -578,7 +578,7 @@ def check(ledger, raw, author=None, ack_criteria=False):
                                                'nghiệm thu. Khai owner_gate nếu muốn bản sửa nhỏ ghi sổ hay việc nội bộ duyệt gộp.'))
     return reasons, (warnings + owner_view_warnings(contract) + _command_input_warnings(ledger.project, contract)
                      + existing_test_warnings(ledger.project, contract)
-                     + _saved_baseline_warnings(ledger.project, contract) + assignment_warnings(raw))
+                     + _saved_baseline_warnings(ledger.project, contract) + assignment_warnings(raw) + lead_warnings(contract))
 
 
 def assignment_warnings(raw):
@@ -586,6 +586,16 @@ def assignment_warnings(raw):
     if not isinstance(raw, dict) or 'assignment' not in raw: return []
     from . import assignment
     return assignment.lint_warnings(raw)
+
+
+def lead_warnings(contract):
+    """LEADVAI0 (D1): a plan with edits and no helper role, on the validated contract. A warning here and in every result; plan propose and amend
+    refuse it only while the owner's switch is on (plan.refuse_form)."""
+    from . import delegation
+    if not delegation.roleless(contract): return []
+    return [(delegation.CODE,
+             'Plan có việc sửa (authority.edit, scope.owned) nhưng chưa khai vai nào: thêm ít nhất một vai vào assignment.roles rồi giao việc cho '
+             'vai đó (lead + subagent). Khi công tắc plans/lead-subagent.json bật, plan propose và plan amend từ chối hợp đồng này.')]
 
 
 def notes(raw):

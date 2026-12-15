@@ -76,6 +76,7 @@ py-modules = [
     "onecrew.v2.cli",
     "onecrew.v2.contract",
     "onecrew.v2.decisions",
+    "onecrew.v2.delegation",
     "onecrew.v2.gate",
     "onecrew.v2.findings",
     "onecrew.v2.finding_scope",

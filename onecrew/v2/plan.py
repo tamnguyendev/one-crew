@@ -604,6 +604,11 @@ def refuse_form(ledger, raw, author, verb='Propose', fix=None):
     if reasons:
         raise LedgerError(f'{verb} refused: plan lint reports {len(reasons)} form reason{"s" if len(reasons) != 1 else ""} that approve would refuse; '
                           f'nothing was written. {fix[0].upper() + fix[1:] if fix else "Fix them and " + verb.lower() + " again"}:\n' + '\n'.join(f' - [{code}] {text}' for code, text in reasons))
+    from . import delegation
+    if delegation.required(ledger.state_root):                        # LEADVAI0 (D2): a warning of lint, refused only behind the owner's switch
+        for code, text in lint.lead_warnings(contracts.validate(raw)):
+            raise LedgerError(f'{verb} refused: the switch plans/lead-subagent.json is on; nothing was written. '
+                              f'{fix[0].upper() + fix[1:] if fix else "Name a role and " + verb.lower() + " again"}:\n - [{code}] {text}')
 
 
 AMEND_FIX = 'the existing plan was not reused; plan amend writes a new revision with the fix (the four sentences of the owner part), then approve it'
@@ -623,7 +628,7 @@ def refuse_owner_part(ledger, contract, verb='Propose', fix=None):
 def with_warnings(shown, contract):
     """dev14 (owner "Đồng ý"): the result of propose / amend / approve carries the owner-part warnings (words that may be technical); never a refusal."""
     from . import lint
-    warnings = lint.owner_view_warnings(contract)
+    warnings = lint.owner_view_warnings(contract) + lint.lead_warnings(contract)
     if warnings and isinstance(shown, dict): shown = dict(shown, warnings=[list(w) for w in warnings])
     return shown
 
@@ -960,6 +965,24 @@ def _as_tree(ledger, value):
     return tree if command.TREE_ID.fullmatch(tree or '') else value
 
 
+def _refuse_undelegated(ledger, conn, task_id, contract):
+    """LEADVAI0 (D4, D9): with the owner's switch on, a plan with edits is not accepted while its rows (all revisions) show work and no delegation,
+    or a patch of an outside engine that no Claude role has judged. ok, no_work and blind pass."""
+    from . import delegation
+    if not delegation.has_edits(contract) or not delegation.required(ledger.state_root): return
+    rows = conn.execute('SELECT kind, payload FROM events WHERE task_id=? AND kind IN (?,?,?,?) ORDER BY seq', (task_id, *delegation.KINDS))
+    found = delegation.evidence((r['kind'], json.loads(r['payload'])) for r in rows)
+    if found['state'] == 'none':
+        raise LedgerError(f'Cannot accept: this plan records {found["work_rows"]} file edit(s), {found["sandbox_runs"]} sandbox run(s) and 0 role '
+                          'delegations (plans/lead-subagent.json is on). Give the work to one role (Agent or Task) and accept again, or the owner '
+                          'turns the switch off. Nothing was written.')
+    if found['state'] == 'unreviewed':
+        named = ', '.join(sha[:12] for sha, verdict in found['patches'].items() if verdict is None)
+        raise LedgerError(f'Cannot accept: engine patch {named} is not reviewed (plans/lead-subagent.json is on). A Claude role reviews it and '
+                          'answers with the line "SOAT <those 12 characters> DAT" or "... KHONG", then accept again; or the owner turns the switch '
+                          'off. Nothing was written.')
+
+
 def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None):
     """The owner's acceptance. Refused unless every milestone of the current revision has a passing verdict and the final one
     was observed on exactly the artifact being accepted (invariants 4 and 6)."""
@@ -1029,6 +1052,7 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
                 open_findings = list_findings(ledger, name, task_id=state['task_id'], open_only=True)
                 if open_findings:
                     raise LedgerError('Cannot accept: unresolved findings ' + ', '.join(f['id'] for f in open_findings) + '.')
+            _refuse_undelegated(ledger, conn, state['task_id'], contract)
             carried = {v['id']: v['carried_from'] for v in views if v.get('carried_from')}
             from .retention import pin_evidence
             pin_evidence(ledger, name, artifact_sha,
