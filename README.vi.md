@@ -1,18 +1,54 @@
 # OneCrew
 
+**Claude Code báo "xong". OneCrew bắt nó đưa bằng chứng.**
+
 [English](README.md)
 
 <!-- muc: what -->
 ## OneCrew là gì?
 
-OneCrew là công cụ chạy trên máy bạn, dành cho người giao việc cho trợ lý AI như Claude Code.
-Hai bên chốt phạm vi trước, kết quả được kiểm, rồi bạn quyết định có nhận hay không.
-Đây là bản beta `2.5.0.dev42`, đã thử trên Windows.
+OneCrew là công cụ chạy trên máy bạn, bắt Claude Code chốt một plan với bạn trước khi làm.
+Plan ghi ngắn gọn: được sửa tệp nào và kết quả được kiểm ra sao.
+Khi plan đang enforce trong một phiên Claude Code, các lần sửa ngoài plan bị chặn.
+Bạn chỉ nghiệm thu kết quả khi các lần kiểm đã đạt.
+Đây là bản beta `2.5.0.dev42`, chỉ chạy trên Windows.
 
 <!-- muc: demo -->
-## Xem sản phẩm hoạt động
+## Xem nó chặn một lần sửa sai
 
-![Ảnh động: mở một hợp đồng từ danh sách việc: việc cần bạn, các bên, mốc và lần kiểm, rồi các phiên Claude đã làm việc này](docs/images/open-job-deep-view.gif)
+![Claude Code xin sửa một tệp không có trong plan, và OneCrew từ chối bằng thông báo nêu rõ quy tắc](docs/images/benefit-blocked.png)
+
+Chữ trong ảnh là kết quả thật từ một dự án mẫu bịa ra.
+Lần kiểm chạy trên một plan dựng tay trong bộ nhớ, không đi qua đủ chuỗi duyệt.
+
+<!-- muc: gets -->
+## Bạn được gì
+
+- **Sửa gì cũng nằm trong plan.** Trong phiên Claude Code có hook của OneCrew và plan đang enforce, lần sửa ngoài các tệp đã chốt bị chặn và ghi lại. Giới hạn: chỉ với phiên như vậy, và lệnh shell chỉ được đọc như chữ, nên đây không phải sandbox bảo mật.
+- **"Xong" nghĩa là đã kiểm.** Bạn chỉ nghiệm thu được khi mọi lần kiểm đạt trên đúng bản đó của việc. Sửa thêm thì phải kiểm lại. Với test Python trong plan kiểu workflow, xóa hay làm yếu một test cũng bị tính là trượt. Giới hạn: chỉ test Python, chỉ loại plan đó, chỉ thay đổi nhìn thấy được.
+- **Bạn duyệt, AI không duyệt.** Claude không tự duyệt hay nghiệm thu thay bạn. Duyệt trong chat chỉ có hiệu lực với chữ do chính bạn gõ và hộp Allow của ứng dụng. Nghiệm thu chỉ làm trong terminal của bạn. Giới hạn: chỉ các bước của chính OneCrew; nó chặn sơ suất, không chặn người cố lách.
+- **Đổi phạm vi thì thấy được.** Một vài thay đổi nhỏ, như sửa câu hỏi khi duyệt hay thêm ghi chú rủi ro, chỉ được ghi lại. Thay đổi khác cần bạn duyệt lại, và các bản plan trước đều được giữ. Giới hạn: nó theo dõi plan, không theo dõi chat của bạn.
+- **Một trang cho câu hỏi "việc nào cần tôi?".** Một trang chỉ đọc trên máy bạn liệt kê việc đang chờ bạn, việc đã kiểm và việc đã đổi. Giới hạn: chỉ có những gì OneCrew đã ghi, không phải mọi cuộc chat; thiếu số nghĩa là chưa biết, không phải bằng không.
+- **Làm tiếp từ chỗ dừng.** Khi bạn yêu cầu bằng `continue`, một phiên mới nhận lại yêu cầu, các quyết định, câu hỏi còn mở và bằng chứng còn thiếu. Giới hạn: nó không tự nối lại một cuộc chat cũ.
+
+![Trang trên máy bạn: hai việc đang cần bạn, bên dưới là các tác nhân phụ của một phiên lead](docs/images/jobs-tab.png)
+
+<!-- muc: how -->
+## Một việc đi qua thế nào
+
+1. Bạn và Claude chốt một plan: được sửa tệp nào và kết quả được kiểm ra sao.
+2. Bạn duyệt plan. Claude không thể duyệt thay bạn.
+3. Claude làm việc. Khi plan đang enforce, lần sửa ngoài plan bị chặn.
+4. OneCrew chạy các lần kiểm. Nếu một lần trượt, Claude có thể sửa rồi kiểm lại.
+5. Bạn xem kết quả rồi nghiệm thu hoặc không.
+
+<!-- muc: when -->
+## Khi nào nên dùng
+
+- Dùng khi bạn muốn xem lại việc Claude Code làm trước khi dựa vào nó.
+- Dùng khi bạn muốn các lần kiểm đạt rồi mới nghiệm thu.
+- Bỏ qua với một câu hỏi lẻ.
+- Bỏ qua nếu bạn không dùng Claude Code.
 
 <!-- muc: install -->
 ## Cài đặt
@@ -21,7 +57,7 @@ Cần Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ và Claude Code CL
 
 Tải `upgrade-onecrew.ps1` và `hello-onecrew.template.json` từ
 [bản phát hành dev42](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev42).
-Chạy trong terminal PowerShell của chính bạn, không chạy trong phiên AI. Chạy thử trước, rồi mới áp dụng:
+Chạy trong terminal PowerShell của chính bạn, không chạy trong phiên AI. Lệnh đầu là chạy thử và không đổi gì. Lệnh sau mới áp dụng:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1
@@ -30,38 +66,26 @@ powershell -ExecutionPolicy Bypass -File .\upgrade-onecrew.ps1 -Apply
 
 [Hướng dẫn bắt đầu](docs/GETTING-STARTED.en.md) (tiếng Anh) nói rõ máy bạn đổi gì và cách hoàn tác.
 
-<!-- muc: task -->
-## Ví dụ một việc
+<!-- muc: try -->
+## Thử một việc nhỏ
 
-Việc nhỏ: nhờ Claude tạo một tệp lời chào. Trước hết chạy mục 1 và 2 của hướng dẫn để có `$OneCrew`,
-`$Project` (một repo Git dùng thử) và `$State`. Các lệnh do bạn gõ trong terminal của mình.
+Tạo một dự án Git dùng thử. Claude viết một tệp lời chào, OneCrew kiểm tệp đó, và bạn nghiệm thu.
+Từng bước nằm trong [hướng dẫn bắt đầu](docs/GETTING-STARTED.en.md).
 
-1. Kết nối dự án: `& $OneCrew --project $Project --state-root $State init`
-2. Trong phiên Claude Code mới mở tại dự án đó, đưa các giá trị rồi dán lời yêu cầu ở mục 3 của hướng dẫn.
-   Claude soạn plan `hello-onecrew` và giải thích phạm vi cùng phép kiểm.
-3. Duyệt, rồi bật enforce:
-   `& $OneCrew --project $Project --state-root $State owner approve hello-onecrew --reference 'Đã xem phạm vi và phép kiểm'`
-   `& $OneCrew --project $Project --state-root $State owner enforce hello-onecrew`
-4. Bảo Claude làm. Claude viết tệp và chạy `verdict run --plan hello-onecrew --milestone M1`.
-5. Đọc tệp, lấy mã băm bằng `verdict artifact --plan hello-onecrew`, rồi nghiệm thu bằng
-   `owner accept hello-onecrew --artifact-sha <mã băm> --reference 'Đã xem tệp'`
-   (mở đầu cả hai lệnh bằng `& $OneCrew --project $Project --state-root $State`).
+<!-- muc: limits -->
+## Giới hạn
 
-<!-- Release rule: each release REPLACES the "What's new" section below; never add a second one. Older releases live in docs/CHANGELOG.en.md. -->
-<!-- muc: new -->
-## Mới ở dev42
+- Beta: `2.5.0.dev42` vẫn có thể đổi.
+- Chỉ dùng với Claude Code và chỉ trên Windows.
+- Không phải ranh giới bảo mật, cũng không phải sandbox.
+- Một lần kiểm chỉ tốt bằng lần kiểm bạn đã chốt.
+- Đọc [danh sách giới hạn đầy đủ](docs/OVERVIEW.vi.md#gioi-han).
 
-- **Giao vai cho Codex hoặc Kiro:** `onecrew engine-role run` giao một vai của plan đã duyệt cho Codex hoặc Kiro; bản vá được kiểm rồi giữ lại, không tự áp.
-- **Lead và vai:** plan có việc sửa mà chưa khai vai thì bị cảnh báo; công tắc (mặc định tắt) đổi cảnh báo thành từ chối.
-- **README ngắn hơn:** phần chữ dài chuyển sang trang tổng quan, ảnh chụp lại từ dữ liệu mẫu.
-- **Giới hạn:** báo cáo của Codex hay Kiro là lời khuyên, không phải phán quyết. Luật giao vai chỉ ngăn quên: dòng ghi không được xác thực.
-
-Chi tiết ở [changelog](docs/CHANGELOG.en.md) (tiếng Anh).
-
+<!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line; its notes go to docs/CHANGELOG.en.md, not here. -->
 <!-- muc: more -->
 ## Đọc thêm
 
-- [Tổng quan](docs/OVERVIEW.vi.md): các cách chạy, tính năng, nhóm lệnh, đã kiểm gì và chưa kiểm gì.
-- [Changelog](docs/CHANGELOG.en.md): mọi bản phát hành.
-- [Giới hạn hiện tại](docs/OVERVIEW.vi.md#gioi-han): đọc trước khi dựa vào công cụ.
-- [English README](README.md)
+- Bản mới nhất: **2.5.0.dev42**, xem [changelog](docs/CHANGELOG.en.md) để biết có gì mới.
+- [Tổng quan](docs/OVERVIEW.vi.md): vì sao dùng OneCrew, tính năng, lệnh, đã kiểm gì và chưa kiểm gì.
+- [Báo lỗi](https://github.com/tamnguyendev/one-crew/issues) và [Mọi bản phát hành](https://github.com/tamnguyendev/one-crew/releases)
+- [README English](README.md)

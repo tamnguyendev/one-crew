@@ -1,0 +1,1 @@
+Blocked by the OneCrew plan (outside_owned): payments.py is not in the owned scope. Plan login-fix revision 1: you may change login.py. To change this list, ask the owner: write the new revision and run `onecrew plan amend login-fix --file <revised plan.json> --reason "<why>" --author claude`; the owner approves it.
