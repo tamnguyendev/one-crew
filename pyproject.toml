@@ -191,6 +191,7 @@ py-modules = [
     "onecrew.v2.tracking_list",
     "onecrew.v2.tracking_rounds",
     "onecrew.v2.result_line",
+    "onecrew.v2.tracking_story_web",
     "onecrew.v2.assignment",
     "onecrew.v2.sandbox_run",
     "onecrew.v2.engine_role",

@@ -2455,6 +2455,7 @@ window.__track={state:function(){return {selected:selected,detailSeq:detailSeq,s
 
 # Keep the adapter separately testable; it shares the existing read-only evidence door.
 from .tracking_work_web import SCRIPT as _WORK_SCRIPT, STYLE as _WORK_STYLE
+from .tracking_story_web import STORY_CSS as _STORY_CSS, STORY_JS as _STORY_JS     # TRANGE3 part 2: the story of the task page
 # UIMOCK: the shell every tracking page shares (four destinations with icons, i / ? / theme, the legend), the connection line under "i"
 _CONNECTION = ('<h4>Kết nối của trang này</h4><ul><li><span id="conn">đang kết nối…</span></li><li><span class="note small mut"><span class="long">Chỉ đọc: không có nút duyệt, '
                'trả lời, dừng hay tiếp tục task; mở bằng chứng không phải là duyệt. Kết nối "OK" chỉ nói trang đang nhận dữ liệu, không nói việc đã xong. </span>'
@@ -2589,8 +2590,8 @@ def _talk_html(talk, w, e, done=None):
 
 def _assemble():
     """The work page with its parts in place, in the Vietnamese words of the sources (the header in the words of this view)."""
-    page = (_TEMPLATE.replace('@@WORK_SCRIPT@@', _WORK_SCRIPT + tracking_host_web.SCRIPT).replace('@@WORK_STYLE@@', _WORK_STYLE + tracking_host_web.STYLE)
-            .replace('@@HOST_HTML@@', tracking_host_web.HTML))
+    page = (_TEMPLATE.replace('@@WORK_SCRIPT@@', _WORK_SCRIPT + tracking_host_web.SCRIPT + _STORY_JS).replace('@@WORK_STYLE@@', _WORK_STYLE + tracking_host_web.STYLE)
+            .replace('@@HOST_HTML@@', tracking_host_web.HTML).replace('</style></head><body data-view="list">', _STORY_CSS + '</style></head><body data-view="list">', 1))
     return (page.replace('@@SHELL_STYLE@@', tracking_dashboard.SHELL_STYLE).replace('@@SPRITE@@', tracking_dashboard.SPRITE)
             .replace('@@HEADER@@', tracking_dashboard.header_html('work', extra='<span id="health" class="hstat" role="status"></span>', limits_extra=_CONNECTION))
             .replace('@@SHELL_JS@@', tracking_dashboard.SHELL_JS).replace('@@LOCK@@', tracking_dashboard.icon('lock', 'sm'))
