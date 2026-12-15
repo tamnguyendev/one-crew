@@ -7,6 +7,7 @@ import io
 import json
 import os
 import socket
+import sys
 import tempfile
 import threading
 import types
@@ -1114,6 +1115,17 @@ class SlackPartTwoTests(Base):
         server = self.server()
         client = slack_send.SlackClient(FAKE, base_url=server.url)
         three = [bell_task('t%d' % n, name, {'kind': 'accept'}) for n, name in ((1, 'Việc một'), (2, 'Việc hai'), (3, 'Việc ba'))]
+        folder = self.tmp / 'py'
+        folder.mkdir()
+        for name in ('python.exe', 'pythonw.exe'):
+            (folder / name).write_bytes(b'')
+        runner = TaskRunner()
+        with self.ai(False), patch.object(sys, 'executable', str(folder / 'python.exe')):      # the user's way in: the on command, with a stand-in for schtasks
+            code, out, err = run(slack_cli.main, self.argv('on'), runner=runner, store=FakeStore(FAKE))
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(parse(out), {'on': True, 'every_minutes': 1})
+        self.assertEqual([call[0][:3] for call in runner.calls], [['schtasks', '/Create', '/TN']])
+        self.assertEqual(server.requests, [])                  # on itself sends nothing: the first run of the task does
         result = self.bell(slack_cli, client, bell_overview(*three))
         self.assertEqual(result, dict(COUNTS, summary=True))
         self.assertEqual(server.paths(), ['/api/conversations.open', '/api/chat.postMessage'])
