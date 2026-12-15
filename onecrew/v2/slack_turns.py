@@ -41,6 +41,7 @@ def needs(state_root, now=None):
     from . import tracking
     overview = tracking.overview(state_root, comparison=False)
     found, seen, number = [], set(), 0
+    root = os.path.normcase(os.path.abspath(str(state_root)))
     for project in overview.get('projects') or []:
         for task in project.get('tasks') or []:
             number += 1
@@ -49,7 +50,7 @@ def needs(state_root, now=None):
                 if not isinstance(kind, str) or kind not in KINDS: continue
                 revision, milestone = need.get('revision'), (need.get('milestone') if kind == 'owner_try' else None)
                 detail = milestone or need.get('id') or need.get('request_id')
-                key = hashlib.sha256(json.dumps([str(state_root), task.get('id'), kind, revision, detail], ensure_ascii=False, default=str).encode('utf-8')).hexdigest()[:32]
+                key = hashlib.sha256(json.dumps([root, task.get('id'), kind, revision, detail], ensure_ascii=False, default=str).encode('utf-8')).hexdigest()[:32]
                 if key in seen: continue
                 seen.add(key)
                 since = (need.get('asked_at') if kind == 'request' else None) or _at(task)

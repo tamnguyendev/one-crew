@@ -39,7 +39,7 @@ OLD_HELP_LINES = ('  plan       propose / show / approve / accept / amend / enfo
                   '  support    report / show / status / list / classify / link / bundle / import-spool / confirm (report an error once, 2.4-S1)\n'
                   '  track      list / show / evidence / serve / open (read-only tracking: task list, detail/timeline, local web page; OBS-1)\n'
                   '  review     advise show / request (stored advice on how to check; a proposal, never a pass; RD-A2)\n'
-                  '  slack      token / setup / preview / off / forget (phone bell when it is your turn; token in Credential Manager)\n')
+                  '  slack      token / setup / on / off / status / preview / forget (phone bell when it is your turn; token in Credential Manager)\n')
 
 
 def help_lines():
