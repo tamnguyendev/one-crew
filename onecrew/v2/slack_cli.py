@@ -1,8 +1,8 @@
-"""slack_cli: `onecrew slack token | setup | preview | off | forget` (phase 1 of the phone bell).
+"""slack_cli: `onecrew slack token | setup | on | preview | status | off | forget` (the phone bell); `run` is the scheduled task's own command.
 
-token, setup and forget are the owner's own verbs: each refuses inside an AI session before anything else. preview and off are open to everyone;
-preview uses no network and never reads the token store. One JSON line out; exit 0 done, 2 refused or failed. The token is never printed, in
-an error text included: every failure text is fixed."""
+token, setup, on and forget are the owner's own verbs: each refuses inside an AI session before anything else. preview, status and off are open to
+everyone; preview and status use no network and never read the token store; run reads it, so an AI session is refused there too. One JSON line
+out; exit 0 done, 2 refused or failed. The token is never printed, in an error text included: every failure text is fixed."""
 import argparse
 import json
 import sys
@@ -11,8 +11,8 @@ from pathlib import Path
 from ..ledger import LedgerError
 from . import ownership, slack_config, slack_filter, slack_send, slack_token, slack_turns, where
 
-USAGE = 'Lệnh slack chưa có: dùng token, setup, preview, off hay forget'
-BAD_ARGS = 'Tham số lệnh slack không đúng: dùng token, setup --channel C... --user U..., preview, off hay forget'
+USAGE = 'Lệnh slack chưa có: dùng token, setup, on, preview, status, off hay forget'
+BAD_ARGS = 'Tham số lệnh slack không đúng: dùng token, setup --channel C... --user U..., on, preview, status, off hay forget'
 NO_TOKEN = 'Chưa có token Slack: chạy slack token trước'
 NO_TASK = 'Không xoá được tác vụ hẹn giờ Slack'
 UNKNOWN = 'Lệnh slack gặp lỗi không rõ'
@@ -82,6 +82,25 @@ def _off(runner):
     return {'off': True, 'token_kept': True}
 
 
+def _on(parsed, runner, store):
+    ownership.refuse_in_ai_session('slack on')
+    root = _root(parsed)
+    if slack_config.load(root) is None: raise LedgerError(slack_turns.NO_CONFIG)
+    if not slack_token.exists(store): raise LedgerError(NO_TOKEN)
+    slack_turns.create_task(root, runner)           # the sent table is kept: turning it on again after a runtime upgrade sends no new summary
+    return {'on': True, 'every_minutes': 1}
+
+
+def _status(parsed, runner):
+    return slack_turns.status(_root(parsed), runner)
+
+
+def _run(parsed, client, store):
+    made = _client(client, store)                   # the stored token is read here: an AI session is refused before the store is touched
+    if made is None: raise LedgerError(NO_TOKEN)
+    return slack_turns.run_once(_root(parsed), made)
+
+
 def _forget(parsed, client, runner, store):
     ownership.refuse_in_ai_session('slack forget')
     revoked = False
@@ -113,9 +132,12 @@ def main(args=None, client=None, runner=None, getpass=None, store=None):
         parsed = _parse(_strip(args))
         if parsed.command == 'token': value = _token(getpass, store)
         elif parsed.command == 'setup': value = _setup(parsed, client, store)
+        elif parsed.command == 'on': value = _on(parsed, runner, store)
         elif parsed.command == 'preview': value = _preview(parsed)
+        elif parsed.command == 'status': value = _status(parsed, runner)
         elif parsed.command == 'off': value = _off(runner)
         elif parsed.command == 'forget': value = _forget(parsed, client, runner, store)
+        elif parsed.command == 'run': value = _run(parsed, client, store)
         else: raise LedgerError(USAGE)
     except LedgerError as error:
         print(json.dumps({'error': str(error), 'type': 'LedgerError'}, ensure_ascii=False))
@@ -125,3 +147,6 @@ def main(args=None, client=None, runner=None, getpass=None, store=None):
         return 2
     print(json.dumps(value, ensure_ascii=False))
     return 0
+
+
+if __name__ == '__main__': sys.exit(main())
