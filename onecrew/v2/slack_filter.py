@@ -12,11 +12,19 @@ PUNCTUATION = frozenset('.,;-_()%+')                 # no question or exclamatio
 DIGITS = frozenset('0123456789')
 LONG_DIGITS = re.compile(r'[0-9]{6}')
 LONG_RUN = re.compile(r'[A-Za-z0-9]{20}')
-ADDRESS = re.compile(r'://|www\.|\w\.[^\W\d_]{2,}|[0-9]{1,3}(?:\.[0-9]{1,3}){3}', re.IGNORECASE)
-DOTTED = re.compile(r'(?<!\w)\.\w|[^\W\d]\.\w|\w\.[^\W\d]')    # .env, .github, config.yaml, main.c, a.7z; only digit.digit (2.5) is left alone
+ADDRESS = re.compile(r'://|www\.|[0-9]{1,3}(?:\.[0-9]{1,3}){3}', re.IGNORECASE)
+NUMBER = re.compile(r'[0-9]+(?:\.[0-9]+)+')          # the only word that may hold a dot: 2.5, 1.2.3
+EDGE = ',;()%+-_'                                   # punctuation around a word that is not part of it
 KEYLIKE =re.compile(r'(?<![a-z0-9])(?:xox|sk-|ghp_|akia)', re.IGNORECASE)
 MENTION = re.compile(r'<[!@#][^<>]*>|@(?:channel|here|everyone)', re.IGNORECASE)
 MILESTONE = re.compile(r'M[0-9]{1,3}')
+
+
+def _dot_free(word):
+    """A word with a dot in it (a file name, a hidden file, a domain, a version with letters) is refused; only a plain number such as 2.5 or 1.2.3 may hold one.
+    The punctuation around the word and the dots that end a sentence are not part of it."""
+    core = word.strip(EDGE).rstrip('.').strip(EDGE)
+    return '.' not in core or NUMBER.fullmatch(core) is not None
 
 
 def task_name(title, number):
@@ -30,7 +38,8 @@ def task_name(title, number):
     text = ' '.join(text.split(':', 1)[0].split())
     if not 1 <= len(text) <= 60: return fallback
     if not all(c.isalpha() or c in DIGITS or c in PUNCTUATION or c == ' ' for c in text): return fallback
-    if LONG_DIGITS.search(text) or LONG_RUN.search(text) or ADDRESS.search(text) or DOTTED.search(text) or KEYLIKE.search(text): return fallback
+    if LONG_DIGITS.search(text) or LONG_RUN.search(text) or ADDRESS.search(text) or KEYLIKE.search(text): return fallback
+    if any(not _dot_free(word) for word in text.split()): return fallback
     if any(len(word) >= 20 for word in text.split()): return fallback
     return text
 
