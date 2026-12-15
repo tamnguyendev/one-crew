@@ -12,6 +12,8 @@ waiting_since, steps[{key,label,state,note}], earlier_failures[{milestone,failur
 entries}], entry kinds approval|proposal|delegation|message|verdict, delegation{label,start,end,followups,replies,result,items[{kind}]},
 verdict{milestone,runs,passes,failures,inconclusive,result,title}, who[{kind,from,to,label,start,end,followups,replies,status,result | passes,
 failures,inconclusive}], hidden, hidden_text; replies counts every return of the sub-agent (the first answer included).
+
+The browser cases (B01..B07) are in tests/test_trange3_browser.py and belong to part 2; a machine without a browser fails them, it does not skip them.
 """
 import contextlib
 import datetime as dt
@@ -21,11 +23,15 @@ import io
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
+import uuid
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -43,8 +49,37 @@ from tests.v2_fixture import AUTHOR, BAD, DECISION, OK, milestone, plan_json, so
 LEAD = {'role': 'lead'}
 ROLE = {'name': 'front-end', 'description': 'Sửa tệp', 'tools': ['Read', 'Edit'], 'model': 'claude-sonnet-5-5', 'prompt': 'Bạn sửa tệp.'}
 ROUNDS_MODULE, LINE_MODULE = 'onecrew.v2.tracking_rounds', 'onecrew.v2.result_line'
-# C01: sha256 of the three old answers (overview, task head, task) of the sample ledger, measured on the 2.5.0.dev42 tree, normalised by normal()
-OLD_ANSWERS = '93385854ae74b7ad9fbd9d2410959d06343f2f5cbc577d4f5e5deb86efb17135'
+# C01: sha256 of the RAW bytes of the old answers (overview, task head, task) of the sample ledger, built in a fixed folder under TEMP with a stopped
+# clock and counted ids, measured on the 2.5.0.dev42 tree (commit e955b39) with this interpreter on this machine
+OLD_ANSWERS = '4e94fe02d26e044da8f0c12f07786aff1604e5622e88500fef33b43517b4eefa'
+C01_FOLDER = 'onecrew-trange3-c01'
+C01_INSTANT = (2026, 12, 1, 8, 0, 0)
+
+
+class _Ticks:
+    """The `time` module for the command verifier with a monotonic clock that moves a millionth of a second per reading: the seconds a receipt
+    records (rounded to a hundredth) are the same on every run, and no limit or wait can run out. Every other name is the real module's."""
+    def __init__(self):
+        self.reading = 0.0
+
+    def monotonic(self):
+        self.reading += 1e-6
+        return self.reading
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
+class _Stopped(dt.datetime):
+    """A datetime whose now() is always one instant: C01 measures the old answers with the clock stopped."""
+    @classmethod
+    def now(cls, tz=None):
+        stopped = cls(*C01_INSTANT, tzinfo=dt.timezone.utc)
+        return stopped.astimezone(tz) if tz else stopped.replace(tzinfo=None)
+
+    @classmethod
+    def utcnow(cls):
+        return cls(*C01_INSTANT)
 
 
 def when(value):
@@ -247,6 +282,19 @@ class TestTrange3(unittest.TestCase):
         self.assertNotIn('approval', [e['kind'] for e in rounds[0]['entries']], 'nothing was approved in it')
         self.assertIn('approval', [e['kind'] for e in rounds[1]['entries']])
 
+    def test_replaced_proposal_keeps_its_round(self):
+        """Revision 1 proposed, revision 2 amended from it and then approved: revision 1 keeps a proposal round, tagged replaced."""
+        self.need()
+        self.propose('P1', self.raw([milestone('M1', OK, max_repairs=3)]))
+        self.amend('P1', self.raw([milestone('M1', [sys.executable, '-c', 'print("two")'], max_repairs=3)]))
+        self.owner_ok('P1', 2)
+        rounds = self.get(self.story(), 'rounds')
+        self.assertEqual([(r['key'], r['kind'], r['revision'], r['title']) for r in rounds],
+                         [('rev-2', 'approved', 2, 'Lần 1 · Bản 2'), ('prop-1', 'proposed', 1, 'Đề xuất bản 1')], rounds)
+        self.assertIn('bản 1 đã thay', rounds[1]['tags'])
+        self.assertNotIn('bản 2 đã thay', rounds[0]['tags'])
+        self.assertIn('proposal', [e['kind'] for e in rounds[1]['entries']])
+
     def test_failures_kept_after_new_revision(self):
         self.need()
         self.propose('P1', self.raw([milestone('M1', BAD, max_repairs=3)]))
@@ -308,6 +356,18 @@ class TestTrange3(unittest.TestCase):
         self.assertEqual(m2['title'], 'Máy kiểm chạy 2 lần')
         m1 = next(e for e in runs if e['milestone'] == 'M1')
         self.assertEqual((m1['passes'], m1['failures'], m1['result']), (1, 0, 'pass'))
+        # only runs that follow one another merge (design D3). A reviewer run cannot be built on a temporary ledger, so two command milestones stand
+        # in for "MR, M1, MR": milestones run in order, so M1 cannot run again after M2; instead a message between two runs of M2 must split them:
+        # M1, M2, (message), M2 is three check entries and a message, the second M2 is not folded into the first
+        self.propose('P2', self.raw([milestone('M1', OK, max_repairs=3), milestone('M2', BAD, max_repairs=3)]))
+        self.owner_ok('P2', 1)
+        self.go('P2', 'M1')
+        self.go('P2', 'M2')
+        self.put('P2', self.note_to('S2', 'Sửa rồi thử lại'))
+        self.go('P2', 'M2')
+        shown = [(e['kind'], e.get('milestone'), e.get('runs')) for e in self.entries(self.story('P2'))]
+        self.assertEqual([s for s in shown if s[0] != 'proposal' and s[0] != 'approval'],
+                         [('verdict', 'M1', 1), ('verdict', 'M2', 1), ('message', None, None), ('verdict', 'M2', 1)], shown)
 
     def test_earlier_revision_failures_by_milestone(self):
         self.need()
@@ -407,7 +467,8 @@ class TestTrange3(unittest.TestCase):
         for ok in ('Đã sửa xong trang mới.', 'Xong 3 việc, còn 2 việc nữa, không lỗi!', 'Mã 12345 đã đạt', 'a' * 140):
             self.assertTrue(rl.allowed(ok), ok)
         for bad in ('', 'a' * 141, 'Đã sửa tệp src/app.py', r'Đã sửa C:\dir', 'Đã chạy `lệnh` xong', 'Mã 123456 đã đạt', 'Gửi tới nguoi@example.com xong',
-                    'Xem https://example.com', 'Xem www.example.com', 'Mở ://x', 'Đã dùng khóa AB12CD34EF56GH78IJ90 xong'):
+                    'Xem https://example.com', 'Xem www.example.com', 'Mở ://x', 'Đã dùng khóa AB12CD34EF56GH78IJ90 xong',
+                    'Đã xong αβγ việc', 'Đã xong ひらがな việc', 'Đã xong 漢字 việc', 'Đã xong 한국어 việc', 'Đã xong Привет việc', 'Mã ٣٤٥ đã đạt'):
             self.assertFalse(rl.allowed(bad), bad)
         self.assertIsNone(rl.line('Kết quả: Đã dùng khóa AB12CD34EF56GH78IJ90 xong'), 'a long key-like word is not a result line')
         self.assertEqual(rl.line('Kết quả: Đã sửa xong trang mới.\nChi tiết: nhiều dòng\nvà tệp src/a.py'), 'Đã sửa xong trang mới.')
@@ -443,6 +504,8 @@ class TestTrange3(unittest.TestCase):
             self.assertLessEqual(len(shown['text']), 200)
             self.assertTrue(shown['text'].startswith('Đã sửa' if text.startswith('Đã') else 'Kết quả: Đã sửa src/app.py'), shown['text'])
         self.assertTrue(rl.shown('Kết quả: Đã dùng khóa AB12CD34EF56GH78IJ90 xong')['raw'], 'a long key-like word is not taken as the result line')
+        for foreign in ('Kết quả: Đã xong αβγ việc', 'Kết quả: Đã xong ひらがな việc', 'Kết quả: Đã xong 漢字 việc'):
+            self.assertTrue(rl.shown(foreign)['raw'], foreign)
         self.assertEqual(rl.shown('Làm   xong\nnhé')['text'], 'Làm xong nhé')
         long = rl.shown('Chữ rất dài ' * 60)
         self.assertEqual((long['raw'], len(long['text']) <= 200), (True, True))
@@ -670,32 +733,6 @@ class TestTrange3(unittest.TestCase):
         self.assertNotIn('Kết quả', out)
 
     # ---- C01: the old answers, byte for byte -------------------------------------------------------------------------------------------
-    def normal(self, value):
-        """The answer with what changes from run to run replaced by a place holder: times, hex words, temporary paths, interpreter, host, measures."""
-        paths = {str(self.base), self.base.as_posix(), str(self.base).lower(), self.base.as_posix().lower()}
-        paths |= {p.replace('\\', '\\\\') for p in paths}
-        plain = [(re.compile(re.escape(p), re.I), '<TMP>') for p in sorted(paths, key=len, reverse=True)]
-        plain += [(re.compile(re.escape(p), re.I), '<PY>') for p in sorted({sys.executable, Path(sys.executable).as_posix()}, key=len, reverse=True)]
-        plain += [(re.compile(re.escape(verdict.this_host()), re.I), '<HOST>')]
-        plain += [(re.compile(re.escape(p), re.I), '<HOME>') for p in sorted({str(Path.home()), str(Path.home()).replace('\\', '\\\\'), Path.home().as_posix()}, key=len, reverse=True)]
-        stamp = re.compile(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?')
-        hexed = re.compile(r'[0-9a-fA-F]{8,}')
-        measure = re.compile(r'(?:^|_)(?:ms|seconds|secs?|elapsed|age|pid|port|duration|since|ago|latency)(?:_|$)|_ms$|_seconds$|^seconds$', re.I)
-
-        def text(item):
-            for pattern, mark in plain: item = pattern.sub(mark, item)
-            return hexed.sub('<H>', stamp.sub('<T>', item))
-
-        def walk(item, key=''):
-            if isinstance(item, dict):
-                pairs = [[text(str(k)), walk(v, str(k))] for k, v in item.items() if k not in ('server', 'generated_at')]
-                return sorted(pairs, key=lambda pair: json.dumps(pair, sort_keys=True, ensure_ascii=False))
-            if isinstance(item, list): return [walk(v, key) for v in item]
-            if isinstance(item, bool) or item is None: return item
-            if isinstance(item, (int, float)): return '<N>' if isinstance(item, float) or measure.search(key) else item
-            return text(item) if isinstance(item, str) else item
-        return walk(value)
-
     def sample(self):
         """One fixed sample ledger: a failed check with a delegation, a proposal, an open question, an owner step, an accepted one."""
         self.propose('P1', self.raw([milestone('M1', BAD, max_repairs=3)], roles=[ROLE]))
@@ -717,16 +754,80 @@ class TestTrange3(unittest.TestCase):
         self.owner_ok('P5', 1)
         self.go('P5', 'M1')
 
+    def stopped_world(self):
+        """Rebuild the project, the state root and the ledger of this test in a fixed folder under TEMP (emptied first), with the clock stopped, the ids
+        counted, the process id and the host name fixed, and the git dates, HOME and the application folders pointed into that folder, so that the
+        same steps give the same bytes on every run."""
+        folder = Path(tempfile.gettempdir()) / C01_FOLDER
+
+        def writable(function, path, _):
+            os.chmod(path, stat.S_IWRITE)
+            function(path)
+        if folder.exists(): shutil.rmtree(folder, onerror=writable)
+        home = folder / 'home'
+        home.mkdir(parents=True)
+        stamp = dt.datetime(*C01_INSTANT, tzinfo=dt.timezone.utc).isoformat()
+        names = ('LOCALAPPDATA', 'APPDATA', 'HOME', 'USERPROFILE')
+        counter = iter(range(1, 10 ** 6))
+        patches = [patch.dict(os.environ, dict({n: str(home) for n in names}, GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp)),
+                   patch.object(dt, 'datetime', _Stopped), patch.object(uuid, 'uuid4', lambda: uuid.UUID(int=next(counter))),
+                   patch.object(verdict, 'this_host', lambda: 'host'),       # not os.getpid: the scratch sweep of another run would take our folders
+                   patch.object(command, 'time', _Ticks())]
+        for one in patches:
+            one.start()
+            self.addCleanup(one.stop)
+        self.base, self.root = folder, folder / 'project'
+        self.root.mkdir()
+        for args in (('init', '-q'), ('config', 'user.name', 'T'), ('config', 'user.email', 't@localhost')):
+            self.git(*args)
+        (self.root / 'a.txt').write_text('one\n')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'base')
+        self.ledger = Ledger(self.root, folder / 'state')
+        keep_vietnamese(self.ledger.state_root)
+        self.serial, self.clock = 0, None
+
+    def anchored(self, text):
+        """`text` with ONLY the strings that follow from where the sample was built replaced by fixed marks: the sample's folder (every form it has in
+        JSON: backslashes, doubled backslashes, slashes, any case), the project id (a hash of that folder) and the interpreter's path."""
+        folder = Path(tempfile.gettempdir()) / C01_FOLDER
+        forms = {str(folder), str(folder.resolve()), str(self.root.parent), str(self.ledger.project)}
+        marks = [(p, '<ROOT>') for f in forms for p in (f, f.replace('\\', '/'))]
+        marks += [(p, '<PYTHON>') for p in (sys.executable, sys.executable.replace('\\', '/'))]
+        for found, mark in sorted(marks, key=lambda pair: len(pair[0]), reverse=True):
+            text = re.sub(re.escape(found.replace('\\', '\\\\')) + '|' + re.escape(found), mark, text, flags=re.I)
+        text = text.replace(self.ledger.project_id, '<PROJECT-ID>')
+        with self.ledger.transaction() as conn:          # a question's revision hashes its task's revision, which holds the project's path
+            hashes = [(row[0], row[1]) for row in conn.execute('SELECT revision, id FROM requests')]
+        for number, (revision, _) in enumerate(hashes):
+            text = text.replace(revision, f'<REVISION-{number}>')
+            text = text.replace(revision[:12], f'<REVISION-{number}:12>')
+        blobs = self.ledger.state_root / 'snapshots' / 'blobs'
+
+        def receipt(found):          # a receipt's key is a hash of its bytes and the bytes name the folder: use the key of the receipt as anchored
+            path = blobs / found.group(0)
+            if not path.is_file(): return found.group(0)
+            return hashlib.sha256(self.anchored(path.read_bytes().decode('utf-8', 'replace')).encode('utf-8')).hexdigest()
+        return re.sub(r'\b[0-9a-f]{64}\b', receipt, text)
+
     def test_old_answers_byte_identical(self):
+        """The old answers byte for byte. Only the strings that follow from the folder the sample is built in (its path, the project id that is a
+        hash of it, and the key of a receipt whose bytes name it, taken over the receipt as anchored) and from the interpreter's path are replaced before the hash, so the case passes whatever TEMP is; everything else is
+        compared as it is, byte for byte."""
+        self.stopped_world()
         self.sample()
-        url = self.serve()
-        answers = []
-        for path in ('/api/overview', '/api/task?plan=P1&part=head', '/api/task?plan=P1', '/api/task?plan=P3', '/api/task?plan=P4&part=head', '/api/task?plan=P5'):
-            status, body = self.fetch(url, path)
-            self.assertEqual(status, 200, (path, body[:200]))
-            answers.append([path, self.normal(json.loads(body))])
-        digest = hashlib.sha256(json.dumps(answers, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
-        self.assertEqual(digest, OLD_ANSWERS, 'an old answer changed (the new address must not alter /api/overview or /api/task)')
+        root, digest = self.ledger.state_root, hashlib.sha256()
+        stopped = dt.datetime(*C01_INSTANT, tzinfo=dt.timezone.utc).timestamp()
+        os.utime(self.ledger.path, (stopped, stopped))          # the overview shows the ledger file's time; reading does not touch the file
+        # the model of each old answer as the server sends it (tracking_web._send), before the server adds its own process-bound 'server' key
+        answers = [('/api/overview', tracking.overview(root, comparison=True))]
+        for plan, part in (('P1', 'head'), ('P1', None), ('P3', None), ('P4', 'head'), ('P5', None)):
+            answers.append((f'/api/task?plan={plan}' + ('&part=head' if part else ''),
+                            (tracking.head if part else tracking.detail)(root, plan, comparison=True)))
+        for path, model in answers:
+            body = self.anchored(json.dumps(tracking.outward(model), ensure_ascii=False, default=str)).encode('utf-8')
+            digest.update(path.encode('utf-8') + b'\n' + body + b'\n')
+        self.assertEqual(digest.hexdigest(), OLD_ANSWERS, 'an old answer changed (the new address must not alter /api/overview or /api/task)')
 
 
 if __name__ == '__main__':

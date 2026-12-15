@@ -7,6 +7,8 @@ reply's own words with secrets and paths masked, one line, at most 200 character
 here beyond the string given; no ledger field is added by it.
 """
 import re
+import string
+import unicodedata
 
 PREFIX = 'Kết quả:'
 LIMIT = 140
@@ -17,7 +19,10 @@ RULE_VI = ('Trong mỗi lần giao việc bằng Agent hoặc Task, dặn vai ph
 RULE_EN = ('In every Agent or Task hand-over, tell the helper role to open its final reply with exactly one line: '
            '`Kết quả: <one sentence in Vietnamese, at most 140 characters, stating the result; no path, code, secret or person name>`.')
 
-_PUNCTUATION = frozenset(".,;:!?()-–—%'\"·…")
+_VIETNAMESE = 'àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ'
+_LETTERS = frozenset(string.ascii_letters + _VIETNAMESE + _VIETNAMESE.upper())      # Latin and the Vietnamese accents: no Greek, Cyrillic, CJK...
+_DIGITS = frozenset(string.digits)
+_PUNCTUATION =frozenset(".,;:!?()-–—%'\"·…")
 _LONG_NUMBER = re.compile(r'\d{6,}')
 _EMAIL = re.compile(r'\S+@\S+')
 _WEB = re.compile(r'://|\bwww\.', re.I)
@@ -26,8 +31,10 @@ _WEB = re.compile(r'://|\bwww\.', re.I)
 def allowed(sentence):
     """True when `sentence` is plain words of 1..140 characters: letters (Vietnamese included), digits, spaces and the usual punctuation only;
     no '/', backslash or backtick, no run of 6 digits, no e-mail and no web address."""
-    if not isinstance(sentence, str) or not sentence.strip() or len(sentence) > LIMIT: return False
-    if not all(c.isalpha() or c.isdigit() or c.isspace() or c in _PUNCTUATION for c in sentence): return False
+    if not isinstance(sentence, str): return False
+    sentence = unicodedata.normalize('NFC', sentence)
+    if not sentence.strip() or len(sentence) > LIMIT: return False
+    if not all(c in _LETTERS or c in _DIGITS or c.isspace() or c in _PUNCTUATION for c in sentence): return False
     if _LONG_NUMBER.search(sentence) or _EMAIL.search(sentence) or _WEB.search(sentence): return False
     if any(len(w) >= KEY_LENGTH and any(c.isdigit() for c in w) and any(c.isalpha() for c in w) for w in sentence.split()): return False   # a key-like word
     from .tracking_gop import mask          # late: it pulls the tracking modules in; the page's own mask also catches long letter-digit keys

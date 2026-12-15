@@ -14,6 +14,7 @@ from ..ledger import LedgerError
 from . import namespaces, plan as plans, result_line, tracking, tracking_list, tracking_text
 
 EPOCH = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+# every Vietnamese word below goes through tracking_text.t() where it is used (English table: "TRANGE3 part 1" block of tracking_text.PY)
 NOTE = 'Trang này chỉ để xem: trả lời trong phiên AI'
 STEPS = (('approve', 'Duyệt'), ('work', 'Làm'), ('verdict', 'Máy kiểm'), ('review', 'Soát độc lập'), ('try', 'Bạn thử'))
 SUBTITLES = {'waiting_owner': 'chờ bạn từ {at}', 'running': 'đang chạy máy kiểm', 'waiting_ai': 'chờ AI từ {at}', 'todo': 'chưa bắt đầu',
@@ -50,8 +51,8 @@ def _party(party):
     party = party if isinstance(party, dict) else {}
     role, name = party.get('role'), party.get('name') or party.get('id')
     if role == 'lead': return 'Lead'
-    if role == 'subagent': return name or 'Vai'
-    return name or ('Phiên khác' if role in ('session', 'new_session') else 'Phần việc')
+    if role == 'subagent': return name or tracking_text.t('Vai')
+    return name or tracking_text.t('Phiên khác' if role in ('session', 'new_session') else 'Phần việc')
 
 
 def _role_name(roles, *words):
@@ -73,7 +74,8 @@ def _effective(state):
 # ---- the column of the list ----------------------------------------------------------------------------------------------------------
 
 def _subtitle(sub, since):
-    return SUBTITLES[sub].format(at=_hm(since) or '--:--') if '{at}' in SUBTITLES[sub] else SUBTITLES[sub]
+    words = tracking_text.t(SUBTITLES[sub])
+    return words.format(at=_hm(since) or '--:--') if '{at}' in words else words
 
 
 def column(item, now=None):
@@ -136,17 +138,16 @@ def _order(e):
 # ---- rounds ---------------------------------------------------------------------------------------------------------------------------
 
 def _make_rounds(state, events):
-    """The rounds in opening order: one per approved revision (opens at its first approval), one per revision newer than the last approval
-    (opens at its proposal). A revision older than the last approval that was never approved has none."""
+    """The rounds in opening order, one for EVERY revision: an approved one ('Lần n · Bản k', opens at its first approval) and a never-approved one
+    ('Đề xuất bản k', opens at its proposal), the latter also when a newer revision was approved after it (the page tags it 'bản k đã thay')."""
     approved = _approvals(state, events)
     proposed = {}
     for e in events:
         if e['kind'] in ('plan.proposed', 'plan.amended'): proposed.setdefault(e['p'].get('revision'), e)
-    last = max(approved, default=0)
     rounds = [{'key': f'rev-{r}', 'kind': 'approved', 'revision': r, 'opens': approved[r]['when'] or EPOCH, 'loose': []} for r in sorted(approved)]
     for number, one in enumerate(rounds, 1): one['number'] = number
     rounds += [{'key': f'prop-{r}', 'kind': 'proposed', 'revision': r, 'number': None, 'loose': [],
-                'opens': (proposed.get(r) or {}).get('when') or EPOCH} for r in sorted(state['revisions']) if r > last]
+                'opens': (proposed.get(r) or {}).get('when') or EPOCH} for r in sorted(state['revisions']) if r not in approved]
     rounds.sort(key=lambda one: (one['opens'], one['revision']))
     return rounds
 
@@ -164,7 +165,7 @@ def _place(rounds, revision, when):
 def _checks(entries):
     """Consecutive checks of one milestone and kind become one entry ('Máy kiểm chạy n lần'); the others are kept. `entries` oldest first."""
     out = []
-    for e in entries:
+    for e in entries:          # design D3: ONLY checks that follow one another merge; any entry between (another milestone's check too) starts a new one
         before = out[-1] if out else None
         if e['kind'] in ('verdict', 'review') and before and before['kind'] == e['kind'] and before['milestone'] == e['milestone']:
             before.update(runs=before['runs'] + 1, at=e['at'], result=e['result'], _w=e['_w'], _s=e['_s'])
@@ -173,7 +174,7 @@ def _checks(entries):
     for e in out:
         if e['kind'] in ('verdict', 'review'):
             word = 'Máy kiểm' if e['kind'] == 'verdict' else 'Soát độc lập'
-            e['title'] = word if e['runs'] == 1 else f"{word} chạy {e['runs']} lần"
+            e['title'] = tracking_text.t(word) if e['runs'] == 1 else tracking_text.t(word + ' chạy {n} lần').format(n=e['runs'])
     return out
 
 
@@ -288,7 +289,7 @@ def _delegations(rows, roles):
         d['role'] = _role_name(roles, s['to'].get('name'), s.get('label'))
         if d['role'] is None:
             unmatched += 1
-            d['role'] = f'Vai {unmatched}'
+            d['role'] = tracking_text.t('Vai {n}').format(n=unmatched)
     return found
 
 
@@ -329,10 +330,11 @@ def _step(state, item, kinds, key):
     wanted = 'reviewer' if key == 'review' else 'command'
     mine = [m for m in item.get('milestones') or [] if kinds.get(m['id'], 'command') == wanted]
     total = sum(1 for v in state['verdicts'] if kinds.get(v['milestone'], 'command') == wanted and v.get('result') == 'fail')
-    if not mine: return ('done' if state['status'] == 'accepted' else 'todo'), 'không có mốc này'
-    if any(m['state'] in ('failed', 'stopped') and m.get('result') == 'fail' and not m.get('stale') for m in mine): return 'failed', f'trượt {total} lần'
+    word = tracking_text.t
+    if not mine: return ('done' if state['status'] == 'accepted' else 'todo'), word('không có mốc này')
+    if any(m['state'] in ('failed', 'stopped') and m.get('result') == 'fail' and not m.get('stale') for m in mine): return 'failed', word('trượt {n} lần').format(n=total)
     if all(m['state'] == 'passed' and not m.get('stale') and not m.get('needs_recheck') for m in mine):
-        return 'done', 'đạt' + (f' · trước đó trượt {total} lần' if total else '')
+        return 'done', word('đạt · trước đó trượt {n} lần').format(n=total) if total else word('đạt')
     ran = any(v['revision'] == state['latest'] and kinds.get(v['milestone'], 'command') == wanted for v in state['verdicts'])
     return ('now' if ran or ((item.get('situation') or {}).get('activity') or {}).get('running') else 'todo'), ''
 
@@ -342,14 +344,16 @@ def _steps(state, item, kinds, delegated):
     status, needs = state['status'], {n.get('kind') for n in item.get('needs_user') or []}
     approved = status != 'proposed' and bool(state['approved'] or status == 'accepted')
     verdict, review = _step(state, item, kinds, 'verdict'), _step(state, item, kinds, 'review')
+    word = tracking_text.t
+    given = word('{n} lần giao').format(n=delegated) if delegated else ''
     if not approved: work = ('todo', '')
-    elif status == 'accepted' or verdict[0] == 'done' or verdict[0] == 'now': work = ('done', f'{delegated} lần giao' if delegated else '')
-    else: work = ('now', f'{delegated} lần giao' if delegated else '')
+    elif status == 'accepted' or verdict[0] == 'done' or verdict[0] == 'now': work = ('done', given)
+    else: work = ('now', given)
     revision = state['latest']
-    steps = {'approve': ('done' if approved else 'now', f'bản {revision}' if approved else f'chờ bạn duyệt bản {revision}'), 'work': work,
+    steps = {'approve': ('done', word('bản {k}').format(k=revision)) if approved else ('now', word('chờ bạn duyệt bản {k}').format(k=revision)), 'work': work,
              'verdict': verdict, 'review': review,
              'try': ('done' if status == 'accepted' else 'now' if needs & {'accept', 'owner_try'} else 'todo', '')}
-    return [{'key': key, 'label': label, 'state': steps[key][0], 'note': steps[key][1]} for key, label in STEPS]
+    return [{'key': key, 'label': word(label), 'state': steps[key][0], 'note': steps[key][1]} for key, label in STEPS]
 
 
 def _waiting_since(item, state, events):
@@ -378,11 +382,11 @@ def _turn(item, col, waiting):
         if need.get('kind') == 'owner_try': steps = need.get('steps') or ([need['owner_ask']] if need.get('owner_ask') else [])
         steps = steps or (item.get('owner_view') or {}).get('acceptance_steps') or []
         return {'who': 'owner', 'what': tracking.clean(need.get('owner_ask') or need.get('question'), 300) or '', 'since': waiting or col['since'],
-                'how_to_test': [tracking.clean(s, 300) for s in steps], 'note': NOTE}
+                'how_to_test': [tracking.clean(s, 300) for s in steps], 'note': tracking_text.t(NOTE)}
     situation = item.get('situation') or {}
     what = tracking.clean(situation.get('next') or situation.get('reason'), 300) or ''
     return {'who': 'ai' if col['group'] == 'ai' else None, 'what': what if col['group'] == 'ai' else '', 'since': col['since'], 'how_to_test': [],
-            'note': NOTE}
+            'note': tracking_text.t(NOTE)}
 
 
 def _build(reader, conn, row, item):
@@ -418,9 +422,11 @@ def _build(reader, conn, row, item):
     for one in sorted(rounds, key=lambda x: (x['opens'], x['revision']), reverse=True):
         entries = _checks(sorted(one['loose'], key=lambda e: (e['_w'] or EPOCH, e['_s'])))
         fails = sum(e['failures'] for e in entries if e['kind'] in ('verdict', 'review'))
-        tags = ([f'trượt {fails} lần'] if fails else []) + ([f"bản {one['revision']} đã thay"] if one['revision'] < _effective(state) else [])
-        out_rounds.append({'key': one['key'], 'kind': one['kind'], 'revision': one['revision'], 'number': one['number'],
-                           'title': f"Lần {one['number']} · Bản {one['revision']}" if one['kind'] == 'approved' else f"Đề xuất bản {one['revision']}",
+        word, k = tracking_text.t, one['revision']
+        tags = [word('trượt {n} lần').format(n=fails)] if fails else []
+        if k < _effective(state): tags.append(word('bản {k} đã thay').format(k=k))
+        out_rounds.append({'key': one['key'], 'kind': one['kind'], 'revision': k, 'number': one['number'],
+                           'title': word('Lần {n} · Bản {k}').format(n=one['number'], k=k) if one['kind'] == 'approved' else word('Đề xuất bản {k}').format(k=k),
                            'open': not out_rounds, 'failures': fails, 'tags': tags,
                            'entries': [{k: v for k, v in e.items() if not k.startswith('_')} for e in entries]})
     who = [{'kind': 'role', 'from': 'Lead', 'to': d['role'], 'label': d['label'], 'start': d['start']['at'],
@@ -429,12 +435,12 @@ def _build(reader, conn, row, item):
             'result': result_line.shown(max(d['replies'], key=_order)['text']) if d['replies'] else None} for d in delegations]
     for kind, name in (('verdict', 'Máy kiểm'), ('review', 'Soát độc lập')):
         mine = [e for one in out_rounds for e in one['entries'] if e['kind'] == kind]
-        who.append({'kind': kind, 'from': 'Lead', 'to': name, **{k: sum(e[k] for e in mine) for k in ('passes', 'failures', 'inconclusive')}})
+        who.append({'kind': kind, 'from': 'Lead', 'to': tracking_text.t(name), **{k: sum(e[k] for e in mine) for k in ('passes', 'failures', 'inconclusive')}})
     title = item.get('headline') or item.get('title') or ''
     return {'plan': state['name'], 'project_id': row['project_id'], 'short_name': short_name(title), 'group': col['group'], 'sub': col['sub'],
             'subtitle': col['subtitle'], 'since': col['since'], 'turn': _turn(item, col, waiting), 'waiting_since': waiting,
             'steps': _steps(state, item, kinds, len(delegations)), 'earlier_failures': _earlier_failures(state), 'rounds': out_rounds, 'who': who,
-            'hidden': hidden, 'hidden_text': f'Đã ẩn {hidden} tin trùng' if hidden else '', 'read_only': True}
+            'hidden': hidden, 'hidden_text': tracking_text.t('Đã ẩn {n} tin trùng').format(n=hidden) if hidden else '', 'read_only': True}
 
 
 def _exists(conn, plan, project_id):
