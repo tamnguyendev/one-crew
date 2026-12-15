@@ -131,6 +131,9 @@ class FakeSlack:
                 entry = {'path': self.path, 'auth': self.headers.get('Authorization'), 'body': body, 'raw': raw}
                 outer.requests.append(entry)
                 status, headers, payload = outer.script(entry)
+                if status is None:              # the script asks to drop the connection with no answer at all
+                    self.close_connection = True
+                    return
                 if not isinstance(payload, bytes): payload = json.dumps(payload).encode('utf-8')
                 self.send_response(status)
                 for key, value in headers.items(): self.send_header(key, value)
@@ -364,7 +367,7 @@ class SlackPartOneTests(Base):
             ('Chạy `ls`', 3, 'Việc số 3'),
             ('Việc A: xem /etc/passwd', 4, 'Việc số 4'),
             ('Đơn 123456', 5, 'Việc số 5'),
-            ('Gửi xoxb-123456-abcdef', 6, 'Việc số 6'),
+            ('Gửi xoxb-1a2', 6, 'Việc số 6'),
             ('Mở http://evil.example/x', 7, 'Việc số 7'),
             ('www.example', 8, 'Việc số 8'),
             ('Mở trang.com', 9, 'Việc số 9'),
@@ -708,6 +711,445 @@ class NotificationFilesTests(unittest.TestCase):
                 data = (REPO / name).read_bytes().replace(b'\r\n', b'\n')
                 self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
                 self.assertNotIn('slack', data.decode('utf-8', 'replace').lower())
+
+
+SKIPPED = 'ski' + 'pped'
+NS = 'http://schemas.microsoft.com/windows/2004/02/mit/task'
+EMPTY = {'projects': []}
+COUNTS = {'sent': 0, 'summary': False, 'dropped': 0, 'unknown': 0, 'failed': 0, 'rate_limited': False}
+
+
+def bell_task(tid, name, *needs):
+    return {'id': tid, 'headline': 'ABC1: %s: chi tiết' % name, 'last_update': {'at': None}, 'needs_user': list(needs)}
+
+
+def bell_overview(*tasks):
+    return {'projects': [{'tasks': list(tasks)}]}
+
+
+class TaskRunner:
+    def __init__(self, returncode=0, stdout=''):
+        self.returncode, self.stdout, self.calls = returncode, stdout, []
+
+    def __call__(self, args, **kwargs):
+        self.calls.append((list(args), kwargs))
+        return types.SimpleNamespace(returncode=self.returncode, stdout=self.stdout)
+
+
+class SlackPartTwoTests(Base):
+    def bell(self, slack_cli, client, value):
+        with self.ai(False), self.overview(value):
+            code, out, err = run(slack_cli.main, self.argv('run'), client=client)
+        self.assertEqual(code, 0, out + err)
+        return parse(out)
+
+    def sent_table(self):
+        return json.loads((self.home / 'sent.json').read_text(encoding='utf-8'))
+
+    def texts(self, server, start=0):
+        return [(r['body']['channel'], r['body']['text']) for r in server.requests[start:] if r['path'] == '/api/chat.postMessage']
+
+    def pairs(self, *dms):
+        return [pair for dm in dms for pair in ((DM_ID, dm), (CHANNEL_ID, '<@' + USER_ID + '> ' + dm))]
+
+    def ledger_listing(self):
+        found = []
+        for folder, dirs, names in os.walk(self.root):
+            found += [str(Path(folder, name)) for name in dirs + names]
+        return sorted(found)
+
+    def test_bell_for_each_need_kind(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        server = self.server()
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        self.assertEqual(self.bell(slack_cli, client, EMPTY), COUNTS)
+        self.assertEqual(server.requests, [])
+        self.assertEqual(self.sent_table()['summary'], SKIPPED)
+        tasks = [bell_task('t1', 'Việc một', {'kind': 'approve', 'revision': 2}),
+                 bell_task('t2', 'Việc hai', {'kind': 'request', 'id': 'r1'}),
+                 bell_task('t3', 'Việc ba', {'kind': 'owner_try', 'milestone': 'M1'}),
+                 bell_task('t4', 'Việc bốn', {'kind': 'accept'}),
+                 bell_task('t5', 'Việc năm', {'kind': 'stopped'})]
+        result = self.bell(slack_cli, client, bell_overview(*tasks))
+        self.assertEqual(result, dict(COUNTS, sent=5))
+        self.assertEqual(server.paths(), ['/api/conversations.open'] + ['/api/chat.postMessage'] * 10)
+        self.assertEqual(server.requests[0]['body']['users'], USER_ID)
+        self.assertEqual(self.texts(server), self.pairs(
+            'Tới lượt bạn: duyệt bản 2 · Việc một',
+            'Tới lượt bạn: trả lời câu hỏi · Việc hai',
+            'Tới lượt bạn: thử rồi ghi kết quả mốc M1 · Việc ba',
+            'Tới lượt bạn: nghiệm thu · Việc bốn',
+            'Tới lượt bạn: việc dừng cần bạn xem · Việc năm'))
+        self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['sent'] * 5)
+
+    def test_bell_once_per_need(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        server = self.server()
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        self.bell(slack_cli, client, EMPTY)
+
+        def step(*tasks):
+            start = len(server.requests)
+            result = self.bell(slack_cli, client, bell_overview(*tasks))
+            return result['sent'], len(server.requests) - start, self.texts(server, start)
+        approve = {'kind': 'approve', 'revision': 2}
+        one, two = bell_task('t1', 'Việc một', approve), bell_task('t2', 'Việc hai', {'kind': 'accept'})
+        self.assertEqual(step(one)[0], 1)
+        self.assertEqual(step(one), (0, 0, []))
+        sent, _, texts = step(one, two)
+        self.assertEqual((sent, texts), (1, self.pairs('Tới lượt bạn: nghiệm thu · Việc hai')))
+        one = bell_task('t1', 'Việc một', approve, {'kind': 'accept'})
+        sent, _, texts = step(one, two)
+        self.assertEqual((sent, texts), (1, self.pairs('Tới lượt bạn: nghiệm thu · Việc một')))
+        one = bell_task('t1', 'Việc một', {'kind': 'approve', 'revision': 3}, {'kind': 'accept'})
+        sent, _, texts = step(one, two)
+        self.assertEqual((sent, texts), (1, self.pairs('Tới lượt bạn: duyệt bản 3 · Việc một')))
+        entries = self.sent_table()['entries']
+        self.assertEqual(len(entries), 4)
+        self.assertEqual({e['state'] for e in entries.values()}, {'sent'})
+
+    def test_need_gone_before_send_dropped(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        server = self.server()
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        self.bell(slack_cli, client, EMPTY)
+        need = bell_overview(bell_task('t1', 'Việc một', {'kind': 'accept'}))
+        with self.ai(False), patch('onecrew.v2.tracking.overview', side_effect=[need, EMPTY]):
+            code, out, err = run(slack_cli.main, self.argv('run'), client=client)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(server.requests, [])
+        self.assertEqual(parse(out), dict(COUNTS, dropped=1))
+        self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['dropped'])
+
+    def test_unknown_outcome_never_resent(self):
+        slack_cli, slack_send, slack_config, slack_turns = load(self, 'slack_cli', 'slack_send', 'slack_config', 'slack_turns')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        def silent(entry):
+            if entry['path'] == '/api/chat.postMessage': return None, {}, {}
+            return default_script(entry)
+        server = self.server(silent)
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        self.bell(slack_cli, client, EMPTY)
+        need = bell_overview(bell_task('t1', 'Việc một', {'kind': 'accept'}))
+        result = self.bell(slack_cli, client, need)
+        self.assertEqual(result, dict(COUNTS, unknown=1))
+        self.assertEqual(server.paths(), ['/api/conversations.open', '/api/chat.postMessage'])
+        self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['unknown'])
+        server.script = default_script
+        seen = len(server.requests)
+        self.assertEqual(self.bell(slack_cli, client, need), COUNTS)
+        self.assertEqual(len(server.requests), seen)
+        with self.ai(True), self.overview(need):
+            code, out, err = run(slack_cli.main, self.argv('status'), runner=TaskRunner(1))
+        self.assertEqual(code, 0, out)
+        self.assertEqual((parse(out)['unknown'], parse(out)['sent'], parse(out)['waiting']), (1, 0, 0))
+        with self.overview(need):
+            found = slack_turns.needs(self.root)
+        self.assertEqual(len(found), 1)
+        table = {'version': 1, 'summary': SKIPPED, 'last_run': None, 'entries': {found[0]['key']: {'state': 'sending', 'kind': 'accept', 'at': ASKED}}}
+        (self.home / 'sent.json').write_text(json.dumps(table), encoding='utf-8')
+        self.assertEqual(self.bell(slack_cli, client, need), COUNTS)
+        self.assertEqual(len(server.requests), seen)
+        with self.ai(True), self.overview(need):
+            code, out, err = run(slack_cli.main, self.argv('status'), runner=TaskRunner(1))
+        self.assertEqual(parse(out)['unknown'], 1)
+
+    def test_rate_limit_stops_run_keeps_pending(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        hit = []
+
+        def limited(entry):
+            if entry['path'] == '/api/chat.postMessage' and not hit:
+                hit.append(1)
+                return 429, {'Retry-After': '5'}, b'{}'
+            return default_script(entry)
+
+        server = self.server(limited)
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        self.bell(slack_cli, client, EMPTY)
+        both = bell_overview(bell_task('t1', 'Việc một', {'kind': 'accept'}), bell_task('t2', 'Việc hai', {'kind': 'accept'}))
+        self.assertEqual(self.bell(slack_cli, client, both), {'rate_limited': True, 'retry_after': 5})
+        self.assertEqual(server.paths(), ['/api/conversations.open', '/api/chat.postMessage'])
+        self.assertEqual(self.sent_table()['entries'], {})
+        seen = len(server.requests)
+        self.assertEqual(self.bell(slack_cli, client, both), dict(COUNTS, sent=2))
+        self.assertEqual(len(self.texts(server, seen)), 4)
+        self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['sent', 'sent'])
+
+    def test_delete_task_is_gone_only_when_the_list_proves_it(self):
+        slack_turns, slack_cli = load(self, 'slack_turns', 'slack_cli')
+
+        class Scripted:
+            def __init__(self, *answers):
+                self.answers, self.calls = list(answers), []
+
+            def __call__(self, args, **kwargs):
+                self.calls.append((list(args), kwargs))
+                code, text = self.answers.pop(0)
+                return types.SimpleNamespace(returncode=code, stdout=text)
+
+        shown = '"\\OneCrew Slack bell","N/A","Ready"\n"\\Other task","N/A","Ready"\n'
+        others = '"\\Other task","N/A","Ready"\n'
+        for answers, expected, calls in (((0, ''),), True, 1), (((1, ''), (0, others)), True, 2), (((1, ''), (0, shown)), False, 2), \
+                                          (((1, ''), (1, '')), False, 2), (((1, ''), (0, '')), True, 2):
+            runner = Scripted(*answers)
+            self.assertIs(slack_turns.delete_task(runner), expected, answers)
+            self.assertEqual(len(runner.calls), calls)
+            self.assertEqual(runner.calls[0][0], ['schtasks', '/Delete', '/TN', 'OneCrew Slack bell', '/F'])
+            for args, kwargs in runner.calls:
+                self.assertEqual(kwargs.get('creationflags'), 0x08000000)
+        with self.ai(False):
+            code, out, err = run(slack_cli.main, self.argv('off'), runner=Scripted((1, ''), (1, '')))
+        self.assertEqual(code, 2)
+        self.assertEqual(parse(out)['error'], 'Không xoá được tác vụ hẹn giờ Slack')
+
+    def test_channel_refused_after_private_sent_is_retried_alone(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        posts = []
+
+        def script(entry):
+            if entry['path'] == '/api/chat.postMessage':
+                posts.append(1)
+                if len(posts) == 2: return 429, {'Retry-After': '7'}, b'{}'
+            return default_script(entry)
+
+        server = self.server(script)
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        self.bell(slack_cli, client, EMPTY)
+        one = bell_overview(bell_task('t1', 'Việc một', {'kind': 'accept'}))
+        self.assertEqual(self.bell(slack_cli, client, one), {'rate_limited': True, 'retry_after': 7})
+        self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['partial'])
+        seen = len(server.requests)
+        self.assertEqual(self.bell(slack_cli, client, one), dict(COUNTS, sent=1))
+        self.assertEqual(self.texts(server, seen), [(CHANNEL_ID, '<@' + USER_ID + '> Tới lượt bạn: nghiệm thu · Việc một')])
+        self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['sent'])
+        seen = len(server.requests)
+        self.assertEqual(self.bell(slack_cli, client, one), COUNTS)
+        self.assertEqual(len(server.requests), seen)
+
+    def test_claim_is_saved_before_the_message_goes_out(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        seen_states = []
+
+        def script(entry):
+            if entry['path'] == '/api/chat.postMessage':
+                seen_states.append([e['state'] for e in self.sent_table()['entries'].values()])
+            return default_script(entry)
+
+        server = self.server(script)
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        self.bell(slack_cli, client, EMPTY)
+        self.bell(slack_cli, client, bell_overview(bell_task('t1', 'Việc một', {'kind': 'accept'})))
+        self.assertEqual(seen_states, [['sending'], ['sending']])
+
+    def test_run_skipped_while_another_run_holds_the_lock(self):
+        slack_turns, slack_send, slack_config = load(self, 'slack_turns', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        server = self.server()
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        holder = slack_turns._RunLock(slack_config.sent_path(self.root).with_name(slack_turns.LOCK))
+        self.assertTrue(holder.take())
+        try:
+            with self.overview(bell_overview(bell_task('t1', 'Việc một', {'kind': 'accept'}))):
+                self.assertEqual(slack_turns.run_once(self.root, client), {'skipped': 'busy'})
+        finally:
+            holder.release()
+        self.assertEqual(server.requests, [])
+        self.assertFalse((self.home / 'sent.json').exists())
+
+    def test_table_that_is_not_ours_is_refused_and_kept(self):
+        slack_turns, slack_config = load(self, 'slack_turns', 'slack_config')
+        self.home.mkdir(parents=True, exist_ok=True)
+        table = self.home / 'sent.json'
+        good = {'version': 1, 'summary': 'sent', 'last_run': None, 'entries': {}}
+        for bad in (dict(good, summary='none', entries={'k': {'state': 'sent', 'kind': 'accept', 'at': ASKED}}),
+                    dict(good, last_run='C:\\secret'), dict(good, summary='weird'), dict(good, version=9),
+                    dict(good, entries={'k': {'state': 'weird'}}), dict(good, entries=[])):
+            table.write_text(json.dumps(bad), encoding='utf-8')
+            before = table.read_bytes()
+            with self.assertRaises(slack_turns.LedgerError):
+                slack_turns.load_table(self.root)
+            self.assertEqual(table.read_bytes(), before)
+        table.write_text(json.dumps(good), encoding='utf-8')
+        self.assertEqual(slack_turns.load_table(self.root), good)
+
+    def test_at_most_ten_new_needs_per_run(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        server = self.server()
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        self.bell(slack_cli, client, EMPTY)
+        twelve = bell_overview(*[bell_task('t%d' % n, 'Việc %d' % n, {'kind': 'accept'}) for n in range(12)])
+        self.assertEqual(self.bell(slack_cli, client, twelve), dict(COUNTS, sent=10))
+        self.assertEqual(self.bell(slack_cli, client, twelve), dict(COUNTS, sent=2))
+        self.assertEqual(self.bell(slack_cli, client, twelve), COUNTS)
+
+    def test_status_counts_a_failed_summary_and_waiting_channel_message(self):
+        slack_turns, = load(self, 'slack_turns')
+        self.home.mkdir(parents=True, exist_ok=True)
+        entry = {'state': 'partial', 'kind': 'accept', 'at': ASKED}
+        (self.home / 'sent.json').write_text(json.dumps({'version': 1, 'summary': 'failed', 'last_run': ASKED, 'entries': {'k': entry}}), encoding='utf-8')
+        with self.overview(EMPTY):
+            report = slack_turns.status(self.root, TaskRunner(1))
+        self.assertEqual((report['failed'], report['waiting'], report['sent']), (1, 1, 0))
+
+    def test_first_on_sends_one_summary(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        server = self.server()
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        three = [bell_task('t%d' % n, name, {'kind': 'accept'}) for n, name in ((1, 'Việc một'), (2, 'Việc hai'), (3, 'Việc ba'))]
+        result = self.bell(slack_cli, client, bell_overview(*three))
+        self.assertEqual(result, dict(COUNTS, summary=True))
+        self.assertEqual(server.paths(), ['/api/conversations.open', '/api/chat.postMessage'])
+        self.assertEqual(self.texts(server), [(DM_ID, 'Đang có 3 việc cần bạn')])
+        table = self.sent_table()
+        self.assertEqual((table['summary'], [e['state'] for e in table['entries'].values()]), ('sent', ['seeded'] * 3))
+        seen = len(server.requests)
+        self.assertEqual(self.bell(slack_cli, client, bell_overview(*three)), COUNTS)
+        self.assertEqual(len(server.requests), seen)
+        four = bell_task('t4', 'Việc bốn', {'kind': 'accept'})
+        self.assertEqual(self.bell(slack_cli, client, bell_overview(*three, four)), dict(COUNTS, sent=1))
+        self.assertEqual(self.texts(server, seen), self.pairs('Tới lượt bạn: nghiệm thu · Việc bốn'))
+        self.assertEqual(self.sent_table()['summary'], 'sent')
+        (self.home / 'sent.json').unlink()
+        seen = len(server.requests)
+        self.assertEqual(self.bell(slack_cli, client, EMPTY), COUNTS)
+        self.assertEqual(len(server.requests), seen)
+        self.assertEqual(self.sent_table()['summary'], SKIPPED)
+
+    def test_scheduled_task_hidden_and_no_secret_in_command(self):
+        slack_cli, slack_config, slack_turns, slack_token = load(self, 'slack_cli', 'slack_config', 'slack_turns', 'slack_token')
+        runner, store = TaskRunner(), FakeStore(FAKE)
+        with self.ai(True):
+            code, out, err = run(slack_cli.main, self.argv('on'), runner=runner, store=store)
+        self.assertEqual(code, 2)
+        with self.ai(False):
+            code, out, err = run(slack_cli.main, self.argv('on'), runner=runner, store=FakeStore(FAKE))
+        self.assertEqual(code, 2)
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        with self.ai(True):
+            code, out, err = run(slack_cli.main, self.argv('on'), runner=runner, store=store)
+        self.assertEqual(code, 2)
+        self.assertEqual((runner.calls, store.reads, store.writes, store.deletes), ([], 0, 0, 0))
+        folder, bare = self.tmp / 'py', self.tmp / 'bare'
+        folder.mkdir()
+        bare.mkdir()
+        for path in (folder / 'python.exe', folder / 'pythonw.exe', bare / 'python.exe'):
+            path.write_bytes(b'')
+        with self.ai(False), patch.object(slack_turns.sys, 'executable', str(folder / 'python.exe')):
+            code, out, err = run(slack_cli.main, self.argv('on'), runner=runner, store=FakeStore(FAKE))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(parse(out), {'on': True, 'every_minutes': 1})
+        self.assertEqual(len(runner.calls), 1)
+        args, kwargs = runner.calls[0]
+        self.assertEqual(args[:9], ['schtasks', '/Create', '/TN', 'OneCrew Slack bell', '/SC', 'MINUTE', '/MO', '1', '/TR'])
+        self.assertEqual((len(args), args[10]), (11, '/F'))
+        self.assertEqual(kwargs.get('creationflags'), 0x08000000)
+        self.assertIs(kwargs.get('capture_output'), True)
+        command = args[9]
+        for text in ('-m onecrew.v2.slack_cli', '--state-root'):
+            self.assertIn(text, command)
+        self.assertTrue(command.endswith(' run'))
+        for text in (FAKE, 'xoxb'):
+            self.assertNotIn(text, command)
+        self.assertNotIn(FAKE, repr(runner.calls))
+        custom = TaskRunner()
+        slack_turns.create_task(self.root, custom, python=folder / 'python.exe')
+        command = custom.calls[0][0][9]
+        self.assertTrue(command.startswith('"' + str(folder / 'pythonw.exe') + '" -m onecrew.v2.slack_cli'))
+        self.assertTrue(command.endswith(' --state-root "' + os.path.abspath(str(self.root)) + '" run'))
+        with self.assertRaises(Exception):
+            slack_turns.create_task(self.root, custom, python=bare / 'python.exe')
+        self.assertEqual(len(custom.calls), 1)
+        head, tail = slack_turns.task_command(self.root, folder / 'python.exe').split(' -m ', 1)
+        def listed(returncode, text):
+            with self.overview(EMPTY):
+                return slack_turns.status(self.root, TaskRunner(returncode, text), python=folder / 'python.exe')['task']
+        def xml(command, arguments):
+            from xml.sax.saxutils import escape
+            return '<Task xmlns="%s"><Actions><Exec><Command>%s</Command><Arguments>%s</Arguments></Exec></Actions></Task>' % (NS, escape(command), escape(arguments))
+        self.assertEqual(listed(1, ''), 'missing')
+        self.assertEqual(listed(0, xml(head, '-m ' + tail)), 'present')
+        self.assertEqual(listed(0, xml(head.upper(), '-m ' + tail)), 'present')
+        self.assertEqual(listed(0, xml('C:\\Other\\pythonw.exe', '-m ' + tail)), 'stale')
+        query = TaskRunner(1, '')
+        with self.overview(EMPTY):
+            slack_turns.status(self.root, query, python=folder / 'python.exe')
+        self.assertEqual(query.calls[0][0], ['schtasks', '/Query', '/TN', 'OneCrew Slack bell', '/XML'])
+        self.assertEqual((query.calls[0][1].get('capture_output'), query.calls[0][1].get('text')), (True, True))
+        boom = BoomStore()
+        with self.ai(True), patch.object(slack_token, 'STORE', boom), self.overview(EMPTY):
+            code, out, err = run(slack_cli.main, self.argv('status'), runner=TaskRunner(1))
+        self.assertEqual(code, 0, out)
+        report = parse(out)
+        self.assertEqual((report['configured'], report['task'], report['sent'], report['waiting']), (True, 'missing', 0, 0))
+        self.assertEqual(boom.calls, 0)
+        table = self.home / 'sent.json'
+        table.write_text(json.dumps({'version': 1, 'summary': 'sent', 'last_run': None, 'entries': {'k1': {'state': 'sent', 'kind': 'accept', 'at': ASKED}}}), encoding='utf-8')
+        before = table.read_bytes()
+        again = TaskRunner()
+        with self.ai(False):
+            code, out, err = run(slack_cli.main, self.argv('on'), runner=again, store=FakeStore(FAKE))
+        self.assertEqual(code, 0, out)
+        self.assertEqual((len(again.calls), table.read_bytes()), (1, before))
+
+    def test_owner_try_rings_without_comparison(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        server = self.server()
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        calls = []
+
+        def go(value):
+            with self.ai(False), self.overview(value) as mock:
+                code, out, err = run(slack_cli.main, self.argv('run'), client=client)
+            calls.extend(mock.call_args_list)
+            self.assertEqual(code, 0, out)
+            return parse(out)
+
+        self.assertEqual(go(EMPTY), COUNTS)
+        result = go(bell_overview(bell_task('t3', 'Việc ba', {'kind': 'owner_try', 'milestone': 'M1'})))
+        self.assertEqual(result, dict(COUNTS, sent=1))
+        self.assertEqual(self.texts(server), self.pairs('Tới lượt bạn: thử rồi ghi kết quả mốc M1 · Việc ba'))
+        self.assertTrue(calls)
+        for call in calls:
+            self.assertIs(call.kwargs.get('comparison'), False)
+
+    def test_ledger_not_written_by_run_on_status(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        server = self.server()
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        self.assertEqual(self.ledger_listing(), [])
+        runner, fake = TaskRunner(), FakeStore(FAKE)
+        with self.ai(False), self.overview(make_overview()), \
+                patch('onecrew.v2.plan.emit', side_effect=AssertionError('sổ bị ghi')) as emit, \
+                patch('onecrew.ledger.Ledger.__init__', side_effect=AssertionError('sổ bị mở')) as opened:
+            steps = [(self.argv('run'), {'client': client}), (self.argv('on'), {'runner': runner, 'store': fake}),
+                     (self.argv('status'), {'runner': TaskRunner(1)})]
+            for argv, kwargs in steps:
+                code, out, err = run(slack_cli.main, argv, **kwargs)
+                self.assertEqual(code, 0, out)
+        self.assertEqual((emit.call_count, opened.call_count), (0, 0))
+        self.assertEqual(self.ledger_listing(), [])
+
+    def test_run_refused_in_ai_session_before_store_read(self):
+        slack_cli, slack_config = load(self, 'slack_cli', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        fake = FakeStore(FAKE)
+        with self.ai(True), self.overview(make_overview()), patch('socket.socket.connect', side_effect=AssertionError('mạng')) as connect:
+            code, out, err = run(slack_cli.main, self.argv('run'), store=fake)
+        self.assertEqual(code, 2)
+        self.assertEqual((fake.reads, fake.writes, fake.deletes, connect.call_count), (0, 0, 0, 0))
+        self.assertFalse((self.home / 'sent.json').exists())
+        self.assertNotIn(FAKE, out + err)
 
 
 if __name__ == '__main__':

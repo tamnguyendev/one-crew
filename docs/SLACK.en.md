@@ -1,0 +1,62 @@
+# Slack bell: a phone alert when something waits for you
+
+## 1. What the bell does
+
+When a task starts waiting for you, your phone gets ONE private message from the OneCrew app and the channel gets ONE new message that mentions you. There are five kinds:
+
+- approve revision n
+- answer a question
+- try it and record the result of a milestone
+- accept the work
+- a stopped task needs your look
+
+Each message is exactly one sentence (the text is in Vietnamese), for example:
+
+`Tới lượt bạn: duyệt bản 2 · Trang theo dõi theo mẫu E3 · chờ từ 14:05`
+
+A message has no buttons, no path and no link. It has no free text either, except the task name, which passes an allowlist first. Slack sends nothing back to OneCrew.
+
+## 2. Create a test workspace and the app
+
+1. Go to https://api.slack.com/apps, choose Create New App, From scratch. Name it OneCrew and pick the test workspace (create a new free one if you have none).
+2. Open OAuth & Permissions, section Bot Token Scopes, and add EXACTLY two scopes: `chat:write` and `im:write`.
+3. Choose Install to Workspace and allow it.
+4. Invite the app to the channel: type `/invite @OneCrew` in the channel.
+5. Get the channel id (C...): open the channel details; the id is at the bottom.
+6. Get your own user id (U...): open your profile and choose Copy member ID.
+
+## 3. Paste the token
+
+Run `onecrew slack token` only, in your own terminal. It reads the value hidden and stores it in Windows Credential Manager. Do NOT paste the token into a chat, a file or a command. The bot's token is under OAuth & Permissions, Bot User OAuth Token.
+
+## 4. Commands, in order
+
+1. `onecrew slack token`
+2. `onecrew slack setup --channel C... --user U...`: sends one private test message and one test message in the channel.
+3. `onecrew slack preview`: prints the exact text that will be sent, no network.
+4. `onecrew slack on`: creates a Windows scheduled task that runs every minute, hidden, through pythonw.
+5. `onecrew slack status`: shows whether it is configured, the task state (missing, present, stale), the last run, and the counts of sent, unknown, failed and waiting.
+6. `onecrew slack off`: turns the task off and keeps the token. An AI session can run it too.
+7. `onecrew slack forget`: revokes the token with Slack, then deletes the token, the task and the sent table.
+
+The commands token, setup, on and forget are the owner's: an AI session is refused. preview, status and off are open to everyone.
+
+## 5. Rules
+
+- Each turn is sent at most once. Rarely, a bell can be lost; status counts it as unknown.
+- The first time it is turned on, it sends ONE private message only (not in the channel): Đang có n việc cần bạn (n things need you). Old things are not sent one by one.
+- The delay is about one minute, and one run sends at most 10 new turns; the rest go out in the next runs.
+- If Slack refuses the channel message with a rate limit after the private one went out, the next run sends the channel message alone.
+- Slack's free plan keeps messages for 90 days.
+- After a runtime upgrade, run `onecrew slack on` again (status shows stale when the task differs).
+
+## 6. Limits
+
+- Any program running under your Windows account, an AI session that tries to get around the refusal included, can still read the token in Credential Manager.
+- An AI session can read the configuration and the sent table (they hold no token).
+- The command of the scheduled task holds the absolute path of the ledger folder (it is what `onecrew slack run` reads). Anyone who can list tasks on this computer can see that path. It holds no token.
+- A task name reaches Slack through the filter, but it is still text from the contract name.
+
+## 7. Where files are kept
+
+The configuration is in `%LOCALAPPDATA%/OneCrew/slack/<hash of the ledger>`, and the sent table is in the same folder. Nothing is written to the ledger.
