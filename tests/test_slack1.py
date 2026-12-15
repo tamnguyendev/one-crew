@@ -1011,6 +1011,36 @@ class SlackPartTwoTests(Base):
         self.assertEqual(self.bell(slack_cli, client, one), COUNTS)
         self.assertEqual(len(server.requests), seen)
 
+    def test_need_gone_between_claim_and_channel_retry_sends_nothing(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        posts = []
+
+        def script(entry):
+            if entry['path'] == '/api/chat.postMessage':
+                posts.append(1)
+                if len(posts) == 2: return 429, {'Retry-After': '7'}, b'{}'
+            return default_script(entry)
+
+        server = self.server(script)
+        client = slack_send.SlackClient(FAKE, base_url=server.url)
+        self.bell(slack_cli, client, EMPTY)
+        one = bell_overview(bell_task('t1', 'Việc một', {'kind': 'accept'}))
+        self.assertEqual(self.bell(slack_cli, client, one), {'rate_limited': True, 'retry_after': 7})
+        self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['partial'])
+        seen, asked = len(server.requests), []
+
+        def vanishing(*args, **kwargs):
+            asked.append(1)
+            return one if len(asked) == 1 else EMPTY            # the first look finds the need, the look after the claim does not
+
+        with self.ai(False), patch('onecrew.v2.tracking.overview', side_effect=vanishing):
+            code, out, err = run(slack_cli.main, self.argv('run'), client=client)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(parse(out), dict(COUNTS, channel_dropped=1))
+        self.assertEqual(len(server.requests), seen)
+        self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['sent'])
+
     def test_claim_is_saved_before_the_message_goes_out(self):
         slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
         slack_config.save(self.root, CHANNEL_ID, USER_ID)

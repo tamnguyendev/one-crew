@@ -266,10 +266,17 @@ def _finish_partial(state_root, sender, config, entries, table, stamp, result):
         current = {message['key']: message for message in messages(state_root, config)}.get(key)
         if current is None:
             entries[key] = _entry('sent', entry.get('kind'), stamp)       # the private message is out and the need is gone: nothing more to say
+            result['channel_dropped'] = result.get('channel_dropped', 0) + 1
             save_table(state_root, table)
             continue
         entries[key] = _entry('sending', entry.get('kind'), stamp)
         save_table(state_root, table)                                       # claimed before Slack is called
+        current = {message['key']: message for message in messages(state_root, config)}.get(key)       # read again right before the channel message
+        if current is None:
+            entries[key] = _entry('sent', entry.get('kind'), stamp)
+            result['channel_dropped'] = result.get('channel_dropped', 0) + 1
+            save_table(state_root, table)
+            continue
         state, code, wait = sender.send_channel(current['channel'])
         _deliver(entries, key, entry.get('kind'), stamp, state, code, result)
         save_table(state_root, table)
