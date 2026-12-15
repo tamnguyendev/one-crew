@@ -38,7 +38,7 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 
 1. You and Claude agree a plan: the files it may change and how the result is checked.
 2. You approve the plan. Claude cannot approve for you.
-3. Claude works. While the plan is enforced, edits outside it are blocked.
+3. Claude works. With the OneCrew hook and an enforced plan, edits outside it are blocked.
 4. OneCrew runs the checks. If one fails, Claude can repair the work and check again.
 5. You look at the result and accept it or not.
 

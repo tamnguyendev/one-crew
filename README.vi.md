@@ -19,7 +19,7 @@ Bạn chỉ nghiệm thu kết quả khi các lần kiểm đã đạt.
 ![Claude Code xin sửa một tệp không có trong plan, và OneCrew từ chối bằng thông báo nêu rõ quy tắc](docs/images/benefit-blocked.png)
 
 Chữ trong ảnh là kết quả thật từ dự án mẫu bịa ra.
-Lần kiểm chạy trên một plan dựng tay trong bộ nhớ, không đi qua đủ chuỗi duyệt.
+Chạy trên plan dựng tay trong bộ nhớ, không qua đủ chuỗi duyệt.
 
 <!-- muc: gets -->
 ## Bạn được gì
@@ -38,7 +38,7 @@ Lần kiểm chạy trên một plan dựng tay trong bộ nhớ, không đi qua
 
 1. Bạn và Claude chốt một plan: được sửa tệp nào và kết quả được kiểm ra sao.
 2. Bạn duyệt plan. Claude không thể duyệt thay bạn.
-3. Claude làm việc. Khi plan đang enforce, lần sửa ngoài plan bị chặn.
+3. Claude làm việc. Có hook OneCrew và plan đang enforce thì lần sửa ngoài plan bị chặn.
 4. OneCrew chạy các lần kiểm. Nếu một lần trượt, Claude có thể sửa rồi kiểm lại.
 5. Bạn xem kết quả rồi nghiệm thu hoặc không.
 
@@ -47,7 +47,7 @@ Lần kiểm chạy trên một plan dựng tay trong bộ nhớ, không đi qua
 
 - Dùng khi bạn muốn xem lại việc Claude Code làm trước khi dựa vào nó.
 - Dùng khi bạn muốn các lần kiểm đạt rồi mới nghiệm thu.
-- Bỏ qua với một câu hỏi lẻ.
+- Bỏ qua với câu hỏi lẻ.
 - Bỏ qua nếu bạn không dùng Claude Code.
 
 <!-- muc: install -->
