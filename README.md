@@ -30,6 +30,7 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 - **Scope changes are visible.** A few small changes, such as rewording a review question or adding a risk note, are only recorded. Any other change needs your approval again, and every earlier version of the plan is kept. Limit: it tracks the plan, not your chat.
 - **One page for "what needs me?".** A local read-only page lists what waits for you, what was checked and what changed. Limit: it shows only what OneCrew recorded, not every chat, and a missing number means unknown, not zero.
 - **Pick up where you left off.** When you ask with `continue`, a new session gets the request, decisions, open questions and missing evidence. Limit: it does not reconnect an old chat by itself.
+- **Work by role.** A plan can name roles. A Claude Code lead can give a role's work to sub-agents, and your switch can block acceptance when records show edits but no hand-off to a role. Limit: needs session recording at install; records do not prove who did the work; the switch is off by default.
 
 ![The local page showing two tasks that need you, with the sub-agents of a lead session listed below them](docs/images/jobs-tab.png)
 
@@ -72,6 +73,12 @@ The [getting-started guide](docs/GETTING-STARTED.en.md) explains what changes on
 Make a throwaway Git project. Claude writes one greeting file, OneCrew checks it, and you accept it.
 The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en.md).
 
+<!-- muc: also -->
+## Also included
+
+- **Project notes that stay with the code.** The `init` command creates a `docs/wiki` folder in your repository for notes about the project; it starts empty. Limit: it only writes files in your repository, and nothing fills it for you.
+- **Several tasks at once.** A plan can split the work and run unattended sessions in parallel, each in its own worktree. Your project is updated only if all parts and the combined check pass and it is clean and unchanged. Limit: it needs setup first, and each session decides its own edits.
+
 <a id="current-limitations"></a>
 <a id="release-and-integration-status"></a>
 <!-- muc: limits -->
@@ -79,8 +86,9 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 
 - Beta: `2.5.0.dev42` can still change.
 - Works with Claude Code only, and on Windows only.
-- Not a security boundary. It is not a security sandbox, so do not use it to contain code you do not trust.
+- Not a security boundary: the hook covers the operations it understands in connected Claude Code sessions, and a session that deliberately works around it can escape.
 - A check is only as good as the check you agreed on.
+- Lead sessions in Docker are experimental: an unfinished run can still write to your project, the OneCrew hook does not run inside the container, and Docker is not a security sandbox.
 - Read the [full list of limitations](docs/OVERVIEW.en.md#current-limitations).
 
 <!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line; its notes go to docs/CHANGELOG.en.md, not here. -->
