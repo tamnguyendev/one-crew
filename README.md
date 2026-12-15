@@ -7,7 +7,7 @@
 
 OneCrew is a local tool for people who hand work to AI assistants such as Claude Code.
 You agree on the scope first, the work is checked, and you decide whether to accept it.
-It is a beta, `2.5.0.dev41`, tested on Windows.
+It is a beta, `2.5.0.dev42`, tested on Windows.
 
 <!-- muc: demo -->
 ## See it in action
@@ -20,7 +20,7 @@ It is a beta, `2.5.0.dev41`, tested on Windows.
 You need Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ and a logged-in Claude Code CLI.
 
 Download `upgrade-onecrew.ps1` and `hello-onecrew.template.json` from the
-[dev41 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev41).
+[dev42 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev42).
 In your own PowerShell terminal, not inside an AI session, try it first, then apply:
 
 ```powershell
@@ -49,13 +49,12 @@ A small task: have Claude create one greeting file. First run sections 1 and 2 o
 
 <!-- Release rule: each release REPLACES the "What's new" section below; never add a second one. Older releases live in docs/CHANGELOG.en.md. -->
 <!-- muc: new -->
-## What's new in 2.5.0.dev41
+## What's new in 2.5.0.dev42
 
-- **Sandbox key stored once:** kept in Windows Credential Manager; manage it with `sandbox key show|new|forget`.
-- **Approval from chat:** an AI session may run one `onecrew owner approve` command with your words, after you click Allow.
-- **What a sandbox run said:** shown as a conversation on the plan page, with known secret forms masked.
-- **Known limits:** approval from chat is not a security boundary, and programs under your Windows account can read the stored key.
-  Projects initialised earlier must run `onecrew init` again to get the Allow box.
+- **Roles run by Codex or Kiro:** `onecrew engine-role run` gives one role of an approved plan to Codex or Kiro; a patch is checked and kept, never applied.
+- **Lead and helper roles:** plans with edits but no helper role get a warning; a switch, off by default, turns it into a refusal.
+- **Shorter README:** the longer text is now on the overview page, with new pictures from invented data.
+- **Known limits:** engine reports are advice, not verdicts. The delegation check only stops forgetting: its records are not authenticated.
 
 Details are in the [changelog](docs/CHANGELOG.en.md).
 

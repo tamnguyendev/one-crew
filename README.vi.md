@@ -7,7 +7,7 @@
 
 OneCrew là công cụ chạy trên máy bạn, dành cho người giao việc cho trợ lý AI như Claude Code.
 Hai bên chốt phạm vi trước, kết quả được kiểm, rồi bạn quyết định có nhận hay không.
-Đây là bản beta `2.5.0.dev41`, đã thử trên Windows.
+Đây là bản beta `2.5.0.dev42`, đã thử trên Windows.
 
 <!-- muc: demo -->
 ## Xem sản phẩm hoạt động
@@ -20,7 +20,7 @@ Hai bên chốt phạm vi trước, kết quả được kiểm, rồi bạn quy
 Cần Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ và Claude Code CLI đã đăng nhập.
 
 Tải `upgrade-onecrew.ps1` và `hello-onecrew.template.json` từ
-[bản phát hành dev41](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev41).
+[bản phát hành dev42](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev42).
 Chạy trong terminal PowerShell của chính bạn, không chạy trong phiên AI. Chạy thử trước, rồi mới áp dụng:
 
 ```powershell
@@ -49,13 +49,12 @@ Việc nhỏ: nhờ Claude tạo một tệp lời chào. Trước hết chạy 
 
 <!-- Release rule: each release REPLACES the "What's new" section below; never add a second one. Older releases live in docs/CHANGELOG.en.md. -->
 <!-- muc: new -->
-## Mới ở dev41
+## Mới ở dev42
 
-- **Lưu khóa sandbox một lần:** khóa nằm trong Windows Credential Manager; quản lý bằng `sandbox key show|new|forget`.
-- **Duyệt ngay trong chat:** phiên AI được chạy một lệnh `onecrew owner approve` kèm lời của bạn, sau khi bạn bấm Allow.
-- **Xem lượt sandbox đã nói gì:** trang plan hiện thành cuộc trao đổi, đã che các dạng bí mật đã biết.
-- **Giới hạn:** duyệt từ chat không phải ranh giới bảo mật; chương trình chạy dưới tài khoản Windows của bạn đọc được khóa đã lưu.
-  Dự án khởi tạo từ trước phải chạy lại `onecrew init` thì mới có hộp Allow.
+- **Giao vai cho Codex hoặc Kiro:** `onecrew engine-role run` giao một vai của plan đã duyệt cho Codex hoặc Kiro; bản vá được kiểm rồi giữ lại, không tự áp.
+- **Lead và vai:** plan có việc sửa mà chưa khai vai thì bị cảnh báo; công tắc (mặc định tắt) đổi cảnh báo thành từ chối.
+- **README ngắn hơn:** phần chữ dài chuyển sang trang tổng quan, ảnh chụp lại từ dữ liệu mẫu.
+- **Giới hạn:** báo cáo của Codex hay Kiro là lời khuyên, không phải phán quyết. Luật giao vai chỉ ngăn quên: dòng ghi không được xác thực.
 
 Chi tiết ở [changelog](docs/CHANGELOG.en.md) (tiếng Anh).
 

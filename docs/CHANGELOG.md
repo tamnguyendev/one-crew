@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## v2.5.0.dev42: roles run by Codex or Kiro, a lead-and-helper-role check, a short README
+
+- **Roles run by Codex or Kiro:**
+  - A role of the assignment block may name `codex` or `kiro` as its engine, with a model. `onecrew engine-role run <plan> --role <name> --ask "<work>"` runs that role for an approved plan.
+  - The engine is given the request, the files you name and a diff, and only reads. A role that may edit answers with a patch: OneCrew checks it against the paths the plan owns and keeps it outside the project. Nothing is applied; the lead does that.
+  - Each call is recorded on the plan: what was asked, what came back and the tokens.
+- **Lead and helper roles:**
+  - `plan lint`, `propose`, `amend` and `approve` warn when a plan that edits files names no helper role.
+  - `plan report` and `plan present` say whether the recorded work was delegated, and whether a Claude sub-agent has judged each patch from Codex or Kiro.
+  - A switch, off by default, turns the warning into a refusal: with `{"require": true}` in `plans/lead-subagent.json` in the state folder, such a plan cannot be proposed or amended, and a plan with edits but no delegation, or with an unjudged patch, cannot be accepted.
+- **Short README:**
+  - Both README pages are short. The longer text moved to new overview pages, and the pictures were taken again from invented data.
+- **Known limits:**
+  - Read-only mode binds only the commands the Codex or Kiro model asks to run; the engine still writes its own folder and can read what your account can read. Calls use your own Codex or Kiro quota.
+  - A patch that passes the checks can still be wrong, and a report from an engine is advice, not a verdict. Masking catches known secret forms only; the patch file is kept unmasked outside the project.
+  - Engine roles do not run inside a sandbox run.
+  - The delegation check asks for at least one delegation and nothing more. Its records are not authenticated, it sees nothing in a session that is not observed, and a file changed by a shell command does not count as an edit.
+  - With the switch on, a running plan that names no role needs an amendment that you approve.
+
 ## v2.5.0.dev41: sandbox key stored once, sandbox runs read to the end, approval from chat, the conversation of a sandbox run
 
 - **Sandbox key stored once:**
