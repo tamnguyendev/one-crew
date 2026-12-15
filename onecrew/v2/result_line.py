@@ -25,16 +25,16 @@ _DIGITS = frozenset(string.digits)
 _PUNCTUATION =frozenset(".,;:!?()-–—%'\"·…")
 _LONG_NUMBER = re.compile(r'\d{6,}')
 _EMAIL = re.compile(r'\S+@\S+')
-_WEB = re.compile(r'://|\bwww\.', re.I)
+_WEB = re.compile(r'://|\bwww\.|\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b', re.I)      # a scheme, 'www.', or a bare name like example.com / abc.vn (a full stop followed by a space or a digit is not one)
 
 
 def allowed(sentence):
-    """True when `sentence` is plain words of 1..140 characters: letters (Vietnamese included), digits, spaces and the usual punctuation only;
-    no '/', backslash or backtick, no run of 6 digits, no e-mail and no web address."""
+    """True when `sentence` is plain words of 1..140 characters: letters (Vietnamese included), digits, the plain space (no tab, line break or odd space) and the usual punctuation only;
+    no '/', backslash or backtick, no run of 6 digits, no e-mail and no web address (a bare name such as example.com included)."""
     if not isinstance(sentence, str): return False
     sentence = unicodedata.normalize('NFC', sentence)
     if not sentence.strip() or len(sentence) > LIMIT: return False
-    if not all(c in _LETTERS or c in _DIGITS or c.isspace() or c in _PUNCTUATION for c in sentence): return False
+    if not all(c in _LETTERS or c in _DIGITS or c == ' ' or c in _PUNCTUATION for c in sentence): return False
     if _LONG_NUMBER.search(sentence) or _EMAIL.search(sentence) or _WEB.search(sentence): return False
     if any(len(w) >= KEY_LENGTH and any(c.isdigit() for c in w) and any(c.isalpha() for c in w) for w in sentence.split()): return False   # a key-like word
     from .tracking_gop import mask          # late: it pulls the tracking modules in; the page's own mask also catches long letter-digit keys

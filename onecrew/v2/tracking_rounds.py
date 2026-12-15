@@ -224,7 +224,8 @@ def _identity(party):
 
 def _join(rows):
     """Group the rows that share a key (through any row, hidden or not) and hide the repeats (same sender, receiver and words within a minute of
-    the one kept: their keys join its group). -> (top, hidden internal count)"""
+    the one kept: their keys join its group; a hidden repeat points to the row kept in `dup`). A background launch that has its reply later in its
+    group is hidden too, but it is not a repeat: it is not counted anywhere."""
     parent = {}
 
     def top(key):
@@ -242,16 +243,14 @@ def _join(rows):
         same = (_identity(r['from']), _identity(r['to']), r['text'])
         before = kept.get(same)
         if before and r['when'] and before['when'] and 0 <= (r['when'] - before['when']).total_seconds() < DUPLICATE_SECONDS:
-            r['hidden'] = True
+            r['hidden'], r['dup'] = True, before
             if before['keys'] and r['keys']: union(before['keys'][0], r['keys'][0])
         else: kept[same] = r
     for r in rows: r['group'] = top(r['keys'][0]) if r['keys'] else None
     last_return = {r['group']: n for n, r in enumerate(rows) if r['direction'] == 'return' and r['group'] is not None}
-    later = 0
     for n, r in enumerate(rows):
         if r['direction'] == 'internal' and last_return.get(r['group'], -1) > n:      # a background launch that has its reply: the reply says it all
-            r['hidden'], later = True, later + 1
-    return later
+            r['hidden'] = True
 
 
 def _agents(members):
@@ -261,18 +260,31 @@ def _agents(members):
     return {i for i in ids if i}
 
 
-def _delegations(rows, roles):
-    """One delegation per group that holds a visible delegate row: its replies and its follow-up messages. Rows used are marked. -> list oldest first."""
-    groups = {}
+def _delegations(rows, roles_at):
+    """One delegation per visible delegate row (one call of Agent or Task, whatever keys it shares with others): the returns that carry its own
+    keys (the call id, then the agent id a row of that call showed) and the follow-up messages and replies to its agent. Rows used are marked.
+    `roles_at(row)`: the role names of the contract in force when the row was written. -> list oldest first."""
+    found = [{'delegates': [r], 'replies': [], 'followups': [], 'members': [r], 'keys': set(r['keys']), 'start': r}
+             for r in rows if r['direction'] == 'delegate' and not r['hidden']]
+    kept = {id(d['start']): d for d in found}
     for r in rows:
-        if r['group'] is not None: groups.setdefault(r['group'], []).append(r)
-    found = []
-    for members in groups.values():
-        delegates = [r for r in members if r['direction'] == 'delegate' and not r['hidden']]
-        if not delegates: continue
-        replies = [r for r in members if r['direction'] == 'return' and not r['hidden']]
-        found.append({'delegates': delegates, 'replies': replies, 'followups': [], 'agents': _agents(members), 'start': delegates[0]})
-    found.sort(key=lambda d: _order(d['start']))
+        if r['direction'] == 'delegate' and r['hidden'] is True and id(r.get('dup')) in kept: kept[id(r['dup'])]['keys'].update(r['keys'])
+    pending, progress = [r for r in rows if r['direction'] in ('return', 'internal')], True
+    while progress:                 # a row that names only the agent finds its call through a row that names both
+        progress = False
+        for r in list(pending):
+            hits = [d for d in found if d['keys'].intersection(r['keys'])]
+            if not hits: continue
+            if len(hits) == 1:
+                d = hits[0]
+                d['keys'].update(r['keys'])
+            else: d = ([x for x in hits if _order(x['start']) <= _order(r)] or hits)[-1]          # a key shared by calls: the latest call before it
+            d['members'].append(r)
+            pending.remove(r)
+            progress = True
+    for d in found:
+        d['replies'] = [r for r in d['members'] if r['direction'] == 'return' and not r['hidden']]
+        d['agents'] = _agents(d['members'])
     for r in rows:
         if r['hidden'] or r['direction'] not in ('send', 'receive'): continue
         sender, receiver = r['from'], r['to']
@@ -286,7 +298,7 @@ def _delegations(rows, roles):
     for d in found:
         s = d['start']
         d['label'] = s.get('label') or s['to'].get('name') or ''
-        d['role'] = _role_name(roles, s['to'].get('name'), s.get('label'))
+        d['role'] = _role_name(roles_at(s), s['to'].get('name'), s.get('label'))
         if d['role'] is None:
             unmatched += 1
             d['role'] = tracking_text.t('Vai {n}').format(n=unmatched)
@@ -396,12 +408,18 @@ def _build(reader, conn, row, item):
     kinds = {}
     for revision in sorted(contracts):
         kinds.update({m['id']: m['verifier']['type'] for m in contracts[revision].get('milestones') or [] if isinstance(m.get('verifier'), dict)})
-    latest = contracts.get(state['latest']) or {}
-    roles = [r['name'] for r in (latest.get('assignment') or {}).get('roles') or [] if isinstance(r, dict) and isinstance(r.get('name'), str)]
     events = _events(conn, row['id'])
+    approvals = _approvals(state, events)
+
+    def roles_at(call):
+        """The role names of the contract approved last before `call` (none when no revision was approved by then)."""
+        before = [(a, revision) for revision, a in approvals.items() if _order(a) < _order(call)]
+        if not before: return []
+        found = (contracts.get(max(before, key=lambda pair: _order(pair[0]))[1]) or {}).get('assignment') or {}
+        return [r['name'] for r in found.get('roles') or [] if isinstance(r, dict) and isinstance(r.get('name'), str)]
     rows = _rows(events)
-    hidden = _join(rows)
-    delegations = _delegations(rows, roles)
+    _join(rows)
+    delegations = _delegations(rows, roles_at)
     rounds = _make_rounds(state, events)
     for revision, entry in _plan_entries(events, kinds): _place(rounds, revision, entry['_w'])['loose'].append(entry)
     used = {id(x) for d in delegations for x in d['delegates'] + d['replies']}
@@ -411,7 +429,7 @@ def _build(reader, conn, row, item):
     for r in rows:
         if r['hidden'] is False and r['direction'] != 'internal' and r['text'].strip() and id(r) not in used:
             _place(rounds, None, r['when'])['loose'].append(_message_entry(r))
-    hidden += sum(1 for r in rows if r['hidden'] is True and r['direction'] != 'internal')
+    hidden = sum(1 for r in rows if r['hidden'] is True and r['direction'] != 'internal' and r.get('dup') is not None)
     col = column(item)
     waiting = _waiting_since(item, state, events) if col['group'] == 'need' else None
     if waiting: col = dict(col, since=waiting, subtitle=_subtitle('waiting_owner', waiting))

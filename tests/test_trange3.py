@@ -49,9 +49,9 @@ from tests.v2_fixture import AUTHOR, BAD, DECISION, OK, milestone, plan_json, so
 LEAD = {'role': 'lead'}
 ROLE = {'name': 'front-end', 'description': 'Sửa tệp', 'tools': ['Read', 'Edit'], 'model': 'claude-sonnet-5-5', 'prompt': 'Bạn sửa tệp.'}
 ROUNDS_MODULE, LINE_MODULE = 'onecrew.v2.tracking_rounds', 'onecrew.v2.result_line'
-# C01: sha256 of the RAW bytes of the old answers (overview, task head, task) of the sample ledger, built in a fixed folder under TEMP with a stopped
-# clock and counted ids, measured on the 2.5.0.dev42 tree (commit e955b39) with this interpreter on this machine
-OLD_ANSWERS = '4e94fe02d26e044da8f0c12f07786aff1604e5622e88500fef33b43517b4eefa'
+# C01: sha256 of the RAW bytes of the HTTP bodies a real server sends for the old answers (overview, task head, task) of the sample ledger, built in a
+# fixed folder under TEMP with a stopped clock and counted ids, measured on the 2.5.0.dev42 tree (commit e955b39) with this interpreter on this machine
+OLD_ANSWERS = 'ca02a1869f19c7f11738bc0817386a4b56e704d995a7a88de583a2f9c78d2f6a'
 C01_FOLDER = 'onecrew-trange3-c01'
 C01_INSTANT = (2026, 12, 1, 8, 0, 0)
 
@@ -811,23 +811,255 @@ class TestTrange3(unittest.TestCase):
         return re.sub(r'\b[0-9a-f]{64}\b', receipt, text)
 
     def test_old_answers_byte_identical(self):
-        """The old answers byte for byte. Only the strings that follow from the folder the sample is built in (its path, the project id that is a
-        hash of it, and the key of a receipt whose bytes name it, taken over the receipt as anchored) and from the interpreter's path are replaced before the hash, so the case passes whatever TEMP is; everything else is
-        compared as it is, byte for byte."""
+        """The old answers as a real server (tracking_web.make_server) sends them: the RAW bytes of the HTTP body of /api/overview, /api/task?plan=P1&part=head,
+        P1, P3, P4&part=head and P5, hashed with the path of each; the JSON is never parsed and written again. The clock, the uuids, the git dates and HOME
+        are pinned by stopped_world. Only these byte-level replacements are made before the hash, so the case passes whatever TEMP is:
+        (1) the strings that follow from the folder the sample is built in: its path in every form (backslashes, doubled backslashes, slashes, any case),
+        the project id (a hash of that folder), the receipt keys (a hash of bytes that name the folder, taken over the receipt as anchored) and the
+        question revisions (a hash of the task revision that holds the project path), as in anchored(); (2) the interpreter's path; (3) the closing
+        "server" member that the server appends to /api/overview and /api/task (process id, instance, start time, read time, request count): that one
+        run of bytes, at the very end of the body, is cut; (4) the order of the receipt keys inside each "evidence_keys" run: the server lists them sorted
+        by their key, and a key is a hash of bytes that name the folder, so after (1) the same keys stand in the order of the folder; they are put in
+        text order (the keys are neither added nor dropped). Everything else is compared as the server sent it."""
         self.stopped_world()
         self.sample()
-        root, digest = self.ledger.state_root, hashlib.sha256()
+        digest = hashlib.sha256()
         stopped = dt.datetime(*C01_INSTANT, tzinfo=dt.timezone.utc).timestamp()
         os.utime(self.ledger.path, (stopped, stopped))          # the overview shows the ledger file's time; reading does not touch the file
-        # the model of each old answer as the server sends it (tracking_web._send), before the server adds its own process-bound 'server' key
-        answers = [('/api/overview', tracking.overview(root, comparison=True))]
-        for plan, part in (('P1', 'head'), ('P1', None), ('P3', None), ('P4', 'head'), ('P5', None)):
-            answers.append((f'/api/task?plan={plan}' + ('&part=head' if part else ''),
-                            (tracking.head if part else tracking.detail)(root, plan, comparison=True)))
-        for path, model in answers:
-            body = self.anchored(json.dumps(tracking.outward(model), ensure_ascii=False, default=str)).encode('utf-8')
+        url = self.serve()
+        paths = ['/api/overview'] + [f'/api/task?plan={plan}' + ('&part=head' if part else '')
+                                     for plan, part in (('P1', 'head'), ('P1', None), ('P3', None), ('P4', 'head'), ('P5', None))]
+        for path in paths:
+            status, data = self.raw_request(url, path)
+            self.assertEqual(status, 200, (path, data[:200]))
+            tail = re.search(rb', "server": \{[^{}]*\}\}$', data)
+            self.assertIsNotNone(tail, (path, 'the server member is not the last run of the body', data[-200:]))
+            text = self.anchored(data[:tail.start()].decode('utf-8') + '}')
+            text = re.sub(r'("evidence_keys": \[)([^\]]*)(\])', lambda found: found[1] + ', '.join(sorted(found[2].split(', '))) + found[3], text)
+            body = text.encode('utf-8')
             digest.update(path.encode('utf-8') + b'\n' + body + b'\n')
-        self.assertEqual(digest.hexdigest(), OLD_ANSWERS, 'an old answer changed (the new address must not alter /api/overview or /api/task)')
+        self.assertEqual(digest.hexdigest(), OLD_ANSWERS, 'an old answer changed (the new address must not alter the bytes the server sends for /api/overview or /api/task)')
+
+    # ---- MR phần 1 (bản 3): R3 R4 ----
+    def raw_request(self, url, path, method='GET', data=None):
+        """(status, raw body bytes) of one request to the server, no proxy; an error status is returned, not raised."""
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(urllib.request.Request(url + path.lstrip('/'), data=data, method=method), timeout=30) as reply:
+                return reply.status, reply.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read()
+
+    def test_result_line_refuses_tab_and_odd_spaces(self):
+        rl = self.need(LINE_MODULE)
+        self.assertTrue(rl.allowed('Đã sửa xong trang mới.'), 'a plain space stays allowed')
+        for odd in ('\t', '\n', '\r', ' ', ' ', '　', ' ', '\x0b', '\x0c', ' '):
+            sentence = f'Đã sửa{odd}xong trang mới'
+            self.assertFalse(rl.allowed(sentence), repr(sentence))
+            if len(sentence.splitlines()) == 1: self.assertIsNone(rl.line(f'Kết quả: {sentence}'), repr(sentence))      # a line break ends the line first: only the words before it are read
+        self.assertFalse(rl.allowed('Đã sửa xong\t'), 'a tab at the end is refused too')
+
+    def test_result_line_refuses_bare_domain(self):
+        rl = self.need(LINE_MODULE)
+        for bad in ('Mở example.com xong', 'Xem abc.vn', 'Vào trang.example.com xong', 'Đã mở EXAMPLE.COM', 'Xong tại abc.vn.', 'Mở sub-1.abc.co.uk ngay'):
+            self.assertFalse(rl.allowed(bad), bad)
+            self.assertIsNone(rl.line(f'Kết quả: {bad}'), bad)
+        for good in ('Xong. Đã kiểm lại hai mốc.', 'Đã lên bản 2.5 xong', 'Đạt 3.5 điểm. Còn lại ổn.', 'Xong.', 'Đã sửa, kiểm lại rồi... Xong!'):
+            self.assertTrue(rl.allowed(good), good)
+            self.assertEqual(rl.line(f'Kết quả: {good}'), good)
+
+    def test_story_route_refuses_post(self):
+        """/api/story takes GET only: POST, PUT and DELETE (each with a body) get 405 and a JSON error, and the ledger is the same afterwards.
+        (The behaviour was already right on the old tree: this case is green there too.)"""
+        self.propose('P1', self.raw(title='ABC1: trang mới theo mẫu: phần khác'))
+        self.owner_ok('P1', 1)
+        url = self.serve()
+        self.assertEqual(self.raw_request(url, '/api/story?plan=P1')[0], 200)
+
+        def ledger_state():
+            with self.ledger.transaction() as conn:
+                counts = tuple(conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] for table in ('events', 'requests', 'tasks'))
+            return counts, self.ledger.path.stat().st_size
+        before = ledger_state()
+        self.assertGreater(before[0][0], 0, 'the sample ledger has events')
+        for method in ('POST', 'PUT', 'DELETE'):
+            status, data = self.raw_request(url, '/api/story?plan=P1', method, json.dumps({'plan': 'P1', 'approve': True}).encode('utf-8'))
+            self.assertEqual(status, 405, (method, data[:200]))
+            self.assertIn('error', json.loads(data), method)
+        self.assertEqual(ledger_state(), before, 'a refused request changed the ledger')
+        self.assertEqual(self.raw_request(url, '/api/story?plan=P1')[0], 200, 'GET still answers')
+
+    # ---- MR phần 1 (bản 3): R1b R2 ----
+    def grouped_call(self, call, text, label, group='g'):
+        """A delegate row whose keys hold the id of its call and a key that other calls share."""
+        return self.exchanged('delegate', LEAD, {'role': 'subagent', 'name': label}, text, [f'claude:call:{call}', f'claude:shared:{group}'], label, 'Agent')
+
+    def delegations_of(self, story):
+        found = self.entries(story, 'delegation')
+        return {e['label']: e for e in found}, found
+
+    def test_every_unapproved_proposal_keeps_a_round(self):
+        """R1a: revision 1 approved, revision 2 proposed, revision 3 amended and approved later: revision 2 keeps its proposal round, tagged replaced;
+        and two proposals in a row that nobody approved have one round each."""
+        self.need()
+        self.propose('P1', self.raw([milestone('M1', OK, max_repairs=3)]))
+        self.owner_ok('P1', 1)
+        self.amend('P1', self.raw([milestone('M1', [sys.executable, '-c', 'print("two")'], max_repairs=3)]))
+        self.amend('P1', self.raw([milestone('M1', [sys.executable, '-c', 'print("three")'], max_repairs=3)]))
+        self.owner_ok('P1', 3)
+        rounds = self.get(self.story(), 'rounds')
+        self.assertEqual(sorted((r['kind'], r['revision']) for r in rounds), [('approved', 1), ('approved', 3), ('proposed', 2)], rounds)
+        proposal = self.round_of(self.story(), 2, 'proposed')
+        self.assertEqual(proposal['title'], 'Đề xuất bản 2')
+        self.assertIn('bản 2 đã thay', proposal['tags'])
+        self.assertIn('proposal', [e['kind'] for e in proposal['entries']])
+        # two proposals in a row, none approved after them
+        self.propose('P2', self.raw([milestone('M1', OK, max_repairs=3)]))
+        self.owner_ok('P2', 1)
+        self.amend('P2', self.raw([milestone('M1', [sys.executable, '-c', 'print("two")'], max_repairs=3)]))
+        self.amend('P2', self.raw([milestone('M1', [sys.executable, '-c', 'print("three")'], max_repairs=3)]))
+        story = self.story('P2')
+        self.assertEqual(sorted((r['kind'], r['revision']) for r in story['rounds']), [('approved', 1), ('proposed', 2), ('proposed', 3)], story['rounds'])
+        for revision in (2, 3):
+            one = self.round_of(story, revision, 'proposed')
+            self.assertEqual(one['title'], f'Đề xuất bản {revision}')
+            self.assertEqual([e['kind'] for e in one['entries']], ['proposal'], one['entries'])
+
+    def test_hidden_count_ignores_background_launches(self):
+        """R1b: a background launch that has its reply later is not shown, but it is not a repeat: 'Đã ẩn n tin trùng' counts the repeats only."""
+        self.need()
+        self.propose('P1', self.raw())
+        self.owner_ok('P1', 1)
+        self.freeze()
+        self.put('P1', self.delegate('c1', 'Làm việc nền', label='Nền'))
+        self.tick(1)
+        self.put('P1', self.exchanged('internal', {'role': 'subagent', 'id': 'a1'}, LEAD, '', ['claude:call:c1', 'claude:agent:a1'], 'Nền', 'Agent'))
+        self.tick(1)
+        self.put('P1', self.returned('c1', 'a1', 'Kết quả: Đã làm xong việc nền.', label='Nền'))
+        story = self.story()
+        self.assertEqual(len(self.entries(story, 'delegation')), 1)
+        self.assertEqual(self.get(story, 'hidden'), 0, 'a background launch is not a repeated message')
+        self.assertEqual(self.get(story, 'hidden_text'), '')
+        # a real repeat still counts, next to the launch
+        self.tick(1)
+        self.put('P1', self.note_to('S2', 'Làm xong phần đầu'))
+        self.tick(5)
+        self.put('P1', self.note_to('S2', 'Làm xong phần đầu'))
+        story = self.story()
+        self.assertEqual(self.get(story, 'hidden'), 1)
+        self.assertEqual(self.get(story, 'hidden_text'), 'Đã ẩn 1 tin trùng')
+
+    def test_calls_sharing_a_key_are_separate_delegations(self):
+        """R2a: two calls of Agent whose rows share a key (the union-find joins them) are still two hand-overs, two rows in the table, two in the round."""
+        self.need()
+        self.propose('P1', self.raw())
+        self.owner_ok('P1', 1)
+        self.put('P1', self.grouped_call('c1', 'Dựng khung trang', 'Việc một'), self.returned('c1', 'a1', 'Kết quả: Đã dựng khung.', label='Việc một'),
+                 self.grouped_call('c2', 'Viết ca thử', 'Việc hai'), self.returned('c2', 'a2', 'Kết quả: Đã viết ca thử.', label='Việc hai'))
+        story = self.story()
+        by_label, found = self.delegations_of(story)
+        self.assertEqual(sorted(by_label), ['Việc hai', 'Việc một'], [e['kind'] for e in self.entries(story)])
+        self.assertEqual(len(found), 2)
+        for label, shown in (('Việc một', 'Đã dựng khung'), ('Việc hai', 'Đã viết ca thử')):
+            one = by_label[label]
+            self.assertEqual((one['replies'], one['followups']), (1, 0), (label, one))
+            self.assertIn(shown, json.dumps(one['result'], ensure_ascii=False), 'each call keeps the reply of its own call')
+            self.assertEqual(Counter(i['kind'] for i in one['items']), Counter({'delegate': 1, 'reply': 1}), one['items'])
+        roles = [r for r in self.get(story, 'who') if r.get('kind') == 'role']
+        self.assertEqual(sorted(r['label'] for r in roles), ['Việc hai', 'Việc một'], roles)
+        self.assertEqual([r['replies'] for r in roles], [1, 1])
+        self.assertEqual(self.step(story, 'work')['note'], '2 lần giao', 'the five steps count the calls')
+
+    def test_each_call_keeps_its_own_times_and_counts(self):
+        """R2a: label, start, end, follow-ups, replies and result belong to the call; a follow-up and a reply go to the call of their agent."""
+        self.need()
+        self.propose('P1', self.raw())
+        self.owner_ok('P1', 1)
+        self.freeze()
+        self.tick(5)
+        first = self.clock
+        self.put('P1', self.grouped_call('c1', 'Soát phần một', 'Việc A'))
+        self.tick(10)
+        self.put('P1', self.returned('c1', 'a1', 'Kết quả: Đã xong phần A.', label='Việc A'))
+        self.tick(10)
+        self.put('P1', self.followup('a1', 'Soát thêm cho A'))
+        self.tick(10)
+        end_a = self.clock
+        self.put('P1', self.replied('a1', 'Kết quả: Đã thêm cho A.'))
+        self.tick(10)
+        start_b = self.clock
+        self.put('P1', self.grouped_call('c2', 'Soát phần hai', 'Việc B'))
+        self.tick(10)
+        end_b = self.clock
+        self.put('P1', self.returned('c2', 'a2', 'Kết quả: Đã xong phần B.', label='Việc B'))
+        story = self.story()
+        by_label, found = self.delegations_of(story)
+        self.assertEqual(sorted(by_label), ['Việc A', 'Việc B'], [e['kind'] for e in self.entries(story)])
+        a, b = by_label['Việc A'], by_label['Việc B']
+        self.assertEqual((a['replies'], a['followups'], b['replies'], b['followups']), (2, 1, 1, 0))
+        self.near(a['start'], first, 'start of A')
+        self.near(a['end'], end_a, 'end of A')
+        self.near(b['start'], start_b, 'start of B')
+        self.near(b['end'], end_b, 'end of B')
+        self.assertIn('Đã thêm cho A', json.dumps(a['result'], ensure_ascii=False))
+        self.assertIn('Đã xong phần B', json.dumps(b['result'], ensure_ascii=False))
+        self.assertEqual(Counter(i['kind'] for i in a['items']), Counter({'delegate': 1, 'reply': 2, 'followup': 1}), a['items'])
+        self.assertEqual(Counter(i['kind'] for i in b['items']), Counter({'delegate': 1, 'reply': 1}), b['items'])
+        rows = {r['label']: r for r in self.get(story, 'who') if r.get('kind') == 'role'}
+        self.assertEqual(sorted(rows), ['Việc A', 'Việc B'])
+        self.near(rows['Việc A']['end'], end_a, 'who: end of A')
+        self.near(rows['Việc B']['start'], start_b, 'who: start of B')
+        self.assertEqual((rows['Việc A']['followups'], rows['Việc A']['replies'], rows['Việc B']['followups'], rows['Việc B']['replies']), (1, 2, 0, 1))
+        self.assertIn('Đã thêm cho A', json.dumps(rows['Việc A']['result'], ensure_ascii=False))
+        self.assertIn('Đã xong phần B', json.dumps(rows['Việc B']['result'], ensure_ascii=False))
+
+    def test_delegation_without_any_key_is_still_a_hand_over(self):
+        """R2a: a delegate row with no key at all is one hand-over with a row of its own, not a loose message."""
+        self.need()
+        self.propose('P1', self.raw())
+        self.owner_ok('P1', 1)
+        kind, payload = self.delegate('x1', 'Làm việc không khóa', label='Không khóa')
+        payload['keys'] = []
+        self.put('P1', (kind, payload), self.delegate('c2', 'Làm việc có khóa', label='Có khóa'),
+                 self.returned('c2', 'a2', 'Kết quả: Đã làm việc có khóa.', label='Có khóa'))
+        story = self.story()
+        by_label, found = self.delegations_of(story)
+        self.assertEqual(sorted(by_label), ['Có khóa', 'Không khóa'], [e['kind'] for e in self.entries(story)])
+        bare = by_label['Không khóa']
+        self.assertEqual((bare['replies'], bare['followups'], bare['end']), (0, 0, None))
+        self.assertEqual(Counter(i['kind'] for i in bare['items']), Counter({'delegate': 1}))
+        self.assertEqual(by_label['Có khóa']['replies'], 1)
+        roles = {r['label']: r for r in self.get(story, 'who') if r.get('kind') == 'role'}
+        self.assertEqual(sorted(roles), ['Có khóa', 'Không khóa'], roles)
+        self.assertEqual((roles['Không khóa']['status'], roles['Có khóa']['status']), ('working', 'replied'))
+        loose = [self.shown_of(e.get('text'))[0] for e in self.entries(story, 'message')]
+        self.assertNotIn('Làm việc không khóa', loose)
+
+    def test_role_name_follows_the_contract_in_force_at_hand_over(self):
+        """R2b: the name of a role comes from the revision approved last BEFORE the hand-over, not from the newest revision."""
+        self.need()
+        self.freeze()
+        self.propose('P1', self.raw(roles=[dict(ROLE, name='alpha')]))
+        self.tick(5)
+        self.owner_ok('P1', 1)
+        self.tick(5)
+        self.put('P1', self.delegate('c1', 'Việc cho alpha', name='alpha'), self.returned('c1', 'a1', 'Kết quả: Đã xong việc alpha.'))
+        self.tick(5)
+        self.amend('P1', self.raw(roles=[dict(ROLE, name='beta')]))
+        self.tick(5)
+        # revision 2 is only proposed: revision 1 is still the one in force, so beta is not a role yet
+        self.put('P1', self.delegate('c2', 'Việc cho beta, sớm', name='beta'), self.returned('c2', 'a2', 'Kết quả: Đã xong việc beta sớm.'))
+        self.tick(5)
+        self.owner_ok('P1', 2)
+        self.tick(5)
+        self.put('P1', self.delegate('c3', 'Việc cho beta, muộn', name='beta'), self.returned('c3', 'a3', 'Kết quả: Đã xong việc beta muộn.'))
+        self.tick(5)
+        self.put('P1', self.delegate('c4', 'Việc cho alpha, muộn', name='alpha'), self.returned('c4', 'a4', 'Kết quả: Đã xong việc alpha muộn.'))
+        story = self.story()
+        roles = [r for r in self.get(story, 'who') if r.get('kind') == 'role']
+        self.assertEqual([r['to'] for r in roles], ['alpha', 'Vai 1', 'beta', 'Vai 2'], roles)
+        # rounds run newest first: the round entries carry the same names, whatever the order of the rounds
+        self.assertEqual(sorted(e['role'] for e in self.entries(story, 'delegation')), sorted(['alpha', 'Vai 1', 'beta', 'Vai 2']))
 
 
 if __name__ == '__main__':
