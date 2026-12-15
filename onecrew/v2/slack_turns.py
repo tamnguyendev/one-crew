@@ -20,7 +20,7 @@ NO_WINDOW = 0x08000000      # CREATE_NO_WINDOW
 NOT_RUN = 'Không chạy được schtasks để xoá tác vụ hẹn giờ Slack'
 SENT_VERSION = 1
 LOCK = 'run.lock'
-SUMMARIES = frozenset({'none', 'sending', 'sent', 'unknown', 'failed', 'skipped'})
+SUMMARIES = frozenset({'none', 'sending', 'sent', 'unknown', 'failed', 'skipped', 'dropped'})
 STATES = frozenset({'sending', 'sent', 'unknown', 'failed', 'dropped', 'seeded', 'partial'})      # partial: the private message is out, the channel one was refused by a 429 and is still to send
 CODE_IN_TEXT = re.compile(r'\(mã lỗi ([a-z_]+)\)')
 NO_CONFIG = 'Chưa cấu hình Slack: chạy slack setup trước'
@@ -168,7 +168,8 @@ class _Sender:
         '''(state, code, wait): sent, unknown and failed are final and the need is never sent again; retry means no message reached Slack (wait: seconds Slack asked for, or None);
         partial: the private message is out and a 429 refused the channel one; dropped: still() said the need is gone before anything was sent.
         channel_text None sends the private message alone (the first-run summary). still() is asked right before the private message and again right before the channel one;
-        when the need went away in between, the private message stays sent and self.channel_skipped says the channel one was not.'''
+        when the need went away in between, the private message stays sent and self.channel_skipped says the channel one was not.
+        dm_text may be a function: it is called after the private channel is open, right before the message, and returns the text or None (nothing left to say: dropped).'''
         self.channel_skipped = False
         if self.dm is None:
             try:
@@ -178,6 +179,8 @@ class _Sender:
             except slack_send.SendError:
                 return 'retry', None, None
         if still is not None and not still(): return 'dropped', None, None
+        if callable(dm_text): dm_text = dm_text()
+        if dm_text is None: return 'dropped', None, None
         try:
             slack_send.post(self.client, self.dm, dm_text)
         except slack_send.RateLimited as error:
@@ -201,7 +204,9 @@ def _first(state_root, sender, config, table, found, stamp):
     for item in found: table['entries'][item['key']] = _entry('seeded', item['kind'], stamp)
     table['summary'] = 'sending'
     save_table(state_root, table)                       # saved before Slack is called: a run that dies now never sends the summary again
-    text = slack_filter.summary(len(found))
+    def text():
+        waiting = len(needs(state_root))                # counted again after the private channel is open, right before the message
+        return slack_filter.summary(waiting) if waiting else None
     state, code, wait = sender.send(text, None)
     if state == 'retry': table['entries'], table['summary'] = before, 'none'
     else: table['summary'] = state

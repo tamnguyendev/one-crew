@@ -921,6 +921,44 @@ class SlackPartTwoTests(Base):
         self.assertEqual(go(slack_send.SlackClient(FAKE, base_url=steady.url)), dict(COUNTS, sent=1))
         self.assertEqual(self.texts(steady), self.pairs('Tới lượt bạn: nghiệm thu · Việc ba'))
 
+    def test_first_summary_is_counted_again_right_before_it_goes_out(self):
+        slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
+        slack_config.save(self.root, CHANNEL_ID, USER_ID)
+        three = bell_overview(*[bell_task('t%d' % n, 'Việc %d' % n, {'kind': 'accept'}) for n in (1, 2, 3)])
+        one = bell_overview(bell_task('t1', 'Việc 1', {'kind': 'accept'}))
+        holder = {'value': three}
+
+        def live(*args, **kwargs):
+            return holder['value']
+
+        def go(change):
+            def script(entry):
+                if entry['path'] == '/api/conversations.open': holder['value'] = change
+                return default_script(entry)
+            server = self.server(script)
+            holder['value'] = three
+            client = slack_send.SlackClient(FAKE, base_url=server.url)
+            with self.ai(False), patch('onecrew.v2.tracking.overview', side_effect=live):
+                code, out, err = run(slack_cli.main, self.argv('run'), client=client)
+            self.assertEqual(code, 0, out + err)
+            return server, parse(out)
+
+        server, result = go(EMPTY)                      # everything went away while the private channel was opening: nothing is sent
+        self.assertEqual(result, COUNTS)
+        self.assertEqual(server.paths(), ['/api/conversations.open'])
+        table = self.sent_table()
+        self.assertEqual((table['summary'], [e['state'] for e in table['entries'].values()]), ('dropped', ['seeded'] * 3))
+        seen = len(server.requests)
+        holder['value'] = three                         # a dropped summary is final: the old needs are not announced one by one later
+        with self.ai(False), patch('onecrew.v2.tracking.overview', side_effect=live):
+            code, out, err = run(slack_cli.main, self.argv('run'), client=slack_send.SlackClient(FAKE, base_url=server.url))
+        self.assertEqual(parse(out), COUNTS)
+        self.assertEqual(len(server.requests), seen)
+        (self.home / 'sent.json').unlink()
+        server, result = go(one)                        # three became one: the text says 1
+        self.assertEqual(result, dict(COUNTS, summary=True))
+        self.assertEqual(self.texts(server), [(DM_ID, 'Đang có 1 việc cần bạn')])
+
     def test_delete_task_is_gone_only_when_the_list_proves_it(self):
         slack_turns, slack_cli = load(self, 'slack_turns', 'slack_cli')
 
