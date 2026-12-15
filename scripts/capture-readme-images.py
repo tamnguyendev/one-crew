@@ -2,8 +2,8 @@
 
     python scripts/capture-readme-images.py --out docs/images --work <scratch folder>
 
-Everything shown is invented here (project "shop-app" and its tasks). The page is served by the code of this checkout, in this process, on
-127.0.0.1; a headless Edge photographs it and Pillow joins the GIF frames. <out> receives three PNG, one GIF and dom/*.html (the DOM of every
+Everything shown is invented here (project "shop-app" and its tasks), and only what an ordinary user of the hooks has: plans under contract
+and observed sessions, no `sandbox run` job. The page is served by the code of this checkout, in this process, on 127.0.0.1; a headless Edge photographs it and Pillow joins the GIF frames. <out> receives three PNG, one GIF and dom/*.html (the DOM of every
 captured page). Nothing is approved or accepted. The machine folders the page looks at and the browser profile live under --work; the sample
 project and ledger live in a temporary folder at the root of the system drive, so that no user folder shows in a page. Both are removed at
 the end; the server and the browser are stopped even when a step fails.
@@ -11,13 +11,11 @@ the end; the server and the browser are stopped even when a step fails.
 import argparse
 import base64
 import datetime as dt
-import hashlib
 import io
 import json
 import os
 import shutil
 import socket
-import sqlite3
 import struct
 import subprocess
 import sys
@@ -31,8 +29,6 @@ ROOT = Path(__file__).resolve().parents[1]
 EDGE = (r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', r'C:\Program Files\Microsoft\Edge\Application\msedge.exe')
 WIDTH = 1280
 GIF_WIDTH = 960
-LEAD = '3f2a9c10-5b7e-4d21-9a64-1c8e7b2f4a90'
-QA = '8d41e6b2-0a93-4c57-b1fe-62d9a0c7e315'
 
 
 def isolate(work):
@@ -41,6 +37,8 @@ def isolate(work):
         folder = work / 'machine' / name.lower()
         folder.mkdir(parents=True, exist_ok=True)
         os.environ[name] = str(folder)
+    # Edge refuses its debugging port when Windows finds no local app data folder under USERPROFILE.
+    (work / 'machine' / 'userprofile' / 'AppData' / 'Local').mkdir(parents=True, exist_ok=True)
     for name in ('ONECREW_LANG', 'ONECREW_DESKTOP_HOME', 'CLAUDE_PROJECT_DIR'):
         os.environ.pop(name, None)
     os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
@@ -86,14 +84,12 @@ def contract(title, goal, output, quote):
 
 
 class Sample:
-    """The invented ledger: two proposed plans (one with a question, one with an observed lead session) and two worker jobs."""
+    """The invented ledger: two proposed plans, one with a question and one with an observed lead session."""
 
     def __init__(self, work):
-        from onecrew import control_core, ledger as core
         from onecrew.ledger import Ledger
-        from onecrew.snapshots import Snapshots
         from onecrew.v2 import plan as plans
-        self.core, self.plans = core, plans
+        self.plans = plans
         self.project = work / 'shop-app'
         self.project.mkdir(parents=True)
         git(self.project, 'init', '-q')
@@ -104,7 +100,6 @@ class Sample:
         git(self.project, 'commit', '-q', '-m', 'base')
         self.state = work / 'ledger'
         self.ledger = Ledger(self.project, self.state)
-        self.store = Snapshots(self.state)
 
         plans.propose(self.ledger, 'order-export', contract(
             'Add CSV export to the orders page', 'Let the shop download its orders as a CSV file.',
@@ -118,14 +113,6 @@ class Sample:
             'Speed up product search', 'Make product search answer quickly with a large catalog.',
             'Search results in under one second', 'Product search feels slow.'), 'claude')
         self.observe('search-speed')
-
-        control_core.migrate(self.ledger)
-        self.db = sqlite3.connect(self.state / 'ledger.sqlite3', isolation_level=None)
-        try:
-            self.checkout_job()
-            self.login_job()
-        finally:
-            self.db.close()
         (self.state / 'tracking.json').write_text(json.dumps({'lang': 'en'}), encoding='utf-8')
 
     def task_of(self, name):
@@ -133,7 +120,8 @@ class Sample:
             return self.plans.anchor_events(self.ledger, conn, name)['task_id']
 
     def observe(self, name):
-        """The hook observations of one lead session with three sub-agents and a background command."""
+        """The hook observations of one lead session with three sub-agents and a background command. The plan still waits for approval, so
+        they only investigate: they read, search and measure, and edit nothing."""
         task, session = self.task_of(name), 'search-speed-session'
 
         def row(minutes, observation, **fields):
@@ -155,136 +143,16 @@ class Sample:
         tool(44, 'Read', agent_id='explorer', agent_type='Explore')
         tool(41, 'Grep', agent_id='explorer', agent_type='Explore')
         row(38, 'subagent_stop', agent_id='explorer', agent_type='Explore')
-        tool(36, 'Edit')
-        start(33, 'tester', 'general-purpose', 'Write a timing test for search')
-        tool(31, 'Write', agent_id='tester', agent_type='general-purpose')
-        tool(28, 'Bash', agent_id='tester', agent_type='general-purpose')
-        row(26, 'background_shell', tool='Bash', label='Run the search timing test')
-        row(22, 'subagent_stop', agent_id='tester', agent_type='general-purpose')
-        tool(18, 'Edit')
-        start(12, 'reviewer', 'general-purpose', 'Review the new search index')
-        tool(9, 'Read', agent_id='reviewer', agent_type='general-purpose')
+        tool(36, 'Read')
+        start(33, 'timer', 'general-purpose', 'Measure how long search takes today')
+        tool(31, 'Read', agent_id='timer', agent_type='general-purpose')
+        tool(28, 'Bash', agent_id='timer', agent_type='general-purpose')
+        row(26, 'background_shell', tool='Bash', label='Time the current search on a large catalog')
+        row(22, 'subagent_stop', agent_id='timer', agent_type='general-purpose')
+        tool(18, 'Grep')
+        start(12, 'reader', 'general-purpose', 'Read how the catalog is indexed today')
+        tool(9, 'Read', agent_id='reader', agent_type='general-purpose')
         tool(5, 'Bash')
-
-    # -- worker jobs: the same records a parallel run and its QA leave behind --
-
-    def blob(self, value):
-        return self.store.blob(self.core.canonical(value).encode())
-
-    def add_task(self, task, title, minutes):
-        payload = {'title': title, 'owned_execution': {'provider': 'claude', 'contract': {
-            'goal': title, 'authorized_by': {'source': 'request relayed by Claude'}}}}
-        self.db.execute('INSERT INTO tasks(id,project_id,project_path,request_key,revision,payload,created_at,deadline) VALUES(?,?,?,?,?,?,?,?)',
-                        (task, self.ledger.project_id, self.ledger.project_path, task, 'r', json.dumps(payload), ago(minutes), ago(-600)))
-
-    def event(self, task, kind, payload, minutes):
-        self.db.execute('INSERT INTO events(task_id,kind,payload,created_at) VALUES(?,?,?,?)', (task, kind, json.dumps(payload), ago(minutes)))
-
-    def configure(self, task, cfg, status='completed'):
-        self.db.execute('INSERT INTO executions(task_id,revision,status,configuration) VALUES(?,?,?,?)', (task, 'r', status, json.dumps(cfg)))
-
-    def attempt(self, task, key, operation, minutes, status='settled'):
-        result = '{"exit_code":0,"tree_stopped":true}' if status == 'settled' else None
-        self.db.execute('INSERT INTO attempts(id,task_id,request_key,operation,operation_hash,generation,status,charged,result,created_at,updated_at) '
-                        'VALUES(?,?,?,?,?,1,?,1,?,?,?)', (key, task, key, json.dumps(operation), self.core.content_hash(operation), status,
-                                                           result, ago(minutes), ago(minutes)))
-
-    def checkout_job(self):
-        """A job whose worker is still running."""
-        title = 'Update the checkout page layout'
-        self.add_task('job-checkout', title, 25)
-        self.configure('job-checkout', {'mode': 'artifact_lab', 'profile': {'provider': 'claude'}}, 'running')
-        self.event('job-checkout', 'entry.note', {'kind': 'decision', 'summary': 'Keep the current payment form fields.',
-                                                   'provenance': {'source': 'claude'}}, 20)
-        self.event('job-checkout', 'workflow.checkpoint', {'phase': 'running', 'verification': 'pending', 'acceptance': 'not_requested',
-                                                            'worker': {'provider': 'claude'}, 'receipts': []}, 18)
-
-    def login_job(self):
-        """A finished job: two workers, their diffs, the merge and two QA rounds."""
-        task, commit = 'job-login', hashlib.sha1(b'shop-app sample merge').hexdigest()
-        self.add_task(task, 'Fix the login error', 95)
-        units = [{'provider': 'claude', 'file': 'login.py', 'assignment': 'Handle an unknown user without crashing.',
-                  'summary': 'Return nothing for an unknown user'},
-                 {'provider': 'claude', 'file': 'test_login.py', 'assignment': 'Add a test for the unknown user case.',
-                  'summary': 'Test the unknown user case'}]
-        texts = {'login.py': (b'def login(user):\n    return user.name\n',
-                              b'def login(user):\n    if user is None:\n        return None\n    return user.name\n'),
-                 'test_login.py': (b'from login import login\n',
-                                   b'from login import login\n\ndef test_unknown_user():\n    assert login(None) is None\n')}
-        self.configure(task, {'mode': 'parallel_artifact_lab', 'units': units, 'max_parallel': 2,
-                              'profile': {'provider': 'claude'}, 'external_lead_session': LEAD})
-        before = {name: self.store.blob(old) for name, (old, _new) in texts.items()}
-        base = self.store.save({'version': 1, 'head': None, 'parent': None, 'source': 'sample',
-                                'files': {name: {'working': key, 'index': []} for name, key in before.items()}})
-        snapshot, outputs, packets, refs = base, [], [], []
-        for number, unit in enumerate(units):
-            provider, path = unit['provider'], unit['file']
-            new = texts[path][1]
-            after = self.store.blob(new)
-            snapshot = self.store.overlay(snapshot, {path: new}, [path])
-            attempt = f'attempt-{number}-{provider}'          # both workers are Claude, so the number keeps the two apart
-            operation = {'unit': f'work:{number}', 'stage': 'artifact-implementation', 'provider': provider, 'owned': [path],
-                         'model': 'sample', 'base_sha256': before[path]}
-            self.attempt(task, attempt, operation, 90 - number)
-            receipt = {'root_task': task, 'attempt': attempt, 'operation': operation, 'provider': provider, 'candidate_path': path,
-                       'candidate_blob': after, 'candidate_sha256': after, 'from_sha256': before[path], 'tree_stopped': True,
-                       'exit_code': 0, 'started_at': ago(88 - number), 'ended_at': ago(75 - number)}
-            key = self.blob(receipt)
-            outputs.append({'revision': snapshot, 'base': base, 'stage': operation['unit'], 'attempt': attempt, 'file': path,
-                            'provider': provider, 'file_sha256': after, 'receipt_blob': key,
-                            'summary': unit['summary']})
-            envelope = dict(receipt, receipt_blob=key)
-            digest = hashlib.sha256(json.dumps(envelope, indent=2).encode()).hexdigest()
-            packets.append({'provider': provider, 'attempt': attempt, 'sha256': digest, 'body': envelope})
-            refs.append({'provider': provider, 'attempt': attempt, 'file': path, 'source_sha256': after, 'receipt_sha256': digest})
-        self.event(task, 'workflow.checkpoint', {'phase': 'completed', 'verification': 'passed', 'acceptance': 'not_requested',
-                                                  'mode': 'parallel_artifact_lab', 'snapshot': snapshot, 'outputs': outputs,
-                                                  'lab_receipts': {'merge_commit': commit, 'merge_receipt_sha256': 'f' * 64}}, 70)
-        first = self.first_qa(task, commit, snapshot, packets, refs)
-        self.second_qa(task, commit, snapshot, packets, first)
-
-    def first_qa(self, root, commit, snapshot, packets, refs):
-        job, hashes = 'job-login-qa', [p['sha256'] for p in packets]
-        self.add_task(job, 'Check the login fix', 65)
-        packet = self.blob({'task': root, 'commit': commit, 'lead_session': LEAD, 'receipts': packets})
-        assignment = self.blob({'action': 'dispatch_qa', 'assignment': 'Check both files and run the login test.', 'commit': commit,
-                                'packet_sha256': packet, 'receipt_sha256': hashes})
-        summary = 'The test run output is missing. Please attach it.'
-        result = self.blob({'job': job, 'original_task': root, 'commit': commit, 'lead_session': LEAD, 'session': QA,
-                            'verdict': 'INCONCLUSIVE', 'status': 'completed', 'summary': summary, 'receipt_sha256': hashes,
-                            'receipts': refs, 'assignment_sha256': assignment, 'packet_sha256': packet})
-        self.finish_qa(job, {'mode': 'qa_round2_lab', 'original_task': root, 'merged_commit': commit, 'lead_session': LEAD,
-                             'packet_sha256': packet, 'worker_receipts': hashes}, commit, snapshot,
-                       {'packet.json': packet, 'assignment.json': assignment, 'qa-result.json': result}, result,
-                       'INCONCLUSIVE', 'inconclusive', 55, {'original_task': root})
-        return result
-
-    def second_qa(self, root, commit, snapshot, packets, first):
-        job = 'job-login-recheck'
-        self.add_task(job, 'Check the login fix again', 45)
-        assignment = {'action': 'reassign_qa', 'assignment': 'Run the login test and attach its output.', 'lead_session': LEAD,
-                      'qa_session': QA, 'prior_qa_sha256': first, 'commit': commit}
-        reply = {'job': job, 'commit': commit, 'session': QA, 'attempt': job + '-attempt',
-                 'decision': {'commit': commit, 'verdict': 'PASS', 'summary': 'The login test passes on the merged result.'}}
-        proofs = {'assignment.json': self.blob(assignment), 'qa-reply.json': self.blob(reply)}
-        self.finish_qa(job, {'mode': 'qa_recheck_lab', 'implementation_task': root, 'prior_qa_task': 'job-login-qa', 'commit': commit,
-                             'lead_session': LEAD, 'qa_session': QA, 'prior_qa_receipt_sha256': first}, commit, snapshot, proofs,
-                       proofs['qa-reply.json'], 'PASS', 'record_qa_pass', 35, None)
-
-    def finish_qa(self, job, cfg, commit, snapshot, proofs, result, verdict, action, minutes, extra):
-        attempt = job + '-attempt'
-        self.configure(job, cfg)
-        self.attempt(job, attempt, {'commit': commit, 'session': QA, 'provider': 'claude',
-                                    'assignment_sha256': proofs['assignment.json']}, minutes + 5)
-        proofs['lead-return.json'] = self.blob({'status': 'received', 'decision': action, 'session': LEAD, 'qa_session': QA,
-                                                'commit': commit, 'qa_result_sha256': result, 'summary': 'The lead received the evidence.'})
-        checkpoint = {'phase': 'completed', 'mode': cfg['mode'], 'snapshot': snapshot, 'candidate_commit': commit, 'qa_verdict': verdict,
-                      'lead_decision': action, 'lab_receipts': proofs}
-        if extra:
-            checkpoint.update(extra, qa_attempts={'verdict': {'attempt_id': attempt}})
-        else:
-            checkpoint['qa_attempt'] = attempt
-        self.event(job, 'workflow.checkpoint', checkpoint, minutes)
 
 
 # ---- the browser (DevTools protocol over a websocket on 127.0.0.1) -----------------------------------------------------------------------
@@ -461,8 +329,21 @@ def glide(image, start, end, steps=5):
 
 def save_gif(frames, path):
     from PIL import Image
-    pictures = [image.resize((GIF_WIDTH, round(image.height * GIF_WIDTH / image.width)), Image.LANCZOS)
-                .quantize(colors=128, dither=Image.Dither.NONE) for image, _ in frames]
+    pictures = [image.resize((GIF_WIDTH, round(image.height * GIF_WIDTH / image.width)), Image.LANCZOS) for image, _ in frames]
+    # One palette for all frames: the most used colours of the first and the last screen that are not near one already taken. The flat
+    # backgrounds stay exact and the small coloured marks of the last screen keep their colours (a per-frame median cut loses them).
+    both = Image.new('RGB', (GIF_WIDTH, pictures[0].height + pictures[-1].height))
+    both.paste(pictures[0], (0, 0))
+    both.paste(pictures[-1], (0, pictures[0].height))
+    chosen = []
+    for _, colour in sorted(both.getcolors(both.width * both.height), reverse=True):
+        if all(sum((a - b) ** 2 for a, b in zip(colour, other)) > 40 for other in chosen):
+            chosen.append(colour)
+            if len(chosen) == 256:
+                break
+    palette = Image.new('P', (1, 1))
+    palette.putpalette([value for colour in chosen for value in colour])
+    pictures = [picture.quantize(palette=palette, dither=Image.Dither.NONE) for picture in pictures]
     pictures[0].save(path, save_all=True, append_images=pictures[1:], duration=[ms for _, ms in frames], loop=0, optimize=True)
 
 
@@ -476,11 +357,32 @@ def capture(browser, url, out):
         (doms / f'{name}.html').write_text(browser.dom(), encoding='utf-8')
         return image
 
-    listed = 'document.querySelector("#list").children.length && document.querySelector("#activityjobs").textContent.includes("Fix the login error")'
-    job_link = ('Array.from(document.querySelectorAll("#activityjobs a,#activityjobs button,#activityjobs [role=button],#activityjobs li"))'
-                '.find(e=>e.textContent.includes("Fix the login error"))')
-    job_page = 'document.querySelector("#task-activity .chain-flow")'
+    listed = 'document.querySelector("#list").children.length && document.querySelector("#activityagents").textContent.includes("search-speed")'
+    row = 'Array.from(document.querySelectorAll("#list [data-k]")).find(e=>e.textContent.includes("search-speed:"))'
+    contract_page = 'document.querySelector("#detail [data-cac-ben]") && document.querySelector("#detail .deep")'
+    timeline = 'document.querySelector(".gantt, [data-lanes] svg")'
     corner = (WIDTH * 0.6, 500)
+
+    def section(label):
+        return f'Array.from(document.querySelectorAll("#detail .deep summary")).find(e=>e.textContent.includes("{label}"))'
+
+    def scroll(frames, element, top, hold):
+        """Scroll the page in three steps until the element is `top` pixels under the top of the window, then hold that frame."""
+        start = browser.js('window.scrollY')
+        end = browser.js('Math.round(Math.max(0,Math.min(document.documentElement.scrollHeight-innerHeight,'
+                         f'({element}).getBoundingClientRect().top+scrollY-{top})))')
+        for n in range(1, 4):
+            browser.js(f'window.scrollTo(0,{start + (end - start) * n / 3})')
+            time.sleep(0.3)
+            frames.append((snap('contract-scroll'), hold if n == 3 else 120))
+
+    def click(frames, element, ready, name):
+        """Move the pointer to the element, click it, and add the page it leads to with the pointer still on the spot."""
+        spot = browser.centre(element)
+        frames += glide(frames[-1][0], corner, spot)
+        browser.js(f'({element}).click()')
+        browser.wait(ready)
+        frames.append((pointer(snap(name), spot), 700))
 
     # the work list
     browser.size(860)
@@ -488,28 +390,39 @@ def capture(browser, url, out):
     listing = snap('jobs-tab')
     save_png(listing, out / 'jobs-tab.png')
 
-    # open a job, then look deeper
-    target = browser.centre(job_link)
-    frames = [(listing, 900)] + glide(listing, corner, target)
-    browser.js(f'({job_link}).click()')
-    browser.wait(job_page)
-    page = snap('job-page')
-    frames.append((page, 1100))
-    diff = 'Array.from(document.querySelectorAll("#task-activity details>summary")).find(e=>e.textContent.includes("login.py"))'
-    spot = browser.centre(diff)
-    frames += glide(page, target, spot)
-    browser.js(f'({diff}).click()')
-    time.sleep(0.8)
-    frames.append((pointer(snap('job-diff-open'), spot), 1800))
+    # open a contract and read it from what needs you down to the Claude sessions that worked on it
+    frames = [(listing, 1200)]
+    click(frames, row, contract_page, 'contract-page')
+    frames[-1] = (snap('contract-page'), 2600)                      # what needs you and the next step, without the pointer
+    scroll(frames, 'document.querySelector("#detail [data-cac-ben]")', 70, 2400)
+    checks = section('Milestones and checks')
+    scroll(frames, checks, 300, 700)
+    click(frames, checks, f'({checks}).parentElement.innerText.includes("Milestones of the task")', 'contract-checks')
+    scroll(frames, checks, 90, 2600)
+    sessions = section('Claude sessions that worked on it')
+    link = 'document.querySelector("#detail .deep a.golink[href*=sessions]")'
+    scroll(frames, sessions, 420, 500)
+    click(frames, sessions, f'{link} && {link}.getBoundingClientRect().height>0', 'contract-sessions')
+    scroll(frames, sessions, 420, 1800)
+    click(frames, link, timeline, 'contract-timeline')
+    frames[-1] = (snap('contract-timeline'), 2800)
     save_gif(frames, out / 'open-job-deep-view.gif')
-    browser.size(1360)                      # a taller view for the still picture: the outcome, the dispatch and the diff together
+
+    # the still picture: the whole contract page, with its milestones and checks open
+    browser.size(860)
+    browser.open(url + '?lang=en', listed)
+    browser.js(f'({row}).click()')
+    browser.wait(contract_page)
+    browser.js(f'({checks}).click()')
+    browser.wait(f'({checks}).parentElement.innerText.includes("Milestones of the task")')
+    browser.size(browser.js('Math.ceil(document.querySelector("#detail").getBoundingClientRect().bottom+scrollY)') + 16)
     browser.js('window.scrollTo(0,0)')
     time.sleep(0.8)
     save_png(snap('job-deep-view'), out / 'job-deep-view.png')
 
     # the lead session and its sub-agents
     browser.size(1000)
-    browser.open(url + 'sessions?plan=search-speed&lang=en', 'document.querySelector(".gantt, [data-lanes] svg")')
+    browser.open(url + 'sessions?plan=search-speed&lang=en', timeline)
     save_png(snap('sessions-subagents'), out / 'sessions-subagents.png')
 
 
