@@ -4,6 +4,7 @@
 * The state root: `--state-root`, else `<project>/.onecrew/config.json` {"state_root": ...} (written by `onecrew init`), else (hooks only) the registry
   `onecrew init` also wrote outside the project, else the system default (the same default the Ledger uses). Stdlib only: `hook check` imports this
   before every tool call.
+* A linked git worktree (git worktree add) inherits the state root of its main checkout, when that checkout's config.json and registry entry agree.
 """
 import json
 import os
@@ -35,13 +36,20 @@ def read_config(project):
 
 def configured(project=None):
     """(directory, state root) of the config.json that names a state root: of the git root at or above `project` (the cwd when None) first, then of `project`
-    itself. (None, None) when neither has one."""
+    itself. Only when neither has one, a linked git worktree (git worktree add) takes the state root of its main checkout (see `linked_main`), and only
+    when that checkout's config.json and its registry entry name the same state root. (None, None) when nothing names one."""
     try:
         start = Path(project) if project else Path.cwd()
         top = git_root(start)
         for directory in ([top] if top else []) + [start]:
             value = read_config(directory).get('state_root')
             if isinstance(value, str) and value.strip(): return directory, Path(value)
+        main = linked_main(start)
+        if main is not None:
+            value = read_config(main).get('state_root')
+            registered = registered_state_root(main) if isinstance(value, str) and value.strip() else None
+            if registered is not None and Path(value).is_absolute() and os.path.normcase(str(Path(value))) == os.path.normcase(str(registered)):
+                return main, Path(value)
     except (OSError, TypeError, ValueError):
         pass
     return None, None
@@ -154,6 +162,46 @@ def git_root(start):
     for directory in (here, *here.parents):
         if (directory / '.git').exists(): return directory
     return None
+
+
+def _one_line(path):
+    """The stripped content of a small text file that must hold exactly one non-empty line; OSError or ValueError otherwise."""
+    text = Path(path).read_text(encoding='utf-8-sig').strip()
+    if not text or '\n' in text or '\r' in text: raise ValueError(f'{path} does not hold exactly one line')
+    return text
+
+
+def _from(base, text):
+    """The resolved path that `text` names; a relative one is taken from the directory `base`."""
+    if not text: raise ValueError('empty path')
+    path = Path(text)
+    return (path if path.is_absolute() else Path(base) / path).resolve()
+
+
+def _same(first, second):
+    return os.path.normcase(str(first)) == os.path.normcase(str(second))
+
+
+def linked_main(start):
+    """The main checkout (resolved) when the git root at or above `start` is a linked worktree made by `git worktree add`, else None. Every link is
+    checked in both directions: `.git` is a file `gitdir: <D>`; D holds `commondir` naming a directory called `.git` and sits at <common>/worktrees/<name>;
+    D/gitdir points back at this `.git` file; the parent of the common directory has a `.git` directory that is the common directory and is not the
+    worktree itself. --separate-git-dir, bare repositories and submodules fail one of these unless their git folder is itself named .git (then the
+    config.json and registry entry of that parent are still required). Reads files only, never runs git, never raises."""
+    try:
+        top = git_root(start)
+        if top is None or not (top / '.git').is_file(): return None
+        line = _one_line(top / '.git')
+        if not line.startswith('gitdir:'): return None
+        gitdir = _from(top, line[len('gitdir:'):].strip())
+        common = _from(gitdir, _one_line(gitdir / 'commondir'))
+        if not _same(common.name, '.git') or not _same(gitdir.parent, (common / 'worktrees').resolve()): return None
+        if not _same(_from(gitdir, _one_line(gitdir / 'gitdir')), (top / '.git').resolve()): return None
+        main = common.parent
+        if not (main / '.git').is_dir() or not _same((main / '.git').resolve(), common) or _same(main, top): return None
+        return main
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return None
 
 
 def repository_dirs(start):
