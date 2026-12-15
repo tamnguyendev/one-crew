@@ -1,18 +1,5 @@
 # CHANGELOG
 
-## Next after v2.5.0.dev42: a phone bell on Slack when it is your turn
-
-- **A bell on your phone:**
-  - `onecrew slack` sends one private message and one channel message that mentions you, through a Slack app you create, when a task starts waiting for you: approve a revision, answer a question, try and record a milestone, accept, or look at a stopped task.
-  - A message is one fixed sentence built from a status, a number, a time and a task name that passed an allowlist. It holds no question, no words of yours or of an AI, no path, no link and no mention other than yours. It has no buttons, and Slack sends nothing back.
-  - `slack token` reads the bot token hidden and keeps it in Windows Credential Manager. `slack setup` saves the channel and your user id and sends one test message to each. `slack on` creates a Windows scheduled task that runs every minute, hidden. `slack preview` prints the exact text that would be sent now, with no network. `slack status` shows the task, the last run and the counts. `slack off` turns the task off and keeps the token. `slack forget` revokes the token with Slack and deletes the token, the task and the sent table.
-  - `token`, `setup`, `on` and `forget` are your own commands: an AI session is refused. They are added to the owner verbs and to the deny rules, so run `onecrew init` again in a project to get the new rules.
-  - Each turn is sent at most once. The first time it is turned on it sends a single private message (not in the channel) with the number of tasks already waiting. Nothing is written to the ledger; the configuration and the sent table are in your local application data folder, outside the ledger and outside the virtual environment. The steps to create the app are in `docs/SLACK.en.md` (Vietnamese: `docs/SLACK.vi.md`).
-- **Known limits:**
-  - Any program running under your Windows account, an AI session that tries to get around the refusal included, can read the token in Credential Manager. An AI session can read the configuration and the sent table, which hold no token.
-  - The delay is about one minute, and one run sends at most 10 new turns. A bell can rarely be lost when the network ends a send; `slack status` counts it as unknown and it is never sent again.
-  - After a runtime upgrade, run `slack on` again; `slack status` says when the task points at another runtime.
-
 ## v2.5.0.dev42: roles run by Codex or Kiro, a lead-and-helper-role check, a short README
 
 - **Roles run by Codex or Kiro:**

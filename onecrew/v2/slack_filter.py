@@ -67,12 +67,6 @@ def line(kind, name, revision=None, milestone=None, since=None):
     return 'Tới lượt bạn: ' + action + ' · ' + escape(name) + (f' · chờ từ {since_at}' if since_at else '')
 
 
-def summary(count):
-    """The one message of the first run: how many things already wait for the owner (a number, nothing else)."""
-    if not isinstance(count, int) or isinstance(count, bool) or count < 1: raise ValueError('Số việc không đúng')
-    return f'Đang có {count} việc cần bạn'
-
-
 def channel_line(user_id, text):
     """The channel copy of a message: it starts with the owner's mention."""
     if not isinstance(user_id, str) or re.fullmatch(r'[A-Z0-9]{2,20}', user_id) is None: raise ValueError('Mã người dùng Slack không đúng dạng')
