@@ -1,0 +1,89 @@
+"""slack_filter: the only door between what the ledger says and the words sent to a phone.
+
+A message is built from a status code, a number, a time and a task name that passed an allowlist. No other free text gets in, so no path, address,
+key, e-mail or mention can leave the machine in a message."""
+import datetime
+import re
+import unicodedata
+
+CODE_PREFIX = re.compile(r'[A-Z][A-Z0-9_-]{1,15}:\s*')
+KINDS = ('approve', 'request', 'owner_try', 'accept', 'stopped')
+PUNCTUATION = frozenset('.,;-_()%+')                 # no question or exclamation mark: a title that asks is not sent
+DIGITS = frozenset('0123456789')
+LONG_DIGITS = re.compile(r'[0-9]{6}')
+LONG_RUN = re.compile(r'[A-Za-z0-9]{20}')
+ADDRESS = re.compile(r'://|www\.|[0-9]{1,3}(?:\.[0-9]{1,3}){3}', re.IGNORECASE)
+NUMBER = re.compile(r'[0-9]+(?:\.[0-9]+)+')          # the only word that may hold a dot: 2.5, 1.2.3
+EDGE = ',;()%+-_'                                   # punctuation around a word that is not part of it
+KEYLIKE =re.compile(r'(?<![a-z0-9])(?:xox|sk-|ghp_|akia)', re.IGNORECASE)
+MENTION = re.compile(r'<[!@#][^<>]*>|@(?:channel|here|everyone)', re.IGNORECASE)
+MILESTONE = re.compile(r'M[0-9]{1,3}')
+
+
+def _dot_free(word):
+    """A word with a dot in it (a file name, a hidden file, a domain, a version with letters) is refused; only a plain number such as 2.5 or 1.2.3 may hold one.
+    The punctuation around the word and the dots that end a sentence are not part of it."""
+    core = word.strip(EDGE).rstrip('.').strip(EDGE)
+    return '.' not in core or NUMBER.fullmatch(core) is not None
+
+
+def task_name(title, number):
+    """The task name allowed into a message, or 'Việc số <number>' ('Việc' without a number) when it does not pass."""
+    fallback = f'Việc số {number}' if number is not None else 'Việc'
+    if not isinstance(title, str): return fallback
+    text = unicodedata.normalize('NFC', title).strip()
+    found = CODE_PREFIX.match(text)
+    if found: text = text[found.end():]
+    if any(c in text for c in '/\\`'): return fallback          # a path or a code span anywhere in the title: the whole title is refused
+    text = ' '.join(text.split(':', 1)[0].split())
+    if not 1 <= len(text) <= 60: return fallback
+    if not all(c.isalpha() or c in DIGITS or c in PUNCTUATION or c == ' ' for c in text): return fallback
+    if LONG_DIGITS.search(text) or LONG_RUN.search(text) or ADDRESS.search(text) or KEYLIKE.search(text): return fallback
+    if any(not _dot_free(word) for word in text.split()): return fallback
+    if any(len(word) >= 20 for word in text.split()): return fallback
+    return text
+
+
+def escape(text):
+    """Drop @channel, @here, @everyone and every <!...>, <@...>, <#...> (nothing is left in their place), then escape & < >."""
+    text = str(text)
+    while True:
+        cleaned = MENTION.sub('', text)
+        if cleaned == text: break
+        text = cleaned
+    return text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+def clock(iso_text):
+    """'HH:MM' in the machine's local time of an ISO time text, or None when it is missing or not a time."""
+    if not isinstance(iso_text, str) or not iso_text.strip(): return None
+    text = iso_text.strip()
+    if text[-1] in 'Zz': text = text[:-1] + '+00:00'
+    try:
+        return datetime.datetime.fromisoformat(text).astimezone().strftime('%H:%M')
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def line(kind, name, revision=None, milestone=None, since=None):
+    """The one sentence of a message: 'Tới lượt bạn: <action> · <name>' and ' · chờ từ HH:MM' when the time is known. name already passed task_name."""
+    if kind not in KINDS: raise ValueError('Loại tin Slack không có')
+    if kind == 'approve': action = f'duyệt bản {revision}' if isinstance(revision, int) and not isinstance(revision, bool) and revision >= 1 else 'duyệt bản'
+    elif kind == 'request': action = 'trả lời câu hỏi'
+    elif kind == 'owner_try': action = f'thử rồi ghi kết quả mốc {milestone}' if isinstance(milestone, str) and MILESTONE.fullmatch(milestone) else 'thử rồi ghi kết quả mốc'
+    elif kind == 'accept': action = 'nghiệm thu'
+    else: action = 'việc dừng cần bạn xem'
+    since_at = clock(since)
+    return 'Tới lượt bạn: ' + action + ' · ' + escape(name) + (f' · chờ từ {since_at}' if since_at else '')
+
+
+def summary(count):
+    """The one message of the first run: how many things already wait for the owner (a number, nothing else)."""
+    if not isinstance(count, int) or isinstance(count, bool) or count < 1: raise ValueError('Số việc không đúng')
+    return f'Đang có {count} việc cần bạn'
+
+
+def channel_line(user_id, text):
+    """The channel copy of a message: it starts with the owner's mention."""
+    if not isinstance(user_id, str) or re.fullmatch(r'[A-Z0-9]{2,20}', user_id) is None: raise ValueError('Mã người dùng Slack không đúng dạng')
+    return f'<@{user_id}> ' + text

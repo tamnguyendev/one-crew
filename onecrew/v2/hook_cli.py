@@ -3298,7 +3298,8 @@ OBSERVATION_DENY_RULES = [f'{tool}(*hook {verb}*)' for tool in ('Bash', 'PowerSh
 OWNER_DENY = ('plan approve', 'plan accept', 'plan enforce', 'plan goal-pin', 'verdict record', 'hook mode', 'plan unknown close*owner', 'plan poc record*owner',
               'owner accept', 'owner enforce', 'owner record', 'owner answer', 'question answer',
               'support confirm', 'support target add', 'support rollback', 'support cleanup*--v',
-              'plan batch-confirm', 'owner batch-confirm')                                           # owner-only entry points
+              'plan batch-confirm', 'owner batch-confirm',
+              'slack token', 'slack setup', 'slack on', 'slack forget')                              # owner-only entry points
 OWNER_ASK = ('owner approve',)      # BANDUYET: asked, not denied: the app shows Allow, and the verb checks the owner's typed words
 OWNER_ASK_FORM = re.compile(r'(?<![\w-])owner(?:\s+--[\w=-]+)*\s+approve(?![\w])', re.I)
 
