@@ -1,0 +1,157 @@
+"""DUYETALLOW: the approval card of the plan box, built from the ledger alone."""
+import fnmatch
+import hashlib
+import re
+import unicodedata
+
+HEAD = 'OneCrew XIN DUYỆT'
+LIMIT = 2500
+BUTTONS = ('Bấm "Accept and use auto mode" (hay "Accept" trong menu) = duyệt plan này trong phạm vi trên '
+           'và bật enforce; phiên này đổi chế độ quyền. Bấm "Reject" = không ghi gì vào sổ.')
+HEAD_LINE = re.compile(
+    r'^OneCrew XIN DUYỆT: plan (?P<plan>\S+) bản (?P<revision>[0-9]{1,6}) \(sha hợp đồng (?P<sha>[0-9a-f]{12})\) '
+    r'\| dự án (?P<project>.+?) \| sổ (?P<state>.+)$')
+MACHINERY = ('.claude/settings.json', '.claude/settings.local.json', 'claude.md', 'examples/owner-rules.vi.md',
+             'examples/owner-rules.en.md', 'plans/owner-rules.md')
+MACHINERY_NAMES = ('claude.md',)
+DIRS = tuple({p.rsplit('/', 1)[0] for p in MACHINERY if '/' in p} | {'onecrew'})
+
+
+def one_line(value, limit):
+    text = '' if value is None else str(value)
+    # control, format and separator characters (not a plain space) become a space
+    text = ''.join(' ' if c != ' ' and unicodedata.category(c)[0] in 'CZ' else c for c in text)
+    text = re.sub(' +', ' ', text).strip()
+    if len(text) > limit:
+        text = text[:max(limit - 1, 0)] + '…'
+    return text
+
+
+def listing(items, each, most, word, plan):
+    items = [items] if isinstance(items, str) else (items or [])
+    texts = [t for t in (one_line(i, each) for i in items) if t]
+    if not texts:
+        return ''
+    out = ' · '.join(texts[:most])
+    if len(texts) > most:
+        out += f' · và {len(texts) - most} {word} nữa (xem onecrew plan show {plan})'
+    return out
+
+
+def build(view):
+    plan = one_line(view['plan'], 100)
+    project = one_line(view['project'], 300)
+    root = one_line(view['state_root'], 300)
+    sha = one_line(view['sha'], 64)[:12]
+    none = 'không ghi trong sổ'
+    prev, choose, advice = view.get('previous'), view.get('choose'), view.get('advice')
+    if prev is None:
+        change = 'bản đầu'
+    else:
+        groups = prev.get('groups') or []
+        if isinstance(groups, str):
+            groups = [groups]
+        change = (f'bản {one_line(prev.get("revision"), 20)}: ' + one_line(prev.get('reason') or 'không ghi lý do', 200)
+                  + '; nhóm đổi: ' + (', '.join(one_line(g, 40) for g in groups) or 'không'))
+    picked = 'không có phương án'
+    if choose:
+        picked = one_line(choose, 40) + (' (' + one_line(view.get('option'), 160) + ')' if view.get('option') else '')
+    adv = 'chưa có'
+    if advice is not None:
+        adv = (f'{one_line(advice.get("model"), 60)} ' + ('dùng được' if advice.get('usable') else 'không dùng được')
+               + f', {int(advice.get("objections") or 0)} phản đối')
+    lines = [
+        f'{HEAD}: plan {plan} bản {int(view["revision"])} (sha hợp đồng {sha}) | dự án {project} | sổ {root}',
+        'Việc làm: ' + (listing(view.get('output'), 160, 6, 'ý', plan) or none),
+        'Sửa được: ' + (listing(view.get('owned'), 160, 8, 'tệp', plan) or none),
+        'Không làm: ' + (listing(view.get('non_goals'), 160, 5, 'ý', plan) or none),
+        'Rủi ro chính: ' + (listing(view.get('risk'), 200, 3, 'rủi ro', plan) or none),
+        'Đổi so với bản trước: ' + change + ' | Phương án đã chọn: ' + picked + ' | Cố vấn: ' + adv,
+        BUTTONS]
+    for i in range(1, 6):
+        if '…' in lines[i] and 'plan show' not in lines[i]:
+            lines[i] += f' (xem onecrew plan show {plan})'
+    labels = {3: 'Không làm: ', 5: 'Đổi so với bản trước: ', 4: 'Rủi ro chính: ', 2: 'Sửa được: ', 1: 'Việc làm: '}
+    tail = f' … (bớt; đủ ở onecrew plan show {plan})'
+    fixed = len('card_sha: ') + 64 + 1  # the card_sha line and its line break
+    for i in (3, 5, 4, 2, 1):
+        total = sum(len(l) + 1 for l in lines) + fixed
+        keep = max(len(lines[i]) - (total - LIMIT), len(labels[i]) + len(tail))
+        if total > LIMIT and keep < len(lines[i]):
+            lines[i] = lines[i][:keep - len(tail)] + tail
+    if sum(len(l) + 1 for l in lines) + fixed > LIMIT:
+        raise ValueError('the card does not fit in 2500 characters')
+    card_sha = hashlib.sha256(''.join(l + '\n' for l in lines).encode('utf-8')).hexdigest()
+    lines.append('card_sha: ' + card_sha)
+    return {'lines': lines, 'text': '\n'.join(lines) + '\n', 'card_sha': card_sha}
+
+
+def same(shown, text):
+    return isinstance(shown, str) and shown.replace('\r\n', '\n').rstrip('\n') == text.rstrip('\n')
+
+
+def _first(text):
+    return text.lstrip().lstrip('\ufeff').lstrip().split('\n', 1)[0]
+
+
+def is_card(text):
+    return isinstance(text, str) and _first(text).startswith(HEAD + ': plan ')
+
+
+def parse_head(text):
+    if not is_card(text):
+        return None
+    m = HEAD_LINE.match(_first(text).rstrip('\r'))
+    if not m:
+        return None
+    d = m.groupdict()
+    return dict(d, revision=int(d['revision']))
+
+
+def _ends(toks, v):
+    """The glob tokens match v or some path ending in '/' + v ('*', '?' and sets also match '/')."""
+    f = [[False] * (len(v) + 1) for _ in range(len(toks) + 1)]
+    for i in range(len(toks) + 1):
+        t = toks[i - 1] if i else None
+        for j in range(len(v) + 1):
+            if j == 0:
+                f[i][0] = i == 0 or t == '*' or fnmatch.fnmatchcase('/', t)
+            elif t == '*':
+                f[i][j] = f[i - 1][j] or f[i][j - 1]
+            elif t:
+                f[i][j] = fnmatch.fnmatchcase(v[j - 1], t) and f[i - 1][j - 1]
+    return f[-1][-1]
+
+
+def _hit(norm):
+    if norm in ('', '.', '*', '**'):
+        return True
+    parts = norm.split('/')
+    name = parts[-1]
+    if '..' in parts:
+        return True
+    if parts[0] == 'onecrew':
+        return True
+    # a '.claude' part also covers settings.json and settings.local.json beside it
+    if name in MACHINERY_NAMES or name.startswith('owner-rules') or '.claude' in parts:
+        return True
+    if any(p.startswith(norm + '/') for p in MACHINERY):
+        return True
+    if not any(c in norm for c in '*?['):
+        return False
+    toks = re.findall(r'\*|\[!?\]?[^\]]*\]|.', norm)
+    names = MACHINERY_NAMES + ('owner-rules.md', 'owner-rules.vi.md', 'owner-rules.en.md')
+    return (any(_ends(toks, n) or _ends(toks, n + '/') for n in names) or _ends(toks[::-1], 'werceno')
+            or any(fnmatch.fnmatchcase(c, norm) or fnmatch.fnmatchcase(c + '/', norm) for c in MACHINERY + DIRS))
+
+
+def machinery(owned):
+    entries = [owned] if isinstance(owned, str) else (owned or [])
+    found = []
+    for entry in entries:
+        raw = str(entry).replace('\\', '/').strip().casefold()
+        # also the form hook_cli.under matches: lstrip('./') eats the dots of the next name too
+        forms = ('/'.join(s for s in f.split('/') if s not in ('', '.')) for f in (raw, raw.lstrip('./')))
+        if any(_hit(f) for f in forms) and entry not in found:
+            found.append(entry)
+    return found
