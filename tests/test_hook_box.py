@@ -11,6 +11,9 @@ class HookBox(CardBase):
  def hso(s, out, key, default=None):
   try: return json.loads(out)['hookSpecificOutput'][key]
   except (ValueError, KeyError, TypeError): return default
+ def quiet(s, r):
+  from onecrew.v2 import hook_cli
+  s.eq(r[1], ''); hasattr(hook_cli, 'box') and s.eq(r[0], 0)
  def ask(s, name, call):
   s.prop(None, name)
   card = s.ctext(name)
@@ -134,24 +137,33 @@ class HookBox(CardBase):
   s.has('bộ máy duyệt', s.dec(s.deny(built['card']['text'], 3)))
  def test_c1_ordinary_exitplanmode_untouched(s):
   text = 'Kế hoạch thường\n1. Sửa a.txt\n'
-  s.eq(s.pre(text)[1], '')
-  s.eq(s.post(text)[1], '')
+  s.quiet(s.pre(text))
+  s.quiet(s.post(text))
+  s.assertFalse((s.state / 'chat-approval').exists())
+ def test_c7_plan_naming_the_header_mid_line_untouched(s):
+  text = 'Kế hoạch thường: xem dòng OneCrew XIN DUYỆT: plan P1 bản 1 trong sổ\n1. Sửa a.txt\n'
+  s.prop()
+  s.quiet(s.pre(text))
+  s.quiet(s.post(text))
+  s.eq(s.appr(), [])
   s.assertFalse((s.state / 'chat-approval').exists())
  def test_c2_reject_leaves_ledger_byte_for_byte(s):
   s.prop()
   code, out, err = s.card()
+  from onecrew.v2 import hook_cli
+  hasattr(hook_cli, 'box') and s.eq(code, 0)
   card = out if code == 0 else 'OneCrew XIN DUYỆT: plan P1 bản 1\nthẻ viết tay\n'
   s.human()
   before = s.snap()
-  s.pre(card)
-  s.eq(s.snap(), before)
-  s.later(card, agent_id='a1')
-  s.eq(s.appr(), [])
+  s.quiet(s.pre(card))
   s.eq(s.snap(), before)
   s.hook('check', dict(session_id=SESSION, tool_use_id='toolu_next', cwd=str(s.root), hook_event_name='PreToolUse', tool_name='Bash', tool_input={'command': 'echo hi'}))
   s.later(card)
   s.eq(s.appr(), [])
   s.eq(s.snap(), before)
+  s.quiet(s.pre(card, 'toolu_9'))
+  s.later(card, 'toolu_9', agent_id='a1')
+  s.eq(s.appr(), [])
 
 
 if __name__ == '__main__':

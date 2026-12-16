@@ -281,6 +281,8 @@ class ApprovalCard(CardBase):
  def test_a8_machinery_names_written_other_ways_refused(s):
   s.blocked(('onecrew\\v2\\hook_cli.py', './CLAUDE.md', 'ONECREW/V2/INSTALL.PY', '.\\.claude\\settings.json', 'onecrew//v2'), 'W')
   s.accepted('docs/installer_notes.md', 'OK')
+  s.blocked(('docs/*', 'onecrew/v2/hook*', 'sub/*/*.py', '**/c*.md', 'docs/**/*.md', 'a?install.py'), 'G')
+  s.accepted('*.txt', 'OK2')
  def test_c3_typed_words_path_unchanged(s):
   s.ready()
   s.shell('Loi khac', 'toolu_2')
@@ -304,6 +306,25 @@ class ApprovalCard(CardBase):
  def test_c6_machinery_plan_approved_by_typed_words(s):
   s.ready(OWN('onecrew/v2/hook_cli.py'))
   s.typed_ok()
+ def test_a17_card_never_over_limit(s):
+  def built(view):
+   try:
+    from onecrew.v2 import approval_card
+    return approval_card.build(view)
+   except Exception: return None
+  def marks():
+   try:
+    from onecrew.v2 import approval_card
+    return approval_card.is_card('xem OneCrew XIN DUYỆT: plan P1'), approval_card.is_card('\ufeffOneCrew XIN DUYỆT: plan P1 bản 1')
+   except Exception: return None
+  d = 'D:/' + 'p' * 1000
+  got = built(dict(plan='P' + 'x' * 500, revision=1, sha='a' * 64, project=d, state_root=d, output=['o' * 500] * 12, owned=['f' * 200] * 30, non_goals=['n' * 500] * 10,
+   risk=['r' * 500] * 5, previous={'revision': 1, 'reason': 'r' * 500, 'groups': ['g' * 100] * 10}, choose='A', option='o' * 500, advice={'model': 'm' * 200, 'usable': True, 'objections': 2}))
+  s.assertIsNotNone(got)
+  s.assertLessEqual(len(got['text']), 2500)
+  s.eq(len(got['lines']), 8)
+  s.sha_line(got['lines'])
+  s.eq(marks(), (False, True))
 
 
 if __name__ == '__main__':
