@@ -591,6 +591,29 @@ def check_hooks(root, state, exe):
     return 'PASS', ' / '.join(detail for _, detail in results)
 
 
+def _no_hook_entries(root):
+    """INITWT: True when both settings files of `root` can be read and neither holds a OneCrew hook entry; a file that cannot be read is False."""
+    for name in ('settings.local.json', 'settings.json'):
+        data, bad = read_settings(root / '.claude' / name)
+        if bad or (data and our_entries(data)): return False
+    return True
+
+
+def worktree_hooks(root, state, exe):
+    """INITWT: (level, detail) for the hook line. A linked worktree with no OneCrew entry of its own runs the hook of the main checkout and the user hook:
+    it passes when both do. Every other case is check_hooks(root, ...), unreadable files included."""
+    main = where.linked_main(root)
+    if main is not None and _no_hook_entries(root):
+        main_level, main_detail = check_hooks(main, state, exe)
+        user_level, user_detail = check_user_hook()
+        if main_level == 'PASS' and user_level == 'PASS': return 'PASS', t('doctor.hook_inherited', main=main)
+        missing = []
+        if main_level != 'PASS': missing.append(t('doctor.hook_main_part', detail=main_detail))
+        if user_level != 'PASS': missing.append(t('doctor.hook_user_part', detail=user_detail))
+        return 'FAIL', t('doctor.hook_inherited_missing', main=main, missing='; '.join(missing))
+    return check_hooks(root, state, exe)
+
+
 # ---- #25: the user-scope hook ------------------------------------------------------------------------------------------------
 # One PreToolUse entry in the user's own Claude Code settings: a session opened outside an enforced project, and its subagents, then ask that project's
 # plan (hook_cli.check --scope user). Only this entry is ours there: no other event, no permissions; every other key and hook stays as it was.
@@ -1048,10 +1071,12 @@ def doctor_facts(project=None, state_root=None, exe=None, claude=claude_status):
         add('WARN', 'doctor.hook', t('doctor.hook_missing', paths='.claude/settings.local.json'))
         add('WARN', 'doctor.plan', t('doctor.plan_none'))
     else:
-        configured = where.configured_state_root(root)
-        if configured: add('PASS', 'doctor.config', t('doctor.config_ok', path=where.config_file(root), state=configured))
+        folder, configured = where.configured(root)
+        if configured and os.path.normcase(str(Path(folder).resolve())) == os.path.normcase(str(Path(root).resolve())):
+            add('PASS', 'doctor.config', t('doctor.config_ok', path=where.config_file(root), state=configured))
+        elif configured: add('PASS', 'doctor.config', t('doctor.config_inherited', main=folder, state=configured))
         else: add('WARN', 'doctor.config', t('doctor.config_missing', path=where.config_file(root)))
-        level, detail = check_hooks(root, chosen, exe or installed_exe())
+        level, detail = worktree_hooks(root, chosen, exe or installed_exe())
         add(level, 'doctor.hook', detail)
         plan_file = root / '.onecrew' / hook_cli.FILE
         copy = hook_cli.state_copy(chosen, root)

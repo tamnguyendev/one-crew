@@ -105,10 +105,14 @@ def check_words(session, words):
 
 
 def check_settings(project):
-    """An ask rule for the verb is in the settings that apply (user, project, local, CLAUDE_CONFIG_DIR) and no file there allows it by name."""
+    """An ask rule for the verb is in the settings that apply (user, project, local, CLAUDE_CONFIG_DIR; for a linked git worktree also the .claude of its
+    main checkout) and no file there allows it by name."""
     folders = list(hook_cli.claude_folders())
     for start in (project, Path.cwd(), os.environ.get('CLAUDE_PROJECT_DIR')):
-        if start: folders.append((where.git_root(start) or Path(start)) / '.claude')
+        if not start: continue
+        folders.append((where.git_root(start) or Path(start)) / '.claude')
+        main = where.linked_main(start)
+        if main is not None: folders.append(main / '.claude')
     asked = False
     for folder in dict.fromkeys(Path(f).resolve() for f in folders):
         for name in ('settings.json', 'settings.local.json'):
