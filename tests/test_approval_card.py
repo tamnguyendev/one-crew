@@ -281,8 +281,10 @@ class ApprovalCard(CardBase):
  def test_a8_machinery_names_written_other_ways_refused(s):
   s.blocked(('onecrew\\v2\\hook_cli.py', './CLAUDE.md', 'ONECREW/V2/INSTALL.PY', '.\\.claude\\settings.json', 'onecrew//v2'), 'W')
   s.accepted('docs/installer_notes.md', 'OK')
-  s.blocked(('docs/*', 'onecrew/v2/hook*', 'sub/*/*.py', '**/c*.md', 'docs/**/*.md', 'a?install.py'), 'G')
-  s.accepted('*.txt', 'OK2')
+  s.blocked(('docs/*', 'onecrew/v2/hook*', '**/c*.md', 'docs/**/*.md', 'onecrew/v2/owner_cli.py', 'onecrew/v2/budget_core.py', 'onecrew/**', './.onecrew', './.*a', 'o?ecrew', '.\\OneCrew\\x.py'), 'G')
+  s.accepted('docs/*.txt', 'OK2')
+  s.accepted('docs/x.md', 'OK3')
+  s.accepted('tests/test_x.py', 'OK4')
  def test_c3_typed_words_path_unchanged(s):
   s.ready()
   s.shell('Loi khac', 'toolu_2')

@@ -9,7 +9,7 @@ R4. Read-only diagnostics under about 5 commands, and the product owner's own ve
 R5. Any other work outside v2 needs the product owner's agreement first.
 R6. Do not send "Request for acceptance" for a user-interface feature before it has run on a real device.
 R7. A minor amendment (a reworded review question, more review rounds, a recorded fact) is only recorded and the product owner sees it in one batch at release; a change of scope, authority, cost or approach still needs approval.
-R8. An ordinary plan is approved by one click on "Accept and use auto mode" (or "Accept") in the Claude Code plan box when the box shows the card OneCrew built from the ledger; "Reject" records nothing. A plan that edits the approval machinery itself (hooks, chat approval, owner checks, install, settings, CLAUDE.md, owner rules) gets no box to click: the product owner types their own approval words.
+R8. An ordinary plan is approved by one click on "Accept and use auto mode" (or "Accept") in the Claude Code plan box when the box shows the card OneCrew built from the ledger; "Reject" records nothing. A plan that edits the approval machinery itself (OneCrew code in the onecrew/ folder, settings, CLAUDE.md, owner rules) gets no box to click: the product owner types their own approval words.
 
 ## Message template (at most 6 lines)
 

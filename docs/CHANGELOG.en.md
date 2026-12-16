@@ -6,7 +6,7 @@
   - `onecrew owner card <plan> --revision N [--choose X]` reads the ledger only: it runs the checks of an approval, prints an eight-line approval card built from the ledger and fixed labels, and keeps a ready record. Nothing is approved.
   - The AI enters plan mode, puts the card in the plan and calls ExitPlanMode. The new hook `hook box` shows the box only when the card is exactly the one the ledger gives now, the plan is ready, the owner typed a turn in the last 15 minutes (a message of another session does not count) and no settings file can answer the box (a PermissionRequest hook or an allow rule for ExitPlanMode).
   - Click "Accept and use auto mode" (or "Accept"): the PostToolUse with the same tool_use_id approves the plan once, with a reference written by OneCrew, and switches the hook to enforce. "Reject" sends no event, so nothing is recorded.
-  - A plan that edits the approval machinery (chat approval, hooks, ownership, install, settings, CLAUDE.md, owner rules) gets no box: the owner types their own approval words as before. The typed-words path is unchanged.
+  - A plan that edits the approval machinery (OneCrew code in the onecrew/ folder, settings, CLAUDE.md, owner rules) gets no box: the owner types their own approval words as before. The typed-words path is unchanged.
   - Opt in per project with `onecrew init --box on`; doctor fails when only one of the two entries is there. The owner-rules templates gain R8.
 - **Known limits:** Accept also changes the permission mode of the session. "Accept", "Accept and allow edits" and "Revise..." were not measured. An Accept less than 2 seconds after the box opened is refused. Managed settings are not read. Not a security boundary.
 

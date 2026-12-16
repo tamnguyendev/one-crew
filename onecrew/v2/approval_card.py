@@ -11,14 +11,9 @@ BUTTONS = ('Bấm "Accept and use auto mode" (hay "Accept" trong menu) = duyệt
 HEAD_LINE = re.compile(
     r'^OneCrew XIN DUYỆT: plan (?P<plan>\S+) bản (?P<revision>[0-9]{1,6}) \(sha hợp đồng (?P<sha>[0-9a-f]{12})\) '
     r'\| dự án (?P<project>.+?) \| sổ (?P<state>.+)$')
-MACHINERY = (
-    'onecrew/v2/chat_approval.py', 'onecrew/v2/hook_cli.py', 'onecrew/v2/ownership.py',
-    'onecrew/v2/install.py', 'onecrew/v2/approval_card.py', '.claude/settings.json',
-    '.claude/settings.local.json', 'claude.md', 'onecrew/templates/owner-rules.vi.md',
-    'onecrew/templates/owner-rules.en.md', 'examples/owner-rules.vi.md',
-    'examples/owner-rules.en.md', 'plans/owner-rules.md')
-MACHINERY_NAMES = ('chat_approval.py', 'hook_cli.py', 'ownership.py', 'install.py',
-                   'approval_card.py', 'claude.md')
+MACHINERY = ('.claude/settings.json', '.claude/settings.local.json', 'claude.md', 'examples/owner-rules.vi.md',
+             'examples/owner-rules.en.md', 'plans/owner-rules.md')
+MACHINERY_NAMES = ('claude.md',)
 DIRS = tuple({p.rsplit('/', 1)[0] for p in MACHINERY if '/' in p} | {'onecrew'})
 
 
@@ -135,6 +130,8 @@ def _hit(norm):
     name = parts[-1]
     if '..' in parts:
         return True
+    if parts[0] == 'onecrew':
+        return True
     # a '.claude' part also covers settings.json and settings.local.json beside it
     if name in MACHINERY_NAMES or name.startswith('owner-rules') or '.claude' in parts:
         return True
@@ -144,7 +141,7 @@ def _hit(norm):
         return False
     toks = re.findall(r'\*|\[!?\]?[^\]]*\]|.', norm)
     names = MACHINERY_NAMES + ('owner-rules.md', 'owner-rules.vi.md', 'owner-rules.en.md')
-    return (any(_ends(toks, n) or _ends(toks, n + '/') for n in names)
+    return (any(_ends(toks, n) or _ends(toks, n + '/') for n in names) or _ends(toks[::-1], 'werceno')
             or any(fnmatch.fnmatchcase(c, norm) or fnmatch.fnmatchcase(c + '/', norm) for c in MACHINERY + DIRS))
 
 
@@ -152,8 +149,9 @@ def machinery(owned):
     entries = [owned] if isinstance(owned, str) else (owned or [])
     found = []
     for entry in entries:
-        norm = str(entry).replace('\\', '/').strip().casefold()
-        norm = '/'.join(s for s in norm.split('/') if s not in ('', '.'))
-        if _hit(norm) and entry not in found:
+        raw = str(entry).replace('\\', '/').strip().casefold()
+        # also the form hook_cli.under matches: lstrip('./') eats the dots of the next name too
+        forms = ('/'.join(s for s in f.split('/') if s not in ('', '.')) for f in (raw, raw.lstrip('./')))
+        if any(_hit(f) for f in forms) and entry not in found:
             found.append(entry)
     return found
