@@ -217,7 +217,7 @@ def is_ours(handler):
     return True
 
 
-def merge_settings(existing, ours):
+def merge_settings(existing, ours, *, drop_old_plans=True):
     """`existing` with OneCrew's hooks and deny rules put in. Other keys, other tools' hooks, allow/deny entries stay; OneCrew's own entries are replaced in place."""
     ours = hook_cli.with_schedule(ours)      # BANDUYET: the scheduled-prompt entry goes into every settings file OneCrew writes
     merged = copy.deepcopy(existing)
@@ -242,6 +242,8 @@ def merge_settings(existing, ours):
     deny = permissions.setdefault('deny', [])
     if not isinstance(deny, list): raise SettingsShape('permissions.deny', 'list')
     deny += [rule for rule in ours['permissions']['deny'] if rule not in deny]
+    if drop_old_plans:      # CAMGHI: the old rule also blocked ~/.claude/plans, the plan file Claude writes; the user's own file keeps it (the owner wrote it)
+        deny[:] = [rule for rule in deny if rule != hook_cli.OLD_PLANS_DENY]
     wanted = ours['permissions'].get('ask') or []
     if wanted:      # BANDUYET (D11): an older init denied what is asked now, and a deny rule beats an ask rule: those strings leave the deny list
         deny[:] = [rule for rule in deny if rule not in wanted]
@@ -584,11 +586,12 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
 
 def check_hooks(root, state, exe):
     """(level, detail) for the hook entries of the two settings files of a repo."""
-    found = []
+    found, files = [], []
     for name in ('settings.local.json', 'settings.json'):
         path = root / '.claude' / name
         data, bad = read_settings(path)
         if bad: return 'FAIL', bad
+        files.append((path, data))
         if data and our_entries(data): found.append((path, data))
     if not found:
         return 'FAIL', t('doctor.hook_missing', paths=' / '.join(str(root / '.claude' / n) for n in ('settings.local.json', 'settings.json')))
@@ -607,9 +610,18 @@ def check_hooks(root, state, exe):
         permissions = data.get('permissions') or {}
         deny, ask, asked = permissions.get('deny') or [], permissions.get('ask') or [], want['permissions']['ask']
         forms = (our_entries(hook_cli.with_schedule(want)), our_entries(want))    # BANDUYET: with the schedule entry (what init writes) or without it
-        same = (our_entries(data) in forms and all(rule in deny for rule in want['permissions']['deny'])
+        needed = hook_cli.deny_rules(state, registered=False)      # CAMGHI: not the rules of ledgers registered after init: those wait for the next init, doctor stays PASS
+        same = (our_entries(data) in forms and all(rule in deny for rule in needed)
                 and all(rule in ask and rule not in deny for rule in asked))      # BANDUYET: the ask rules there, the old deny of them gone
         results.append(('PASS', t('doctor.hook_ok', path=path)) if same else ('WARN', t('doctor.hook_differs', path=path)))
+    if not any(level == 'FAIL' for level, _ in results) and any(box_events(data) == {'PreToolUse', 'PostToolUse'} for _, data in found):
+        for path, data in files:       # CAMGHI: Claude Code merges the deny rules of both files, so the old rule in either one blocks the plan file
+            deny = data.get('permissions', {}).get('deny') if isinstance(data.get('permissions'), dict) else None
+            if isinstance(deny, list) and hook_cli.OLD_PLANS_DENY in deny:
+                fix = 'remove that rule from that file'      # the safer fix first
+                if our_entries(data):      # init --shared into a file with no OneCrew hooks would add the whole hook set to a shared committed file
+                    fix += ', or run ' + ('onecrew init --shared' if path.name == 'settings.json' else 'onecrew init') + ' again'
+                return 'FAIL', (f'{path}: the old deny rule {hook_cli.OLD_PLANS_DENY} blocks the plan file Claude writes, so the plan box shows no card: {fix}')
     for level in ('FAIL', 'WARN'):
         bad = next((r for r in results if r[0] == level), None)
         if bad: return bad
@@ -862,7 +874,7 @@ def user_hook(verb, settings_file=None, program=None, *, observe=False):
     record = None
     try:
         if verb == 'install':
-            merged = merge_settings(merged, {'hooks': {}, 'permissions': {'deny': rules}})
+            merged = merge_settings(merged, {'hooks': {}, 'permissions': {'deny': rules}}, drop_old_plans=False)
             previous = data.get('permissions', {})
             added = [r for r in rules if r not in previous.get('deny', [])]
             record = dict(ownership) if ownership else {'added': [], 'had_permissions': 'permissions' in data, 'had_deny': 'deny' in previous}

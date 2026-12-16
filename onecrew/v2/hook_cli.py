@@ -3565,13 +3565,70 @@ def user_deny_rules(settings_file):
     return [*OBSERVATION_DENY_RULES, *extension_rules(), 'Read(' + rule_path(settings_file) + ')']
 
 
-def deny_rules(state_root):
-    """permissions.deny: the one list the checkout print and `onecrew init` both write. Every absolute rule is in the form of rule_path (CHANMOD)."""
-    deny = ['Edit(' + rule_path(state_root).rstrip('/') + '/**)',                       # Edit rules cover Write, MultiEdit and NotebookEdit too
+OLD_PLANS_DENY = 'Edit(**/plans/**)'      # CAMGHI: written by earlier inits; it also matched ~/.claude/plans, the plan file Claude Code writes
+
+
+def registered_state_roots():
+    """CAMGHI: the state roots in the project registry (where.registry_file()): the real `{"projects": {project: root}}` shape, or a flat
+    `{project: root}` mapping when there is no "projects" object. Never raises: a missing or garbled registry gives []."""
+    try:
+        path = where.registry_file()
+        roots = list(where._read_registry(path).values())
+        if not roots:
+            value = json.loads(path.read_text(encoding='utf-8-sig'))
+            if isinstance(value, dict) and not isinstance(value.get('projects'), dict):
+                roots = [v for k, v in value.items() if isinstance(k, str) and isinstance(v, str)]
+        return [root for root in dict.fromkeys(roots) if isinstance(root, str) and root.strip()]
+    except Exception:
+        return []
+
+
+def covers_claude_plans(root):
+    """CAMGHI: True when `root` is, or is an ancestor of, a Claude plans folder (~/.claude/plans): a rule for it would block the plan file Claude
+    writes. Never raises; a path that cannot be resolved counts as covering (no rule)."""
+    try:
+        here = os.path.normcase(str(plain_form(root).resolve()))
+        for folder in claude_folders():
+            plans = os.path.normcase(str(plain_form(folder / 'plans').resolve()))
+            if plans == here or plans.startswith(here.rstrip('\\/') + os.sep) or plans.startswith(here.rstrip('\\/') + '/'): return True
+        return False
+    except Exception:
+        return True
+
+
+def registered_deny_rules():
+    """CAMGHI: one Edit rule per registered state root that does not cover a Claude plans folder. A root that is not absolute, or is a filesystem
+    anchor (a drive root such as D:\\ or /), gets no rule: `Edit(//state/**)` names no ledger and `Edit(//d/**)` is a whole drive."""
+    rules = []
+    for root in registered_state_roots():
+        try:
+            text = os.path.normpath(str(plain_form(root)))      # .. and . out of the rule text (not resolve(): no link is followed)
+            if os.name == 'nt':      # Windows trims trailing dots and spaces of a name, so D:\state. is the folder D:\state
+                head, tail = os.path.split(text)
+                trimmed = tail.rstrip('. ')
+                if tail and not trimmed: continue      # nothing is left of the name
+                text = os.path.join(head, trimmed) if tail else text
+            if any(ch in text for ch in '*?[]{}'): continue      # a glob character would make the rule match more than the ledger
+            here = Path(text)
+            if not here.is_absolute() or here == Path(here.anchor): continue
+            if covers_claude_plans(here): continue
+            rules.append('Edit(' + rule_path(here).rstrip('/') + '/**)')
+        except Exception:
+            continue
+    return rules
+
+
+def deny_rules(state_root, registered=True):
+    """permissions.deny: the one list the checkout print and `onecrew init` both write. Every absolute rule is in the form of rule_path (CHANMOD).
+    CAMGHI: registered=False leaves out the rules of the registered ledgers (what doctor requires: a ledger registered after init is no WARN).
+    CAMGHI: no `Edit(**/plans/**)` (it also matched ~/.claude/plans, so the plan box showed no card); the ledgers are protected by their own
+    absolute rule: the current one and every state root in the project registry."""
+    current = 'Edit(' + rule_path(state_root).rstrip('/') + '/**)'
+    deny = [current,
             'Edit(' + rule_path(where.registry_file()) + ')',      # the registry of project -> state root, outside the project
             'Edit(' + rule_path(where.observation_keys_file()) + ')',      # P2-1: the hashes of the observation keys
             *dict.fromkeys('Read(' + rule_path(path) + ')' for path in user_settings_files()),     # P2-1: the user's settings hold the observation key
-            'Edit(**/plans/**)', 'Edit(**/*.sqlite*)', 'Edit(.onecrew/active-plan.json)', 'Edit(.onecrew/violations.jsonl)', 'Edit(.onecrew/hook-state.json)', 'Edit(.onecrew/config.json)',
+            'Edit(**/*.sqlite*)', 'Edit(.onecrew/active-plan.json)', 'Edit(.onecrew/violations.jsonl)', 'Edit(.onecrew/hook-state.json)', 'Edit(.onecrew/config.json)',
             'Edit(.claude/settings*.json)',
             'Bash(git push:*)', 'Bash(git * push*)', 'PowerShell(git push *)', 'PowerShell(git * push*)',
             'Bash(*git.exe*push*)', 'PowerShell(*git.exe*push*)', 'Bash(*send-pack*)', 'PowerShell(*send-pack*)', 'Bash(*http-push*)', 'PowerShell(*http-push*)',   # C9
@@ -3585,7 +3642,11 @@ def deny_rules(state_root):
             *('Edit(' + rule_path(folder / 'projects') + '/*/*.jsonl)' for folder in claude_folders())]
     for verb in OWNER_DENY:
         deny += ['Bash(*' + verb + '*)', 'PowerShell(*' + verb + '*)']                # git tag is left to the hook: a permission rule cannot tell `git tag -l` from `git tag v1`
-    return deny + OBSERVATION_DENY_RULES
+    deny += OBSERVATION_DENY_RULES
+    if registered:      # CAMGHI: a registry rule that the list already holds elsewhere (a root such as ~/.claude/plugins) is left out: no duplicate
+        taken = set(deny)
+        deny[1:1] = [rule for rule in dict.fromkeys(registered_deny_rules()) if rule not in taken]
+    return deny
 
 
 def parser():
