@@ -8,7 +8,7 @@ OneCrew is a local workflow tool for people who delegate work to AI assistants. 
 
 [Tiếng Việt](OVERVIEW.vi.md) · [Evidence for dev39](#what-was-checked-on-dev39-and-what-was-not) · [Get started](GETTING-STARTED.en.md) · [Releases](https://github.com/tamnguyendev/one-crew/releases) · [Report an issue](https://github.com/tamnguyendev/one-crew/issues) · [Limitations](#current-limitations)
 
-**Version covered:** `2.5.0.dev42` (beta), tested on Windows. Start with a disposable Git project and a separate ledger. The [installation guide](GETTING-STARTED.en.md) installs the published `2.5.0.dev42` release and covers user-level hook changes and rollback. The [release comparison](#release-and-integration-status) distinguishes the separate multi-repository experiment. Choose a release explicitly rather than installing from `main`.
+**Version covered:** `2.5.0.dev43` (beta), tested on Windows. Start with a disposable Git project and a separate ledger. The [installation guide](GETTING-STARTED.en.md) installs the published `2.5.0.dev43` release and covers user-level hook changes and rollback. The [release comparison](#release-and-integration-status) distinguishes the separate multi-repository experiment. Choose a release explicitly rather than installing from `main`.
 
 <!-- muc: choose -->
 ## Choose how the work runs
@@ -58,7 +58,7 @@ Use it when a task needs explicit scope, checkable outputs, or a handoff you can
 <!-- muc: features -->
 ## What you can do
 
-These capabilities are included in dev42. Their availability does not mean every host, provider, or workflow has been tested end to end.
+These capabilities are included in dev43. Their availability does not mean every host, provider, or workflow has been tested end to end.
 
 | Capability | What it gives you |
 |---|---|
@@ -98,7 +98,7 @@ This workflow also fits documentation and source-analysis tasks: define the expe
 
 The [English getting-started guide](GETTING-STARTED.en.md) walks through downloading a verified wheel, installing it into a separate venv, connecting a disposable project, completing a first task, and opening the dashboard.
 
-**Follow that guide from step 1** for a first trial. It is written for the `2.5.0.dev42` release and installs that wheel, including the changes listed under [What's new in 2.5.0.dev41](#whats-new-in-250dev41). At the end, you will have a greeting file checked by a command, a recorded result, and a task visible in the dashboard. The demo does not claim to validate a real-model reviewer or every hook path.
+**Follow that guide from step 1** for a first trial. It is written for the `2.5.0.dev43` release and installs that wheel, including the changes listed under [What's new in 2.5.0.dev41](#whats-new-in-250dev41). At the end, you will have a greeting file checked by a command, a recorded result, and a task visible in the dashboard. The demo does not claim to validate a real-model reviewer or every hook path.
 
 **Already using OneCrew?** Do not replace a shared runtime while tasks are active. Read [upgrading an existing project](GETTING-STARTED.en.md#upgrading-an-existing-project) first. Successful installation does not prove existing plans and consumers can safely switch runtimes. A project initialised before dev41 must run `onecrew init` again to get the Allow box for approval from chat.
 
@@ -165,7 +165,7 @@ The installed command routes 29 groups (28 in the router plus `decision`) and th
 - **Sandbox key stored once:** `sandbox run` keeps the sandbox Claude key in Windows Credential Manager and asks again only when needed; `sandbox key show|new|forget` manages it.
 - **A sandbox run is read to the end:** later lead turns are no longer lost, and messages the app puts into a chat are not recorded as your words.
 - **Approval from chat:** an AI session may run the single command `onecrew owner approve` with your words; the app asks you with its Allow box. Run `onecrew init` again to add the ask rule.
-- **Approval by one click (DUYETALLOW, after dev42):** for an ordinary plan the AI runs `onecrew owner card` (reads the ledger only) and shows the approval card OneCrew built from the ledger in the Claude Code plan box. You read the card and click "Accept and use auto mode" (or "Accept"): the plan is approved and enforced; "Reject" records nothing. A plan that edits the approval machinery itself gets no box: you type your approval words as above. Turn it on with `onecrew init --box on`. Accept also changes the session's permission mode; this is not a security boundary.
+- **Approval by one click (dev43):** for an ordinary plan the AI runs `onecrew owner card` (reads the ledger only) and shows the approval card OneCrew built from the ledger in the Claude Code plan box. You read the card and click "Accept and use auto mode" (or "Accept"): the plan is approved and enforced; "Reject" records nothing. A plan that edits the approval machinery itself gets no box: you type your approval words as above. Turn it on with `onecrew init --box on`. Accept also changes the session's permission mode; this is not a security boundary.
 - **What a sandbox run said:** delegations, role reports and closing words are recorded with secrets masked and shown on the plan page.
 - **Known limits:** The hook reads commands as text. Approval from chat is not a security boundary: a session that deliberately works around the hook can still record an approval. Projects initialised before this release must run `onecrew init` again; until then they have no Allow box. Any program running under your Windows account, including an AI session, can read the stored sandbox key. Secret masking catches known forms only; treat a recorded conversation as sensitive.
 
@@ -174,7 +174,7 @@ Details of this and earlier releases are in the [changelog](CHANGELOG.en.md).
 <!-- muc: carried -->
 ## Features carried forward
 
-| First included | Still available in dev42 |
+| First included | Still available in dev43 |
 |---|---|
 | dev40 | In git worktrees, AI sessions write the memory folder Claude Code really uses; each memory write leaves a hook record; a session under a contract gets a memory reminder; the upgrade script no longer undoes itself over the newer deny rules. |
 | dev39 | Time-limited observation import, deny rules that stop AI sessions editing your Claude settings and extensions, assignment with a reviewed guide and roles, the Docker sandbox backend, and [repository clone counts](clone-traffic.md) kept by a scheduled workflow. |

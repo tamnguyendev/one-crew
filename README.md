@@ -11,7 +11,7 @@ OneCrew is a local tool that makes Claude Code agree a plan with you before it w
 You agree on a short plan: which files it may change and how the result is checked.
 While the plan is enforced in a Claude Code session with the OneCrew hook, edits outside it are blocked.
 You can accept the work only after its checks passed.
-This is a beta, version `2.5.0.dev42`, and it runs on Windows only.
+This is a beta, version `2.5.0.dev43`, and it runs on Windows only.
 
 <!-- muc: demo -->
 ## See it stop a bad edit
@@ -57,7 +57,7 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 You need Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ and a logged-in Claude Code CLI.
 
 Download `upgrade-onecrew.ps1` and `hello-onecrew.template.json` from the
-[dev42 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev42).
+[dev43 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev43).
 In your own PowerShell terminal, not inside an AI session, run these two commands. The first is a dry run that changes nothing. The second applies it:
 
 ```powershell
@@ -84,7 +84,7 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 <!-- muc: limits -->
 ## Limits
 
-- Beta: `2.5.0.dev42` can still change.
+- Beta: `2.5.0.dev43` can still change.
 - Works with Claude Code only, and on Windows only.
 - Not a security boundary: the hook covers the operations it understands in connected Claude Code sessions, and a session that deliberately works around it can escape.
 - A check is only as good as the check you agreed on.
@@ -95,7 +95,7 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 <!-- muc: more -->
 ## Read more
 
-- Latest release: **2.5.0.dev42**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
+- Latest release: **2.5.0.dev43**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
 - [Overview](docs/OVERVIEW.en.md): why OneCrew, features, commands, what was and was not checked.
 - [Report an issue](https://github.com/tamnguyendev/one-crew/issues) and [All releases](https://github.com/tamnguyendev/one-crew/releases)
 - [README tiếng Việt](README.vi.md)

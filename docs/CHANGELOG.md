@@ -1,16 +1,6 @@
 # CHANGELOG
 
-## Unreleased (DUYETALLOW): approve an ordinary plan by one click on the plan box
-
-- **One click on the plan box:**
-  - `onecrew owner card <plan> --revision N [--choose X]` reads the ledger only: it runs the checks of an approval, prints an eight-line approval card built from the ledger and fixed labels, and keeps a ready record. Nothing is approved.
-  - The AI enters plan mode, puts the card in the plan and calls ExitPlanMode. The new hook `hook box` shows the box only when the card is exactly the one the ledger gives now, the plan is ready, the owner typed a turn in the last 15 minutes (a message of another session does not count) and no settings file can answer the box (a PermissionRequest hook or an allow rule for ExitPlanMode).
-  - Click "Accept and use auto mode" (or "Accept"): the PostToolUse with the same tool_use_id approves the plan once, with a reference written by OneCrew, and switches the hook to enforce. "Reject" sends no event, so nothing is recorded.
-  - A plan that edits the approval machinery (OneCrew code in the onecrew/ folder, settings, CLAUDE.md, owner rules) gets no box: the owner types their own approval words as before. The typed-words path is unchanged.
-  - Opt in per project with `onecrew init --box on`; doctor fails when only one of the two entries is there. The owner-rules templates gain R8.
-- **Known limits:** Accept also changes the permission mode of the session. "Accept", "Accept and allow edits" and "Revise..." were not measured. An Accept less than 2 seconds after the box opened is refused. Managed settings are not read. Not a security boundary.
-
-## Next after v2.5.0.dev42: a phone bell on Slack when it is your turn
+## v2.5.0.dev43: a phone bell on Slack, a new task page, worktrees that need no init, one-click approval, a clearer README
 
 - **A bell on your phone:**
   - `onecrew slack` sends one private message and one channel message that mentions you, through a Slack app you create, when a task starts waiting for you: approve a revision, answer a question, try and record a milestone, accept, or look at a stopped task.
@@ -18,10 +8,29 @@
   - `slack token` reads the bot token hidden and keeps it in Windows Credential Manager. `slack setup` saves the channel and your user id and sends one test message to each. `slack on` creates a Windows scheduled task that runs every minute, hidden. `slack preview` prints the exact text that would be sent now, with no network. `slack status` shows the task, the last run and the counts. `slack off` turns the task off and keeps the token. `slack forget` revokes the token with Slack and deletes the token, the task and the sent table.
   - `token`, `setup`, `on` and `forget` are your own commands: an AI session is refused. They are added to the owner verbs and to the deny rules, so run `onecrew init` again in a project to get the new rules.
   - Each turn is sent at most once. The first time it is turned on it sends a single private message (not in the channel) with the number of tasks already waiting. Nothing is written to the ledger; the configuration and the sent table are in your local application data folder, outside the ledger and outside the virtual environment. The steps to create the app are in `docs/SLACK.en.md` (Vietnamese: `docs/SLACK.vi.md`).
+- **A new task page (`onecrew track serve`):**
+  - The task list is in three groups: needs you, AI at work, done lately. A task opens with whose turn it is, five steps (approve, work, check, independent review, your try), a table of who handed what to whom, and then the rounds of approval and checking, newest first. A check that failed on an earlier version is no longer hidden.
+  - A helper role is asked to open its last reply with one line, `Kết quả: <one sentence in Vietnamese>`, and the page shows that sentence. A reply without the line is shown by its first words, in italics, with secrets and paths masked. The request is added to the hook's reminder only for a plan that edits files.
+  - The older task page is kept, folded at the bottom. The page only reads: you still answer in the AI session.
+- **Worktrees that need no `init` (`git worktree add`):**
+  - A linked worktree of a checkout that already ran `onecrew init` now finds that checkout's state root and hook. `onecrew doctor` in the worktree passes when the hook of the main checkout and your user hook both pass, and approval from chat works there.
+  - Nothing changes for a worktree with its own `config.json`, for a checkout that never ran `init`, or for an ordinary clone. The state root is taken only when the registry that `init` wrote outside the project names the same one.
+- **Approve an ordinary plan with one click:**
+  - `onecrew owner card <plan> --revision N` reads the ledger only and prints a short approval card. The AI puts the card in the Claude Code plan box. The box appears only when the card is exactly what the ledger gives now, the plan is ready and you typed a turn in the last 15 minutes.
+  - Click "Accept and use auto mode" (or "Accept"): the plan is approved and enforced. "Reject" records nothing.
+  - A plan that edits the approval machinery itself (chat approval, hooks, ownership, install, settings, CLAUDE.md, owner rules) gets no box: you type your own approval words as before.
+  - Turn it on per project with `onecrew init --box on`; `doctor` fails when only one of its two entries is there. The owner-rules template gains a rule for it.
+- **A clearer README:**
+  - Both README pages are rewritten around what you get: a picture of an edit that is blocked, an animation of the task page, a short "Also included" section, and a limit written next to each claim. The longer text stays on the overview page.
 - **Known limits:**
   - Any program running under your Windows account, an AI session that tries to get around the refusal included, can read the token in Credential Manager. An AI session can read the configuration and the sent table, which hold no token.
   - The delay is about one minute, and one run sends at most 10 new turns. A bell can rarely be lost when the network ends a send; `slack status` counts it as unknown and it is never sent again.
   - After a runtime upgrade, run `slack on` again; `slack status` says when the task points at another runtime.
+  - Accept also changes the permission mode of the session. The buttons "Accept", "Accept and allow edits" and "Revise..." were not measured. An Accept less than 2 seconds after the box opened is refused, managed settings are not read, and the box is not a security boundary.
+  - Your own owner-rules file is not changed by the upgrade: add the new rule from the template yourself.
+  - A new worktree has no deny or ask rules of its own: it relies on the user hook and the plan. A worktree that an AI session makes around an initialised checkout inherits the state root too, and a worktree's own `config.json` still wins.
+  - `doctor` in a linked worktree fails when the hook of its main checkout does not pass. After this upgrade run `onecrew init` again in that checkout: it also writes the new deny rules for the Slack owner verbs.
+  - The Vietnamese result line is a request to the helper role, not a check. A role that skips it is still shown, by its own words.
 
 ## v2.5.0.dev42: roles run by Codex or Kiro, a lead-and-helper-role check, a short README
 
