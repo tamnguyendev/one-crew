@@ -32,7 +32,7 @@ import unicodedata
 import uuid
 from pathlib import Path
 
-from . import where
+from . import approval_card, where
 
 FILE = 'active-plan.json'
 EDIT_TOOLS = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')
@@ -2557,6 +2557,7 @@ def check(args):
     the call does inside their own repository. A plan that is accepted, in log mode, only proposed or not there at all never lets through what another plan
     blocks. No plan anywhere: nothing to enforce."""
     event, bad_input = read_stdin()
+    if isinstance(event, dict): drop_box_asked(event)      # DUYETALLOW: any tool call after the plan box ends it (Reject sends no hook event)
     user = getattr(args, 'scope', 'project') == 'user'
     # #25: the user-scope hook decides exactly as the project hook; it writes the record only when the session's project has no OneCrew hook of its own
     # (then that hook writes it), so one call gives one record
@@ -2568,6 +2569,9 @@ def check(args):
     same = os.path.normcase(os.path.realpath(sys.argv[0])) if user and sys.argv and sys.argv[0] else None
     note_call(event, 'user' if user else 'project', quiet=user and (has_project_hook(session_project, same) if not no_id else has_project_hook(session_project)))
     if not bad_input and ask_owner_approve(event): return 0      # BANDUYET: before any plan rule; the owner answers the app's box
+    if not bad_input and box_by_shell(event):
+        print('Blocked by OneCrew: `hook box` runs only as the plan-box hook, never as a command.', file=sys.stderr)
+        return 2
     governed = [(govern(project_copy, project_root, copy), role) for project_copy, project_root, copy, role in locate_all(args, event)]
     # a path the hook cannot resolve (`$PWD/x`) is judged by the session's plan; when the session has no enforce plan of its own, the plan of the cwd judges it
     from .active_plan import released
@@ -2808,6 +2812,7 @@ def owner_typed_note(event, root, plan):
 
 def prompt(args):
     event, bad_input = read_stdin()
+    if isinstance(event, dict): drop_box_asked(event)      # DUYETALLOW: a prompt after the plan box ends it (Reject sends no hook event)
     note_call(event)                 # #25: the identity of an earlier call in this process must not leak into this record
     plan, root, bad, _ = governing(args, event)
     if plan is None or plan.get('status') not in ('approved', 'stopped_with_report'): return 0
@@ -3279,6 +3284,152 @@ def sync(args):
     return out
 
 
+# ---- DUYETALLOW: the plan box ----
+# `hook box` runs on ExitPlanMode. Its PreToolUse checks a OneCrew approval card before the box shows (a deny keeps the box hidden) and writes one
+# asked record; only the PostToolUse with the same tool_use_id, which comes after the owner clicked Accept, approves. Reject sends no hook event.
+# An ordinary plan (not a card) is never touched.
+BOX_MATCHER = 'ExitPlanMode'
+BOX_EVENTS = (('PreToolUse', 'box', 30, BOX_MATCHER, 'block'), ('PostToolUse', 'box', 120, BOX_MATCHER, 'continue'))
+BOX_SHELL = re.compile(r'(?<![\w-])hook\s+box(?![\w-])', re.I)
+
+
+def box_by_shell(event):
+    """True when a shell command names `hook box`: the box hook is run by Claude Code on the box, never by a command (a command could feed it
+    a forged PostToolUse)."""
+    tool_input = event.get('tool_input')
+    return (event.get('tool_name') in SHELL_TOOLS and isinstance(tool_input, dict) and isinstance(tool_input.get('command'), str)
+            and BOX_SHELL.search(tool_input['command']) is not None)
+
+
+def box_asked_path(state_root, session, call):
+    """The asked record of one plan box: the naming of write_asked_record, keyed by session and tool_use_id."""
+    import hashlib
+    key = hashlib.sha256(f'{session}\0{call}'.encode('utf-8', errors='surrogatepass')).hexdigest()[:32]
+    return Path(state_root) / ASKED / (key + '.json')
+
+
+def box_state_root(event):
+    """The state root the asked record of a plan box lives in: the event's project (its cwd, else CLAUDE_PROJECT_DIR, else the working folder), found
+    as write_asked_record finds it. box_pre writes there and drop_box_asked looks there."""
+    cwd = event.get('cwd')
+    base = cwd if isinstance(cwd, str) and cwd else (os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd())
+    project = Path(base).resolve()
+    return Path(where.state_root_for(project, None) or where.default_state_root()).resolve()
+
+
+def drop_box_asked(event):
+    """Rename to .dropped every asked record of a plan box of this session with another tool_use_id: Reject sends no hook event, so any later tool call
+    or prompt of the session ends the box (a forged PostToolUse then finds nothing). Never raises, never creates a folder."""
+    session = event.get('session_id') if isinstance(event, dict) else None
+    if not (isinstance(session, str) and session): return
+    call = event.get('tool_use_id')
+    try:
+        folder = box_state_root(event) / ASKED
+        if not folder.is_dir(): return
+        paths = sorted(folder.glob('*.json'))
+    except (OSError, ValueError, RuntimeError):
+        return
+    for path in paths:
+        if path.name.startswith('ready-') or not path.name.endswith('.json'): continue
+        try:
+            with open(path, encoding='utf-8') as handle:
+                data = json.load(handle)
+            if (isinstance(data, dict) and data.get('kind') == 'box' and data.get('session_id') == session
+                    and data.get('tool_use_id') != call):
+                os.rename(path, str(path) + '.dropped')
+        except (OSError, ValueError, RuntimeError):
+            continue
+
+
+def box_pre(event, plan):
+    """None when the plan box may show the card `plan`, else the reason it may not. The asked record is written last, when every check passed."""
+    from ..ledger import LedgerError
+    from . import chat_approval
+    if event.get('permission_mode') != 'plan':
+        return 'phiên không ở chế độ kế hoạch (not in plan mode).'
+    head = approval_card.parse_head(plan)
+    if head is None:
+        return 'không đọc được dòng đầu của thẻ (first line unreadable).'
+    session, call = event.get('session_id'), event.get('tool_use_id')
+    if not (isinstance(session, str) and session and isinstance(call, str) and call):
+        return 'thiếu session_id hoặc tool_use_id.'
+    if Path(head['state']).resolve() != box_state_root(event):
+        return 'thẻ ghi một thư mục trạng thái khác dự án của phiên này (another state root).'
+    name, revision = head['plan'], head['revision']
+    state_root, project = Path(head['state']), Path(head['project'])
+    ready = chat_approval.read_ready(state_root, name, revision)
+    if ready is None or not chat_approval._recent(ready.get('time')):
+        return (f'không có bản ghi sẵn sàng của owner card cho kế hoạch {name} bản {revision} trong 15 phút qua: '
+                'chạy lại onecrew owner card (no ready record within 15 minutes).')
+    try:
+        built = chat_approval.box_card(project, state_root, name, revision, ready.get('choose'))
+    except (chat_approval.Refused, LedgerError, ValueError, KeyError, OSError) as error:
+        return str(error) if isinstance(error, (chat_approval.Refused, LedgerError)) else f'{type(error).__name__}: {error}'
+    if built['state'].get('latest') != revision:
+        return f'thẻ của bản {revision} không phải bản mới nhất của kế hoạch {name}: chạy lại onecrew owner card (not the latest revision).'
+    if built['machinery']:
+        return (f'kế hoạch sửa bộ máy duyệt, không bao giờ duyệt bằng hộp: chủ gõ lời duyệt của mình (approval machinery: '
+                f'{", ".join(built["machinery"][:5])}).')
+    if not approval_card.same(plan, built['card']['text']):
+        return 'thẻ không phải thẻ OneCrew dựng từ sổ cái lúc này (not the card built from the ledger now).'
+    if built['card']['card_sha'] != ready.get('card_sha') or built['sha'] != ready.get('contract_sha'):
+        return 'kế hoạch đã đổi từ lúc owner card.'
+    cwd = event.get('cwd')
+    try:
+        chat_approval.check_box_settings(project, extra=(cwd,) if isinstance(cwd, str) else ())
+        chat_approval.check_present(session)
+    except chat_approval.Refused as error:
+        return str(error)
+    if not state_root.is_dir():
+        return f'{state_root} không phải thư mục.'
+    record = {'kind': 'box', 'session_id': session, 'tool_use_id': call, 'plan': name, 'revision': revision, 'choose': ready.get('choose'),
+              'card_sha': built['card']['card_sha'], 'contract_sha': built['sha'], 'head': chat_approval.git_head(project), 'project': str(project),
+              'state_root': str(state_root), 'mode_before': event.get('permission_mode'), 'time': now()}
+    try:
+        (state_root / ASKED).mkdir(exist_ok=True)
+        with open(box_asked_path(state_root, session, call), 'x', encoding='utf-8') as handle:
+            handle.write(json.dumps(record, ensure_ascii=False))
+    except FileExistsError:
+        return 'hộp của tool_use_id này đã được hỏi rồi.'
+    except OSError as error:
+        return f'không ghi được bản ghi hỏi ({type(error).__name__}: {error}).'
+    return None
+
+
+def box(args):
+    """`hook box` (DUYETALLOW): PreToolUse of ExitPlanMode denies a OneCrew card that fails a check (the box does not show); PostToolUse, which comes
+    only after the owner clicked Accept, approves through chat_approval.approve_box. An ordinary plan gets no output."""
+    event, bad = read_stdin()
+    if bad or not isinstance(event, dict) or event.get('tool_name') != 'ExitPlanMode': return 0
+    from . import chat_approval
+    kind = event.get('hook_event_name')
+    if kind == 'PreToolUse':
+        tool_input = event.get('tool_input')
+        plan = tool_input.get('plan') if isinstance(tool_input, dict) else None
+        if not (isinstance(plan, str) and approval_card.is_card(plan)): return 0
+        try:
+            reason = box_pre(event, plan)
+        except Exception as error:                     # noqa: BLE001 - a card fails closed
+            reason = f'kiểm thẻ bị lỗi ({type(error).__name__}: {error}).'
+        if reason:
+            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+                                                     'permissionDecisionReason': 'OneCrew: ' + reason + ' Hộp không hiện; không có gì được ghi (nothing recorded).'}},
+                             ensure_ascii=False))
+        return 0
+    if kind == 'PostToolUse':
+        response = event.get('tool_response')
+        plan = response.get('plan') if isinstance(response, dict) else None
+        if not (isinstance(plan, str) and approval_card.is_card(plan)) or event.get('agent_id'): return 0
+        try:
+            message = chat_approval.approve_box(event, plan)
+        except Exception as error:                     # noqa: BLE001 - the AI is told that nothing was recorded
+            message = (f'OneCrew: the owner clicked Accept on the plan box but NOTHING was recorded (KHÔNG có gì được ghi): {type(error).__name__}: '
+                       f'{error}. Tell the owner in one line; to ask again run onecrew owner card, then the box.')
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PostToolUse', 'additionalContext': message}}, ensure_ascii=False))
+        return 0
+    return 0
+
+
 HOOK_EVENTS = (('PreToolUse', 'check', 15, 'Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell', 'block'),     # only the tool gate fails closed: a crashing
                ('UserPromptSubmit', 'prompt', 10, None, 'continue'),                                         # prompt/stop hook must not lock the session
                ('Stop', 'stop', 30, None, 'continue'),
@@ -3308,30 +3459,32 @@ def ask_rules():
     return [f'{tool}(*{verb}*)' for verb in OWNER_ASK for tool in ('Bash', 'PowerShell')]
 
 
-def build_settings(handler, state_root, background=False, remind=False):
+def build_settings(handler, state_root, background=False, remind=False, box=False):
     """{'hooks', 'permissions'}; handler(verb, timeout, fail) is the handler dict of one hook event. `background`: also the BG-A observation events.
-    `remind` (GSDP-A): also the delegation reminder, a second PreToolUse entry after the check entry."""
+    `remind` (GSDP-A): also the delegation reminder, a second PreToolUse entry after the check entry.
+    `box` (DUYETALLOW): also the PreToolUse and PostToolUse entries of ExitPlanMode that run `hook box`, after the remind events."""
     def entry(verb, timeout, matcher, fail):
         return dict({'matcher': matcher} if matcher else {}, hooks=[handler(verb, timeout, fail)])
     hooks = {}
-    for event, verb, timeout, matcher, fail in HOOK_EVENTS + (BACKGROUND_EVENTS if background else ()) + (REMIND_EVENTS if remind else ()):
+    extra = (BACKGROUND_EVENTS if background else ()) + (REMIND_EVENTS if remind else ()) + (BOX_EVENTS if box else ())
+    for event, verb, timeout, matcher, fail in HOOK_EVENTS + extra:
         hooks.setdefault(event, []).append(entry(verb, timeout, matcher, fail))
     return {'hooks': hooks, 'permissions': {'deny': deny_rules(state_root), 'ask': ask_rules()}}
 
 
-def portable_settings(exe, state_root, remind=False):
+def portable_settings(exe, state_root, remind=False, box=False):
     """What `onecrew init` writes: the installed `onecrew` executable runs `hook <verb>`; the project comes from CLAUDE_PROJECT_DIR and the state
     root from <project>/.onecrew/config.json, so no handler names a repo, an interpreter or a state root. `remind`: `init --remind on` (GSDP-A)."""
     return build_settings(lambda verb, timeout, fail: {'type': 'command', 'command': str(exe), 'args': ['hook', verb], 'timeout': timeout, 'onFailure': fail},
-                          state_root, remind=remind)
+                          state_root, remind=remind, box=box)
 
 
-def settings(project, state_root, repo, background=False):
+def settings(project, state_root, repo, background=False, box=False):
     """The checkout form (`hook install --print` from onecrew_cli.py): this interpreter runs the checkout's hook_cli with explicit --project/--state-root."""
     code = f"import sys; sys.path.insert(0, {str(repo)!r}); from onecrew.v2.hook_cli import main; sys.exit(main(sys.argv[1:]))"
     return with_schedule(build_settings(lambda verb, timeout, fail: {'type': 'command', 'command': sys.executable,
                                                                      'args': ['-c', code, '--project', str(project), '--state-root', str(state_root), 'hook', verb],
-                                                                     'timeout': timeout, 'onFailure': fail}, state_root, background))
+                                                                     'timeout': timeout, 'onFailure': fail}, state_root, background, box=box))
 
 
 def with_schedule(data):
@@ -3425,12 +3578,14 @@ def parser():
     verbs.add_parser('background', help='PostToolUse/SubagentStart/SubagentStop/SessionEnd: record background work (BG-A); never blocks.')
     verbs.add_parser('remind', help='PreToolUse (delegation tools): remind a standing plan of missing delegation items (GSDP-A); never blocks.')
     verbs.add_parser('schedule', help='PreToolUse (scheduling tools): refuse a scheduled prompt that names an owner verb.')
+    verbs.add_parser('box', help='PreToolUse and PostToolUse of ExitPlanMode: the plan box of a OneCrew card (DUYETALLOW); only a PostToolUse with the same tool_use_id approves.')
     verbs.add_parser('observe', help='Observe a local Claude session for its target plan (stdin JSON); only as the handler `hook user install --observe` '
                      'wrote it.').add_argument('--install-key', help=argparse.SUPPRESS)
     verbs.add_parser('sessions', help='List local observed session bindings, including unbound sessions.')
     p = verbs.add_parser('install', help='Print the hooks and permissions.deny settings (never edits a settings file).')
     p.add_argument('--print', dest='show', action='store_true', required=True)
     p.add_argument('--background', action='store_true', help='BG-A: also print the hook events that record subagents and background commands.')
+    p.add_argument('--box', action='store_true', help='DUYETALLOW: also print the two ExitPlanMode entries of hook box.')
     p = verbs.add_parser('user', help='Owner only: install|status|uninstall the user-scope hook (#25).')
     p.add_argument('action', choices=['install', 'status', 'uninstall'])
     p.add_argument('--settings-file', type=Path); p.add_argument('--program', type=Path)
@@ -3456,9 +3611,9 @@ def main(argv=None):
         from . import session_observe
         print(json.dumps(session_observe.bindings(), ensure_ascii=False))
         return 0
-    if args.verb in ('check', 'prompt', 'stop', 'session', 'background', 'remind', 'schedule'):
+    if args.verb in ('check', 'prompt', 'stop', 'session', 'background', 'remind', 'schedule', 'box'):
         return {'check': check, 'prompt': prompt, 'stop': stop, 'session': session, 'background': background_hook, 'remind': remind,
-                'schedule': schedule}[args.verb](args)
+                'schedule': schedule, 'box': box}[args.verb](args)
     if args.verb == 'user':                  # #25: no ledger, no project: a file of the user's own
         from . import install
         return install.user_hook(args.action, args.settings_file, args.program, observe=args.observe)
@@ -3469,7 +3624,7 @@ def main(argv=None):
         if args.verb == 'sync': out = sync(args)
         elif args.verb == 'install':
             repo = Path(__file__).resolve().parents[2]
-            out = settings(project.resolve(), Path(Ledger(project, state_root).state_root), repo, background=getattr(args, 'background', False))
+            out = settings(project.resolve(), Path(Ledger(project, state_root).state_root), repo, background=getattr(args, 'background', False), box=getattr(args, 'box', False))
         else:
             from . import active_plan
             from .plan import require_owner

@@ -9,6 +9,7 @@ R4. Chẩn đoán chỉ đọc dưới khoảng 5 lệnh và các động từ c
 R5. Mọi việc khác nằm ngoài v2 phải được chủ sản phẩm đồng ý trước.
 R6. Không báo "Xin nghiệm thu" cho tính năng giao diện khi chưa chạy thử trên thiết bị thật.
 R7. Bản sửa nhỏ (chỉ câu soát, thêm lượt soát, ghi lại sự việc) được ghi sổ, không hỏi lại; chủ sản phẩm xem gộp lúc phát hành; đổi phạm vi, quyền, chi phí hay phương án thì vẫn phải xin duyệt.
+R8. Kế hoạch thường được duyệt bằng một lần bấm "Accept and use auto mode" (hay "Accept") trên hộp duyệt kế hoạch của Claude Code khi hộp hiện thẻ OneCrew dựng từ sổ; bấm "Reject" thì sổ không ghi gì. Kế hoạch sửa chính bộ máy duyệt (hook, duyệt trong chat, quyền chủ, cài đặt, CLAUDE.md, luật chủ) không có hộp để bấm: chủ sản phẩm tự gõ lời duyệt của mình.
 
 ## Mẫu tin nhắn (tối đa 6 dòng)
 

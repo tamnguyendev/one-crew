@@ -21,13 +21,16 @@ import subprocess
 from pathlib import Path
 
 from ..ledger import LedgerError
-from . import hook_cli, ownership, where
+from . import approval_card, hook_cli, ownership, where
 
 WINDOW = 15 * 60          # seconds an asked record and a typed turn stay usable
 SKEW = 60                 # seconds a time may lie in the future (two clocks, rounding)
 WORDS_MAX = 500           # the limit of a reference (plan.approve)
 REMINDER = re.compile(r'\A\s*<system-reminder>.*?</system-reminder>', re.S)
 ALLOWS = re.compile(r'owner[^)]*approve', re.I)        # `owner --human approve` too
+READY_WINDOW = WINDOW     # seconds a ready record of an approval card stays usable
+BOX_WINDOW = 24 * 3600    # seconds the plan box of Claude Code may stay open
+GROUPS = {'output': 'đầu ra', 'items': 'mục', 'scope': 'phạm vi', 'non_goals': 'không làm', 'milestones': 'mốc', 'decisions': 'quyết định', 'presentation': 'trình bày', 'budget': 'ngân sách', 'authority': 'quyền', 'assignment': 'giao việc', 'preconditions': 'điều kiện', 'options': 'phương án', 'understanding': 'hiểu việc'}
 
 
 class Refused(Exception):
@@ -200,6 +203,17 @@ def check_tracked(project):
     if changed: raise Refused(f'{len(changed)} tracked file(s) are modified (git status): ' + ', '.join(line[3:] for line in changed[:5]))
 
 
+def git_head(project):
+    """The commit HEAD names in `project` (a 40/64-hex string), or '' when git cannot tell (no commit, git missing): read only."""
+    try:
+        done = subprocess.run(['git', '-C', str(project), '--no-optional-locks', 'rev-parse', '--verify', '-q', 'HEAD'], capture_output=True, text=True,
+                              encoding='utf-8', errors='replace', timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    if done.returncode != 0: return ''
+    return done.stdout.strip()
+
+
 def check_doctor(project, state):
     """The doctor lines; refused on any FAIL and without the PASS line of the hook."""
     from . import install
@@ -275,6 +289,139 @@ def _approve(glob, parsed):
     return 0
 
 
+def settings_paths(project, extra=()):
+    """The settings.json and settings.local.json that exist in the folders check_settings walks, plus those of the `extra` starting points."""
+    folders = list(hook_cli.claude_folders())
+    for start in (project, Path.cwd(), os.environ.get('CLAUDE_PROJECT_DIR'), *extra):
+        if not start: continue
+        folders.append((where.git_root(start) or Path(start)) / '.claude')
+        main = where.linked_main(start)
+        if main is not None: folders.append(main / '.claude')
+    found = []
+    for folder in dict.fromkeys(Path(f).resolve() for f in folders):
+        for name in ('settings.json', 'settings.local.json'):
+            if (folder / name).is_file(): found.append(folder / name)
+    return found
+
+
+def reaches_box(matcher):
+    """True when a hook matcher can match the tool ExitPlanMode (no matcher, '*' and an unreadable pattern count as matching)."""
+    if not isinstance(matcher, str) or matcher.strip() in ('', '*'): return True
+    matcher = matcher.strip()
+    try:
+        if re.search(matcher, 'ExitPlanMode'): return True     # Claude Code's matcher is not anchored
+    except re.error:
+        return 'exitplanmode' in matcher.casefold()
+    return 'ExitPlanMode' in [part.strip() for part in matcher.split('|')]
+
+
+def check_box_settings(project, extra=()):
+    """No settings file answers the plan box for the owner: no allow rule naming ExitPlanMode, no PermissionRequest hook that reaches it."""
+    for path in settings_paths(project, extra):
+        try:
+            data = json.loads(path.read_text(encoding='utf-8-sig'))
+            if not isinstance(data, dict): raise TypeError('the top level is not an object')
+        except (OSError, ValueError, TypeError) as error:
+            raise Refused(f'the settings file {path} cannot be read ({type(error).__name__}), so its hooks are unknown') from error
+        permissions = data.get('permissions')
+        allow = permissions.get('allow') if isinstance(permissions, dict) else None
+        if any('exitplanmode' in str(rule).casefold() for rule in (allow if isinstance(allow, list) else [])):
+            raise Refused(f'{path} holds an allow rule naming ExitPlanMode: it would answer the plan box for the owner; remove it')
+        hooks = data.get('hooks')
+        entries = hooks.get('PermissionRequest') if isinstance(hooks, dict) else None
+        if entries is None: continue
+        if not isinstance(entries, list) or any(not isinstance(e, dict) or reaches_box(e.get('matcher')) for e in entries):
+            raise Refused(f'{path} holds a PermissionRequest hook whose matcher reaches ExitPlanMode: it could answer the plan box for the owner; remove it')
+
+
+def ready_path(state_root, name, revision):
+    """The one ready record of a plan and revision under the asked folder."""
+    return Path(state_root) / hook_cli.ASKED / ('ready-' + hashlib.sha256(f'{name}\0{revision}'.encode('utf-8')).hexdigest()[:32] + '.json')
+
+
+def read_ready(state_root, name, revision):
+    """The ready record of this plan and revision, or None (never an exception)."""
+    try:
+        record = json.loads(ready_path(state_root, name, revision).read_text(encoding='utf-8'))
+    except (OSError, ValueError, TypeError):
+        return None
+    if isinstance(record, dict) and record.get('kind') == 'ready' and record.get('plan') == name and record.get('revision') == revision: return record
+    return None
+
+
+def box_card(project, state_root, name, revision, choose):
+    """Read only: the approval card of a plan revision and what the gates need (nothing is recorded)."""
+    from . import lint, plan as plans
+    ledger = lint.ReadOnlyLedger(project, state_root)
+    state, contract, sha, closed, proposal = read_plan(ledger, name, revision)
+    approved = state.get('owner_approved')
+    if approved and approved.get('revision') == revision: raise Refused(f'plan {name} revision {revision} is approved already')
+    previous = None
+    if revision > 1:
+        with ledger.transaction() as conn:
+            old, _ = plans.load(ledger, state, revision - 1)
+            previous = {'revision': revision - 1, 'reason': (state['revisions'].get(revision) or {}).get('reason'),
+                        'groups': [GROUPS.get(k, k) for k in sorted(set(contract) | set(old)) if contract.get(k) != old.get(k)]}
+    option = None
+    for item in (contract.get('options') or {}).get('items') or ():
+        if str(item['id']) == choose: option = item.get('summary')
+    event = state['advice'].get(revision)
+    advice = None if not event else {'model': event.get('model'), 'usable': bool(event.get('usable')) and event.get('sha') in (None, sha),
+                                     'objections': sum(1 for a in (event.get('answers') or []) if isinstance(a, dict) and a.get('verdict') == 'objection')}
+    presentation = contract.get('presentation') or {}
+    view = dict(plan=name, revision=revision, sha=sha, project=str(project), state_root=str(state_root), output=contract.get('output') or [],
+                owned=(contract.get('scope') or {}).get('owned') or [], non_goals=contract.get('non_goals') or [], risk=presentation.get('risk'),
+                previous=previous, choose=choose, option=option, advice=advice)
+    return dict(card=approval_card.build(view), machinery=approval_card.machinery(view['owned']), ledger=ledger, state=state, contract=contract, sha=sha,
+                closed=closed, proposal=proposal)
+
+
+def _owner_card(glob, parsed):
+    if ownership.declared_ai_actor() or ownership.started_by_check():
+        raise Refused('a process that declares another actor, or that a OneCrew check started, never makes a card')
+    name, revision, choose = parsed.plan, parsed.revision, parsed.choose
+    project = Path(_option(glob, '--project') or Path.cwd()).resolve()
+    state_root = Path(where.state_root_for(project, _option(glob, '--state-root')) or where.default_state_root()).resolve()
+    built = box_card(project, state_root, name, revision, choose)
+    if built['machinery']:
+        raise Refused(f'plan {name} edits the approval machinery ({", ".join(built["machinery"][:5])}): it is never approved by the plan box. The owner types '
+                      f'their own approval words in the chat, then: onecrew owner approve {name} --revision {revision} --reference <their words> (kế hoạch sửa bộ máy duyệt: chủ gõ lời duyệt của mình)')
+    state, contract, sha, closed, proposal = built['state'], built['contract'], built['sha'], built['closed'], built['proposal']
+    ids = [str(i['id']) for i in (contract.get('options') or {}).get('items') or ()]
+    if ids and choose not in ids: raise Refused(f'the plan has the options {", ".join(ids)}: give --choose with one of them')
+    if not ids and choose: raise Refused('the plan has no options: no --choose')
+    check_step0(built['ledger'], name, revision, contract, sha, state, closed, proposal, choose)
+    check_env_inputs(project, contract)
+    check_tracked(project)
+    check_doctor(project, state_root)
+    check_box_settings(project)
+    card = built['card']
+    folder = state_root / hook_cli.ASKED
+    if not state_root.is_dir(): raise Refused(f'{state_root} is not a folder')
+    folder.mkdir(exist_ok=True)
+    record = {'kind': 'ready', 'plan': name, 'revision': revision, 'choose': choose, 'contract_sha': sha, 'card_sha': card['card_sha'],
+              'project': str(project), 'state_root': str(state_root), 'time': hook_cli.now()}
+    temporary = folder / f'.ready-{os.getpid()}-{os.urandom(4).hex()}.tmp'
+    try:
+        temporary.write_text(json.dumps(record, ensure_ascii=False), encoding='utf-8')
+        os.replace(temporary, ready_path(state_root, name, revision))
+    except BaseException:
+        with contextlib.suppress(OSError): temporary.unlink()
+        raise
+    print(card['text'], end='')
+    return 0
+
+
+def owner_card(glob, parsed):
+    """`owner card` (DUYETALLOW): read only; the approval card of the plan box and one ready record."""
+    try:
+        return _owner_card(list(glob), parsed)
+    except (Refused, LedgerError, ValueError, KeyError, OSError) as error:
+        cause = str(error) if isinstance(error, (Refused, LedgerError)) else f'{type(error).__name__}: {error}'
+        print(json.dumps({'error': f'owner card refused: {cause}. No card was made and nothing was written.', 'type': 'LedgerError'}, ensure_ascii=False))
+        return 2
+
+
 def approve(glob, parsed):
     """`owner approve` of an AI session: `glob` the global options given before `owner`, `parsed` the arguments of owner_cli."""
     try:
@@ -286,3 +433,95 @@ def approve(glob, parsed):
         print(json.dumps({'error': f'owner approve refused: {why}. Approving in chat needs this: {cause}. Nothing was approved; the owner can also '
                                    'run the command in a terminal of their own.', 'type': 'LedgerError'}, ensure_ascii=False))
         return 2
+
+
+def check_present(session):
+    """The owner is at the session: a turn the owner typed in this session's transcript within the window (type user, turnOrigin human; not a
+    meta, sidechain or wake-up turn; not a message of another session, whose origin kind is peer; typed words that are not empty)."""
+    files = transcripts(session) if isinstance(session, str) else []
+    if not files: raise Refused(f'no transcript of this session ({session}.jsonl) under the Claude folder')
+    for path in files:
+        with open(path, encoding='utf-8', errors='replace') as handle:
+            for line in handle:
+                if '"turnOrigin"' not in line: continue
+                try:
+                    entry = json.loads(line)
+                    origin = entry.get('origin')
+                    if (entry.get('type') != 'user' or entry.get('turnOrigin') != 'human' or entry.get('isMeta') or entry.get('isSidechain')
+                            or entry.get('wakeupSource') or (isinstance(origin, dict) and origin.get('kind') == 'peer')
+                            or entry.get('sessionId') != session or not _recent(entry.get('timestamp'))):
+                        continue
+                    if typed_words((entry.get('message') or {}).get('content')): return
+                except (ValueError, AttributeError):
+                    continue
+    raise Refused('no turn the owner typed in this session within the last 15 minutes (a message of another session, of a schedule or of the '
+                  'system does not count): the box is shown only while the owner is here')
+
+
+def _approve_box(event, plan):
+    from . import hook_cli as hooks, plan_cli
+    if ownership.declared_ai_actor() or ownership.started_by_check():
+        raise Refused('a process that declares another actor, or that a OneCrew check started, never approves')
+    session, call = event.get('session_id'), event.get('tool_use_id')
+    if not (isinstance(session, str) and session and isinstance(call, str) and call):
+        raise Refused('a PostToolUse without session_id or tool_use_id')
+    head = approval_card.parse_head(plan)
+    if head is None: raise Refused('the first line of the card cannot be read')
+    name, revision = head['plan'], head['revision']
+    state_root, project = Path(head['state']), Path(head['project'])
+    path = hook_cli.box_asked_path(state_root, session, call)
+    used = path.with_name(path.name + '.used')
+    try:
+        os.rename(path, used)                          # the one use of the asked record
+    except (FileNotFoundError, FileExistsError) as error:
+        raise Refused('no asked record of the box for this session and tool_use_id, or it was used already') from error
+    record = json.loads(used.read_text(encoding='utf-8'))
+    if not isinstance(record, dict) or (record.get('kind'), record.get('session_id'), record.get('tool_use_id'), record.get('plan'),
+                                        record.get('revision')) != ('box', session, call, name, revision):
+        raise Refused('the asked record of the box is not the one of this session, tool_use_id, plan and revision')
+    asked = dt.datetime.fromisoformat(str(record.get('time')).replace('Z', '+00:00'))
+    age = (dt.datetime.fromisoformat(str(hook_cli.now()).replace('Z', '+00:00')) - asked).total_seconds()
+    if age < 2: raise Refused('Accept came less than 2 seconds after the box opened: a hook or a rule may have answered the box, not the owner')
+    if age > BOX_WINDOW or age < -SKEW: raise Refused('the box was asked more than 24 hours ago')
+    built = box_card(project, state_root, name, revision, record.get('choose'))
+    if built['machinery']: raise Refused(f'plan {name} edits the approval machinery: it is never approved by the plan box')
+    if not approval_card.same(plan, built['card']['text']) or built['card']['card_sha'] != record.get('card_sha'):
+        raise Refused('the card the box showed is not the card of the ledger now')
+    if built['sha'] != record.get('contract_sha'): raise Refused('the plan changed since the box was asked')
+    check_tracked(project)
+    if git_head(project) != record.get('head'): raise Refused('a commit was made in the project since the box was asked (HEAD changed)')
+    tool_input = event.get('tool_input')
+    target = tool_input.get('_targetMode') if isinstance(tool_input, dict) else None
+    at = hook_cli.now()
+    card_sha = built['card']['card_sha']
+    # written by OneCrew, never by the AI
+    reference = f'duyệt bằng hộp kế hoạch: chủ bấm Accept lúc {at} (nút {target}), tool_use_id {call}, thẻ sha {card_sha}, phiên {session}'[:WORDS_MAX]
+    glob = ['--project', str(project), '--state-root', str(state_root)]
+    argv = ['plan', 'approve', name, '--by', 'owner', '--reference', reference, '--revision', str(revision)] + (['--choose', record['choose']] if record.get('choose') else [])
+    with ownership.chat_approval_exemption():
+        code, result = _captured(plan_cli.main, glob + argv)
+        if code != 0 or result.get('error'): raise Refused(f'plan approve refused it: {result.get("error")}')
+        # The approval is recorded. Nothing below is a refusal of it.
+        try:
+            enforce_code, enforced = _captured(hooks.main, glob + ['hook', 'mode', 'enforce', '--by', 'owner', '--plan', name, '--reference', reference])
+        except Exception as error:                     # noqa: BLE001 - reported below, never as "nothing was recorded"
+            enforce_code, enforced = 2, {'error': f'{type(error).__name__}: {error}'}
+    record.update(approved_at=at, reference=reference, target_mode=target, enforce=enforced.get('mode'))
+    with contextlib.suppress(OSError):
+        used.write_text(json.dumps(record, ensure_ascii=False), encoding='utf-8')
+    message = (f'OneCrew: plan {name} revision {revision} is APPROVED by the plan box (ĐÃ DUYỆT bằng hộp kế hoạch, thẻ sha {card_sha[:12]}); '
+               f'hook mode {enforced.get("mode")}. The session permission mode is now {target}: tell the owner in one line.')
+    if enforce_code != 0 or enforced.get('exported') is not True:
+        message += (' BUT the hook was NOT switched to enforce: ' + str(enforced.get('error')) + '. The owner runs onecrew owner enforce ' + name
+                    + ' --mode enforce in a terminal of their own.')
+    return message
+
+
+def approve_box(event, plan):
+    """DUYETALLOW: the PostToolUse of the plan box after the owner clicked Accept; the text for the AI. It never raises (except a bug)."""
+    try:
+        return _approve_box(event, plan)
+    except (Refused, LedgerError, ValueError, KeyError, OSError, TypeError) as error:
+        cause = str(error) if isinstance(error, (Refused, LedgerError)) else f'{type(error).__name__}: {error}'
+        return (f'OneCrew: the owner clicked Accept on the plan box but NOTHING was recorded (KHÔNG có gì được ghi): {cause}. Tell the owner in one '
+                'line; to ask again run onecrew owner card, then the box.')

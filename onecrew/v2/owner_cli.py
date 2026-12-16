@@ -8,6 +8,7 @@ Each one is the older command with `--by owner` fixed, run through the same code
                                                                                 = verdict record --by owner
   owner close <plan> --reference R [--dry-run]                                  = plan close --by owner (DONGVIEC)
   owner batch-confirm --reference R --page-sha S                                = plan batch-confirm --by owner (BAMTHAT)
+  owner card <plan> --revision N [--choose X]                                   = read only: the approval card of the plan box (DUYETALLOW)
 They are refused inside an AI tool session: ownership.OWNER_VERBS names the first four, and the code they call refuses too (C3, C11); owner close is
 refused by the code it calls (plan.close -> require_owner -> refuse_in_ai_session), its dry run included.
 """
@@ -75,6 +76,8 @@ def _parser():
     p = verbs.add_parser('record', help=t('owner.record'))
     p.add_argument('--plan', required=True); p.add_argument('--milestone', required=True); p.add_argument('--result', required=True, choices=['pass', 'fail', 'inconclusive'])
     p.add_argument('--artifact-sha', required=True); p.add_argument('--receipt-file', required=True, type=Path); p.add_argument('--reference', required=True, help=t('owner.reference'))
+    p = verbs.add_parser('card', help='Read only: check that a plan is ready for the plan box and print its approval card (DUYETALLOW)')
+    p.add_argument('plan'); p.add_argument('--revision', type=int, required=True); p.add_argument('--choose')
     parser.add_argument('--human', action='store_true', default=argparse.SUPPRESS, help='Human-readable result; JSON remains the default.')
     for command in verbs.choices.values():
         command.add_argument('--human', action='store_true', default=argparse.SUPPRESS)
@@ -215,6 +218,9 @@ def main(args):
             return result.code
     else:
         parsed = _parser().parse_args(rest)
+    if parsed.verb == 'card':        # DUYETALLOW: read only, not an owner verb, so it runs in an AI session
+        from .chat_approval import owner_card
+        return owner_card(glob, parsed)
     module, argv = translate(parsed)
     chat = False
     if parsed.verb == 'approve':     # BANDUYET: in an AI session the approval is the chat one, which checks the owner's own words

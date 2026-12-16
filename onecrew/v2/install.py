@@ -38,7 +38,7 @@ from .messages import TEXT, t
 from .session_observe import KEY_FLAG, KEY_MIN, OBSERVE_EVENTS, SPOOL_INDEX, accepted as accepted_key, key_id, registered_keys
 
 EXE_NAMES = ('onecrew', 'onecrew.exe', 'onecrew.cmd')
-HOOK_VERBS = tuple(verb for _, verb, _, _, _ in hook_cli.HOOK_EVENTS) + ('background', 'remind', 'schedule')      # BG-A: `hook background`, GSDP-A: `hook remind` are ours too (opt-in)
+HOOK_VERBS = tuple(verb for _, verb, _, _, _ in hook_cli.HOOK_EVENTS) + ('background', 'remind', 'schedule', 'box')      # BG-A: `hook background`, GSDP-A: `hook remind`, DUYETALLOW: `hook box` are ours too (opt-in)
 
 
 def remind_text(key, **values):
@@ -55,6 +55,25 @@ def has_remind(settings):
             words = handler_words(handler)[0]
             if words and is_ours(handler) and words[-2:] == ['hook', 'remind']: return True
     return False
+
+
+def box_events(settings):
+    """DUYETALLOW: the events (PreToolUse, PostToolUse) whose entries hold a handler of ours that runs `hook box` (the plan box of ExitPlanMode)."""
+    hooks = settings.get('hooks') if isinstance(settings, dict) else None
+    found = set()
+    for event in ('PreToolUse', 'PostToolUse'):
+        entries = hooks.get(event) if isinstance(hooks, dict) else None
+        for entry in entries if isinstance(entries, list) else []:
+            for handler in (entry.get('hooks') if isinstance(entry, dict) and isinstance(entry.get('hooks'), list) else []):
+                words = handler_words(handler)[0]
+                if words and is_ours(handler) and words[-2:] == ['hook', 'box']: found.add(event)
+    return found
+
+
+def has_box(settings):
+    """DUYETALLOW: does a settings dict hold any plan box entry of OneCrew?"""
+    return bool(box_events(settings))
+
 LOGIN_TIMEOUT = 30
 
 
@@ -445,12 +464,13 @@ def save_page_language(state, value):
         say(t('init.lang_bad_file', path=path))
 
 
-def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=input, claude=claude_status, remind=None, lang=None,
+def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=input, claude=claude_status, remind=None, box=None, lang=None,
          ask_lang=None):
     """Exit code: 0 done; 1 done but the Claude CLI is missing or logged out; 2 nothing written (not a git repo, bad settings file, a config.json
     or wiki folder init cannot use, no installed command, declined); 3 done except the wiki skeleton (what was written and the error are told).
     `remind` (GSDP-A, D11): 'on' adds the delegation reminder entry (and the template plans/mau-giao-viec.md when the state root has none), 'off'
     removes it, None keeps what the settings file has (a plain re-init neither adds nor drops it; it is never doubled).
+    `box` (DUYETALLOW): 'on' adds the two plan-box entries (hook box, ExitPlanMode); None keeps what the settings file has; a re-init never doubles them.
     `lang` ('en' or 'vi') is saved as the language of the tracking pages; without it and without `yes` it is asked (`ask_lang`, else `input`
     on a terminal), and any other answer keeps what is saved."""
     start = Path(project) if project else where.project_from_environment()
@@ -479,8 +499,9 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         return 2
     from . import giao_viec
     reminding = remind == 'on' or (remind is None and has_remind(existing))
+    boxing = box == 'on' or (box is None and has_box(existing))
     template_path = giao_viec.template_path(state)
-    ours = hook_cli.portable_settings(exe, state, remind=reminding)
+    ours = hook_cli.portable_settings(exe, state, remind=reminding, box=boxing)
     try:
         merged = merge_settings(existing, ours)
     except SettingsShape as error:
@@ -578,7 +599,11 @@ def check_hooks(root, state, exe):
         if gone:
             results.append(('FAIL', t('doctor.hook_stale', path=path, command=gone[0])))
             continue
-        want = hook_cli.portable_settings(exe or sorted(commands)[0], state, remind=has_remind(data))      # GSDP-A: the reminder entry is ours, not a stray
+        parts = box_events(data)
+        if parts and parts != {'PreToolUse', 'PostToolUse'}:
+            results.append(('FAIL', f'{path}: the plan box hook (hook box, ExitPlanMode) is only half there ({", ".join(sorted(parts))}): run onecrew init --box on'))
+            continue
+        want = hook_cli.portable_settings(exe or sorted(commands)[0], state, remind=has_remind(data), box=bool(parts))      # GSDP-A: the reminder entry is ours, not a stray
         permissions = data.get('permissions') or {}
         deny, ask, asked = permissions.get('deny') or [], permissions.get('ask') or [], want['permissions']['ask']
         forms = (our_entries(hook_cli.with_schedule(want)), our_entries(want))    # BANDUYET: with the schedule entry (what init writes) or without it
@@ -1137,6 +1162,7 @@ def _parser():
     p.add_argument('--shared', action='store_true', help=t('cli.shared'))
     p.add_argument('--yes', '-y', action='store_true', help=t('cli.yes'))
     p.add_argument('--lang', choices=['en', 'vi'], help=t('cli.lang'))
+    p.add_argument('--box', choices=['on'], help='DUYETALLOW: on adds the PreToolUse and PostToolUse entries of ExitPlanMode (hook box): the owner approves an ordinary plan by one click on the plan box; without it a re-init keeps what is there.')
     p.add_argument('--remind', choices=['on', 'off'], help='GSDP-A: on adds the delegation reminder entry (hook remind, never blocks) and its template; off removes it; '
                                                           'without it a re-init keeps what is there.')
     p = groups.add_parser('doctor', help=t('cli.doctor'))
@@ -1150,7 +1176,7 @@ def main(argv=None):
     except (AttributeError, ValueError):
         pass
     args = _parser().parse_args(argv)
-    if args.group == 'init': return init(args.project, args.state_root, args.shared, args.yes, remind=args.remind, lang=args.lang)
+    if args.group == 'init': return init(args.project, args.state_root, args.shared, args.yes, remind=args.remind, box=args.box, lang=args.lang)
     return doctor(args.project, args.state_root)
 
 
