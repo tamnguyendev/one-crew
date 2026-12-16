@@ -2806,6 +2806,30 @@ def owner_typed_note(event, root, plan):
         return None
 
 
+def edits_files(plan):
+    """TRANGE3: does the plan this hook governs edit files (authority.edit true and an owned scope, as delegation.has_edits reads a contract)? The
+    exported plan has no authority key, so the contract file of its revision (contract.read_revision: any anchor, hash-checked against plan_sha) is
+    read; an `authority` key on the plan, when there is one, answers first. An error (the caller turns it into no rule) when it cannot be told."""
+    authority = plan.get('authority')
+    if isinstance(authority, dict): return authority.get('edit') is True and bool(plan.get('owned'))
+    from ..ledger import Ledger
+    from . import contract as contracts
+    ledger = Ledger(Path(plan['project']), Path(plan['state_root']))
+    contract = contracts.read_revision(ledger, plan['anchor'], plan['revision'], plan.get('plan_sha'))[0]       # finds `plan:` and `plan-ns:` files alike
+    return (contract.get('authority') or {}).get('edit') is True and bool((contract.get('scope') or {}).get('owned'))
+
+
+def result_rule(plan):
+    """TRANGE3: the one-line result rule for the helper roles of a plan that edits files; None for a read-only plan and on any error, so a prompt
+    is never blocked by it."""
+    try:
+        if not edits_files(plan): return None
+        from . import result_line
+        return result_line.RULE_EN
+    except Exception:                                    # noqa: BLE001 - a reminder never locks the session
+        return None
+
+
 def prompt(args):
     event, bad_input = read_stdin()
     note_call(event)                 # #25: the identity of an earlier call in this process must not leak into this record
@@ -2822,15 +2846,17 @@ def prompt(args):
     from . import tach_phien      # TACHPHIEN: one reminder to split a long session, for a turn the owner typed; it never blocks
     split = None if bad or bad_input else tach_phien.note(event, root, plan, record, session_state)
     typed = '\n'.join(p for p in (typed, split) if p) or None
+    rule = None if bad or bad_input else result_rule(plan)         # TRANGE3: a plan that edits tells its helper roles how to open a reply
     if hit is None:
-        owner_context(None if bad else plan, root, event, 'UserPromptSubmit', '\n'.join(p for p in (typed, line) if p) or None)
+        owner_context(None if bad else plan, root, event, 'UserPromptSubmit', '\n'.join(p for p in (typed, line, rule) if p) or None)
         return 0
     budget = plan.get('budget') or {}
     pending = next((m['id'] for m in plan.get('milestones', []) if m.get('state') != 'passed'), None)
     note = (f"Contract v{plan.get('revision')} says: {budget.get('max_calls')} calls, {budget.get('time')} minutes, next milestone {pending or 'none'}. "
             f"Spoken words are not in the ledger; change the contract with `onecrew plan amend` or file a CREQ.")
     record(root, plan, 'reminded', 'UserPromptSubmit', note, 'prompt_keyword:' + str(hit), session=event.get('session_id'))
-    owner_context(None if bad else plan, root, event, 'UserPromptSubmit', (typed + '\n' if typed else '') + note + (' ' + line if line else ''))
+    owner_context(None if bad else plan, root, event, 'UserPromptSubmit',
+                  (typed + '\n' if typed else '') + note + (' ' + line if line else '') + ('\n' + rule if rule else ''))
     return 0
 
 

@@ -383,7 +383,7 @@ function deepBody(d,k){var w=d.work||{},full=deepFull(d);
   if(k==='loop')return d.milestone_checks||d.work?deepLoop(d,w)+(d.milestone_checks?msProgress(d):workResults(d,w)):deepLater();
   if(k==='repair'){if(d.milestone_checks){var rows=(d.milestone_checks.rows||[]).filter(function(r){return (r.checks||[]).some(function(c){return c.result&&c.result!=='pass'})});
       return rows.length?rows.map(function(r){return '<article class="work-row" data-repair="'+esc(r.id)+'"><h4>'+esc(r.id)+(r.title?' — '+esc(r.title):'')+'</h4><ol class="loop">'+loopSteps(r).map(function(s){return '<li class="'+esc(s.k)+'">'+esc(s.t)+(s.at?' <span class="work-meta">· '+when(s.at)+'</span>':'')+'</li>'}).join('')+'</ol></article>'}).join('')
-        :workEmpty('Chưa có lần kiểm nào không đạt, nên chưa có vòng sửa.')}
+        :(function(e){return e===null?'':workEmpty(e||'Chưa có lần kiểm nào không đạt, nên chưa có vòng sửa.')})(typeof stEarlier==='function'?stEarlier():'')}   // stEarlier() is plain text (milestone names from the ledger): workEmpty() puts it through esc()
     return d.work?(workRepairFlow(d,w)||workEmpty('Sổ không ghi vòng sửa nào của việc này.')):deepLater()}
   if(k==='plan')return d.work?deepPlan(d,w)+workChanges(d,w):deepLater();
   if(k==='direction')return '<p class="small">Lời chủ, câu hỏi của AI và các lần đổi hướng của việc này, đặt cạnh dấu vết trong sổ.</p>'+histLink(d,'/direction','Mở lịch sử hướng đi','turn');
