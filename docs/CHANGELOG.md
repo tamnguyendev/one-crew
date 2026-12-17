@@ -20,6 +20,7 @@
   - Click "Accept and use auto mode" (or "Accept"): the plan is approved and enforced. "Reject" records nothing.
   - A plan that edits the approval machinery itself (chat approval, hooks, ownership, install, settings, CLAUDE.md, owner rules) gets no box: you type your own approval words as before.
   - Turn it on per project with `onecrew init --box on`; `doctor` fails when only one of its two entries is there. The owner-rules template gains a rule for it.
+  - `onecrew init` no longer writes a deny rule on every folder named plans, which had stopped Claude Code from saving its own plan file and kept the box from approving; it removes that old rule and keeps your own rules, and the ledgers are still protected one by one. A second plan in a project that already has an enforced plan can now be approved by one click too: the hook lets Claude Code save its own plan file. Run `onecrew init --box on` again in each project that turned the box on; `doctor` fails until you do.
 - **A clearer README:**
   - Both README pages are rewritten around what you get: a picture of an edit that is blocked, an animation of the task page, a short "Also included" section, and a limit written next to each claim. The longer text stays on the overview page.
 - **Known limits:**
@@ -31,6 +32,16 @@
   - A new worktree has no deny or ask rules of its own: it relies on the user hook and the plan. A worktree that an AI session makes around an initialised checkout inherits the state root too, and a worktree's own `config.json` still wins.
   - `doctor` in a linked worktree fails when the hook of its main checkout does not pass. After this upgrade run `onecrew init` again in that checkout: it also writes the new deny rules for the Slack owner verbs.
   - The Vietnamese result line is a request to the helper role, not a check. A role that skips it is still shown, by its own words.
+- **Known limits of this release, fixed in the next one:**
+  - Approval from chat and the owner card are refused while `doctor` says the hooks differ from what `onecrew init` would write. Some of those rules depend on the folders of the machine (the local application data folder and the Claude folder), so run `onecrew init` in the same environment the hook runs in. A project initialised from a shell with other folders, such as a development shell, is reported as different.
+  - After you move a machine or a project to another runtime, run `onecrew init --box on` again in every project; until then `doctor` reports the hooks as different and approval from chat and the owner card are refused.
+  - A project whose hook is in `.claude/settings.json` (the shared file) needs `onecrew init --box on --shared`. Without `--shared`, `init` writes `settings.local.json`, leaves the shared file alone, says nothing needs changing, and `doctor` still warns.
+  - Slack bell: the task name in a message is often replaced by "Task number N", because a name longer than 60 characters or with unusual characters is stopped by the filter. N is the place in the list: it changes when another project gets a task, and it is not shown on the task page.
+  - Slack bell: when Slack refuses a send (missing permission, expired token, the bot was removed from the channel, a short Slack error), up to 10 turns are recorded as failed and are never rung again, even after you fix the configuration. When `onecrew slack status` shows a failure count above 0, open the task page to see which tasks are waiting.
+  - Slack bell: a turn whose send is cut by the network is not sent again; `slack status` counts it as unknown. A task that stops, whose contract you amend, and that stops a second time does not ring the second time.
+  - Slack bell: the whole machine has one scheduled task. Turning the bell on for a second state folder silences the first, and `slack off` or `slack forget` for one folder turns the bell off for all of them: use the bell for one state folder only.
+  - Slack bell: run `onecrew slack setup` and `onecrew slack on` only in an ordinary terminal. From a shell that sets another local application data folder, the task still runs every minute but never rings.
+  - The waiting time on the task page counts from the last update of the task, not from the moment it started waiting, and an AI session can run `slack off`.
 
 ## v2.5.0.dev42: roles run by Codex or Kiro, a lead-and-helper-role check, a short README
 
