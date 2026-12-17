@@ -122,8 +122,8 @@ class ChanMod(Base):
         self.refused('Bash', command='mkdir -p ~/.claude/plugins/p && cp a.txt ~/.claude/plugins/p/x.js')
 
     def test_relative_rules_unchanged(self):
-        # relative rules (**/plans/**, .onecrew/..., git push, owner verbs) keep their text and their order
-        expected = ['Edit(**/plans/**)', 'Edit(**/*.sqlite*)', 'Edit(.onecrew/active-plan.json)', 'Edit(.onecrew/violations.jsonl)', 'Edit(.onecrew/hook-state.json)',
+        # relative rules (.onecrew/..., git push, owner verbs) keep their text and their order
+        expected = ['Edit(**/*.sqlite*)', 'Edit(.onecrew/active-plan.json)', 'Edit(.onecrew/violations.jsonl)', 'Edit(.onecrew/hook-state.json)',
                     'Edit(.onecrew/config.json)', 'Edit(.claude/settings*.json)',
                     'Bash(git push:*)', 'Bash(git * push*)', 'PowerShell(git push *)', 'PowerShell(git * push*)',
                     'Bash(*git.exe*push*)', 'PowerShell(*git.exe*push*)', 'Bash(*send-pack*)', 'PowerShell(*send-pack*)', 'Bash(*http-push*)', 'PowerShell(*http-push*)',

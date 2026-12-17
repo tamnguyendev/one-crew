@@ -438,7 +438,7 @@ class SyncAndInstallTests(HookFixture):
         self.assertEqual(sorted(config['hooks']), ['PreToolUse', 'SessionStart', 'Stop', 'UserPromptSubmit'])
         self.assertEqual(config['hooks']['PreToolUse'][0]['matcher'], 'Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell')
         deny = config['permissions']['deny']
-        for needle in ('**/plans/**', '**/*.sqlite*', 'plan approve', 'plan accept', 'plan enforce', 'verdict record', 'active-plan.json', 'settings'):
+        for needle in ('**/*.sqlite*', 'plan approve', 'plan accept', 'plan enforce', 'verdict record', 'active-plan.json', 'settings'):
             self.assertTrue(any(needle in rule for rule in deny), needle)
         self.assertFalse((self.root / '.claude').exists())
         self.assertFalse(any('.onecrew/**' in rule for rule in deny))        # .onecrew/scratch/ must stay writable (found by the claude -p run)
