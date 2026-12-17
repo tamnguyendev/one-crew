@@ -343,6 +343,9 @@ def judge_path(plan, root, target, action):
     for item in scratch:                                  # a scratch place outside the project never excuses a file inside it
         if item in Path(root).parents: continue           # nor does one that contains the whole project (a project under %TEMP%)
         if (target == item or item in target.parents) and (rel is None or item == Path(root) or Path(root) in item.parents): return None
+    # L2 (CAMGHI): the plan file Claude Code writes, a `.md` that is a direct child of `<Claude folder>/plans`, is never the project's to refuse
+    real = Path(target).resolve()
+    if rel is None and real.suffix.lower() == '.md' and any(_fold(real.parent) == _fold(Path(folder).resolve() / 'plans') for folder in claude_folders()): return None
     place = rel if rel is not None else f'{target} (outside the project)'
     return 'outside_owned', f'{place} is not in the owned scope. {rules_text(plan)}'
 

@@ -304,5 +304,54 @@ class Doctor(Isolated):
         self.assertNotEqual(level, 'FAIL', detail)
 
 
+class PlanFile(Isolated):
+    """L2: once a plan is enforced, the plan file Claude Code writes (`<Claude folder>/plans/<name>.md`) is not refused as outside the owned scope."""
+    def setUp(self):
+        super().setUp()
+        self.root = self.base / 'proj'; self.root.mkdir()
+        self.cfg = self.base / 'cfg'; self.cfg.mkdir()
+        self.plan = {'plan': 'P1', 'revision': 1, 'owned': ['docs/a.md']}
+
+    def judge(self, path):
+        return hook_cli.judge_path(self.plan, self.root, Path(path), 'Refused.')
+
+    def test_the_plan_file_in_each_claude_folder_is_allowed(self):
+        with patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(self.cfg)}):
+            for folder in (self.cfg, Path.home() / '.claude'):
+                self.assertIsNone(self.judge(folder / 'plans' / 'x.md'), folder)
+            self.assertIsNone(self.judge(self.cfg / 'plans' / 'X.MD'))
+
+    def test_everything_else_is_still_refused(self):
+        with patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(self.cfg)}):
+            for path in (self.cfg / 'plans' / 'sub' / 'x.md', self.cfg / 'plans' / 'x.txt', self.cfg / 'plans' / 'x.md.txt', self.cfg / 'plans.md',
+                         self.cfg / 'other' / 'x.md', self.root / 'plans' / 'x.md', self.base / 'else' / 'x.md', self.root / 'docs' / 'b.md'):
+                verdict = self.judge(path)
+                self.assertIsNotNone(verdict, path)
+                self.assertEqual(verdict[0], 'outside_owned', path)
+            self.assertIsNotNone(self.judge(self.cfg / 'settings.json'))
+            self.assertEqual(self.judge(Path.home() / '.claude' / 'settings.json')[0], 'protected')
+
+    def test_a_symlink_in_plans_to_a_file_outside_is_refused(self):
+        with patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(self.cfg)}):
+            (self.cfg / 'plans').mkdir()
+            (self.base / 'else').mkdir()
+            secret = self.base / 'else' / 'secret.md'; secret.write_text('x', encoding='utf-8')
+            link = self.cfg / 'plans' / 'link.md'
+            try:
+                os.symlink(secret, link)
+            except OSError as exc:
+                self.skipTest(f'no symlink privilege: {exc}')
+            verdict = self.judge(link)
+            self.assertIsNotNone(verdict)
+            self.assertEqual(verdict[0], 'outside_owned')
+
+    def test_a_project_that_is_the_claude_folder_keeps_its_own_scope(self):
+        self.root = self.cfg
+        with patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(self.cfg)}):
+            verdict = self.judge(self.cfg / 'plans' / 'x.md')
+            self.assertIsNotNone(verdict)
+            self.assertEqual(verdict[0], 'outside_owned')
+
+
 if __name__ == '__main__':
     unittest.main()
