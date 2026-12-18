@@ -58,7 +58,7 @@ Lệnh token, setup, on và forget là lệnh của chủ: phiên AI bị từ c
 - Chương trình bất kỳ chạy dưới tài khoản Windows của bạn, kể cả phiên AI cố ý lách, vẫn đọc được token trong Credential Manager.
 - AI đọc được cấu hình và bảng đã gửi (không có token).
 - Lệnh của tác vụ hẹn giờ chứa đường dẫn tuyệt đối của thư mục sổ (đó là thứ `onecrew slack run` đọc). Ai liệt kê được tác vụ trên máy này đều thấy đường dẫn đó. Lệnh không chứa token.
-- Tên việc lên Slack qua bộ lọc nhưng vẫn là chữ từ tên hợp đồng. Tên dài bị cắt ở khoảng trắng cuối trong vòng 60 ký tự, kèm dấu ba chấm; khi tên không được phép, tin hiện tiền tố mã của tựa đề, không có thì tên kế hoạch, không có nữa thì chỉ 'Việc' (không kèm số thứ tự).
+- Tên việc lên Slack qua bộ lọc nhưng vẫn là chữ từ tên hợp đồng.
 
 ## 7. Nơi lưu
 

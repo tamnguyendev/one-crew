@@ -58,7 +58,7 @@ The commands token, setup, on and forget are the owner's: an AI session is refus
 - Any program running under your Windows account, an AI session that tries to get around the refusal included, can still read the token in Credential Manager.
 - An AI session can read the configuration and the sent table (they hold no token).
 - The command of the scheduled task holds the absolute path of the ledger folder (it is what `onecrew slack run` reads). Anyone who can list tasks on this computer can see that path. It holds no token.
-- A task name reaches Slack through the filter, but it is still text from the contract name. A long name is cut at the last space within 60 characters, with an ellipsis; when a name is not allowed, the message shows the title's code prefix, else the plan name, else just 'Việc' (no position number).
+- A task name reaches Slack through the filter, but it is still text from the contract name.
 
 ## 7. Where files are kept
 
