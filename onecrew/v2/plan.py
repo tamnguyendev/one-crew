@@ -1131,7 +1131,7 @@ def close(ledger, name, by, reference, *, dry_run=False):
 def _advice_view(event, sha):
     """The advisor's answers for `plan show` (objections included, never filtered), or None before `plan advise`."""
     if not event: return None
-    return {k: event.get(k) for k in ('model', 'independence', 'usable', 'answers', 'receipt', 'at')} | {'current': event.get('sha') == sha}
+    return {k: event.get(k) for k in ('model', 'provider', 'independence', 'usable', 'answers', 'gaps', 'receipt', 'at')} | {'current': event.get('sha') == sha}
 
 
 def show(ledger, name, revision=None):

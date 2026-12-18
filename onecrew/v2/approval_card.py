@@ -38,6 +38,19 @@ def listing(items, each, most, word, plan):
     return out
 
 
+def reviewer_text(advice):
+    """The plan reviewer's block (SOATKH): who, whether cross-vendor, at most 3 gaps and the count of the rest. One line."""
+    gaps = advice.get('gaps')
+    head = 'Người soát kế hoạch ' + one_line(advice.get('provider') or '', 20) + ' ' + one_line(advice.get('model'), 60)
+    head = head.replace('  ', ' ')
+    if not (advice.get('usable') and advice.get('independence') == 'cross_vendor' and isinstance(gaps, list)):
+        head += ' (chưa soát khác hãng)'
+    if not isinstance(gaps, list): return head
+    if not gaps: return head + ': không thấy thiếu'
+    text = head + ' thấy thiếu: ' + ' · '.join(one_line(g.get('what') if isinstance(g, dict) else g, 100) for g in gaps[:3])
+    return text + (f' · và {len(gaps) - 3} chỗ thiếu nữa' if len(gaps) > 3 else '')
+
+
 def build(view):
     plan = one_line(view['plan'], 100)
     project = one_line(view['project'], 300)
@@ -68,6 +81,7 @@ def build(view):
         'Rủi ro chính: ' + (listing(view.get('risk'), 200, 3, 'rủi ro', plan) or none),
         'Đổi so với bản trước: ' + change + ' | Phương án đã chọn: ' + picked + ' | Cố vấn: ' + adv,
         BUTTONS]
+    if advice is not None and 'gaps' in advice: lines.insert(6, reviewer_text(advice))
     for i in range(1, 6):
         if '…' in lines[i] and 'plan show' not in lines[i]:
             lines[i] += f' (xem onecrew plan show {plan})'

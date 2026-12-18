@@ -1,0 +1,74 @@
+{
+  "plans": [
+    {
+      "schema_version": 2,
+      "title": "Cài đặt mới: một lệnh cài rồi tự kiểm",
+      "size": "S",
+      "understanding": {
+        "restated_goal": "Cài OneCrew bằng một lệnh và thấy nó đã chạy đúng.",
+        "target": {"repo": ".", "ref": "HEAD", "paths": ["onecrew/v2/install.py"]},
+        "assumptions": [],
+        "confidence": "high",
+        "unknowns": []
+      },
+      "preconditions": [
+        {"id": "P1", "check": "path_exists", "args": {"path": "onecrew/v2/install.py"}, "why": "tệp cài đặt có sẵn để sửa"}
+      ],
+      "output": ["Lệnh cài đặt mới tự kiểm xong và báo kết quả"],
+      "scope": {"owned": ["onecrew/v2/install.py"]},
+      "non_goals": ["Không đổi cách duyệt một lần bấm"],
+      "items": [
+        {"id": "I1", "title": "Lệnh cài tự kiểm sau khi cài", "tier": "must", "milestone": "M1", "source": "origin"}
+      ],
+      "milestones": [
+        {"id": "M1", "title": "Bộ kiểm cài đặt chạy đạt", "covers": ["O1"],
+         "verifier": {"type": "command", "config": {"argv": ["python", "-c", "print('ok')"]}}}
+      ],
+      "budget": {"max_calls": 100, "time": 120},
+      "attention": {"questions": 1},
+      "profile_version": null,
+      "origin": {"by": "owner", "at": "2026-12-18", "quote": "Làm lại phần cài đặt cho gọn."},
+      "presentation": {
+        "request": "Làm lại phần cài đặt cho gọn.",
+        "user_sees": ["Một lệnh cài, rồi một dòng báo đã chạy đúng."],
+        "acceptance_steps": ["Chạy lệnh cài trong thư mục thử và đọc dòng báo kết quả."],
+        "not_doing": "Không sửa phần duyệt."
+      }
+    },
+    {
+      "schema_version": 2,
+      "title": "Duyệt một lần bấm: hộp Allow ngay trong chat",
+      "size": "S",
+      "understanding": {
+        "restated_goal": "Chủ duyệt kế hoạch bằng một lần bấm ngay trong chat, cài đặt nhận ra lần duyệt đó.",
+        "target": {"repo": ".", "ref": "HEAD", "paths": ["onecrew/v2/install.py", "onecrew/v2/chat_approval.py"]},
+        "assumptions": [],
+        "confidence": "high",
+        "unknowns": []
+      },
+      "preconditions": [
+        {"id": "P1", "check": "path_exists", "args": {"path": "onecrew/v2/chat_approval.py"}, "why": "tệp hộp duyệt có sẵn để sửa"}
+      ],
+      "output": ["Hộp duyệt trong chat và phần cài đặt nhận ra lần duyệt"],
+      "scope": {"owned": ["onecrew/v2/install.py", "onecrew/v2/chat_approval.py"]},
+      "non_goals": ["Không đổi cổng duyệt"],
+      "items": [
+        {"id": "I1", "title": "Hộp duyệt một lần bấm nối với cài đặt", "tier": "must", "milestone": "M1", "source": "origin"}
+      ],
+      "milestones": [
+        {"id": "M1", "title": "Bộ kiểm hộp duyệt chạy đạt", "covers": ["O1"],
+         "verifier": {"type": "command", "config": {"argv": ["python", "-c", "print('ok')"]}}}
+      ],
+      "budget": {"max_calls": 100, "time": 120},
+      "attention": {"questions": 1},
+      "profile_version": null,
+      "origin": {"by": "owner", "at": "2026-12-18", "quote": "Duyệt một lần bấm ngay trong chat."},
+      "presentation": {
+        "request": "Duyệt một lần bấm ngay trong chat.",
+        "user_sees": ["Một hộp có nút Allow, bấm là duyệt."],
+        "acceptance_steps": ["Mở kế hoạch trong chat và bấm Allow trên hộp."],
+        "not_doing": "Không đổi cách cài đặt đã duyệt."
+      }
+    }
+  ]
+}

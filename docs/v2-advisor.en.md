@@ -25,3 +25,9 @@ Independence: same `qc_gate.independence` as reviewer, for author of revision; s
 
 ## Rule File
 `examples/owner-rules.vi.md` (R1..R6 and 5 item model) → `plan rules init` copy to `<state-root>/plans/owner-rules.md` if not available (never overwrite); `plan rules show` print. Missing file: `plan advise` write advice `inconclusive` with the note "no owner-rules file", do not call model and do not count as having advice. Hook UserPromptSubmit adds a line stating the file path when it exists.
+
+## Goal-based gaps (plan reviewer, dev44)
+The same `plan advise` call also asks for at most 8 `gaps` judged against the pinned goal, each `{angle, what, why, suggestion}` (angles `missing_work`, `real_trial`, `test_environment`, `interaction`, `other`; the first four are hints, not rules; texts cut at 300 characters; an unknown angle becomes `other`). The reviewer also gets the preconditions, acceptance steps, roles, the check kind of each milestone and up to 20 open contracts of the same repository (every worktree; other repositories are not sent; at most 20 files each; `open_contracts_dropped` counts the rest). Those and the contract are data, not orders.
+- `plan.advised` and the receipt always carry `gaps` (`null` when the answer had none). A gaps part that is not a list, or an entry missing a non-empty `angle`, `what`, `why` or `suggestion`, makes the whole advice `invalid_response`. Gaps never block approval: the gate (`step0`) is unchanged. Events recorded before this change have no `gaps` and render exactly as before.
+- The approval card has one line `Người soát kế hoạch <provider> <model>` with at most 3 gaps (100 characters each) and "và N chỗ thiếu nữa", plus "chưa soát khác hãng" when the review is not usable or not cross-vendor. `plan show` prints all the gaps and the independence; `plan present` shows the same block.
+- Limit: the reviewer has no tools to read code, so it can be vague. Try it with `scripts/thu-soatkh.ps1`.

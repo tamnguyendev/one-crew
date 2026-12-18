@@ -1194,6 +1194,12 @@ def _delegation_lines(f):
     return lines
 
 
+def _reviewer_lines(f):
+    from .approval_card import reviewer_text
+    event = (f['state'].get('advice') or {}).get(f['revision'])
+    if not event or 'gaps' not in event: return []
+    return _wrap(reviewer_text(event), '', '  ')
+
 @_stores_nothing
 def render_present(state_root, name, revision=None, project_id=None):
     """`plan present`: one page of plain text, from the ledger, no model - what the owner reads before approving or accepting."""
@@ -1203,6 +1209,7 @@ def render_present(state_root, name, revision=None, project_id=None):
     lines = _heading(f, 'TRÌNH') + [f'Bản đã duyệt: {approved}', f'Sha bản: {state["revisions"][f["revision"]]["sha"]}', f'Mã việc: {state["task_id"]}']
     lines += _wrap(f'Cần bạn làm: {_needs(f)}', '', '  ') + _standing_flag(f) + _delegation_lines(f) + _gate_lines(f) + _amend_block(f)
     lines += _forecast_lines(f)
+    lines += _reviewer_lines(f)
     for unknown in f.get('runtime_unknowns', []):
         lines += _wrap(f'Chưa rõ {unknown["unknown"]}: {unknown["question"]}; giữ {", ".join(unknown["required_by"])}; chủ thể giải: {unknown["resolver"]}.', '', '  ')
     for number, (title, build) in enumerate(zip(PRESENT_TITLES, (_present_request, _present_result, _present_risk, _present_acceptance, _present_missing)), 1):

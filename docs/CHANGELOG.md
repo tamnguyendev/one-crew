@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## Unreleased (v2.5.0.dev44)
+
+- **The plan reviewer also judges against the goal (`plan advise`):**
+  - The same single reviewer call now also names gaps against the pinned goal, from four angles that are hints, not rules: missing work, a real trial, the trial environment, and how two tasks interact. Q1 to Q3 are unchanged word for word.
+  - The reviewer also sees the preconditions, the acceptance steps, the roles, the kind of check of each milestone, and up to 20 open contracts of the same repository (every worktree; other repositories are never sent, each contract lists at most 20 files, the number left out is stated).
+  - `plan.advised` and its receipt now carry `gaps` (at most 8, each text at most 300 characters; an unknown angle becomes `other`). A broken gaps part makes the whole advice inconclusive; a gap never blocks approval. Older events without `gaps` still read and render as before.
+  - The approval card has its own line `Người soát kế hoạch` with the provider and the model, at most 3 gaps and "và N chỗ thiếu nữa", and says "chưa soát khác hãng" when the review was not cross-vendor or not usable. `plan show` has all the gaps and `plan present` shows the same block.
+  - Limit: the reviewer has no tools, so a gap can be vague.
+  - Try it: `scripts/thu-soatkh.ps1` proposes the two sample plans of `examples/soatkh-ke-hoach-mau.json`, runs one real review and prints the receipt.
+
 ## v2.5.0.dev43: a phone bell on Slack, a new task page, worktrees that need no init, one-click approval, a clearer README
 
 - **A bell on your phone:**
