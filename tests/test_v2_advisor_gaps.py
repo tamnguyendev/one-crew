@@ -206,13 +206,16 @@ REPO = Path(__file__).resolve().parent.parent
 POWERSHELL = r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
 RECORD = ('import json, os, sys\n'
           'with open(os.environ["TRIAL_LOG"], "a", encoding="utf-8") as f: f.write(json.dumps(sys.argv[1:]) + "\\n")\n'
+          'if sys.argv[1:3] == ["plan", "show"]: print(os.environ["TRIAL_SHOW"])\n'
           'sys.exit(int(os.environ.get("TRIAL_FAIL_ON") == (sys.argv[2] if len(sys.argv) > 2 else "")) * 3)\n')
+USABLE_SHOW = json.dumps({'advice': {'usable': True, 'gaps': [], 'answers': [{'id': 'Q1', 'verdict': 'ok', 'note': 'fine'}]}})
+NO_RULES_SHOW = json.dumps({'advice': {'usable': False, 'gaps': None, 'answers': [{'id': 'Q1', 'verdict': 'inconclusive', 'note': 'no owner-rules file'}]}})
 
 
 class TrialScriptTests(unittest.TestCase):
     """scripts/thu-soatkh.ps1 against a fake `onecrew` on PATH that records its arguments: no ledger, no model, no network."""
 
-    def run_script(self, fail_on=''):
+    def run_script(self, fail_on='', show=USABLE_SHOW):
         temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
         base = Path(temp.name)
         (base / 'bin').mkdir(); (base / 'tmp').mkdir()
@@ -220,7 +223,7 @@ class TrialScriptTests(unittest.TestCase):
         (base / 'bin' / 'onecrew.cmd').write_text('@echo off\r\n"%TRIAL_PY%" "%TRIAL_REC%" %*\r\nexit /b %ERRORLEVEL%\r\n', encoding='ascii')
         env = {k: v for k, v in os.environ.items() if k.upper() not in ('PATH', 'TEMP', 'TMP')}
         env.update(PATH=os.pathsep.join([str(base / 'bin'), r'C:\Windows\System32', r'C:\Windows']), TEMP=str(base / 'tmp'), TMP=str(base / 'tmp'),
-                   TRIAL_LOG=str(base / 'calls.jsonl'), TRIAL_PY=__import__('sys').executable, TRIAL_REC=str(base / 'rec.py'), TRIAL_FAIL_ON=fail_on)
+                   TRIAL_LOG=str(base / 'calls.jsonl'), TRIAL_PY=__import__('sys').executable, TRIAL_REC=str(base / 'rec.py'), TRIAL_FAIL_ON=fail_on, TRIAL_SHOW=show)
         done = __import__('subprocess').run([POWERSHELL, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(REPO / 'scripts' / 'thu-soatkh.ps1')],
                                             cwd=str(REPO), env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
         log = base / 'calls.jsonl'
@@ -241,6 +244,25 @@ class TrialScriptTests(unittest.TestCase):
         done, calls = self.run_script(fail_on='advise')
         self.assertNotEqual(done.returncode, 0)
         self.assertFalse([c for c in calls if c[:2] == ['plan', 'show']], calls)
+
+    def test_a_rules_file_is_put_in_place_before_advise(self):
+        done, calls = self.run_script()
+        kinds = [c[:3] if c[:2] == ['plan', 'rules'] else c[:2] for c in calls]
+        self.assertIn(['plan', 'rules', 'init'], kinds, kinds)
+        self.assertLess(kinds.index(['plan', 'rules', 'init']), kinds.index(['plan', 'advise']))
+        self.assertIn('plan rules init', done.stdout)          # it says which rules it used
+
+    def test_a_unusable_advice_stops_the_script_with_the_answers(self):
+        done, calls = self.run_script(show=NO_RULES_SHOW)
+        self.assertNotEqual(done.returncode, 0, done.stdout)
+        self.assertIn('no owner-rules file', done.stdout)
+        self.assertIn('khong dung duoc', done.stdout)
+        self.assertNotIn('OK: da co mot lan soat that', done.stdout)
+
+    def test_a_advice_without_a_gaps_part_stops_the_script(self):
+        done, calls = self.run_script(show=json.dumps({'advice': {'usable': True, 'gaps': None, 'answers': []}}))
+        self.assertTrue([c for c in calls if c[:2] == ['plan', 'advise']], calls)      # the script ran and reached advise
+        self.assertNotEqual(done.returncode, 0, done.stdout)
 
     def test_a_stops_when_propose_fails(self):
         done, calls = self.run_script(fail_on='propose')
