@@ -202,5 +202,52 @@ class CardAndViewTests(GapsBase):
         self.assertNotIn('Người soát kế hoạch', report.render_present(self.ledger.state_root, 'P1'))
 
 
+REPO = Path(__file__).resolve().parent.parent
+POWERSHELL = r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+RECORD = ('import json, os, sys\n'
+          'with open(os.environ["TRIAL_LOG"], "a", encoding="utf-8") as f: f.write(json.dumps(sys.argv[1:]) + "\\n")\n'
+          'sys.exit(int(os.environ.get("TRIAL_FAIL_ON") == (sys.argv[2] if len(sys.argv) > 2 else "")) * 3)\n')
+
+
+class TrialScriptTests(unittest.TestCase):
+    """scripts/thu-soatkh.ps1 against a fake `onecrew` on PATH that records its arguments: no ledger, no model, no network."""
+
+    def run_script(self, fail_on=''):
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
+        base = Path(temp.name)
+        (base / 'bin').mkdir(); (base / 'tmp').mkdir()
+        (base / 'rec.py').write_text(RECORD, encoding='utf-8')
+        (base / 'bin' / 'onecrew.cmd').write_text('@echo off\r\n"%TRIAL_PY%" "%TRIAL_REC%" %*\r\nexit /b %ERRORLEVEL%\r\n', encoding='ascii')
+        env = {k: v for k, v in os.environ.items() if k.upper() not in ('PATH', 'TEMP', 'TMP')}
+        env.update(PATH=os.pathsep.join([str(base / 'bin'), r'C:\Windows\System32', r'C:\Windows']), TEMP=str(base / 'tmp'), TMP=str(base / 'tmp'),
+                   TRIAL_LOG=str(base / 'calls.jsonl'), TRIAL_PY=__import__('sys').executable, TRIAL_REC=str(base / 'rec.py'), TRIAL_FAIL_ON=fail_on)
+        done = __import__('subprocess').run([POWERSHELL, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(REPO / 'scripts' / 'thu-soatkh.ps1')],
+                                            cwd=str(REPO), env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
+        log = base / 'calls.jsonl'
+        calls = [json.loads(line) for line in log.read_text(encoding='utf-8').splitlines()] if log.exists() else []
+        return done, calls
+
+    def test_a_advise_pins_the_cross_vendor_reviewer(self):
+        done, calls = self.run_script()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        advise = [c for c in calls if c[:2] == ['plan', 'advise']]
+        self.assertEqual(len(advise), 1, calls)
+        self.assertEqual(advise[0][3:], ['--provider', 'kiro', '--model', 'gpt-5.6-sol'])
+        self.assertEqual(calls[-1][:2], ['plan', 'show'])
+
+    def test_a_stops_with_a_nonzero_exit_when_advise_fails(self):
+        done, calls = self.run_script(fail_on='SOATKH-MAU-FAIL')
+        self.assertEqual(done.returncode, 0)          # nothing named SOATKH-MAU-FAIL: the control run passes
+        done, calls = self.run_script(fail_on='advise')
+        self.assertNotEqual(done.returncode, 0)
+        self.assertFalse([c for c in calls if c[:2] == ['plan', 'show']], calls)
+
+    def test_a_stops_when_propose_fails(self):
+        done, calls = self.run_script(fail_on='propose')
+        self.assertTrue([c for c in calls if c[:2] == ['plan', 'propose']], calls)      # the script ran and reached propose
+        self.assertNotEqual(done.returncode, 0)
+        self.assertFalse([c for c in calls if c[:2] in (['plan', 'advise'], ['plan', 'show'])], calls)
+
+
 if __name__ == '__main__':
     unittest.main()
