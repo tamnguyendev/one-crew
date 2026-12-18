@@ -1,7 +1,8 @@
 """`onecrew init` and `onecrew doctor` (G2): put a repo under OneCrew from an installed copy, and say what a machine is missing.
 
 init (once per repo, again whenever the install moves): the state root (ledger, `plans/owner-rules.md`), `<project>/.onecrew/config.json`
-{"state_root"}, and the Claude Code hooks in `.claude/settings.local.json` (`settings.json` with --shared). The hooks are merged by key into what is
+{"state_root"}, and the Claude Code hooks in `.claude/settings.local.json` (`settings.json` with --shared, or settings.json when it already holds
+OneCrew hooks). The hooks are merged by key into what is
 already there: other tools' hooks, `permissions.allow` and `permissions.deny` entries and every other key stay; OneCrew's own entries are replaced, never
 doubled; a `.bak` copy is kept before the first change; a second run writes nothing. The hook command is the installed `onecrew` executable itself
 (`onecrew hook <verb>`): the project comes from CLAUDE_PROJECT_DIR and the state root from config.json at run time (hook_cli.portable_settings).
@@ -495,20 +496,31 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
     settings_path = root / '.claude' / ('settings.json' if shared else 'settings.local.json')
     config_path = where.config_file(root)
     rules_path = state / 'plans' / 'owner-rules.md'
-    existing, bad = read_settings(settings_path)
-    if bad:
-        say(t('init.bad_settings', reason=bad))
-        return 2
+    targets, picked = [settings_path], False
+    if not shared:                               # L5: hooks already in settings.json are refreshed there, never doubled into settings.local.json
+        shared_path = root / '.claude' / 'settings.json'
+        found, bad = read_settings(shared_path)
+        if not bad and our_entries(found):
+            picked, targets = True, [shared_path]
+            found, bad = read_settings(settings_path)
+            if bad or our_entries(found): targets.append(settings_path)      # an unreadable settings.local.json is reported by the loop below, as before
     from . import giao_viec
-    reminding = remind == 'on' or (remind is None and has_remind(existing))
-    boxing = box == 'on' or (box is None and has_box(existing))
     template_path = giao_viec.template_path(state)
-    ours = hook_cli.portable_settings(exe, state, remind=reminding, box=boxing)
-    try:
-        merged = merge_settings(existing, ours)
-    except SettingsShape as error:
-        say(t('init.bad_settings', reason=t('settings.shape', path=settings_path, field=error.key, expected=t('shape.' + error.expected))))
-        return 2
+    files = []
+    for path in targets:
+        existing, bad = read_settings(path)
+        if bad:
+            say(t('init.bad_settings', reason=bad))
+            return 2
+        reminding = remind == 'on' or (remind is None and has_remind(existing))
+        boxing = box == 'on' or (box is None and has_box(existing))
+        ours = hook_cli.portable_settings(exe, state, remind=reminding, box=boxing)
+        try:
+            merged = merge_settings(existing, ours)
+        except SettingsShape as error:
+            say(t('init.bad_settings', reason=t('settings.shape', path=path, field=error.key, expected=t('shape.' + error.expected))))
+            return 2
+        files.append((path, existing, reminding, merged))
     wiki_step = wiki_plan(root)
     if wiki_step['action'] == 'refuse':
         say(t('init.wiki_refused', reason=wiki_step['reason']))
@@ -518,8 +530,8 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
     ignore_path = config_path.parent / '.gitignore'
     todo = {'state': not ledger.path.is_file(), 'rules': not rules_path.exists(), 'config': config != wanted_config,
             'ignore': not ignore_path.exists(),
-            'settings': merged != existing or not settings_path.exists(), 'wiki': wiki_step['action'] == 'create',
-            'template': reminding and not template_path.exists()}
+            'settings': any(merged != existing or not path.exists() for path, existing, _, merged in files), 'wiki': wiki_step['action'] == 'create',
+            'template': any(reminding for _, _, reminding, _ in files) and not template_path.exists()}
     wiki_written, wiki_failed = [], None
     if any(todo.values()):
         say(t('init.plan_title', project=root))
@@ -528,11 +540,14 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         if todo['config']: say(t('init.step_config', path=config_path))
         if todo['ignore']: say(t('init.step_ignore', path=ignore_path))
         if todo['settings']:
-            say(t('init.step_settings', verb=t('init.verb_merge') if settings_path.exists() else t('init.verb_create'), path=settings_path,
-                  bak=t('init.bak_note') if settings_path.exists() and not settings_path.with_name(settings_path.name + '.bak').exists() else ''))
+            for path, existing, _, merged in files:
+                if merged == existing and path.exists(): continue
+                say(t('init.step_settings', verb=t('init.verb_merge') if path.exists() else t('init.verb_create'), path=path,
+                      bak=t('init.bak_note') if path.exists() and not path.with_name(path.name + '.bak').exists() else ''))
+        if picked: say(t('init.step_shared_reason', path=targets[0]))
         if todo['wiki']: say(t('init.step_wiki', path=wiki_step['shown'], files=', '.join(wiki_step['names'])))
-        if todo['settings'] and reminding and not has_remind(existing): say(remind_text('step', path=template_path))
-        if todo['settings'] and remind == 'off' and has_remind(existing): say(remind_text('off'))
+        if todo['settings'] and any(reminding and not has_remind(existing) for _, existing, reminding, _ in files): say(remind_text('step', path=template_path))
+        if todo['settings'] and remind == 'off' and any(has_remind(existing) for _, existing, _, _ in files): say(remind_text('off'))
         if not yes:
             try:
                 answer = ask(t('init.ask'))
@@ -549,9 +564,11 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         if todo['config']: write_text(config_path, dump(wanted_config))
         if todo['ignore']: write_text(ignore_path, '*\n')
         if todo['settings']:
-            backup = settings_path.with_name(settings_path.name + '.bak')
-            if settings_path.exists() and not backup.exists(): shutil.copyfile(settings_path, backup)
-            write_text(settings_path, dump(merged))
+            for path, existing, _, merged in files:
+                if merged == existing and path.exists(): continue
+                backup = path.with_name(path.name + '.bak')
+                if path.exists() and not backup.exists(): shutil.copyfile(path, backup)
+                write_text(path, dump(merged))
         if todo['template'] and giao_viec.write_default(state): say(remind_text('template', path=template_path))
         if todo['wiki']: wiki_written, wiki_failed = write_wiki(wiki_step, 'vi' if messages.lang() == 'vi' else 'en', root)     # last: a wiki error never undoes the rest
     else:
@@ -567,7 +584,7 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
     if lang in ('en', 'vi'):
         save_page_language(state, lang)
     where.register_project(root, state)       # a second pointer to the state root, outside .onecrew/, for the hook when that folder is gone
-    say(t('init.done', state=state, settings=settings_path, command=exe, rules=rules_path))
+    say(t('init.done', state=state, settings=targets[0], command=exe, rules=rules_path))
     if wiki_failed: say(t('init.wiki_failed', name=wiki_failed[0], path=wiki_step['shown'], why=wiki_failed[1], done=', '.join(wiki_written) or '-'))
     elif wiki_written: say(t('init.wiki_created', path=wiki_step['shown'], files=', '.join(wiki_written)))
     else: say(t('init.wiki_reuse', paths=', '.join(wiki_step.get('folders') or [wiki_step.get('shown', DEFAULT_WIKI)]), pages=wiki_step.get('pages', 0)))
@@ -583,6 +600,25 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
 
 
 # ---- doctor -----------------------------------------------------------------------------------------------------------------
+
+MACHINE_TAILS = (('Edit', '/OneCrew/hook-projects.json)'), ('Edit', '/OneCrew/observation-keys.json)'),
+                 ('Read', '/settings.json)'), ('Edit', '/settings.json)'), ('Edit', '/settings.local.json)'),
+                 ('Edit', '/dev-mods/**)'), ('Edit', '/plugins/**)'), ('Edit', '/projects/*/*.jsonl)'))      # LFIX: the deny rules that name a folder of this machine, by kind
+
+
+def machine_kind(rule):
+    """LFIX: (verb, tail) when `rule` is an absolute deny rule of a machine folder (rule_path's `//c/Users/..` form: registry, observation keys, Claude folders), else None.
+    A relative rule, or an absolute rule of no known kind, is None: doctor compares it exactly."""
+    if not isinstance(rule, str): return None
+    for verb, tail in MACHINE_TAILS:
+        if rule.startswith(verb + '(//') and rule.endswith(tail): return (verb, tail)      # rule_path always writes `//`: `Read(/settings.json)` is no machine rule
+    return None
+
+
+def _init_command(path, box=False):
+    """LFIX: the command that fixes the hooks of this settings file: `onecrew init --shared` for settings.json, `onecrew init` for settings.local.json."""
+    return 'onecrew init' + (' --box on' if box else '') + (' --shared' if path.name == 'settings.json' else '')
+
 
 def check_hooks(root, state, exe):
     """(level, detail) for the hook entries of the two settings files of a repo."""
@@ -604,24 +640,40 @@ def check_hooks(root, state, exe):
             continue
         parts = box_events(data)
         if parts and parts != {'PreToolUse', 'PostToolUse'}:
-            results.append(('FAIL', f'{path}: the plan box hook (hook box, ExitPlanMode) is only half there ({", ".join(sorted(parts))}): run onecrew init --box on'))
+            results.append(('FAIL', t('doctor.hook_half_box', path=path, parts=', '.join(sorted(parts)), command=_init_command(path, box=True))))
             continue
         want = hook_cli.portable_settings(exe or sorted(commands)[0], state, remind=has_remind(data), box=bool(parts))      # GSDP-A: the reminder entry is ours, not a stray
         permissions = data.get('permissions') or {}
         deny, ask, asked = permissions.get('deny') or [], permissions.get('ask') or [], want['permissions']['ask']
         forms = (our_entries(hook_cli.with_schedule(want)), our_entries(want))    # BANDUYET: with the schedule entry (what init writes) or without it
-        needed = hook_cli.deny_rules(state, registered=False)      # CAMGHI: not the rules of ledgers registered after init: those wait for the next init, doctor stays PASS
-        same = (our_entries(data) in forms and all(rule in deny for rule in needed)
-                and all(rule in ask and rule not in deny for rule in asked))      # BANDUYET: the ask rules there, the old deny of them gone
-        results.append(('PASS', t('doctor.hook_ok', path=path)) if same else ('WARN', t('doctor.hook_differs', path=path)))
+        needed = list(hook_cli.deny_rules(state, registered=False))      # CAMGHI: not the rules of ledgers registered after init: those wait for the next init, doctor stays PASS
+        current = needed[0] if needed else None      # the rule of this project's own ledger (first in the list) is exact, even when its folder is named plugins
+        kind_of = lambda rule: None if rule == current else machine_kind(rule)
+        plain = [rule for rule in needed if kind_of(rule) is None]      # LFIX: these are compared exactly; the machine rules by kind
+        kinds = list(dict.fromkeys(kind_of(rule) for rule in needed if kind_of(rule)))
+        listed = set(hook_cli.registered_deny_rules()) - set(needed)      # rules of other registered ledgers (a root named plugins or dev-mods) are no machine-folder rule
+        deny_count = {kind: len({rule for rule in deny if kind_of(rule) == kind and rule not in listed}) for kind in kinds}      # distinct rules      # a kind may have several rules (home and CLAUDE_CONFIG_DIR): as many are needed as init writes
+        need_count = {kind: len({rule for rule in needed if kind_of(rule) == kind}) for kind in kinds}
+        short = [kind for kind in kinds if deny_count[kind] < need_count[kind]]
+        rest = our_entries(data) in forms and all(rule in ask and rule not in deny for rule in asked)      # BANDUYET: the ask rules there, the old deny of them gone
+        command = _init_command(path)
+        if rest and all(rule in deny for rule in needed):
+            results.append(('PASS', t('doctor.hook_ok', path=path)))
+        elif rest and all(rule in deny for rule in plain) and not short:
+            results.append(('PASS', t('doctor.hook_ok_moved', path=path, command=command)))      # LFIX: the machine rules are there, written for another machine folder
+        else:
+            missing = [rule for rule in plain if rule not in deny]
+            missing += [rule for rule in dict.fromkeys(needed) if kind_of(rule) in short and rule not in deny]
+            shown = ', '.join(missing[:3]) + (f' (+{len(missing) - 3})' if len(missing) > 3 else '')
+            results.append(('WARN', t('doctor.hook_differs', path=path, missing=shown, command=command) if missing else t('doctor.hook_differs_entries', path=path, command=command)))
     if not any(level == 'FAIL' for level, _ in results) and any(box_events(data) == {'PreToolUse', 'PostToolUse'} for _, data in found):
         for path, data in files:       # CAMGHI: Claude Code merges the deny rules of both files, so the old rule in either one blocks the plan file
             deny = data.get('permissions', {}).get('deny') if isinstance(data.get('permissions'), dict) else None
             if isinstance(deny, list) and hook_cli.OLD_PLANS_DENY in deny:
-                fix = 'remove that rule from that file'      # the safer fix first
+                fix = t('doctor.hook_old_rule_fix')      # the safer fix first
                 if our_entries(data):      # init --shared into a file with no OneCrew hooks would add the whole hook set to a shared committed file
-                    fix += ', or run ' + ('onecrew init --shared' if path.name == 'settings.json' else 'onecrew init') + ' again'
-                return 'FAIL', (f'{path}: the old deny rule {hook_cli.OLD_PLANS_DENY} blocks the plan file Claude writes, so the plan box shows no card: {fix}')
+                    fix += t('doctor.hook_old_rule_fix_init', command=_init_command(path))
+                return 'FAIL', t('doctor.hook_old_rule', path=path, rule=hook_cli.OLD_PLANS_DENY, fix=fix)
     for level in ('FAIL', 'WARN'):
         bad = next((r for r in results if r[0] == level), None)
         if bad: return bad
