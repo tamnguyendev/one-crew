@@ -227,7 +227,7 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
     prompt = _prompt(mode, ask, [_file(root, f) for f in files], diff)
     reviewed = hashlib.sha256(raw).hexdigest() if mode == 'read' and raw is not None else None
     skill = None
-    if role.get('skill'):
+    if role.get('skill') and mode == 'read':
         from .. import skill_delivery
         with ledger.transaction() as conn:
             by_rev, current, revoked, _ = skill_delivery.history(ledger, conn, role['skill'])

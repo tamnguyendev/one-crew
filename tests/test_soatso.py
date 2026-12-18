@@ -593,6 +593,24 @@ class TestSoatsoSkill(SoatsoEngine):
             skill_delivery.revoke(self.ledger, 'soat-khac-hang', 'test: revoked')
         self.refused_run()
 
+    def test_skill_write_mode_role_loads_no_skill(self):
+        rev = self.proposed()
+        sua = _tv.role('suaskill', 'kiro', 'gpt-5.6-sol', ['Read', 'Edit']); sua.update(skill='soat-khac-hang', skill_revision=rev)
+        self.approved(block=self.block([sua]))
+        code, value = self.approve_skill(rev)
+        self.assertEqual((code, (value or {}).get('status')), (0, 'approved'), value)
+        self.reply(_tv.fenced(CHANGE))
+        code, w = self.ask(name='suaskill')
+        self.assertEqual((code, w.get('status'), w.get('mode')), (0, 'ok', 'write'), w)
+        call = self.agent_calls()[-1]
+        self.assertNotIn('--agent', call['args'])                                      # write mode: no skill agent
+        self.assertEqual(call['agents'], {})
+        ret = self.returned()[-1]
+        self.assertNotIn('skill', ret['host'])
+        self.assertNotIn('skill_sha', ret['host'])
+        self.assertNotIn('kỹ năng', ret.get('label') or '')
+        self.assertEqual(ret['host'].get('patch'), w.get('patch'))
+
     # ---- page with a skill ----
     def test_page_skill_id_and_sha_with_review_mark_only_on_the_skill_reply(self):
         rev = self.proposed()
