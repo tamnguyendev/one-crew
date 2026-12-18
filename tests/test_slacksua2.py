@@ -45,12 +45,14 @@ class FakeSlack:
 
     def __init__(self):
         self.posts = []
+        self.tries = []
         self.refuse = {}
 
     def call(self, method, payload):
         if method == 'conversations.open':
             return {'ok': True, 'channel': {'id': DM}}
         where = payload['channel']
+        self.tries.append(where)
         if where in self.refuse:
             raise slack_send.SendError(self.refuse[where])
         self.posts.append(where)
@@ -170,6 +172,7 @@ class S3Refusals(SlackCase):
             client = FakeSlack()
             client.refuse = {DM: 'Slack không nhận (mã lỗi missing_scope)'}
             slack_turns.run_once(self.root, client)
+            self.assertEqual(client.tries, [DM])
             self.assertEqual(client.posts, [])
             client.refuse = {}
             slack_turns.run_once(self.root, client)
@@ -181,6 +184,7 @@ class S3Refusals(SlackCase):
             client = FakeSlack()
             client.refuse = {DM: 'Slack trả lỗi không nhận ra'}
             slack_turns.run_once(self.root, client)
+            self.assertEqual(client.tries, [DM])
             self.assertEqual(client.posts, [])
             client.refuse = {}
             slack_turns.run_once(self.root, client)
@@ -387,6 +391,32 @@ class S6ScheduledTask(SlackCase):
         slack_config.save(self.ledger_a, CHANNEL, USER)
         arguments = ('-m onecrew.v2.slack_cli --state-root "%s" --note "%s" run'
                      % (os.path.abspath(str(self.ledger_b)), os.path.abspath(str(self.ledger_a))))
+        with patch('onecrew.v2.ownership.refuse_in_ai_session', lambda what: None), \
+             patch('onecrew.v2.slack_token.exists', lambda store=None: True), \
+             patch('onecrew.v2.slack_config.real_local', lambda: os.environ['LOCALAPPDATA'], create=True):
+            runner = self.legacy_runner(arguments)
+            code = slack_cli.main(['--state-root', str(self.ledger_a), 'on'], runner=runner)
+        self.assertEqual(code, 0)
+        self.assertNotIn(LEGACY_TASK, runner.names('/Delete'))
+
+    def test_s6_legacy_task_kept_when_state_root_is_repeated(self):
+        slack_config.save(self.ledger_a, CHANNEL, USER)
+        arguments = ('-m onecrew.v2.slack_cli --state-root "%s" --state-root "%s" run'
+                     % (os.path.abspath(str(self.ledger_a)), os.path.abspath(str(self.ledger_b))))
+        with patch('onecrew.v2.ownership.refuse_in_ai_session', lambda what: None), \
+             patch('onecrew.v2.slack_token.exists', lambda store=None: True), \
+             patch('onecrew.v2.slack_config.real_local', lambda: os.environ['LOCALAPPDATA'], create=True):
+            runner = self.legacy_runner(arguments)
+            code = slack_cli.main(['--state-root', str(self.ledger_a), 'on'], runner=runner)
+        self.assertEqual(code, 0)
+        self.assertNotIn(LEGACY_TASK, runner.names('/Delete'))
+
+    def test_s6_legacy_task_kept_when_ledger_path_is_only_a_suffix(self):
+        slack_config.save(self.ledger_a, CHANNEL, USER)
+        # A different folder whose path still ends with ledger_a's path without its drive.
+        suffix = os.path.join(os.path.abspath(str(self.ledger_b)),
+                              os.path.splitdrive(os.path.abspath(str(self.ledger_a)))[1].lstrip('\\/'))
+        arguments = '-m onecrew.v2.slack_cli --state-root "%s" run' % suffix
         with patch('onecrew.v2.ownership.refuse_in_ai_session', lambda what: None), \
              patch('onecrew.v2.slack_token.exists', lambda store=None: True), \
              patch('onecrew.v2.slack_config.real_local', lambda: os.environ['LOCALAPPDATA'], create=True):

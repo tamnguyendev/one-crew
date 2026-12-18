@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import uuid
@@ -367,9 +368,14 @@ def _drop_legacy(state_root, run):
         parts = []
         for element in root.iter():
             name = element.tag.rsplit('}', 1)[-1] if isinstance(element.tag, str) else ''
-            if name in ('Command', 'Arguments'): parts.append(element.text or '')
-        wanted = os.path.normcase('--state-root ' + chr(34) + os.path.abspath(str(state_root)) + chr(34))
-        if wanted not in os.path.normcase(' '.join(parts)): return
+            if name == 'Arguments': parts.append(element.text or '')
+        tokens = []
+        for token in shlex.split(' '.join(parts), posix=False):
+            if len(token) >= 2 and token.startswith(chr(34)) and token.endswith(chr(34)): token = token[1:-1]
+            tokens.append(token)
+        hits = [at for at, token in enumerate(tokens) if token == '--state-root']
+        if len(hits) != 1 or hits[0] + 1 >= len(tokens): return
+        if os.path.normcase(os.path.abspath(tokens[hits[0] + 1])) != os.path.normcase(os.path.abspath(str(state_root))): return
         run(['schtasks', '/Delete', '/TN', TASK_NAME, '/F'], capture_output=True, creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError, ElementTree.ParseError, ValueError):
         return
