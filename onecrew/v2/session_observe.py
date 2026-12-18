@@ -378,6 +378,34 @@ def _keys(**named):
             for kind, value in named.items() if isinstance(value, str) and value]
 
 
+def _last_words(event):
+    """The last assistant text of the session's transcript (only its tail is read), for a Stop event that carries no last_assistant_message;
+    None when the path is not a session log of a Claude folder, cannot be read, or holds no assistant text."""
+    path = event.get('transcript_path')
+    if not isinstance(path, str): return None
+    try:
+        from . import diagnostics
+        target = Path(path)
+        if not any(diagnostics._inside(target, folder / 'projects') is None for folder in hook_cli.claude_folders()): return None
+        with target.open('rb') as stream:
+            stream.seek(max(0, target.stat().st_size - 400000))
+            lines = stream.read().decode('utf-8', 'replace').splitlines()
+    except (OSError, ValueError):
+        return None
+    for line in reversed(lines):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        message = row.get('message') if isinstance(row, dict) and row.get('type') == 'assistant' else None
+        content = message.get('content') if isinstance(message, dict) else None
+        if not isinstance(content, list): continue
+        texts = [block['text'] for block in content
+                 if isinstance(block, dict) and block.get('type') == 'text' and isinstance(block.get('text'), str)]
+        if any(text.strip() for text in texts): return '\n'.join(texts)
+    return None
+
+
 def _exchange_found(event):
     """(direction, from, to, keys, text, label) of the exchange one hook event shows, all still unmasked but the parties and keys; else None."""
     name, tool, call = event['hook_event_name'], event.get('tool_name'), event.get('tool_use_id')
@@ -414,6 +442,12 @@ def _exchange_found(event):
         text = event.get('last_assistant_message')
         if not (isinstance(text, str) and text.strip()): return None
         return 'return', _party('subagent', agent, event.get('agent_type')), _party('lead'), _keys(agent=agent), text, None
+    if name == 'Stop':
+        text = event.get('last_assistant_message')
+        if not (isinstance(text, str) and text.strip()): text = _last_words(event)
+        if not text: return None
+        who = event.get('session_id')
+        return 'return', _party('session', who), _party('lead'), _keys(session=who), text, None
     message = _app_message(event.get('prompt')) if name == 'UserPromptSubmit' else None
     if not message: return None
     wrapper, head = message
@@ -447,6 +481,7 @@ def _exchanges(event, session, target):
     word = lambda value: value if isinstance(value, str) else None
     # from the whole identifiers, as the keys: cut ones would make the second of two long calls look like a replay, and drop it
     once = [word(event.get('agent_id')), word(event.get('tool_use_id')), name, EXCHANGE, direction] if call else None
+    if name == 'Stop': once = [word(event.get('session_id')), name, EXCHANGE, direction, hashlib.sha256(text.encode('utf-8', 'surrogatepass')).hexdigest()]
     if not keys:
         one = uuid.uuid4().hex
         keys, once = [f'claude:one:{one}'], [one]
