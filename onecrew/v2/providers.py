@@ -142,13 +142,14 @@ def cli_prefix(provider, env, config_env=None, which=shutil.which, exists=os.pat
                       + CLI_ENV[provider] + '. Install it or set ' + CLI_ENV[provider] + '.')
 
 
-def build_argv(provider, prefix, model, prompt=None):
+def build_argv(provider, prefix, model, prompt=None, agent=None):
     """(argv, stdin_text) of a read-only call. `prompt` is needed only for kiro, which takes a short prompt as an argument. No write permission is
     granted by any argument: codex runs in the read-only sandbox; kiro trusts only fs_read."""
     if provider == 'codex':
         return [*prefix, 'exec', '-s', 'read-only', '--ephemeral', '--skip-git-repo-check', '-m', model, '--json', '--color', 'never', '-'], prompt
     if provider == 'kiro':
         argv = [*prefix, 'chat', '--no-interactive', '--trust-tools=fs_read', '--model', model, '--output-format', 'stream-json']
+        if isinstance(agent, str) and agent: argv += ['--agent', agent]
         if prompt is not None and len(prompt) <= KIRO_ARG_CAP: return argv + [prompt], None
         return argv, prompt
     raise LedgerError('The claude call is built by reviewer.call.')
@@ -260,7 +261,7 @@ def parse_kiro(text):
     return ''.join(chunks).strip(), usage, None
 
 
-def call(provider, prompt, model, env, scratch, limit, prefix=None):
+def call(provider, prompt, model, env, scratch, limit, prefix=None, agent=None):
     """One read-only call of a codex or kiro CLI: (answer, usage, error, timed_out, raw_stdout), the shape reviewer.call returns. `prefix`: the CLI
     the caller already found (reviewer.prepare, before anything is launched or charged: review of dev20); found here only when not given."""
     if prefix is None:
@@ -268,7 +269,7 @@ def call(provider, prompt, model, env, scratch, limit, prefix=None):
             prefix = cli_prefix(provider, env)
         except LedgerError as problem:
             return '', {}, str(problem)[:300], False, b''
-    argv, stdin_text = build_argv(provider, prefix, model, prompt)
+    argv, stdin_text = build_argv(provider, prefix, model, prompt, agent)
     out, err, code, timed_out, os_error = run_process(argv, stdin_text, scratch, env, limit)
     if os_error: return '', {}, os_error, False, b''
     if timed_out: return '', {}, None, True, out

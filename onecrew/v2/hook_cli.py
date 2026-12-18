@@ -2590,11 +2590,41 @@ def check(args):
         if written is not None:
             print(f'Blocked by OneCrew (protected): {written} is a Claude session transcript: only Claude Code writes it.', file=sys.stderr)
             return 2
+        # a direct engine call (kiro-cli/codex) earns one notice: the project hook says it; the user hook says it only when the project is attached
+        # to OneCrew and has no hook of its own running this call (the same guess note_call uses for quiet)
+        engine = engine_call(event) and (not user or ((session_project / '.onecrew').is_dir() and not (has_project_hook(session_project, same) if not no_id else has_project_hook(session_project))))
+        said = False
         for (plan, root, bad_plan, _), role in governed:
             if role == SESSION and plan and not bad_plan:
-                owner_context(plan, root, event, 'PreToolUse')
+                owner_context(plan, root, event, 'PreToolUse', context=ENGINE_NOTICE if engine else '')
+                said = True
                 break
+        if engine and not said:             # no session plan looped over the call: say the one notice here
+            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': ENGINE_NOTICE}}, ensure_ascii=False), flush=True)
     return code
+
+
+ENGINE_NOTICE = 'OneCrew: this shell call runs an engine (kiro-cli/codex) directly: use `onecrew engine-role run <plan> --role <role> --ask "..."` so the question and answer land in the ledger, or `onecrew plan advise <plan>` for advice.'
+
+
+def engine_call(event):
+    """True when a shell call's command runs kiro-cli or codex itself (the program of a segment, never an argument), so the session hears
+    ENGINE_NOTICE pointing it to `onecrew engine-role run` / `plan advise`. Never raises: the notice must never break the hook."""
+    try:
+        if not isinstance(event, dict) or event.get('tool_name') not in SHELL_TOOLS: return False
+        command = event.get('tool_input', {}).get('command')
+        if not isinstance(command, str): return False
+        powershell = event.get('tool_name') == 'PowerShell'
+        for segment in shell_segments(command, powershell):
+            words = (WORDS if powershell else BASH_WORDS).findall(segment)
+            if words and words[0] in ('&', '.'): words = words[1:]        # a PowerShell call operator does not name the program
+            head, _ = command_head(list(words))
+            if not head: continue
+            program = unquote(head[0]).replace('\\', '/').rsplit('/', 1)[-1].casefold().removesuffix('.exe').removesuffix('.cmd')
+            if program in ('kiro-cli', 'codex'): return True
+        return False
+    except Exception:
+        return False
 
 
 def owner_context(plan, root, event, name, context=''):

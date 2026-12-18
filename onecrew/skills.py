@@ -2,6 +2,8 @@
 import argparse
 import json
 import re
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .ledger import Ledger, LedgerError, canonical, content_hash, text_field
@@ -114,7 +116,7 @@ def refresh(ledger):
 
 def validate_evidence(ledger, conn, value):
     current = {r['task']: r for r in latest(ledger, conn)}
-    for ref in value['evidence']:
+    for ref in value.get('evidence') or []:
         row = current.get(ref['task'])
         if not row or row['event'] != ref['event'] or row['snapshot'] != ref['snapshot']:
             raise LedgerError('Skill evidence is stale or outside the bounded history window.')
@@ -125,7 +127,8 @@ def validate_evidence(ledger, conn, value):
         if cp and json.loads(cp['payload']).get('snapshot') != ref['snapshot']:
             raise LedgerError('Skill source snapshot changed.')
     path = skill_path(ledger, value)
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > 8000 or path.read_bytes() != value['body'].encode('utf-8'):
+    size_limit = 64 * 1024 if value.get('kind') == 'written' else 8000  # written skills may reach the propose cap
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > size_limit or path.read_bytes() != value['body'].encode('utf-8'):
         raise LedgerError('Skill file differs from its reviewed revision.')
 
 
@@ -139,6 +142,37 @@ def review(ledger, name=None):
         try: validate_evidence(ledger, conn, value); value['usable_evidence'] = True
         except (ValueError, OSError) as error: value.update(usable_evidence=False, evidence_error=str(error))
         return dict(value, path=str(skill_path(ledger, value)))
+
+
+def propose_file(ledger, name, path):
+    """Hand-written skill from a file: proposed without repeat evidence; the owner still approves."""
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', name or ''):
+        raise LedgerError('Skill id must match [a-z0-9][a-z0-9-]{0,63}.')
+    raw = Path(path).read_bytes()
+    if len(raw) > 64 * 1024: raise LedgerError('Skill file exceeds 64 KB.')
+    try: body = raw.decode('utf-8')
+    except UnicodeDecodeError: raise LedgerError('Skill file is not valid UTF-8.')
+    with ledger.transaction(write=True) as conn:
+        key = 'skill-file:' + name
+        row = conn.execute('SELECT id FROM tasks WHERE project_id=? AND request_key=?', (ledger.project_id, key)).fetchone()
+        if row: task_id = row['id']
+        else:
+            task_id = 'TASK-' + uuid.uuid4().hex
+            payload = {'schema_version': 1, 'kind': 'skill-file', 'id': name}
+            now = datetime.now(timezone.utc).isoformat()
+            conn.execute('INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?)',
+                (task_id, ledger.project_id, ledger.project_path, key, content_hash(payload), canonical(payload), now, now))
+        value = {'id': name, 'kind': 'written', 'title': name, 'project': ledger.project_id, 'signature': None,
+            'policy': dict(POLICY), 'status': 'proposed', 'body': body,
+            'required_permissions': [], 'tasks': [task_id], 'evidence': [], 'successes': 0, 'failures': 0,
+            'reason': 'Written skill proposed from a file; owner review required.', 'limitations': []}
+        value['revision'] = content_hash(value)
+        existing = records(ledger, conn).get(name)
+        if existing and existing['revision'] == value['revision']:
+            return existing
+        durable_write(skill_path(ledger, value), body.encode('utf-8'))
+        ledger._event(conn, task_id, 'skill.state', value)
+        return value
 
 
 def decide(ledger, name, revision, decision, reference):
@@ -177,6 +211,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest='group', required=True).add_parser('skills').add_subparsers(dest='command', required=True)
     sub.add_parser('list'); sub.add_parser('scan')
     sub.add_parser('review').add_argument('id')
+    q = sub.add_parser('propose-file'); q.add_argument('id'); q.add_argument('--file', required=True)
     for name in ('approve', 'reject'):
         q = sub.add_parser(name); q.add_argument('id'); q.add_argument('--revision', required=True); q.add_argument('--reference', required=True)
     a = p.parse_args(argv); ledger = Ledger(a.project, a.state_root)
@@ -184,6 +219,7 @@ def main(argv=None):
         if a.command == 'scan': value = refresh(ledger)
         elif a.command == 'list': value = review(ledger)
         elif a.command == 'review': value = review(ledger, a.id)
+        elif a.command == 'propose-file': value = propose_file(ledger, a.id, a.file)
         else: value = decide(ledger, a.id, a.revision, 'approved' if a.command == 'approve' else 'rejected', a.reference)
         print(json.dumps(value, ensure_ascii=False, indent=2)); return 0
     except (ValueError, OSError) as error:
