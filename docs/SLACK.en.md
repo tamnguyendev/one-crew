@@ -34,12 +34,14 @@ Run `onecrew slack token` only, in your own terminal. It reads the value hidden 
 1. `onecrew slack token`
 2. `onecrew slack setup --channel C... --user U...`: sends one private test message and one test message in the channel.
 3. `onecrew slack preview`: prints the exact text that will be sent, no network.
-4. `onecrew slack on`: creates a Windows scheduled task that runs every minute, hidden, through pythonw.
-5. `onecrew slack status`: shows whether it is configured, the task state (missing, present, stale), the last run, and the counts of sent, unknown, failed and waiting.
-6. `onecrew slack off`: turns the task off and keeps the token. An AI session can run it too.
-7. `onecrew slack forget`: revokes the token with Slack, then deletes the token, the task and the sent table.
+4. `onecrew slack on`: creates a Windows scheduled task that runs every minute, hidden, through pythonw. There is one task per ledger, named 'OneCrew Slack bell <16 hex of the ledger>' (the same hash as the configuration folder); if an old fixed-name task 'OneCrew Slack bell' is left over and its command runs this very ledger, the command removes it.
+5. `onecrew slack status`: shows whether it is configured, the state of this ledger's task (missing, present, stale), the last run, the counts of sent, unknown, failed and waiting, and the last refused code.
+6. `onecrew slack off`: turns this ledger's task off and keeps the token. An AI session can run it too.
+7. `onecrew slack forget`: revokes the token with Slack, then deletes the token, this ledger's task and the sent table.
 
 The commands token, setup, on and forget are the owner's: an AI session is refused. preview, status and off are open to everyone.
+
+`slack on` and `slack setup` also refuse when the LOCALAPPDATA variable differs from the account's real LocalAppData folder (the scheduled task would not see the configuration): run them in a normal terminal.
 
 ## 5. Rules
 
@@ -47,15 +49,16 @@ The commands token, setup, on and forget are the owner's: an AI session is refus
 - The first time it is turned on, it sends ONE private message only (not in the channel): Đang có n việc cần bạn (n things need you). Old things are not sent one by one.
 - The delay is about one minute, and one run sends at most 10 new turns; the rest go out in the next runs.
 - If Slack refuses the channel message with a rate limit after the private one went out, the next run sends the channel message alone.
+- A message Slack refused (token, permission, channel, unknown code) is not marked done: the run stops and the same need is sent again on a later run, once you have fixed the cause; `slack status` shows the last refused code. A message whose outcome is unknown after a network cut is still never re-sent.
 - Slack's free plan keeps messages for 90 days.
-- After a runtime upgrade, run `onecrew slack on` again (status shows stale when the task differs).
+- After every runtime upgrade, run `onecrew slack on` again: the task name and command changed, and status shows stale until then.
 
 ## 6. Limits
 
 - Any program running under your Windows account, an AI session that tries to get around the refusal included, can still read the token in Credential Manager.
 - An AI session can read the configuration and the sent table (they hold no token).
 - The command of the scheduled task holds the absolute path of the ledger folder (it is what `onecrew slack run` reads). Anyone who can list tasks on this computer can see that path. It holds no token.
-- A task name reaches Slack through the filter, but it is still text from the contract name.
+- A task name reaches Slack through the filter, but it is still text from the contract name. A long name is cut at the last space within 60 characters, with an ellipsis; when a name is not allowed, the message shows the title's code prefix, else the plan name, else just 'Việc' (no position number).
 
 ## 7. Where files are kept
 

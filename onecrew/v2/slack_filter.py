@@ -27,21 +27,29 @@ def _dot_free(word):
     return '.' not in core or NUMBER.fullmatch(core) is not None
 
 
-def task_name(title, number):
-    """The task name allowed into a message, or 'Việc số <number>' ('Việc' without a number) when it does not pass."""
-    fallback = f'Việc số {number}' if number is not None else 'Việc'
+def task_name(title, number, code=None):
+    """The task name allowed into a message, cut at the last space within 60 characters (with an ellipsis) when longer; when it does not pass: the title's code prefix, else `code` (the plan name), else 'Việc'."""
+    fallback = code if isinstance(code, str) and re.fullmatch(r'[A-Z][A-Z0-9_-]{1,15}', code) else 'Việc'
     if not isinstance(title, str): return fallback
     text = unicodedata.normalize('NFC', title).strip()
     found = CODE_PREFIX.match(text)
-    if found: text = text[found.end():]
+    if found:
+        prefix = found.group().rstrip()[:-1]
+        if re.fullmatch(r'[A-Z][A-Z0-9_-]{1,15}', prefix): fallback = prefix
+        text = text[found.end():]
     if any(c in text for c in '/\\`'): return fallback          # a path or a code span anywhere in the title: the whole title is refused
     text = ' '.join(text.split(':', 1)[0].split())
+    cut = len(text) > 60
+    if cut:
+        at = text.rfind(' ', 0, 60)
+        if at == -1: return fallback
+        text = text[:at].rstrip(' ,;-(')
     if not 1 <= len(text) <= 60: return fallback
     if not all(c.isalpha() or c in DIGITS or c in PUNCTUATION or c == ' ' for c in text): return fallback
     if LONG_DIGITS.search(text) or LONG_RUN.search(text) or ADDRESS.search(text) or KEYLIKE.search(text): return fallback
     if any(not _dot_free(word) for word in text.split()): return fallback
     if any(len(word) >= 20 for word in text.split()): return fallback
-    return text
+    return text + '…' if cut else text
 
 
 def escape(text):

@@ -200,7 +200,7 @@ def expected_dms():
     return [
         'Tới lượt bạn: nghiệm thu · Trang theo dõi theo mẫu E3',
         'Tới lượt bạn: duyệt bản 2 · Trang theo dõi theo mẫu E3',
-        'Tới lượt bạn: trả lời câu hỏi · Việc số 2 · chờ từ ' + local_clock(ASKED),
+        'Tới lượt bạn: trả lời câu hỏi · Việc · chờ từ ' + local_clock(ASKED),
         'Tới lượt bạn: thử rồi ghi kết quả mốc M1 · Thử tính năng',
         'Tới lượt bạn: việc dừng cần bạn xem · Sửa lỗi · chờ từ ' + local_clock(STOPPED_AT),
     ]
@@ -223,6 +223,9 @@ class Base(unittest.TestCase):
                                       'no_proxy': '127.0.0.1,localhost'})
         env.start()
         self.addCleanup(env.stop)
+        real = patch('onecrew.v2.slack_config.real_local', lambda: str(self.local))
+        real.start()
+        self.addCleanup(real.stop)
 
     def argv(self, *words):
         return ['--project', str(self.proj), '--state-root', str(self.root), 'slack', *words]
@@ -355,57 +358,57 @@ class SlackPartOneTests(Base):
             ('  ABC1:   Trang   chủ  ', 5, 'Trang chủ'),
             ('Cha\u0300o ba\u0323n', 6, 'Chào bạn'),
             ('Sửa lỗi (nhỏ), gấp', 7, 'Sửa lỗi (nhỏ), gấp'),
-            ('Sửa lỗi gấp!', 7, 'Việc số 7'),
-            ('ABC1: Có duyệt tăng lương không?', 1, 'Việc số 1'),
-            ('Mở 192.168.1.10', 2, 'Việc số 2'),
-            ('Mở vídụ.公司', 3, 'Việc số 3'),
+            ('Sửa lỗi gấp!', 7, 'Việc'),
+            ('ABC1: Có duyệt tăng lương không?', 1, 'ABC1'),
+            ('Mở 192.168.1.10', 2, 'Việc'),
+            ('Mở vídụ.公司', 3, 'Việc'),
             ('Duyệt\nngay', 4, 'Duyệt ngay'),
             ('Đơn 12345', 8, 'Đơn 12345'),
             (words12 + 'x', 9, words12 + 'x'),
-            (words12 + 'xy', 9, 'Việc số 9'),
-            ('Sửa file src/app', 1, 'Việc số 1'),
-            ('Sửa C:\\dir', 2, 'Việc số 2'),
-            ('Chạy `ls`', 3, 'Việc số 3'),
-            ('Việc A: xem /etc/passwd', 4, 'Việc số 4'),
-            ('Đơn 123456', 5, 'Việc số 5'),
-            ('Gửi xoxb-1a2', 6, 'Việc số 6'),
-            ('Mở http://evil.example/x', 7, 'Việc số 7'),
-            ('www.example', 8, 'Việc số 8'),
-            ('Mở trang.com', 9, 'Việc số 9'),
-            ('Xem x.vn', 10, 'Việc số 10'),
-            ('Update .env', 1, 'Việc số 1'),
-            ('Sửa .gitignore', 2, 'Việc số 2'),
-            ('Mở .github', 3, 'Việc số 3'),
-            ('.env', 4, 'Việc số 4'),
-            ('Sửa (.env)', 5, 'Việc số 5'),
-            ('Xem config.yaml', 6, 'Việc số 6'),
-            ('Sửa main.c', 7, 'Việc số 7'),
-            ('Xem a.7z', 8, 'Việc số 8'),
-            ('Chép ~/x', 9, 'Việc số 9'),
-            ('Chép ~x', 1, 'Việc số 1'),
+            (words12 + 'xy', 9, ' '.join(['abcd'] * 11) + '…'),
+            ('Sửa file src/app', 1, 'Việc'),
+            ('Sửa C:\\dir', 2, 'Việc'),
+            ('Chạy `ls`', 3, 'Việc'),
+            ('Việc A: xem /etc/passwd', 4, 'Việc'),
+            ('Đơn 123456', 5, 'Việc'),
+            ('Gửi xoxb-1a2', 6, 'Việc'),
+            ('Mở http://evil.example/x', 7, 'Việc'),
+            ('www.example', 8, 'Việc'),
+            ('Mở trang.com', 9, 'Việc'),
+            ('Xem x.vn', 10, 'Việc'),
+            ('Update .env', 1, 'Việc'),
+            ('Sửa .gitignore', 2, 'Việc'),
+            ('Mở .github', 3, 'Việc'),
+            ('.env', 4, 'Việc'),
+            ('Sửa (.env)', 5, 'Việc'),
+            ('Xem config.yaml', 6, 'Việc'),
+            ('Sửa main.c', 7, 'Việc'),
+            ('Xem a.7z', 8, 'Việc'),
+            ('Chép ~/x', 9, 'Việc'),
+            ('Chép ~x', 1, 'Việc'),
             ('Bản 2.5', 2, 'Bản 2.5'),
             ('Bản 1.2.3', 3, 'Bản 1.2.3'),
             ('Bản 2.5.', 4, 'Bản 2.5.'),                    # the dot that ends a sentence is kept out of the word: the name stays
             ('Xong...', 5, 'Xong...'),
             ('Gói (2.5), mới', 6, 'Gói (2.5), mới'),
-            ('Nén report1.7z', 7, 'Việc số 7'),
-            ('Bản v2.5', 8, 'Việc số 8'),
-            ('Bản 2.5a', 9, 'Việc số 9'),
-            ('Mã a1.b2', 1, 'Việc số 1'),
-            ('Mã x.1', 2, 'Việc số 2'),
-            ('Mã 1.x', 3, 'Việc số 3'),
-            ('Xem main.c.', 4, 'Việc số 4'),
-            ('Xem 2.5.x', 5, 'Việc số 5'),
-            ('Xem 2..5', 6, 'Việc số 6'),
-            ('Xem 1.2.3.4', 7, 'Việc số 7'),                # four numbers with dots read as an address
-            ('Mã ghp_abcdef', 1, 'Việc số 1'),
-            ('Dùng sk-live', 2, 'Việc số 2'),
-            ('Mã AKIAIOSFODNN', 3, 'Việc số 3'),
-            ('Mã ' + 'Ab12' * 5, 4, 'Việc số 4'),
-            (None, 7, 'Việc số 7'),
-            ('', 8, 'Việc số 8'),
-            ('   ', 9, 'Việc số 9'),
-            (12345, 3, 'Việc số 3'),
+            ('Nén report1.7z', 7, 'Việc'),
+            ('Bản v2.5', 8, 'Việc'),
+            ('Bản 2.5a', 9, 'Việc'),
+            ('Mã a1.b2', 1, 'Việc'),
+            ('Mã x.1', 2, 'Việc'),
+            ('Mã 1.x', 3, 'Việc'),
+            ('Xem main.c.', 4, 'Việc'),
+            ('Xem 2.5.x', 5, 'Việc'),
+            ('Xem 2..5', 6, 'Việc'),
+            ('Xem 1.2.3.4', 7, 'Việc'),                # four numbers with dots read as an address
+            ('Mã ghp_abcdef', 1, 'Việc'),
+            ('Dùng sk-live', 2, 'Việc'),
+            ('Mã AKIAIOSFODNN', 3, 'Việc'),
+            ('Mã ' + 'Ab12' * 5, 4, 'Việc'),
+            (None, 7, 'Việc'),
+            ('', 8, 'Việc'),
+            ('   ', 9, 'Việc'),
+            (12345, 3, 'Việc'),
             (None, None, 'Việc'),
         ]
         for title, number, expected in table:
@@ -431,8 +434,8 @@ class SlackPartOneTests(Base):
         tasks = [{'id': 'k%d' % n, 'headline': title, 'last_update': {'at': None}, 'needs_user': [{'kind': 'accept'}]}
                  for n, title in enumerate(titles, 1)]
         for n, title in enumerate(titles, 1):
-            self.assertEqual(slack_filter.task_name(title, n), 'Việc số %d' % n)
-        expected = ['Tới lượt bạn: nghiệm thu · Việc số %d' % n for n in range(1, len(titles) + 1)]
+            self.assertEqual(slack_filter.task_name(title, n), 'Việc')
+        expected = ['Tới lượt bạn: nghiệm thu · Việc' for n in range(1, len(titles) + 1)]
         slack_config.save(self.root, CHANNEL_ID, USER_ID)
         with self.overview({'projects': [{'tasks': tasks}]}):
             code, out, err = run(slack_cli.main, self.argv('preview'))
@@ -538,7 +541,7 @@ class SlackPartOneTests(Base):
 
     def test_off_and_forget(self):
         slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
-        delete_call = ['schtasks', '/Delete', '/TN', 'OneCrew Slack bell', '/F']
+        delete_call = ['schtasks', '/Delete', '/TN', 'OneCrew Slack bell ' + self.home.name, '/F']
         slack_config.save(self.root, CHANNEL_ID, USER_ID)
         config_file = self.home / 'config.json'
         fake, runner = FakeStore(FAKE), FakeRunner()
@@ -606,7 +609,7 @@ class SlackPartOneTests(Base):
 
         server = self.server()
         client = slack_send.SlackClient(FAKE, base_url=server.url)
-        delete_call = ['schtasks', '/Delete', '/TN', 'OneCrew Slack bell', '/F']
+        delete_call = ['schtasks', '/Delete', '/TN', 'OneCrew Slack bell ' + self.home.name, '/F']
         for delete_fails in (False, True):
             slack_config.save(self.root, CHANNEL_ID, USER_ID)
             store, runner = Unreadable(delete_fails), FakeRunner()
@@ -972,14 +975,14 @@ class SlackPartTwoTests(Base):
                 code, text = self.answers.pop(0)
                 return types.SimpleNamespace(returncode=code, stdout=text)
 
-        shown = '"\\OneCrew Slack bell","N/A","Ready"\n"\\Other task","N/A","Ready"\n'
+        shown = '"\\OneCrew Slack bell ' + self.home.name + '","N/A","Ready"\n"\\Other task","N/A","Ready"\n'
         others = '"\\Other task","N/A","Ready"\n'
         for answers, expected, calls in (((0, ''),), True, 1), (((1, ''), (0, others)), True, 2), (((1, ''), (0, shown)), False, 2), \
                                           (((1, ''), (1, '')), False, 2), (((1, ''), (0, '')), True, 2):
             runner = Scripted(*answers)
-            self.assertIs(slack_turns.delete_task(runner), expected, answers)
+            self.assertIs(slack_turns.delete_task(self.root, runner), expected, answers)
             self.assertEqual(len(runner.calls), calls)
-            self.assertEqual(runner.calls[0][0], ['schtasks', '/Delete', '/TN', 'OneCrew Slack bell', '/F'])
+            self.assertEqual(runner.calls[0][0], ['schtasks', '/Delete', '/TN', 'OneCrew Slack bell ' + self.home.name, '/F'])
             for args, kwargs in runner.calls:
                 self.assertEqual(kwargs.get('creationflags'), 0x08000000)
         with self.ai(False):
@@ -1124,7 +1127,7 @@ class SlackPartTwoTests(Base):
             code, out, err = run(slack_cli.main, self.argv('on'), runner=runner, store=FakeStore(FAKE))
         self.assertEqual(code, 0, out + err)
         self.assertEqual(parse(out), {'on': True, 'every_minutes': 1})
-        self.assertEqual([call[0][:3] for call in runner.calls], [['schtasks', '/Create', '/TN']])
+        self.assertEqual([call[0][:3] for call in runner.calls], [['schtasks', '/Create', '/TN'], ['schtasks', '/Query', '/TN']])      # the create, then the look at the old fixed-name task
         self.assertEqual(server.requests, [])                  # on itself sends nothing: the first run of the task does
         result = self.bell(slack_cli, client, bell_overview(*three))
         self.assertEqual(result, dict(COUNTS, summary=True))
@@ -1168,9 +1171,9 @@ class SlackPartTwoTests(Base):
             code, out, err = run(slack_cli.main, self.argv('on'), runner=runner, store=FakeStore(FAKE))
         self.assertEqual(code, 0, out)
         self.assertEqual(parse(out), {'on': True, 'every_minutes': 1})
-        self.assertEqual(len(runner.calls), 1)
+        self.assertEqual(len(runner.calls), 2)       # the create, then the look at the old fixed-name task
         args, kwargs = runner.calls[0]
-        self.assertEqual(args[:9], ['schtasks', '/Create', '/TN', 'OneCrew Slack bell', '/SC', 'MINUTE', '/MO', '1', '/TR'])
+        self.assertEqual(args[:9], ['schtasks', '/Create', '/TN', 'OneCrew Slack bell ' + self.home.name, '/SC', 'MINUTE', '/MO', '1', '/TR'])
         self.assertEqual((len(args), args[10]), (11, '/F'))
         self.assertEqual(kwargs.get('creationflags'), 0x08000000)
         self.assertIs(kwargs.get('capture_output'), True)
@@ -1188,7 +1191,7 @@ class SlackPartTwoTests(Base):
         self.assertTrue(command.endswith(' --state-root "' + os.path.abspath(str(self.root)) + '" run'))
         with self.assertRaises(Exception):
             slack_turns.create_task(self.root, custom, python=bare / 'python.exe')
-        self.assertEqual(len(custom.calls), 1)
+        self.assertEqual(len(custom.calls), 2)       # the create, then the look at the old fixed-name task
         head, tail = slack_turns.task_command(self.root, folder / 'python.exe').split(' -m ', 1)
         def listed(returncode, text):
             with self.overview(EMPTY):
@@ -1203,7 +1206,7 @@ class SlackPartTwoTests(Base):
         query = TaskRunner(1, '')
         with self.overview(EMPTY):
             slack_turns.status(self.root, query, python=folder / 'python.exe')
-        self.assertEqual(query.calls[0][0], ['schtasks', '/Query', '/TN', 'OneCrew Slack bell', '/XML'])
+        self.assertEqual(query.calls[0][0], ['schtasks', '/Query', '/TN', 'OneCrew Slack bell ' + self.home.name, '/XML'])
         self.assertEqual((query.calls[0][1].get('capture_output'), query.calls[0][1].get('text')), (True, True))
         boom = BoomStore()
         with self.ai(True), patch.object(slack_token, 'STORE', boom), self.overview(EMPTY):
@@ -1219,7 +1222,7 @@ class SlackPartTwoTests(Base):
         with self.ai(False):
             code, out, err = run(slack_cli.main, self.argv('on'), runner=again, store=FakeStore(FAKE))
         self.assertEqual(code, 0, out)
-        self.assertEqual((len(again.calls), table.read_bytes()), (1, before))
+        self.assertEqual((len(again.calls), table.read_bytes()), (2, before))
 
     def test_owner_try_rings_without_comparison(self):
         slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')

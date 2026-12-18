@@ -34,12 +34,14 @@ Chỉ chạy `onecrew slack token` trong terminal của bạn. Lệnh nhập ẩ
 1. `onecrew slack token`
 2. `onecrew slack setup --channel C... --user U...`: gửi một tin thử riêng và một tin thử trong kênh.
 3. `onecrew slack preview`: in đúng chữ sẽ gửi, không dùng mạng.
-4. `onecrew slack on`: tạo tác vụ hẹn giờ Windows chạy mỗi phút, chạy ẩn bằng pythonw.
-5. `onecrew slack status`: cho biết đã cấu hình chưa, trạng thái tác vụ (missing, present, stale), lần chạy cuối, số tin đã gửi, số không rõ, số lỗi và số việc đang chờ.
-6. `onecrew slack off`: tắt tác vụ, giữ token. AI cũng chạy được.
-7. `onecrew slack forget`: thu hồi token với Slack, xoá token, tác vụ và bảng đã gửi.
+4. `onecrew slack on`: tạo tác vụ hẹn giờ Windows chạy mỗi phút, chạy ẩn bằng pythonw. Mỗi sổ một tác vụ, tên 'OneCrew Slack bell <16 hex của sổ>' (cùng băm với thư mục cấu hình); nếu còn tác vụ cũ tên cố định 'OneCrew Slack bell' mà lệnh của nó chạy đúng sổ này, lệnh xoá tác vụ cũ đó.
+5. `onecrew slack status`: cho biết đã cấu hình chưa, trạng thái tác vụ của sổ này (missing, present, stale), lần chạy cuối, số tin đã gửi, số không rõ, số lỗi, mã từ chối cuối và số việc đang chờ.
+6. `onecrew slack off`: tắt tác vụ của sổ này, giữ token. AI cũng chạy được.
+7. `onecrew slack forget`: thu hồi token với Slack, xoá token, tác vụ của sổ này và bảng đã gửi.
 
 Lệnh token, setup, on và forget là lệnh của chủ: phiên AI bị từ chối. preview, status và off mở cho mọi người.
+
+`slack on` và `slack setup` cũng từ chối khi biến LOCALAPPDATA khác thư mục LocalAppData thật của tài khoản (tác vụ hẹn giờ sẽ không thấy cấu hình): hãy chạy chúng trong một terminal bình thường.
 
 ## 5. Nguyên tắc
 
@@ -47,15 +49,16 @@ Lệnh token, setup, on và forget là lệnh của chủ: phiên AI bị từ c
 - Lần bật đầu chỉ gửi MỘT tin riêng (không đăng trong kênh): Đang có n việc cần bạn. Các việc cũ không gửi từng cái.
 - Chậm khoảng một phút, và mỗi lần chạy gửi tối đa 10 lượt mới; phần còn lại đi ở các lần chạy sau.
 - Nếu Slack từ chối tin trong kênh vì giới hạn tốc độ sau khi tin riêng đã đi, lần chạy sau chỉ gửi lại tin trong kênh.
+- Tin bị Slack từ chối (token, quyền, kênh, mã không rõ) không bị đánh dấu xong: lần chạy dừng lại và nhu cầu đó được gửi lại ở một lần chạy sau, khi bạn đã sửa nguyên nhân; `slack status` cho thấy mã từ chối cuối. Tin không rõ kết quả sau khi đứt mạng vẫn không bao giờ bị gửi lại.
 - Gói miễn phí của Slack giữ tin 90 ngày.
-- Sau khi nâng runtime, chạy lại `onecrew slack on` (status báo stale khi tác vụ lệch).
+- Sau mỗi lần nâng runtime, chạy lại `onecrew slack on`: tên tác vụ và lệnh đã đổi, status báo stale cho tới lúc đó.
 
 ## 6. Giới hạn
 
 - Chương trình bất kỳ chạy dưới tài khoản Windows của bạn, kể cả phiên AI cố ý lách, vẫn đọc được token trong Credential Manager.
 - AI đọc được cấu hình và bảng đã gửi (không có token).
 - Lệnh của tác vụ hẹn giờ chứa đường dẫn tuyệt đối của thư mục sổ (đó là thứ `onecrew slack run` đọc). Ai liệt kê được tác vụ trên máy này đều thấy đường dẫn đó. Lệnh không chứa token.
-- Tên việc lên Slack qua bộ lọc nhưng vẫn là chữ từ tên hợp đồng.
+- Tên việc lên Slack qua bộ lọc nhưng vẫn là chữ từ tên hợp đồng. Tên dài bị cắt ở khoảng trắng cuối trong vòng 60 ký tự, kèm dấu ba chấm; khi tên không được phép, tin hiện tiền tố mã của tựa đề, không có thì tên kế hoạch, không có nữa thì chỉ 'Việc' (không kèm số thứ tự).
 
 ## 7. Nơi lưu
 

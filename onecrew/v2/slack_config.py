@@ -2,6 +2,7 @@
 
 Folder: <LOCALAPPDATA>/OneCrew/slack/<16 hex of the state root>: outside the ledger and outside a venv. No variable moves it elsewhere.
 config.json holds {"channel": "C...", "user": "U..."}; phase 2 adds sent.json in the same folder."""
+import ctypes
 import hashlib
 import json
 import os
@@ -22,6 +23,7 @@ BAD_USER = 'Mã người dùng Slack không đúng dạng (U... hay W..., chữ 
 NO_FOLDER = 'Không xác định được thư mục cấu hình Slack'
 NOT_SAVED = 'Không ghi được cấu hình Slack'
 NOT_CLEARED = 'Không xoá được cấu hình Slack'
+NOT_REAL = 'LOCALAPPDATA khác thư mục thật của tài khoản: tác vụ hẹn giờ sẽ không thấy cấu hình. Chạy lệnh trong terminal thường'
 
 
 def check_channel(channel):
@@ -44,6 +46,31 @@ def base_dir(state_root):
     except (OSError, ValueError):
         raise LedgerError(NO_FOLDER) from None
     return Path(local) / 'OneCrew' / 'slack' / hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]
+
+
+def real_local():
+    """The account's own LocalAppData folder as Windows reports it (FOLDERID_LocalAppData), or None when Windows does not say."""
+    try:
+        guid = ctypes.create_string_buffer(uuid.UUID('F1B32785-6FBA-4FCF-9D55-7B8E7F157091').bytes_le, 16)
+        pointer = ctypes.c_wchar_p()
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(pointer)) != 0: return None
+        value = pointer.value
+        ctypes.windll.ole32.CoTaskMemFree(pointer)
+        return value
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def require_real_local():
+    """Refuse when LOCALAPPDATA is not the account's real folder: the scheduled task would look in a different folder."""
+    real = real_local()
+    local = os.environ.get('LOCALAPPDATA')
+    if not real or not local: raise LedgerError(NOT_REAL)
+    try:
+        same = os.path.normcase(os.path.realpath(real)) == os.path.normcase(os.path.realpath(local))
+    except (OSError, ValueError):
+        same = False
+    if not same: raise LedgerError(NOT_REAL)
 
 
 def config_path(state_root):
