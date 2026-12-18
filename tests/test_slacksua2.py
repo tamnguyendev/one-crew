@@ -353,35 +353,47 @@ class S6ScheduledTask(SlackCase):
         self.assertIn(made[0], gone)
         self.assertNotIn(made[1], gone)
 
-    def test_s6_legacy_task_deleted_only_when_it_runs_this_ledger(self):
-        slack_config.save(self.ledger_a, CHANNEL, USER)
+    def legacy_runner(self, arguments):
+        """A FakeRunner whose legacy fixed-name task's XML holds the given <Arguments> text."""
         pythonw = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
 
         class Legacy(FakeRunner):
-            def __init__(self, target):
-                super().__init__()
-                self.target = target
-
             def __call__(self, args, **kw):
                 self.calls.append(list(args))
                 if '/Query' in args and '/TN' in args and args[args.index('/TN') + 1] == LEGACY_TASK and '/XML' in args:
                     xml = ('<?xml version="1.0"?><Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
                            '<Actions><Exec><Command>"%s"</Command>'
-                           '<Arguments>-m onecrew.v2.slack_cli --state-root "%s" run</Arguments>'
-                           '</Exec></Actions></Task>' % (pythonw, os.path.abspath(str(self.target))))
+                           '<Arguments>%s</Arguments>'
+                           '</Exec></Actions></Task>' % (pythonw, arguments))
                     return types.SimpleNamespace(returncode=0, stdout=xml)
                 return types.SimpleNamespace(returncode=1 if '/Query' in args else 0, stdout='')
 
+        return Legacy()
+
+    def test_s6_legacy_task_deleted_only_when_it_runs_this_ledger(self):
+        slack_config.save(self.ledger_a, CHANNEL, USER)
         seen = {}
         with patch('onecrew.v2.ownership.refuse_in_ai_session', lambda what: None), \
              patch('onecrew.v2.slack_token.exists', lambda store=None: True), \
              patch('onecrew.v2.slack_config.real_local', lambda: os.environ['LOCALAPPDATA'], create=True):
             for label, target in (('own', self.ledger_a), ('other', self.ledger_b)):
-                runner = Legacy(target)
+                runner = self.legacy_runner('-m onecrew.v2.slack_cli --state-root "%s" run' % os.path.abspath(str(target)))
                 code = slack_cli.main(['--state-root', str(self.ledger_a), 'on'], runner=runner)
                 seen[label] = (code, LEGACY_TASK in runner.names('/Delete'))
         self.assertEqual(seen['own'], (0, True))
         self.assertEqual(seen['other'], (0, False))
+
+    def test_s6_legacy_task_kept_when_ledger_path_is_not_the_state_root(self):
+        slack_config.save(self.ledger_a, CHANNEL, USER)
+        arguments = ('-m onecrew.v2.slack_cli --state-root "%s" --note "%s" run'
+                     % (os.path.abspath(str(self.ledger_b)), os.path.abspath(str(self.ledger_a))))
+        with patch('onecrew.v2.ownership.refuse_in_ai_session', lambda what: None), \
+             patch('onecrew.v2.slack_token.exists', lambda store=None: True), \
+             patch('onecrew.v2.slack_config.real_local', lambda: os.environ['LOCALAPPDATA'], create=True):
+            runner = self.legacy_runner(arguments)
+            code = slack_cli.main(['--state-root', str(self.ledger_a), 'on'], runner=runner)
+        self.assertEqual(code, 0)
+        self.assertNotIn(LEGACY_TASK, runner.names('/Delete'))
 
 
 class S7RealLocalGuard(SlackCase):

@@ -43,13 +43,17 @@ def task_name(title, number, code=None):
     if cut:
         at = text.rfind(' ', 0, 60)
         if at == -1: return fallback
-        text = text[:at].rstrip(' ,;-(')
+        text = text[:at]
     if not 1 <= len(text) <= 60: return fallback
     if not all(c.isalpha() or c in DIGITS or c in PUNCTUATION or c == ' ' for c in text): return fallback
     if LONG_DIGITS.search(text) or LONG_RUN.search(text) or ADDRESS.search(text) or KEYLIKE.search(text): return fallback
     if any(not _dot_free(word) for word in text.split()): return fallback
     if any(len(word) >= 20 for word in text.split()): return fallback
-    return text + '…' if cut else text
+    if cut:
+        text = text.rstrip(' ,;-(')
+        if not text: return fallback
+        return text + '…'
+    return text
 
 
 def escape(text):

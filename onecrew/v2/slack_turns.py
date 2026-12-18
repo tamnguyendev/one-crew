@@ -368,8 +368,8 @@ def _drop_legacy(state_root, run):
         for element in root.iter():
             name = element.tag.rsplit('}', 1)[-1] if isinstance(element.tag, str) else ''
             if name in ('Command', 'Arguments'): parts.append(element.text or '')
-        quoted = chr(34) + os.path.normcase(os.path.abspath(str(state_root))) + chr(34)
-        if quoted not in os.path.normcase(' '.join(parts)): return
+        wanted = os.path.normcase('--state-root ' + chr(34) + os.path.abspath(str(state_root)) + chr(34))
+        if wanted not in os.path.normcase(' '.join(parts)): return
         run(['schtasks', '/Delete', '/TN', TASK_NAME, '/F'], capture_output=True, creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError, ElementTree.ParseError, ValueError):
         return
