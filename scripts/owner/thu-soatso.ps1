@@ -1,16 +1,19 @@
 ﻿# thu-soatso.ps1 - nghiem thu SOATSO (muc I12): chu chay MOT LAN trong terminal cua minh.
-# Ghi chi duoi mot thu muc 't....' moi trong $env:TEMP; kho ma nguon, so that va LOCALAPPDATA that khong bi dong vao.
+# Ghi chi duoi mot thu muc 't....' moi trong $env:TEMP; suot lan thu APPDATA, LOCALAPPDATA va HOME cung tro vao thu muc do. Mac dinh khong mo trinh duyet.
 param(
   [string]$Py = 'D:\OneCrewRuns\runtime-dev43b\Scripts\python.exe',
+  [switch]$MoTrang,
   [switch]$KhongMoTrang
 )
+# -KhongMoTrang giu cho lenh cu: mac dinh da khong mo trang; -MoTrang moi mo trang theo doi trong trinh duyet.
 trap { Write-Host ('KHONG DAT: loi bat ngo: ' + $_.Exception.Message) -ForegroundColor Red; exit 1 }
 $ErrorActionPreference = 'Continue'
 function Stop-Here([string]$why) { Write-Host ('KHONG DAT: ' + $why) -ForegroundColor Red; exit 1 }
 
 Write-Host 'Script nay thu hop dong SOATSO: de xuat ky nang soat-khac-hang, ban go loi duyet cua minh,'
 Write-Host 'mot viec mau gan ky nang do, Kiro that su soat mot ban va nho, roi in trang viec mau.'
-Write-Host 'Chi ghi duoi mot thu muc moi trong TEMP; co mot loi goi Kiro that; mat khoang 2-5 phut.'
+Write-Host 'Chi ghi duoi mot thu muc moi trong TEMP (tru dang nhap cua Kiro trong ho so that); co mot loi goi Kiro that; mat khoang 2-5 phut.'
+Write-Host 'Mac dinh khong mo trinh duyet: script in duong dan tep trang viec mau de ban tu mo; them -MoTrang neu muon mo trang theo doi.'
 
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $env:PYTHONPATH = $Repo
@@ -32,6 +35,25 @@ if (-not $tmp) { Stop-Here 'khong tao duoc thu muc tam.' }
 $P = Join-Path $tmp 'p'
 $S = Join-Path $tmp 's'
 try { New-Item -ItemType Directory -Path $P, $S -ErrorAction Stop | Out-Null } catch { Stop-Here ('khong tao duoc thu muc lam viec: ' + $_.Exception.Message) }
+# Kiro duoc tim theo PATH roi %LOCALAPPDATA%\Kiro-Cli: tim truoc khi chuyen LOCALAPPDATA (ONECREW_KIRO_CLI da dat thi giu nguyen).
+if (-not $env:ONECREW_KIRO_CLI) {
+  $kiro = Get-Command kiro-cli -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($kiro) { $env:ONECREW_KIRO_CLI = $kiro.Source }
+  elseif ($env:LOCALAPPDATA -and (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Kiro-Cli\kiro-cli.exe'))) { $env:ONECREW_KIRO_CLI = Join-Path $env:LOCALAPPDATA 'Kiro-Cli\kiro-cli.exe' }
+}
+# Suot lan thu, cac thu muc ghi duoc cua ho so tro vao thu muc tam moi: TEMP, TMP, APPDATA, LOCALAPPDATA, HOME (da thu voi Kiro that 18/12: van chay).
+# USERPROFILE giu nguyen: chuyen no thi kiro-cli dung voi 'home directory not found' (dang nhap Kiro nam trong ho so that).
+# Bien chi doi trong tien trinh nay; Restore-Profile tra lai nhu cu truoc khi hoi c/k (thoat som thi tien trinh ket thuc cung bien cua no).
+$saved = @{}
+foreach ($n in 'TEMP', 'TMP', 'APPDATA', 'LOCALAPPDATA', 'HOME') { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
+$H = Join-Path $tmp 'h'
+try { New-Item -ItemType Directory -Path (Join-Path $H 'roam'), (Join-Path $H 'local') -ErrorAction Stop | Out-Null } catch { Stop-Here ('khong tao duoc thu muc ho so tam: ' + $_.Exception.Message) }
+$env:TEMP = $tmp
+$env:TMP = $tmp
+$env:APPDATA = Join-Path $H 'roam'
+$env:LOCALAPPDATA = Join-Path $H 'local'
+$env:HOME = $H
+function Restore-Profile { foreach ($n in $saved.Keys) { [Environment]::SetEnvironmentVariable($n, $saved[$n], 'Process') } }
 
 function G {
   param([string[]]$A)
@@ -71,7 +93,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host $apOut; Stop-Here 'duyet ky nang loi (xem 
 
 $helper = Join-Path $tmp 'mau.py'
 $helperText = @'
-import sys
+import json, sys
 from onecrew.ledger import Ledger
 from onecrew.v2 import plan as plans, tracking_rounds
 from tests.v2_fixture import AUTHOR, DECISION, plan_json, sourced
@@ -101,6 +123,8 @@ else:
     walk(story)
     if not found: found.append('(khong thay loi soat)')
     for t in found: print('Trang viec mau, lan soat: ' + t)
+    with open(sys.argv[5], 'w', encoding='utf-8') as f:
+        json.dump(story, f, ensure_ascii=False, indent=1, default=str)
 '@
 try { [IO.File]::WriteAllText($helper, $helperText) } catch { Stop-Here 'khong ghi duoc mau.py.' }
 & $Py -B $helper $P $S $rev plan
@@ -111,25 +135,19 @@ $diffFile = Join-Path $tmp 'ban-va.diff'
 & git -C $P diff --output=$diffFile HEAD~1 HEAD
 if ($LASTEXITCODE -ne 0) { Stop-Here 'git diff loi.' }
 if (-not (Test-Path -LiteralPath $diffFile)) { Stop-Here 'git diff khong tao file.' }
-$oldTemp = $env:TEMP
-$oldTmp = $env:TMP
-try {
-  $env:TEMP = $tmp
-  $env:TMP = $tmp
-  OC @('engine-role', 'run', 'THUSOAT', '--role', 'soat', '--ask', 'Soat ban va nay theo ky nang soat-khac-hang.', '--diff-file', $diffFile) | Out-Host
-} finally {
-  $env:TEMP = $oldTemp
-  $env:TMP = $oldTmp
-}
+OC @('engine-role', 'run', 'THUSOAT', '--role', 'soat', '--ask', 'Soat ban va nay theo ky nang soat-khac-hang.', '--diff-file', $diffFile) | Out-Host
 $rc = $LASTEXITCODE
 if ($rc -ne 0) { Stop-Here ('Kiro loi hoac tu choi, ma ' + $rc + ' (xem dong tren).') }
 
-& $Py -B $helper $P $S $rev page
+$page = Join-Path $tmp 'trang-viec-mau.json'
+& $Py -B $helper $P $S $rev page $page
 if ($LASTEXITCODE -ne 0) { Stop-Here 'doc trang viec mau loi.' }
-if (-not $KhongMoTrang) {
+Write-Host ('Trang viec mau (ban tu mo de xem): ' + $page)
+if ($MoTrang) {
   OC @('track', 'open', '--plan', 'THUSOAT') | Out-Host
   if ($LASTEXITCODE -ne 0) { Stop-Here 'mo trang viec mau loi.' }
 }
+Restore-Profile
 
 Write-Host 'Co the bam Ctrl+C de rut lui.'
 $tra = Read-Host 'Trang co ghi ban va va ky nang khong? (c/k)'

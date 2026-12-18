@@ -139,6 +139,13 @@ class TestSoatsoHook(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_quiet(repo, tool, command)
 
+    def test_nudge_dot_only_powershell_dot_source(self):
+        repo = self.repo()
+        self.assert_nudged(repo, 'PowerShell', '. codex exec --model gpt-5.6 hi')       # PowerShell dot-source runs codex
+        self.assert_nudged(repo, 'PowerShell', '. kiro-cli chat --no-interactive hi')
+        self.assert_quiet(repo, 'Bash', '. codex')                                      # Bash: the program is . and codex only its argument
+        self.assert_quiet(repo, 'Bash', '. kiro-cli chat --no-interactive hi')
+
     def test_nudge_project_scope_always_user_scope_needs_attached_project(self):
         bare = self.repo('bare')
         attached = self.repo('attached', attached=True)

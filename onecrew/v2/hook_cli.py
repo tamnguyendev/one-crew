@@ -2617,7 +2617,7 @@ def engine_call(event):
         powershell = event.get('tool_name') == 'PowerShell'
         for segment in shell_segments(command, powershell):
             words = (WORDS if powershell else BASH_WORDS).findall(segment)
-            if words and words[0] in ('&', '.'): words = words[1:]        # a PowerShell call operator does not name the program
+            if powershell and words and words[0] in ('&', '.'): words = words[1:]        # a PowerShell call operator does not name the program
             head, _ = command_head(list(words))
             if not head: continue
             program = unquote(head[0]).replace('\\', '/').rsplit('/', 1)[-1].casefold().removesuffix('.exe').removesuffix('.cmd')
