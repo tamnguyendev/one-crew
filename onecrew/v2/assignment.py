@@ -15,11 +15,13 @@ from .claude_cli import DEFAULT_MODEL
 from .providers import PROVIDERS
 
 KEYS = ('guide', 'roles', 'models', 'max_usd', 'max_tokens')
-ROLE_KEYS = ('name', 'description', 'tools', 'engine', 'model', 'prompt')
+ROLE_KEYS = ('name', 'description', 'tools', 'engine', 'model', 'prompt', 'skill', 'skill_revision')
 ROLES_FILE = 'assignment-roles.json'     # the user's own role set, under the state root: offered, never applied
 ROLE_NAME = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?')
 TOOL = re.compile(r'[A-Z][A-Za-z0-9]{1,39}')
 MODEL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,79}')
+SKILL = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?')
+REVISION = re.compile(r'[A-Za-z0-9._:@/+-]{1,128}')
 DEVICE = re.compile(r'(?:con|prn|aux|nul|com[0-9]|lpt[0-9])')          # a role file named like this would be a Windows device
 MAX_GUIDE, GUIDE_WARN, MAX_PROMPT, MAX_ROLES, MAX_TOOLS = 100000, 6000, 20000, 16, 20
 GUIDE_FILE, LIST_FILE, SUMS_FILE = 'CLAUDE.md', 'subagents.md', 'SHA256SUMS'
@@ -85,6 +87,13 @@ def _role(value, index, names, models):
             raise LedgerError(f'{where}.model: {model} is not in the model list ({", ".join(models)}).')
         role['model'] = model
     role['prompt'] = text_field(value['prompt'], where + '.prompt', MAX_PROMPT)
+    if 'skill' in value or 'skill_revision' in value:
+        if role.get('engine') != 'kiro': raise LedgerError(f'{where}.skill: only a kiro role takes a skill.')
+        skill, revision = value.get('skill'), value.get('skill_revision')
+        if not isinstance(skill, str) or not isinstance(revision, str): raise LedgerError(f'{where}.skill: skill and skill_revision come together.')
+        if not SKILL.fullmatch(skill): raise LedgerError(f'{where}.skill: a skill id of 1 to 64 characters a-z, 0-9 and -, such as web-search.')
+        if not REVISION.fullmatch(revision): raise LedgerError(f'{where}.skill_revision: a revision of 1 to 128 characters A-Za-z0-9._:@/+- (a sha, tag or version).')
+        role['skill'], role['skill_revision'] = skill, revision
     return role
 
 
@@ -168,19 +177,40 @@ def role_file(role):
     return '\n'.join(head + ['---', '', role['prompt'].rstrip('\n'), ''])
 
 
+EDIT_TOOLS = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')     # a role with one of these, or with no tools list, may edit (engine_role.py)
+
+
+def engine_lines(plan_name, block):
+    """The `onecrew engine-role run` lines of the block's outside roles (I2): a read role reviews a diff, a write role reads files.
+    [] when no role has an engine, so a claude-only block stays byte-identical."""
+    lines = []
+    for role in block['roles']:
+        if not outside(role): continue
+        line = f'- onecrew engine-role run {plan_name} --role {role["name"]} --ask "<what to do>"'
+        if role.get('tools') and not any(tool in EDIT_TOOLS for tool in role['tools']):
+            line += ' --diff-file <file with the diff to review> (or --base <commit>)'
+        else:
+            line += ' --files <files it reads>'
+        lines.append(line)
+    if not lines: return []
+    return ['## Calling the outside roles', '', 'Answers and asks go into the ledger; never call kiro-cli or codex directly.', ''] + lines + ['']
+
+
 def list_file(block):
     """subagents.md: every role, its description, tools, model, then its prompt as written."""
     lines = ['# subagents', '']
     if not block['roles']: lines += ['(không có vai)', '']
     for role in block['roles']:
         lines += [f'## {role["name"]}', '', f'- description: {role["description"]}', f'- tools: {", ".join(role["tools"]) if role.get("tools") else "(mọi công cụ)"}',
-                  f'- model: {role.get("model") or "(như lead)"}' + (f' (engine {outside(role)})' if outside(role) else ''), '', role['prompt'].rstrip('\n'), '']
+                  f'- model: {role.get("model") or "(như lead)"}' + (f' (engine {outside(role)})' if outside(role) else '') + (f', skill {role["skill"]}@{role["skill_revision"]}' if role.get('skill') else ''), '', role['prompt'].rstrip('\n'), '']
+    lines += engine_lines('<PLAN>', block)
     return '\n'.join(lines)
 
 
 def generated(block):
     """{relative path: text} of what a run places in the copy: CLAUDE.local.md is the guide, each claude role a Claude Code role file."""
-    files = {LOCAL_GUIDE: block['guide']}
+    extra = engine_lines('<PLAN>', block)
+    files = {LOCAL_GUIDE: block['guide'] + ('\n\n' + '\n'.join(extra) if extra else '')}
     for role in block['roles']:
         if not outside(role): files[f'{AGENTS_DIR}/{role["name"]}.md'] = role_file(role)
     return files
@@ -369,6 +399,9 @@ def template_block(start_block, end_files):
         if change['model'] and MODEL.fullmatch(change['model']): role['model'] = change['model']
         roles[name] = role
     guide = end_files.get(LOCAL_GUIDE) or start_block['guide']
+    extra = engine_lines('<PLAN>', start_block)
+    tail = '\n\n' + '\n'.join(extra) if extra else ''
+    if tail and guide.endswith(tail): guide = guide[:-len(tail)]
     return {'guide': guide, 'roles': [roles[n] for n in sorted(roles)]}
 
 

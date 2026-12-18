@@ -93,16 +93,19 @@ def _file(root, name):
 
 
 def _diff(root, base, diff_file):
+    """(text, raw bytes, commit): the diff text for the prompt, the exact bytes it was read from (None when no diff was given), and the full commit sha --base resolved to."""
     if diff_file:
         with open(diff_file, 'rb') as stream:
-            return stream.read(PROMPT_CAP + 1).decode('utf-8-sig', 'replace')
-    if base is None: return ''
+            raw = stream.read(PROMPT_CAP + 1)
+        return raw.decode('utf-8-sig', 'replace'), raw, None
+    if base is None: return '', None, None
     if base.startswith('-'): raise LedgerError(f'--base {base}: name a commit, not an option.')
     code, out, _ = _git(root, 'rev-parse', '--verify', '--quiet', base + '^{commit}')
     if code: raise LedgerError(f'--base {base}: not a commit of this repository.')
-    code, out, err = _git(root, 'diff', '--no-ext-diff', '--no-textconv', out.decode('ascii').strip(), '--')
+    commit = out.decode('ascii').strip()
+    code, out, err = _git(root, 'diff', '--no-ext-diff', '--no-textconv', commit, '--')
     if code: raise LedgerError(f'--base {base}: git diff failed: {err[:200]}')
-    return out.decode('utf-8', 'replace')
+    return out.decode('utf-8', 'replace'), out, commit
 
 
 def _prompt(mode, ask, files, diff):
@@ -220,7 +223,20 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
     folder = (Path(ledger.state_root) / 'engine-role' / plan).resolve()
     if mode == 'write' and folder.is_relative_to(Path(root).resolve()):
         raise LedgerError('--state-root: a patch is kept outside the repository, and this state root leads into the project.')
-    prompt = _prompt(mode, ask, [_file(root, f) for f in files], _diff(root, base, diff_file))
+    diff, raw, commit = _diff(root, base, diff_file)
+    prompt = _prompt(mode, ask, [_file(root, f) for f in files], diff)
+    reviewed = hashlib.sha256(raw).hexdigest() if mode == 'read' and raw is not None else None
+    skill = None
+    if role.get('skill') and mode == 'read':
+        from .. import skill_delivery
+        with ledger.transaction() as conn:
+            by_rev, current, revoked, _ = skill_delivery.history(ledger, conn, role['skill'])
+        value = by_rev.get(current)
+        if value is None: raise LedgerError(f'Role {role_name}: skill {role["skill"]} is unknown in this project.')
+        if revoked or value['status'] != 'approved': raise LedgerError(f'Role {role_name}: skill {role["skill"]} is not approved or was revoked.')
+        if current != role.get('skill_revision'): raise LedgerError(f'Role {role_name}: skill {role["skill"]} is stale: revision {role.get("skill_revision")} is pinned, {current} is in force.')
+        if not skill_delivery._file_matches(ledger, value): raise LedgerError(f'Role {role_name}: skill {role["skill"]} file differs from its approved revision.')
+        skill = value
     call_id = new_call_id()
     writer = exchange.Writer('engine_role', vendor=providers.reviewer_vendor(engine, model), token_unit='tokens', whole=True)
     party = {'role': 'subagent', 'id': role_name, 'name': role_name}
@@ -235,7 +251,14 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
     status, cause, usage, answer, paths, data, kept = 'error', None, {}, '', [], b'', {}
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
-            answer, usage, error, timed_out, _ = providers.call(engine, prompt, model, env, scratch, minutes, prefix=prefix)
+            if skill:
+                agents = Path(scratch) / '.kiro' / 'agents'
+                agents.mkdir(parents=True)
+                spec = {'name': f'onecrew-{role_name}', 'description': f'onecrew role {role_name} with skill {skill["id"]}', 'prompt': skill['body'],
+                        'tools': ['fs_read'], 'allowedTools': ['fs_read']}
+                (agents / f'onecrew-{role_name}.json').write_text(json.dumps(spec), encoding='utf-8')
+            agent = {'agent': f'onecrew-{role_name}'} if skill else {}
+            answer, usage, error, timed_out, _ = providers.call(engine, prompt, model, env, scratch, minutes, prefix=prefix, **agent)
         if timed_out: status, cause = 'timeout', f'{engine} did not finish within {minutes:g} minutes'
         elif error and error.startswith(providers.QUOTA + ':'): status, cause = 'quota', error
         elif error or not answer.strip(): cause = error or f'{engine} sent an empty answer'
@@ -255,7 +278,14 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
         head = cause if status == 'quota' else f'{status}: {cause}'       # a quota error already starts with "quota"
         text = f'{head}\n\n{answer}' if answer else head
     host = {'status': status, 'engine': engine, 'mode': mode, **({'patch': kept['patch']} if kept else {})}
-    row('return', party, LEAD, text, f'{engine} {mode} {status}' + (f' patch {kept["patch"][:12]}' if kept else ''), host, _spent(usage))
+    if reviewed:
+        host['reviewed'] = reviewed
+        if commit: host['base'] = commit
+    if skill: host.update(skill=skill['id'], skill_sha=hashlib.sha256(skill['body'].encode('utf-8')).hexdigest())
+    label = f'{engine} {mode} {status}' + (f' patch {kept["patch"][:12]}' if kept else '')
+    if reviewed: label += f' soát {reviewed[:12]}'
+    if skill: label += f' kỹ năng {skill["id"]} {host["skill_sha"][:12]}'
+    row('return', party, LEAD, text, label, host, _spent(usage))
     return {'status': status, 'plan': plan, 'role': role_name, 'engine': engine, 'model': model, 'mode': mode, 'call_id': call_id,
             'report': exchange.masked_whole(text), **kept}
 

@@ -222,9 +222,27 @@ def _rows(events):
         if e['kind'] != 'hook.exchange': continue
         p = e['p']
         rows.append({'seq': e['seq'], 'when': e['when'], 'at': e['at'], 'direction': p.get('direction'), 'from': p.get('from') or {}, 'to': p.get('to') or {},
-                     'keys': [k for k in p.get('keys') or [] if isinstance(k, str)], 'text': p.get('text') or '', 'label': p.get('label'), 'hidden': False})
+                     'keys': [k for k in p.get('keys') or [] if isinstance(k, str)], 'text': p.get('text') or '', 'label': p.get('label'), 'hidden': False,
+                     'host': p.get('host') if isinstance(p.get('host'), dict) else {}})
     rows.sort(key=_order)
     return rows
+
+
+def _host_stamp(row):
+    """The ' (patch … · soát … · kỹ năng …)' tag of one reply: which patch it returned, which diff it reviewed, which skill it used ('' when the
+    row shows none). Plain text appended AFTER result_line.shown ran, so shown cuts nothing of it and tracking.outward keeps it as it is."""
+    host = row.get('host') or {}
+    parts = []
+    if isinstance(host.get('patch'), str) and host['patch']: parts.append('patch ' + host['patch'][:12])
+    if isinstance(host.get('reviewed'), str) and host['reviewed']: parts.append('soát ' + host['reviewed'][:12])
+    if isinstance(host.get('skill'), str) and host['skill'] and isinstance(host.get('skill_sha'), str): parts.append('kỹ năng ' + host['skill'] + ' ' + host['skill_sha'][:12])
+    return ' (' + ' · '.join(parts) + ')' if parts else ''
+
+
+def _shown_stamped(row):
+    """result_line.shown(row['text']) with the row's host tag appended to its 'text' (the dict keeps its 'raw' flag; no tag leaves the shown dict unchanged)."""
+    s = result_line.shown(row['text'])
+    return dict(s, text=s['text'] + _host_stamp(row))
 
 
 def _identity(party):
@@ -323,15 +341,15 @@ def _delegation_entry(d):
     last = max(d['replies'], key=_order, default=None)
     return {'kind': 'delegation', 'at': d['start']['at'], 'role': d['role'], 'label': d['label'], 'start': d['start']['at'],
             'end': last['at'] if last else None, 'followups': len(d['followups']), 'replies': len(d['replies']),
-            'result': result_line.shown(last['text']) if last else None,
-            'items': [{'kind': kind, 'at': r['at'], 'text': result_line.shown(r['text'])} for r, kind in items],
+            'result': _shown_stamped(last) if last else None,
+            'items': [{'kind': kind, 'at': r['at'], 'text': _shown_stamped(r)} for r, kind in items],
             '_w': d['start']['when'], '_s': d['start']['seq']}
 
 
 def _message_entry(r):
     sender = r['from']
     return {'kind': 'message', 'at': r['at'], 'from': _party(sender), 'to': _party(r['to']),
-            'side': {'lead': 'lead', 'subagent': 'role'}.get(sender.get('role'), 'other'), 'text': result_line.shown(r['text']),
+            'side': {'lead': 'lead', 'subagent': 'role'}.get(sender.get('role'), 'other'), 'text': _shown_stamped(r),
             '_w': r['when'], '_s': r['seq']}
 
 
@@ -461,10 +479,13 @@ def _build(reader, conn, row, item):
                            'title': word('Lần {n} · Bản {k}').format(n=one['number'], k=k) if one['kind'] == 'approved' else word('Đề xuất bản {k}').format(k=k),
                            'open': not out_rounds, 'failures': fails, 'tags': tags,
                            'entries': [{k: v for k, v in e.items() if not k.startswith('_')} for e in entries]})
-    who = [{'kind': 'role', 'from': 'Lead', 'to': d['role'], 'label': d['label'], 'start': d['start']['at'],
-            'end': max(d['replies'], key=_order)['at'] if d['replies'] else None, 'followups': len(d['followups']), 'replies': len(d['replies']),
-            'status': 'replied' if d['replies'] else 'working',
-            'result': result_line.shown(max(d['replies'], key=_order)['text']) if d['replies'] else None} for d in delegations]
+    who = []
+    for d in delegations:
+        last = max(d['replies'], key=_order, default=None)
+        who.append({'kind': 'role', 'from': 'Lead', 'to': d['role'], 'label': d['label'], 'start': d['start']['at'],
+                    'end': last['at'] if last else None, 'followups': len(d['followups']), 'replies': len(d['replies']),
+                    'status': 'replied' if d['replies'] else 'working',
+                    'result': _shown_stamped(last) if last else None})
     for kind, name in (('verdict', 'Máy kiểm'), ('review', 'Soát độc lập')):
         mine = [e for one in out_rounds for e in one['entries'] if e['kind'] == kind]
         who.append({'kind': kind, 'from': 'Lead', 'to': tracking_text.t(name), **{k: sum(e[k] for e in mine) for k in ('passes', 'failures', 'inconclusive')}})
