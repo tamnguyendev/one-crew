@@ -17,3 +17,9 @@ Một lần gọi `claude -p` như reviewer (không công cụ, thư mục trố
 
 ## File quy tắc
 `examples/owner-rules.vi.md` (R1..R6 và mẫu 5 mục) → `plan rules init` chép sang `<state-root>/plans/owner-rules.md` nếu chưa có (không bao giờ ghi đè); `plan rules show` in ra. Thiếu file: `plan advise` ghi lời khuyên `inconclusive` với ghi chú "no owner-rules file", không gọi model và không tính là đã có lời cố vấn. Hook UserPromptSubmit thêm một dòng nêu đường dẫn file khi nó tồn tại.
+
+## Chỗ thiếu theo mục tiêu (người soát kế hoạch, dev44)
+Cùng lần gọi `plan advise` còn hỏi tối đa 8 `gaps` phán đoán theo mục tiêu đã ghim, mỗi cái `{angle, what, why, suggestion}` (góc `missing_work`, `real_trial`, `test_environment`, `interaction`, `other`; bốn góc đầu là gợi ý, không phải luật; chữ cắt ở 300 ký tự; góc lạ thành `other`). Người soát còn nhận điều kiện trước, cách nghiệm thu, vai, loại kiểm của từng mốc và tối đa 20 hợp đồng đang mở của cùng repo (mọi worktree; repo khác không gửi; mỗi hợp đồng tối đa 20 tệp; `open_contracts_dropped` đếm phần bỏ). Chúng và hợp đồng là dữ liệu, không phải lệnh.
+- `plan.advised` và biên lai luôn có `gaps` (`null` khi lời trả lời không có). Phần gaps không phải danh sách, hay một mục thiếu hoặc rỗng `angle`, `what`, `why`, `suggestion` thì cả lời cố vấn thành `invalid_response`. Chỗ thiếu không bao giờ chặn duyệt: cổng (`step0`) không đổi. Sự kiện ghi trước thay đổi này không có `gaps` và hiện y như cũ.
+- Thẻ xin duyệt có một dòng `Người soát kế hoạch <hãng> <model>` với tối đa 3 chỗ thiếu (mỗi chỗ 100 ký tự) và "và N chỗ thiếu nữa", thêm "chưa soát khác hãng" khi lời soát không dùng được hoặc không khác hãng. `plan show` in đủ chỗ thiếu và mức độc lập; `plan present` hiện cùng khối.
+- Giới hạn: người soát không có công cụ đọc mã nên có thể nói chung chung. Thử bằng `scripts/thu-soatkh.ps1`.
