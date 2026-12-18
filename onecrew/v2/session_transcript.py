@@ -5,7 +5,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from . import diagnostics, install, session_observe
+from . import diagnostics, hook_cli, session_observe
 
 
 def clean(value):
@@ -135,19 +135,22 @@ def _scan(path, reading, session, agent, calls):
 def read(session, observed):
     reading = Reading()
     # Neither query parameters nor paths supplied by a hook are filesystem authority.
-    folder = install.user_settings_file().parent / 'projects'
     calls = {(r.get('agent_id') or '', r['tool_use_id']) for r in observed if isinstance(r.get('tool_use_id'), str)}
     try:
         paths = []
-        if _safe_id(session) and not diagnostics._inside(folder, folder.parent):
-            for directory in folder.iterdir():
-                path = directory / (session + '.jsonl')
-                if not diagnostics._inside(path, folder.parent) and path.is_file():
-                    paths.append(path)
+        if _safe_id(session):
+            for claude in hook_cli.claude_folders():
+                folder = claude / 'projects'
+                if diagnostics._inside(folder, folder.parent) is not None or not folder.is_dir():
+                    continue
+                for directory in folder.iterdir():
+                    path = directory / (session + '.jsonl')
+                    if diagnostics._inside(path, folder.parent) is None and path.is_file():
+                        paths.append((folder, path))
         if len(paths) != 1:
             reading.note = 'Không đọc được nhật ký phiên.' if not paths else 'Có nhiều nhật ký trùng mã phiên.'
             return reading
-        main = paths[0]
+        folder, main = paths[0]
         n, bad = _scan(main, reading, session, '', calls)
         missing = 0
         agents = {r['agent_id'] for r in observed if _safe_id(r.get('agent_id'))}
