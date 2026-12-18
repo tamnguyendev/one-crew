@@ -62,6 +62,7 @@ def _client(client, store):
 
 def _setup(parsed, client, store):
     ownership.refuse_in_ai_session('slack setup')
+    slack_config.require_real_local()
     channel, user = slack_config.check_channel(parsed.channel), slack_config.check_user(parsed.user)
     client = _client(client, store)
     if client is None: raise LedgerError(NO_TOKEN)
@@ -77,13 +78,14 @@ def _preview(parsed):
     return {'messages': [{'dm': m['dm'], 'channel': m['channel']} for m in slack_turns.messages(root, slack_config.load(root))]}
 
 
-def _off(runner):
-    if not slack_turns.delete_task(runner): raise LedgerError(NO_TASK)
+def _off(parsed, runner):
+    if not slack_turns.delete_task(_root(parsed), runner): raise LedgerError(NO_TASK)
     return {'off': True, 'token_kept': True}
 
 
 def _on(parsed, runner, store):
     ownership.refuse_in_ai_session('slack on')
+    slack_config.require_real_local()
     root = _root(parsed)
     if slack_config.load(root) is None: raise LedgerError(slack_turns.NO_CONFIG)
     if not slack_token.exists(store): raise LedgerError(NO_TOKEN)
@@ -112,7 +114,7 @@ def _forget(parsed, client, runner, store):
     except (LedgerError, OSError):
         revoked = False                 # the store cannot be read, no network or Slack refused: nothing is revoked, the local copy is still removed below
     failure = None
-    for step in (lambda: slack_token.forget_local(store), lambda: slack_turns.delete_task(runner) or _no_task(),
+    for step in (lambda: slack_token.forget_local(store), lambda: slack_turns.delete_task(_root(parsed), runner) or _no_task(),
                  lambda: slack_config.clear(_root(parsed))):
         try:
             step()                      # every step runs even when an earlier one failed; the first failure is reported at the end
@@ -135,7 +137,7 @@ def main(args=None, client=None, runner=None, getpass=None, store=None):
         elif parsed.command == 'on': value = _on(parsed, runner, store)
         elif parsed.command == 'preview': value = _preview(parsed)
         elif parsed.command == 'status': value = _status(parsed, runner)
-        elif parsed.command == 'off': value = _off(runner)
+        elif parsed.command == 'off': value = _off(parsed, runner)
         elif parsed.command == 'forget': value = _forget(parsed, client, runner, store)
         elif parsed.command == 'run': value = _run(parsed, client, store)
         else: raise LedgerError(USAGE)

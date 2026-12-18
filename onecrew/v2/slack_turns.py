@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import uuid
@@ -49,12 +50,12 @@ def needs(state_root, now=None):
                 kind = need.get('kind') if isinstance(need, dict) else None
                 if not isinstance(kind, str) or kind not in KINDS: continue
                 revision, milestone = need.get('revision'), (need.get('milestone') if kind == 'owner_try' else None)
-                detail = milestone or need.get('id') or need.get('request_id')
+                detail = need.get('source') if kind == 'stopped' else milestone or need.get('id') or need.get('request_id')
                 key = hashlib.sha256(json.dumps([root, task.get('id'), kind, revision, detail], ensure_ascii=False, default=str).encode('utf-8')).hexdigest()[:32]
                 if key in seen: continue
                 seen.add(key)
                 since = (need.get('asked_at') if kind == 'request' else None) or _at(task)
-                found.append({'key': key, 'kind': kind, 'task_id': task.get('id'), 'number': number, 'title': task.get('headline') or task.get('title'),
+                found.append({'key': key, 'kind': kind, 'task_id': task.get('id'), 'number': number, 'plan': task.get('plan'), 'title': task.get('headline') or task.get('title'),
                               'revision': revision, 'milestone': milestone, 'since': since})
     return sorted(found, key=lambda item: (str(item['task_id']), item['kind']))
 
@@ -64,25 +65,26 @@ def messages(state_root, config):
     user = config.get('user') if isinstance(config, dict) else None
     out = []
     for item in needs(state_root):
-        dm = slack_filter.line(item['kind'], slack_filter.task_name(item['title'], item['number']), item['revision'], item['milestone'], item['since'])
+        dm = slack_filter.line(item['kind'], slack_filter.task_name(item['title'], item['number'], item.get('plan')), item['revision'], item['milestone'], item['since'])
         mention = isinstance(user, str) and slack_config.USER.fullmatch(user) is not None
         out.append({'key': item['key'], 'dm': dm, 'channel': slack_filter.channel_line(user, dm) if mention else dm})
     return out
 
 
-def delete_task(runner=None):
+def delete_task(state_root, runner=None):
     """Delete the scheduled task 'OneCrew Slack bell'. True when it is gone: deleted now, or the list of all tasks was read and does not hold it.
     False when the delete failed and the list could not be read or still holds the task (an error of the second command is never taken as 'gone')."""
     run = runner if runner is not None else subprocess.run
+    name = task_name(state_root)
 
     def schtasks(*words, **more):
         return run(['schtasks', *words], capture_output=True, creationflags=NO_WINDOW, **more)
     try:
-        if schtasks('/Delete', '/TN', TASK_NAME, '/F').returncode == 0: return True
+        if schtasks('/Delete', '/TN', name, '/F').returncode == 0: return True
         listing = schtasks('/Query', '/FO', 'CSV', '/NH', text=True, errors='replace')
         if listing.returncode != 0: return False
         shown = getattr(listing, 'stdout', None)
-        return isinstance(shown, str) and TASK_NAME.lower() not in shown.lower()
+        return isinstance(shown, str) and name.lower() not in shown.lower()
     except (OSError, subprocess.SubprocessError):
         raise LedgerError(NOT_RUN) from None
 
@@ -146,7 +148,7 @@ def _code(error):
 
 
 def _failure(error):
-    return ('unknown', None) if error.unknown_outcome else ('failed', _code(error))
+    return ('unknown', None) if error.unknown_outcome else ('retry', _code(error))
 
 
 class _Sender:
@@ -162,7 +164,8 @@ class _Sender:
         except slack_send.RateLimited as error:
             return 'partial', None, error.retry_after
         except slack_send.SendError as error:
-            return (*_failure(error), None)
+            if error.unknown_outcome: return 'unknown', None, None
+            return 'partial', _code(error), None
         return 'sent', None, None
 
     def send(self, dm_text, channel_text, still=None):
@@ -177,8 +180,8 @@ class _Sender:
                 self.dm = slack_send.open_dm(self.client, self.config['user'])
             except slack_send.RateLimited as error:
                 return 'retry', None, error.retry_after
-            except slack_send.SendError:
-                return 'retry', None, None
+            except slack_send.SendError as error:
+                return 'retry', _code(error), None
         if still is not None and not still(): return 'dropped', None, None
         if callable(dm_text): dm_text = dm_text()
         if dm_text is None: return 'dropped', None, None
@@ -209,6 +212,7 @@ def _first(state_root, sender, config, table, found, stamp):
         waiting = len(needs(state_root))                # counted again after the private channel is open, right before the message
         return slack_filter.summary(waiting) if waiting else None
     state, code, wait = sender.send(text, None)
+    if code and state in ('retry', 'partial'): table['last_refusal'] = code
     if state == 'retry': table['entries'], table['summary'] = before, 'none'
     else: table['summary'] = state
     save_table(state_root, table)
@@ -257,7 +261,7 @@ def _deliver(entries, key, kind, stamp, state, code, result):
     if state == 'retry': entries.pop(key, None)
     else: entries[key] = _entry(state, kind, stamp, code)
     if state in ('sent', 'unknown', 'failed', 'dropped'): result[state] += 1
-    return state != 'retry'
+    return state not in ('retry', 'partial')
 
 
 def _finish_partial(state_root, sender, config, entries, table, stamp, result):
@@ -279,9 +283,11 @@ def _finish_partial(state_root, sender, config, entries, table, stamp, result):
             save_table(state_root, table)
             continue
         state, code, wait = sender.send_channel(current['channel'])
-        _deliver(entries, key, entry.get('kind'), stamp, state, code, result)
+        goes_on = _deliver(entries, key, entry.get('kind'), stamp, state, code, result)
+        if code and state in ('retry', 'partial'): table['last_refusal'] = code
         save_table(state_root, table)
         if wait is not None: return {'rate_limited': True, 'retry_after': wait}
+        if not goes_on: return result
     return None
 
 
@@ -295,6 +301,8 @@ def _run(state_root, sender, config, stamp, limit):
         table['summary'] = 'skipped'
         save_table(state_root, table)
         return _result()
+    for key, entry in list(entries.items()):
+        if isinstance(entry, dict) and entry.get('state') == 'failed': entries.pop(key, None)
     result, handled = _result(), 0
     stopped = _finish_partial(state_root, sender, config, entries, table, stamp, result)
     if stopped: return stopped
@@ -317,6 +325,7 @@ def _run(state_root, sender, config, stamp, limit):
         state, code, wait = sender.send(current['dm'], current['channel'], still)
         if sender.channel_skipped: result['channel_dropped'] = result.get('channel_dropped', 0) + 1       # the key shows up only when it happened
         goes_on = _deliver(entries, key, item['kind'], stamp, state, code, result)
+        if code and state in ('retry', 'partial'): table['last_refusal'] = code
         save_table(state_root, table)
         if wait is not None: return {'rate_limited': True, 'retry_after': wait}
         if not goes_on: break
@@ -347,15 +356,41 @@ def task_command(state_root, python=None):
     return quote + chosen + quote + ' -m onecrew.v2.slack_cli --state-root ' + quote + os.path.abspath(str(state_root)) + quote + ' run'
 
 
+def task_name(state_root):
+    return TASK_NAME + ' ' + slack_config.base_dir(state_root).name
+
+
+def _drop_legacy(state_root, run):
+    try:
+        done = run(['schtasks', '/Query', '/TN', TASK_NAME, '/XML'], capture_output=True, text=True, creationflags=NO_WINDOW)
+        if done.returncode != 0: return
+        root = ElementTree.fromstring((done.stdout or '').strip())
+        parts = []
+        for element in root.iter():
+            name = element.tag.rsplit('}', 1)[-1] if isinstance(element.tag, str) else ''
+            if name == 'Arguments': parts.append(element.text or '')
+        tokens = []
+        for token in shlex.split(' '.join(parts), posix=False):
+            if len(token) >= 2 and token.startswith(chr(34)) and token.endswith(chr(34)): token = token[1:-1]
+            tokens.append(token)
+        hits = [at for at, token in enumerate(tokens) if token == '--state-root']
+        if len(hits) != 1 or hits[0] + 1 >= len(tokens): return
+        if os.path.normcase(os.path.abspath(tokens[hits[0] + 1])) != os.path.normcase(os.path.abspath(str(state_root))): return
+        run(['schtasks', '/Delete', '/TN', TASK_NAME, '/F'], capture_output=True, creationflags=NO_WINDOW)
+    except (OSError, subprocess.SubprocessError, ElementTree.ParseError, ValueError):
+        return
+
+
 def create_task(state_root, runner=None, python=None):
     '''Create or replace the task that runs every minute under the current account: no user, no password, no environment variable.'''
     run = runner if runner is not None else subprocess.run
-    words = ['schtasks', '/Create', '/TN', TASK_NAME, '/SC', 'MINUTE', '/MO', '1', '/TR', task_command(state_root, python), '/F']
+    words = ['schtasks', '/Create', '/TN', task_name(state_root), '/SC', 'MINUTE', '/MO', '1', '/TR', task_command(state_root, python), '/F']
     try:
         done = run(words, creationflags=NO_WINDOW, capture_output=True)
     except (OSError, subprocess.SubprocessError):
         raise LedgerError(NOT_CREATED) from None
     if done.returncode != 0: raise LedgerError(NOT_CREATED)
+    _drop_legacy(state_root, run)
 
 
 def _same(left, right):
@@ -368,7 +403,7 @@ def task_state(state_root, runner=None, python=None):
     '''missing: no task; stale: it runs another command than task_command gives now (run slack on again); present: the same, or not decidable.'''
     run = runner if runner is not None else subprocess.run
     try:
-        done = run(['schtasks', '/Query', '/TN', TASK_NAME, '/XML'], capture_output=True, text=True)
+        done = run(['schtasks', '/Query', '/TN', task_name(state_root), '/XML'], capture_output=True, text=True)
     except (OSError, subprocess.SubprocessError):
         return 'missing'
     if done.returncode != 0: return 'missing'
@@ -395,7 +430,9 @@ def status(state_root, runner=None, python=None):
 
     def count(*states):
         return sum(1 for entry in entries.values() if entry['state'] in states)
-    return {'configured': slack_config.load(state_root) is not None, 'task': task_state(state_root, runner, python), 'last_run': table['last_run'],
+    out = {'configured': slack_config.load(state_root) is not None, 'task': task_state(state_root, runner, python), 'last_run': table['last_run'],
             'sent': count('sent'), 'unknown': count('unknown', 'sending') + (1 if table['summary'] in ('unknown', 'sending') else 0),
             'failed': count('failed') + (1 if table['summary'] == 'failed' else 0),
             'waiting': count('partial') + sum(1 for need in needs(state_root) if need['key'] not in entries)}
+    out['last_refusal'] = table.get('last_refusal')
+    return out
