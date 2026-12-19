@@ -39,7 +39,7 @@
   - A Kiro role can pin an approved skill (id and revision). New `onecrew skills propose-file <id> --file <SKILL.md>` proposes a written skill (approval is still `skills approve`). The run builds the skill into a local Kiro agent in a temp folder only (a review role gets read tools only) and the ledger and the page show the skill id and the first 12 characters of its sha. An edited, old, revoked or unapproved skill is refused before Kiro is called.
   - The first skill, `soat-khac-hang`, is the review scoring scale word for word (BLOCKER, SHOULD, NIT; a fail only on a BLOCKER).
 - **A background sub-agent review now counts (acceptance report):**
-  - A patch written by a Kiro role no longer stays "not reviewed" at acceptance when a background Claude sub-agent reviewed it: its hand-back message (starting `[Subagent hand-back]`) is read like a return to find the `SOAT` line.
+  - A patch written by a Kiro role no longer stays "not reviewed" at acceptance when a background Claude sub-agent reviewed it: its hand-back message (starting `[Subagent hand-back]`) is read like a return to find its review line.
   - It counts only when the same session called that agent earlier, the message comes after the patch, and it is from a sub-agent of the right role and source; anything else is ignored. It adds no delegation or work, and the ledger is not changed, so older rows count when read again.
   - No new gate, rule or owner verb.
 - **Slack as a team: one thread per task (`onecrew slack setup --threads on`):**
