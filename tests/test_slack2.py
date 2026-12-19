@@ -281,15 +281,17 @@ class Ai(Base):
         self.assertTrue('Đã sửa xong' in dev[0] and not re.search(r'[0-9a-f]{12}', dev[0]) and 'zeta' not in dev[1], dev)
         self.assertEqual(sum('nhắn cho' in x['text'] for x in ls), 2)
 
-    def test_a_role_without_engine_is_claude_only_for_a_claude_model(self):
+    def test_a_role_without_engine_writes_the_model_alone_never_a_guessed_engine(self):
         c = contract()
         c['assignment']['roles'] = [{'name': 'back-end', 'model': 'zeta-9.1'}, {'name': 'front-end', 'model': 'claude-sonnet-5-5'}]
         dev = [x['who'] for x in self.lines(ai_story(), c) if x['who'].startswith('Developer')]
-        self.assertTrue(any('zeta-9.1' in w and 'Claude' not in w for w in dev) and any('Claude sonnet-5-5' in w for w in dev), dev)
+        self.assertTrue(any('zeta-9.1' in w and 'Claude' not in w for w in dev), dev)
+        self.assertTrue(any('claude-sonnet-5-5' in w and 'Claude ' not in w for w in dev), dev)
+        self.assertIn('Developer 2 · claude-sonnet-5-5 (AI)', dev)
 
     def test_a_same_group_roles_are_numbered_and_named_from_the_contract(self):
         who = {x['who'] for x in self.lines(ai_story(), roles())}
-        self.assertLessEqual({'PM (AI)', 'Developer 1 · Kiro grok-4.7 (AI)', 'Developer 2 · Claude sonnet-5-5 (AI)', 'Code Reviewer · Codex gpt-5.6-sol (AI)', 'Tester (AI)'}, who)
+        self.assertLessEqual({'PM (AI)', 'Developer 1 · Kiro grok-4.7 (AI)', 'Developer 2 · claude-sonnet-5-5 (AI)', 'Code Reviewer · Codex gpt-5.6-sol (AI)', 'Tester (AI)'}, who)
         self.assertIn('Developer 1 (AI)', {x['who'] for x in self.lines(ai_story())})
 
     def test_a_lines_keep_the_order_and_a_changed_model_resends_nothing(self):

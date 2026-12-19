@@ -33,10 +33,10 @@ def contract_for(state_root, plan):
 
 
 def runner(engine, model):
-    """'Kiro grok-4.7'. An engine name comes only from the contract's engine field, or from a 'claude-' prefix of its own model string (then 'Claude sonnet-5-5');
-    with neither, the model alone is written, no engine name is assumed. A Claude model loses its 'claude-' prefix; '' when the contract gives no model."""
+    """'Kiro grok-4.7'. An engine name comes only from the contract's engine field; without it the model is written whole, no engine is guessed
+    ('claude-sonnet-5-5'). With engine 'claude' the 'claude-' prefix is dropped ('Claude haiku-7'); '' when the contract gives no model."""
     if not isinstance(model, str) or not model: return ''
-    name = engine if isinstance(engine, str) and engine else ('claude' if model.startswith('claude-') else '')
+    name = engine if isinstance(engine, str) and engine else ''
     short = model[len('claude-'):] if name == 'claude' and model.startswith('claude-') else model
     return f'{name.capitalize()} {short}' if name else short
 
