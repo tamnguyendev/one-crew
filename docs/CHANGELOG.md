@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased (v2.5.0.dev44)
+## v2.5.0.dev44: the lead plans in at most two rounds, a plan reviewer that judges against the goal, release contracts, a Slack thread per task, outside reviews through role commands
 
 - **The lead plans, at most two revise rounds, one approval request (`plan respond`, review rounds):**
   - `plan show` and the approval card count review rounds: a round is a revision with at least one usable plan review; asking again on the same revision adds none, an unusable answer neither counts nor erases one. At most 2 revise rounds, so 3 reviews; a 4th review is never refused, the card says "quá 2 vòng sửa".
@@ -21,6 +21,60 @@
   - Read-only `onecrew release check <plan> [--ref <commit>] [--json]`: one text line per work, JSON on the last line, exit 0 only when every work passes; it writes nothing.
   - Three lint reminders (`release_trial_missing`, `release_work_no_trial`, `release_block_missing`) warn only; the lint exit code is unchanged.
   - `plan advise` carries the block and those reminders; Q1-Q3 stay the same. No new gate: a failing check never refuses approval or acceptance. See `docs/v2-release.en.md`.
+- **The Slack bell: six fixes (`onecrew slack`):**
+  - A message names the task by a readable name (a long name is cut at a space within 60 characters and ends with "…"), else the code at the start of the name, else the plan name, else "Việc". The position-based "Việc số N" is gone. The old block rules (paths, codes, addresses, keys, mentions) are unchanged.
+  - When Slack refuses a message for a reason other than the network (wrong token, missing scope, wrong channel, an unknown code, HTTP 4xx) the run stops, the turn is not marked done and is sent again on the next run, so a fixed setup releases the blocked bells. A channel message refused after the private one is sent alone. A turn an older version marked failed is sent once more. `slack status` shows the last refusal code.
+  - A task that stops a second time after a contract edit rings again: the stopped-turn key now includes the revision source.
+  - One scheduled task per ledger, named `OneCrew Slack bell <16 hex of the ledger>`: `slack on`, `off`, `forget` and `status` act on this ledger's task only, so a second ledger no longer replaces or turns off the first. An old fixed-name task is removed only when it runs this very ledger.
+  - `slack on` and `slack setup` now refuse, with a reason, when `LOCALAPPDATA` is not the account's real LocalAppData folder, instead of creating a task that never rings.
+- **The assistant's last words reach the ledger (session hooks):**
+  - The last message of each turn of a session that belongs to a running task is recorded in the ledger as a reply from the session to the lead (secrets and emails masked and cut like other exchange lines), so switching account or moving the coordinator to the command line no longer loses the report.
+  - Two hooks running the same Stop write one line; a session not yet bound to a task writes nothing; the existing turn-end line is unchanged.
+  - When a Stop carries no last message, the last text of the session log is read, only if the file is under the `projects` folder of `~/.claude` or `CLAUDE_CONFIG_DIR`, never through a link or junction.
+  - The session log page (tokens, tasks) now finds the log in every Claude folder the hook knows; two logs with the same session id in two folders give a warning instead of a guess.
+- **Outside reviews go through the role command (`engine-role`, `skills propose-file`):**
+  - A shell command that calls `kiro-cli` or `codex` directly (full path, `.exe`, after `&&` or `;`, in PowerShell) gets a hook reminder to use `onecrew engine-role run` or `plan advise` instead, in every project that has `.onecrew`. Nothing is blocked.
+  - The lead guide OneCrew writes for each task and the role list now carry the exact `engine-role run <plan> --role <role> --ask "..."` line for each Kiro or Codex role (a read role also with `--diff-file` or `--base`). Claude roles have no such line.
+  - A review with a diff records the sha256 of the raw diff bytes (with `--base` also the full commit sha) and its first 12 characters in the label. The task page shows which patch each Kiro or Codex review read, in the reply entry itself.
+  - A Kiro role can pin an approved skill (id and revision). New `onecrew skills propose-file <id> --file <SKILL.md>` proposes a written skill (approval is still `skills approve`). The run builds the skill into a local Kiro agent in a temp folder only (a review role gets read tools only) and the ledger and the page show the skill id and the first 12 characters of its sha. An edited, old, revoked or unapproved skill is refused before Kiro is called.
+  - The first skill, `soat-khac-hang`, is the review scoring scale word for word (BLOCKER, SHOULD, NIT; a fail only on a BLOCKER).
+- **A background sub-agent review now counts (acceptance report):**
+  - A patch written by a Kiro role no longer stays "not reviewed" at acceptance when a background Claude sub-agent reviewed it: its hand-back message (starting `[Subagent hand-back]`) is read like a return to find the `SOAT` line.
+  - It counts only when the same session called that agent earlier, the message comes after the patch, and it is from a sub-agent of the right role and source; anything else is ignored. It adds no delegation or work, and the ledger is not changed, so older rows count when read again.
+  - No new gate, rule or owner verb.
+- **Slack as a team: one thread per task (`onecrew slack setup --threads on`):**
+  - The channel gets one status message per task (its name and state, such as waiting for you, AI working, done at 17:05) that is edited in place when the state changes.
+  - Inside the thread each line is one Vietnamese sentence from a role with its English name, the model running the role and "(AI)", for example `Developer 1 · Kiro grok-4.7 (AI)`; the verifier is `Verifier · OneCrew`. The vendor and model come from the contract, so a changed contract changes the name; a role with no model in the contract shows none (PM and Coordinator).
+  - Text is only the safe result sentence, filtered text or a fixed sentence; no path, command, hash, link, approval words or mention.
+  - Bells are as in dev43 (private message and channel message that mentions you, sent first); in the thread the Coordinator line says "Tới lượt bạn" with no mention, so the phone does not ring for AI talking to AI.
+  - Off by default; only you turn it on or off: `slack setup --threads on|off` (sends one test thread), `slack preview --threads` (no network, no token), `slack status` counts thread lines sent, seeded, failed and unknown. It needs the Slack scope `chat:write.customize` and a reinstall of the app; setup names the scope if it is missing.
+  - At most one send per line, at most 20 lines per run, 1.1 seconds apart; a refused line is sent again next run. The first turn-on sends nothing back from the past. A thread whose head message is gone or older than 85 days is replaced by a new one.
+- **Install and doctor fixes for three dev43 known limits (`onecrew doctor`, `onecrew init`):**
+  - `doctor` no longer fails approval from chat only because the hook runs under another machine folder (the development machine versus the real one): the rules that depend on the machine are compared by kind, and a note says what differs.
+  - When a rule is missing, the `doctor` warning or failure names the exact command to run for that settings file instead of a general hint.
+  - `onecrew init` without options now also refreshes the settings file that holds the hook, including the shared one. After a runtime change run `onecrew init` again in every project that uses it.
+- **Known limits:**
+  - A Slack message that Slack may have received, but whose answer was lost to a network break, is still never sent again (at most one send per turn).
+  - A message Slack keeps refusing blocks the later bells until you fix the cause; `onecrew slack status` names the refusal code.
+  - After upgrading, run `onecrew slack on` once (the scheduled task name changed); `slack status` says stale until then. The bot token is still shared by all ledgers: `slack forget` revokes it for every ledger.
+  - Two turns of one session that end with exactly the same words record one line.
+  - A Claude folder outside the ones the hook knows (for example on another machine) is still not read; a silent or dead assistant is still not reported.
+  - A direct call to `kiro-cli` or `codex` still works and still does not enter the ledger; the hook only reminds, it does not block.
+  - A Kiro or Codex review with a patch mark is still not counted as "reviewed" at acceptance; only a Claude review by a sub-agent counts, as before.
+  - A diff edited by hand by a few lines gets a different mark and is not tied to the original patch.
+  - If the hook missed the call row (a restart, an error), a correct hand-back is not counted and the report stays "not reviewed", the safe side. Ledger rows are not authenticated: the rule stops forgetting, not forging.
+  - Slack threads are off by default; you turn them on with `onecrew slack setup --threads on` and must reinstall the Slack app with the new scope `chat:write.customize`. Nothing can be answered from Slack (no buttons), and a role cannot be @-mentioned.
+  - A thread line is lost if the machine stops exactly while sending (`slack status` counts it). PM and Coordinator show no model in the sender name because the contract names none.
+  - Editing a message while keeping the sender name and icon, and whether a mention inside a thread rings the phone, were tried only on a test workspace.
+  - When a hook runs under another machine folder, the project deny rules cover the project registry of the old machine folder; the doctor note says so, and running `onecrew init` again in the environment the hook runs in clears it.
+  - A project whose hook sits in both the project and the shared settings file gets both refreshed, but the hook still runs twice on each click (a separate fault, not fixed here). `onecrew init` without options can now change the shared settings file (usually committed); it still asks yes or no and keeps a backup.
+  - The release block of a contract is in the program of this release, but the ledger commands that approve and run this release are still the previous version, which does not know the block: it is first used for real from the next release, once the machine runs this one.
+  - The lead may review more than two rounds: the card only says it went past two rounds and blocks nothing. A long reason is shown in full only by `plan show`.
+  - When Kiro fails on a plan written by Claude, the review is inconclusive and is not handed to Claude; each plan adds at most one Kiro call (Kiro credits end on 25 December).
+  - The plan reviewer has no tools, so a gap can be vague or differ between runs; the lead may skip a gap (you see it on the card) and a gap never blocks approval.
+  - The reviewer prompt is longer (about 19,000 characters more for 20 contracts of 20 files each); a Kiro prompt above 16,000 characters goes through standard input, a path not verified end to end.
+  - Nothing blocks a release when the lead skips `release check`; a release contract can still be approved without a trial section, with only a lint reminder.
+  - A release of more than 20 works must be split into two release contracts; a release block names trial codes only, it does not build, install or run anything yet.
 
 ## v2.5.0.dev43: a phone bell on Slack, a new task page, worktrees that need no init, one-click approval, a clearer README
 
