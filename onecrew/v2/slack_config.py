@@ -83,10 +83,10 @@ def sent_path(state_root):
 
 
 def load(state_root):
-    """{'channel', 'user'} of the saved config, or None when there is none or it is not valid."""
+    """{'channel', 'user', 'threads'} of the saved config (threads: True only when the file says so), or None when there is none or it is not valid."""
     try:
         value = json.loads(config_path(state_root).read_text(encoding='utf-8-sig'))
-        return {'channel': check_channel(value.get('channel')), 'user': check_user(value.get('user'))}
+        return {'channel': check_channel(value.get('channel')), 'user': check_user(value.get('user')), 'threads': value.get('threads') is True}
     except (LedgerError, OSError, ValueError, AttributeError):
         return None
 
@@ -98,8 +98,26 @@ def save(state_root, channel, user):
     folder = base_dir(state_root)
     temporary = folder / (CONFIG + '.' + uuid.uuid4().hex + '.tmp')
     try:
+        old = load(state_root) or {}
+        saved = {'channel': channel, 'user': user}
+        if old.get('threads') is True: saved['threads'] = True          # a new setup keeps the threads switch; with it off the file has no extra key
         folder.mkdir(parents=True, exist_ok=True)
-        temporary.write_text(json.dumps({'channel': channel, 'user': user}, ensure_ascii=False), encoding='utf-8')
+        temporary.write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
+        os.replace(temporary, folder / CONFIG)
+    except OSError:
+        raise LedgerError(NOT_SAVED) from None
+
+
+def set_threads(state_root, on):
+    """Switch the thread sync on or off; the key is written only when on, so the off file stays {'channel', 'user'}."""
+    old = load(state_root)
+    if old is None: raise LedgerError('Chưa cấu hình Slack: chạy slack setup trước')
+    folder = base_dir(state_root)
+    temporary = folder / (CONFIG + '.' + uuid.uuid4().hex + '.tmp')
+    saved = {'channel': old['channel'], 'user': old['user']}
+    if on: saved['threads'] = True
+    try:
+        temporary.write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
         os.replace(temporary, folder / CONFIG)
     except OSError:
         raise LedgerError(NOT_SAVED) from None

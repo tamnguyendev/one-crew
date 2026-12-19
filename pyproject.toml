@@ -205,6 +205,8 @@ py-modules = [
     "onecrew.v2.slack_send",
     "onecrew.v2.slack_turns",
     "onecrew.v2.slack_cli",
+    "onecrew.v2.slack_thread",
+    "onecrew.v2.slack_sync",
     "onecrew.v2.verifiers.advisor",
     "onecrew.v2.verifiers.command",
     "onecrew.v2.verifiers.reviewer",

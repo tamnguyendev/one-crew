@@ -13,7 +13,8 @@ BASE_URL = 'https://slack.com/api/'
 TIMEOUT = 15
 READ_LIMIT = 65537
 CODES = frozenset({'invalid_auth', 'not_authed', 'token_revoked', 'channel_not_found', 'not_in_channel', 'is_archived', 'missing_scope',
-                   'user_not_found', 'cannot_dm_bot', 'ratelimited', 'account_inactive', 'restricted_action'})
+                   'user_not_found', 'cannot_dm_bot', 'ratelimited', 'account_inactive', 'restricted_action', 'message_not_found', 'cant_update_message', 'edit_window_closed', 'thread_not_found',
+                   'msg_too_long', 'invalid_ts'})
 METHOD = re.compile(r'[A-Za-z]+(?:\.[A-Za-z]+)*')
 
 
@@ -98,8 +99,16 @@ def open_dm(client, user_id):
     return found
 
 
-def post(client, channel, text):
-    sent = client.call('chat.postMessage', {'channel': channel, 'text': text, 'unfurl_links': False, 'unfurl_media': False}).get('ts')
+def update(client, channel, ts, text):
+    """chat.update: the text of an earlier message of ours, changed in place (the name and the picture stay)."""
+    client.call('chat.update', {'channel': channel, 'ts': ts, 'text': text})
+
+
+def post(client, channel, text, thread_ts=None, username=None, icon_emoji=None):
+    body = {'channel': channel, 'text': text, 'unfurl_links': False, 'unfurl_media': False}
+    for key, value in (('thread_ts', thread_ts), ('username', username), ('icon_emoji', icon_emoji)):
+        if value is not None: body[key] = value
+    sent = client.call('chat.postMessage', body).get('ts')
     if not isinstance(sent, str) or STAMP.fullmatch(sent) is None: raise SendError('Slack trả lời không đọc được', True)
     return sent
 

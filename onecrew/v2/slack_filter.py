@@ -18,6 +18,7 @@ EDGE = ',;()%+-_'                                   # punctuation around a word 
 KEYLIKE =re.compile(r'(?<![a-z0-9])(?:xox|sk-|ghp_|akia)', re.IGNORECASE)
 MENTION = re.compile(r'<[!@#][^<>]*>|@(?:channel|here|everyone)', re.IGNORECASE)
 MILESTONE = re.compile(r'M[0-9]{1,3}')
+MILESTONE_CODE = re.compile(r'[A-Z][A-Z0-9]{0,7}[a-z]?')      # M1, M1b, MR, MQ: a milestone code of any contract (letters and digits only)
 
 
 def _dot_free(word):
@@ -87,6 +88,11 @@ def line(kind, name, revision=None, milestone=None, since=None):
     else: action = 'việc dừng cần bạn xem'
     since_at = clock(since)
     return 'Tới lượt bạn: ' + action + ' · ' + escape(name) + (f' · chờ từ {since_at}' if since_at else '')
+
+
+def milestone(code):
+    """A milestone code that is plain letters and digits (M1, M1b, MR), else the neutral word 'mốc'."""
+    return code if isinstance(code, str) and MILESTONE_CODE.fullmatch(code) else 'mốc'
 
 
 def summary(count):

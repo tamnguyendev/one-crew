@@ -12,8 +12,9 @@ from ..ledger import LedgerError
 from . import ownership, slack_config, slack_filter, slack_send, slack_token, slack_turns, where
 
 USAGE = 'Lệnh slack chưa có: dùng token, setup, on, preview, status, off hay forget'
-BAD_ARGS = 'Tham số lệnh slack không đúng: dùng token, setup --channel C... --user U..., on, preview, status, off hay forget'
+BAD_ARGS = 'Tham số lệnh slack không đúng: dùng token, setup --channel C... --user U... hay setup --threads on|off, on, preview, status, off hay forget'
 NO_TOKEN = 'Chưa có token Slack: chạy slack token trước'
+NO_SCOPE = 'Slack thiếu quyền chat:write.customize: thêm quyền này ở Bot Token Scopes của ứng dụng rồi bấm Reinstall to Workspace'
 NO_TASK = 'Không xoá được tác vụ hẹn giờ Slack'
 UNKNOWN = 'Lệnh slack gặp lỗi không rõ'
 
@@ -39,6 +40,7 @@ def _parse(args):
     parser.add_argument('--state-root', type=Path)
     parser.add_argument('--channel')
     parser.add_argument('--user')
+    parser.add_argument('--threads', nargs='?', const='show')
     parser.add_argument('command', nargs='?')
     return parser.parse_args(args)
 
@@ -63,6 +65,7 @@ def _client(client, store):
 def _setup(parsed, client, store):
     ownership.refuse_in_ai_session('slack setup')
     slack_config.require_real_local()
+    if parsed.threads is not None: return _threads(parsed, client, store)
     channel, user = slack_config.check_channel(parsed.channel), slack_config.check_user(parsed.user)
     client = _client(client, store)
     if client is None: raise LedgerError(NO_TOKEN)
@@ -73,8 +76,36 @@ def _setup(parsed, client, store):
     return {'saved': True, 'dm': True, 'channel': True}
 
 
+def _threads(parsed, client, store):
+    """`slack setup --threads on|off` (the owner's verb: already refused in an AI session above). On sends a test head message and one test line under it, and
+    turns the thread sync on only when both arrive; off sends nothing."""
+    if parsed.threads not in ('on', 'off'): raise LedgerError(BAD_ARGS)
+    if parsed.channel or parsed.user: raise LedgerError('--threads dùng kênh đã lưu: không kèm --channel hay --user')
+    root = _root(parsed)
+    config = slack_config.load(root)
+    if config is None: raise LedgerError(slack_turns.NO_CONFIG)
+    if parsed.threads == 'off':
+        slack_config.set_threads(root, False)
+        return {'threads': False}
+    client = _client(client, store)
+    if client is None: raise LedgerError(NO_TOKEN)
+    try:
+        head = slack_send.post(client, config['channel'], 'Thử OneCrew: luồng thử.', username='PM (AI)', icon_emoji=':compass:')
+        slack_send.post(client, config['channel'], 'Thử OneCrew: dòng của một vai.', thread_ts=head, username='Developer (AI)', icon_emoji=':hammer_and_wrench:')
+    except slack_send.SendError as problem:
+        if 'missing_scope' in str(problem): raise LedgerError(NO_SCOPE) from None
+        raise
+    slack_config.set_threads(root, True)
+    from . import slack_sync
+    slack_sync.reseed(root)                         # off then on again: what the stories hold now is not sent back
+    return {'threads': True}
+
+
 def _preview(parsed):
     root = _root(parsed)
+    if parsed.threads is not None:
+        from . import slack_sync
+        return {'threads': slack_sync.preview(root)}
     return {'messages': [{'dm': m['dm'], 'channel': m['channel']} for m in slack_turns.messages(root, slack_config.load(root))]}
 
 
