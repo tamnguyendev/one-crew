@@ -9,6 +9,11 @@
   - The approval card has its own line `Người soát kế hoạch` with the provider and the model, at most 3 gaps and "và N chỗ thiếu nữa", and says "chưa soát khác hãng" when the review was not cross-vendor or not usable. `plan show` has all the gaps and `plan present` shows the same block.
   - Limit: the reviewer has no tools, so a gap can be vague.
   - Try it: `scripts/thu-soatkh.ps1` proposes the two sample plans of `examples/soatkh-ke-hoach-mau.json`, runs one real review and prints the receipt.
+- **A release contract lists its works (`release` block, `onecrew release check`):**
+  - The optional `release` block names each work (plan, 40 or 64 hex commit and tree, need; `project` when one name sits in two worktrees) on the latest owner-approved revision.
+  - Read-only `onecrew release check <plan> [--ref <commit>] [--json]`: one text line per work, JSON on the last line, exit 0 only when every work passes; it writes nothing.
+  - Three lint reminders (`release_trial_missing`, `release_work_no_trial`, `release_block_missing`) warn only; the lint exit code is unchanged.
+  - `plan advise` carries the block and those reminders; Q1-Q3 stay the same. No new gate: a failing check never refuses approval or acceptance. See `docs/v2-release.en.md`.
 
 ## v2.5.0.dev43: a phone bell on Slack, a new task page, worktrees that need no init, one-click approval, a clearer README
 

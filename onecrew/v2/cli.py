@@ -7,7 +7,7 @@ import sys
 
 from .messages import t
 
-GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau', 'sandbox', 'engine-role', 'slack')
+GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau', 'sandbox', 'engine-role', 'slack', 'release')
 # SQD: `decision` is a group of the installed command only. In a checkout the word is v1's JEV verb (`decision configure|doctor`, onecrew/cli.py),
 # which routes GROUPS before it, so it is not listed there; from a checkout: python -m onecrew.v2.cli decision ...
 INSTALLED_GROUPS = ('decision',)
@@ -39,7 +39,8 @@ OLD_HELP_LINES = ('  plan       propose / show / approve / accept / amend / enfo
                   '  support    report / show / status / list / classify / link / bundle / import-spool / confirm (report an error once, 2.4-S1)\n'
                   '  track      list / show / evidence / serve / open (read-only tracking: task list, detail/timeline, local web page; OBS-1)\n'
                   '  review     advise show / request (stored advice on how to check; a proposal, never a pass; RD-A2)\n'
-                  '  slack      token / setup / on / off / status / preview / forget (phone bell when it is your turn; token in Credential Manager)\n')
+                  '  slack      token / setup / on / off / status / preview / forget (phone bell when it is your turn; token in Credential Manager)\n'
+                  '  release    check (read-only: every work of a release contract was accepted or passed on its pinned tree; KHAIBAN)\n')
 
 
 def help_lines():
@@ -137,6 +138,9 @@ def route(args, index):
     if args[index] in ('notifications', 'desktop'):
         from .notification_cli import main as notification_main
         return notification_main(args)
+    if args[index] == 'release':                 # KHAIBAN: read-only
+        from .release import main as release_main
+        return release_main(args)
     from .plan_cli import main as v2_main
     return v2_main(args)
 
