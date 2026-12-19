@@ -63,3 +63,22 @@ Lệnh token, setup, on và forget là lệnh của chủ: phiên AI bị từ c
 ## 7. Nơi lưu
 
 Cấu hình ở `%LOCALAPPDATA%/OneCrew/slack/<băm sổ>`, bảng đã gửi cùng thư mục. Không ghi gì vào sổ.
+
+## 8. Luồng theo vai (bản 44)
+
+Tắt sẵn. Khi bật, mỗi việc có một luồng trong kênh: tin đầu luồng là trạng thái (sửa tại chỗ), các dòng sau là diễn biến của việc, mỗi dòng mang tên một vai. Chuông ở mục trên không đổi.
+
+- **Quyền cần thêm:** `chat:write.customize` ở Bot Token Scopes, rồi bấm Reinstall to Workspace. Thiếu quyền thì `onecrew slack setup --threads on` từ chối và nhắc tên quyền này. Token có thể đổi sau khi cài lại: nếu Slack báo token sai, chạy lại `onecrew slack token`. Không bao giờ dán token vào chat.
+- **Bật và tắt:** `onecrew slack setup --threads on` (hay `off`), lệnh của chủ, dùng kênh đã lưu. Bật gửi một luồng thử và chỉ bật khi cả tin đầu lẫn dòng thử tới nơi. Lần bật đầu không gửi bù những gì đã có; chúng ghi là đã thấy (seeded).
+- **Chỉ đọc:** Slack không gửi gì về cho OneCrew; không gõ lệnh trong luồng.
+- **Xem trước, không gửi:** `onecrew slack preview --threads` in các dòng sẽ có và trạng thái từng dòng (không mạng, không token, không ghi gì). `onecrew slack status` đếm dòng luồng đã gửi, seeded, hỏng và không rõ.
+
+| Vai (tên người gửi) | Hình | Hãng và model lấy từ đâu |
+|---|---|---|
+| PM (AI) | :compass: | không có |
+| Developer, Code Reviewer, Tester (thêm số nếu cùng nhóm có hai vai) | :hammer_and_wrench: :mag: :test_tube: | `assignment.roles` của hợp đồng đã duyệt mới nhất |
+| Independent Reviewer | :mag_right: | mốc soát độc lập trong hợp đồng |
+| Verifier · OneCrew (máy kiểm, không chữ AI) | :gear: | không có |
+| Coordinator (AI) | :clipboard: | không có |
+
+Chữ của AI qua bộ lọc (không đường dẫn, mã, khoá, liên kết, tên hãng hay model); câu không qua thì thay bằng câu mẫu. Không có model trong hợp đồng thì tên không ghi model.

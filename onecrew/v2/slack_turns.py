@@ -333,6 +333,15 @@ def _run(state_root, sender, config, stamp, limit):
     return result
 
 
+def _threads(state_root, client, config, now):
+    '''The thread sync after the bell: the counts of slack_sync.sync, or {'stopped': True, 'error': <error type>} when it stopped (the lines go again next run). The ledger is only read.'''
+    from . import slack_sync
+    try:
+        return slack_sync.sync(state_root, client, config['channel'], slack_sync.jobs(state_root, now), now=now)
+    except Exception as error:                      # noqa: BLE001 - the bell is done: only the kind of the error is kept, never its text
+        return {'stopped': True, 'error': type(error).__name__}
+
+
 def run_once(state_root, client, now=None, limit=10):
     '''One run of the scheduled task: the counts, {'skipped': 'busy'}, or {'rate_limited': True, 'retry_after': seconds}.'''
     lock = _RunLock(slack_config.sent_path(state_root).with_name(LOCK))
@@ -340,7 +349,10 @@ def run_once(state_root, client, now=None, limit=10):
     try:
         config = slack_config.load(state_root)
         if config is None: raise LedgerError(NO_CONFIG)
-        return _run(state_root, _Sender(client, config), config, _stamp(now), limit)
+        result = _run(state_root, _Sender(client, config), config, _stamp(now), limit)      # the bell first: a thread queue never holds it back
+        if config.get('threads') and not result.get('rate_limited'):
+            result['threads'] = _threads(state_root, client, config, now)
+        return result
     finally:
         lock.release()
 
@@ -435,4 +447,6 @@ def status(state_root, runner=None, python=None):
             'failed': count('failed') + (1 if table['summary'] == 'failed' else 0),
             'waiting': count('partial') + sum(1 for need in needs(state_root) if need['key'] not in entries)}
     out['last_refusal'] = table.get('last_refusal')
+    from . import slack_sync
+    out['threads'] = dict(on=(slack_config.load(state_root) or {}).get('threads') is True, **slack_sync.counts(state_root))
     return out

@@ -63,3 +63,22 @@ The commands token, setup, on and forget are the owner's: an AI session is refus
 ## 7. Where files are kept
 
 The configuration is in `%LOCALAPPDATA%/OneCrew/slack/<hash of the ledger>`, and the sent table is in the same folder. Nothing is written to the ledger.
+
+## 8. Threads by role (release 44)
+
+Off by default. When on, each task gets a thread in the channel: the head message is the status (edited in place) and the lines under it follow the task, each under the name of a role. The bell above is unchanged.
+
+- **Scope to add:** `chat:write.customize` under Bot Token Scopes, then Reinstall to Workspace. Without it `onecrew slack setup --threads on` refuses and names this scope. The bot token may change after a reinstall: if Slack says the token is wrong, run `onecrew slack token` again. Never paste a token into a chat.
+- **On and off:** `onecrew slack setup --threads on` (or `off`), the owner's command, using the saved channel. On sends a test thread and turns on only when both the head message and the test line arrive. The first time, nothing already in the ledger is sent back; it is marked seeded.
+- **Read-only:** Slack sends nothing back to OneCrew; type no command in a thread.
+- **Preview, nothing sent:** `onecrew slack preview --threads` prints the lines that would go and the state of each (no network, no token, nothing written). `onecrew slack status` counts thread lines sent, seeded, failed and unknown.
+
+| Role (sender name) | Picture | Where the engine and model come from |
+|---|---|---|
+| PM (AI) | :compass: | none |
+| Developer, Code Reviewer, Tester (numbered when a group holds two roles) | :hammer_and_wrench: :mag: :test_tube: | `assignment.roles` of the newest approved contract |
+| Independent Reviewer | :mag_right: | the independent-review milestone in the contract |
+| Verifier · OneCrew (the checking machine, no AI mark) | :gear: | none |
+| Coordinator (AI) | :clipboard: | none |
+
+The words of an AI pass a filter (no path, code, key, link, engine or model name); a sentence that does not pass is replaced by a fixed one. With no model in the contract the name carries none.
