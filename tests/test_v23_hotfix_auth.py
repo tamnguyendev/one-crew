@@ -98,6 +98,7 @@ class AuthFixture(Fixture):
     # ---- advisor through advisor.advise ----
     def propose_for_advice(self, **extra):
         advisor.init_rules(self.ledger)
+        patcher = patch.object(advisor, 'claude_author', lambda revision_event: False); patcher.start(); self.addCleanup(patcher.stop)
         plans.propose(self.ledger, 'P1', sourced(plan_json(), decisions=[DECISION], **extra), AUTHOR)
         self.reply(answers())
 

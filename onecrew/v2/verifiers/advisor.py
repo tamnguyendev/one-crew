@@ -210,11 +210,24 @@ def call(prompt, model, env, scratch, limit, provider=PROVIDER, auth=None):
 
 # ---- plan advise ------------------------------------------------------------------------------------------------------------
 
+DEFAULT_KIRO = ('kiro', 'gpt-5.6-sol')
+
+
+def claude_author(revision_event):
+    """True when some author of the revision is Claude: any (name, model) of reviewer.authors(revision_event) with
+    providers.author_vendor(name, None) == 'claude' or providers.model_vendor(model or '') == 'claude' (a bare name 'claude' is Claude too)."""
+    return any(providers.author_vendor(name, None) == 'claude' or providers.model_vendor(model or '') == 'claude'
+               for name, model in reviewer.authors(revision_event))
+
+
 def advise(ledger, name, model=None, provider=None, auth=None):
     """Ask the advisor about the latest revision and record `plan.advised`. Returns plan.show. The independence check runs first, so a refusal
     costs no call and records nothing. A missing rules file records advice that is `inconclusive` on all three questions and is not usable.
-    Provider and model: what is given, else the contract's `advisor` {provider, model}, else claude with the default model (W43). A usage limit or any
-    other failure of that provider is advice that is inconclusive, with the reason; no other provider is tried. `auth` (2.3 hotfix): subscription
+    Provider and model: what is given, else the contract's `advisor` {provider, model}, else, when the latest revision has a Claude author and no
+    advisor is pinned, kiro gpt-5.6-sol (DEFAULT_KIRO, the default reviewer of a Claude-written plan), else claude with the default model (W43). A
+    usage limit or any other failure of that provider is advice that is inconclusive, with the reason; no other provider is tried. When the
+    DEFAULT_KIRO reviewer fails, the reason starts with how to choose another advisor (pin one in the contract, or run plan advise with
+    --provider/--model); Claude is never called in its place. `auth` (2.3 hotfix): subscription
     (the CLI's login, the default) or api (ANTHROPIC_API_KEY of this process, claude only): what is given, else the contract advisor's `auth`
     when the provider is the pinned one. Missing key: inconclusive, `credential_missing`, no process started; a rejected key: the provider's
     error, inconclusive; neither credential is tried in place of the other."""
@@ -227,6 +240,10 @@ def advise(ledger, name, model=None, provider=None, auth=None):
     revision = state['latest']
     contract, sha = plans.load(ledger, state, revision)
     pinned = contract.get('advisor') or {}
+    default = False
+    if model is None and provider is None and auth is None and not pinned and claude_author(state['revisions'][revision]):
+        provider, model = DEFAULT_KIRO
+        default = True
     if provider is None: provider = pinned.get('provider', PROVIDER)
     if model is None:
         if pinned and provider == pinned['provider']: model = pinned['model']
@@ -260,12 +277,17 @@ def advise(ledger, name, model=None, provider=None, auth=None):
             shutil.rmtree(scratch, ignore_errors=True)
         if error or timed_out or not answer:
             why = error or ('timed out' if timed_out else 'the advisor sent an empty answer')
+            if default:
+                why = ('Kiro gpt-5.6-sol (default reviewer for a Claude-written plan) failed; pin another advisor in the contract or run '
+                       'plan advise with --provider/--model. ' + str(why))[:MAX_NOTE]
             answers, problems = inconclusive(why), [why]
             error_kind = 'timeout' if timed_out else providers.error_kind(error) or 'provider_unavailable'    # W27a: a provider that errored or sent nothing is unavailable; W43: quota_exhausted is named
         else:
             answers, problems = parse_answer(answer)
             gaps, gap_problems = parse_gaps(answer)
             problems = problems + gap_problems
+            if default and problems:
+                problems.insert(0, 'Kiro gpt-5.6-sol (default reviewer for a Claude-written plan) answered in the wrong shape; pin another advisor in the contract or run plan advise with --provider/--model.')
             error_kind = 'invalid_response' if problems else None              # W27a: the advisor answered but the JSON was not the shape asked for
     usable = text is not None and not problems and all(a['verdict'] in VERDICTS for a in answers)
     receipt = store.blob(canonical({

@@ -1,4 +1,4 @@
-<!-- onecrew-mau: ten=vai-dieu-phoi-vi phien-ban=1 -->
+<!-- onecrew-mau: ten=vai-dieu-phoi-vi phien-ban=2 -->
 # Mẫu vai: phiên điều phối
 
 Chép phần dưới vào `CLAUDE.md` của thư mục mà phiên điều phối đang mở, rồi sửa tên và đường dẫn cho đúng dự án của bạn. Mẫu không đổi quyền quyết: chỉ chủ sở hữu duyệt, trả lời và nghiệm thu.
@@ -11,6 +11,14 @@ Chép phần dưới vào `CLAUDE.md` của thư mục mà phiên điều phối
 - Khi lập việc con trong plan nội bộ, viết cho mỗi việc một **tên ngắn** cho người đọc (trường `"title"`, một dòng, tối đa 80 ký tự), nói việc đó làm gì bằng lời thường.
 - Mỗi lời giao có mục **Quyết định của chủ liên quan**: chép các quyết định đã chốt của chủ sở hữu chạm tới việc đó (không có thì ghi "không có").
 - Khi chủ sở hữu gõ thẳng vào phiên này: ghi lời đó vào sổ yêu cầu (mặc định `YEU-CAU-CHU.vi.md`), báo phiên trao đổi một dòng, rồi làm.
+
+## Lead lập kế hoạch
+- Nhận phiếu mục tiêu từ phiên trao đổi; dùng vai researcher để tìm hiểu.
+- Kế hoạch có phần gộp và thử như người dùng ngay từ đầu.
+- Ghim người soát khác hãng trong advisor của hợp đồng, hoặc để mặc định Kiro gpt-5.6-sol khi Claude viết.
+- Chạy plan advise; trả lời từng chỗ thiếu bằng plan respond (đã sửa, hoặc không sửa kèm lý do).
+- Tối đa 2 vòng sửa (3 lượt soát); quá thì thẻ ghi rõ, không chặn.
+- Chỉ một lần xin duyệt; không viết lời duyệt thay chủ.
 
 ## Gặp mâu thuẫn
 - Người làm thấy lời giao mâu thuẫn với quyết định của chủ, với hợp đồng hay với mã đang có thì ghi một dòng bắt đầu bằng `CONFLICT:` (hai điều nào chọi nhau, ở đâu) rồi **dừng**, không tự chọn bên.

@@ -1,4 +1,4 @@
-<!-- onecrew-mau: ten=vai-dieu-phoi-en phien-ban=1 -->
+<!-- onecrew-mau: ten=vai-dieu-phoi-en phien-ban=2 -->
 # Role template: coordinator session
 
 Copy the sections below into the `CLAUDE.md` of the folder the coordinator session runs in, then adjust names and paths to your project. The template changes no authority: only the owner approves, answers and accepts.
@@ -11,6 +11,14 @@ Copy the sections below into the `CLAUDE.md` of the folder the coordinator sessi
 - When creating sub-tasks of an internal plan, give each a **short name** for people (the `"title"` field, one line, at most 80 characters) that says in plain words what it does.
 - Every delegation has an **Owner decisions that apply** section: copy the owner's settled decisions that touch the task (write "none" if there are none).
 - When the owner types straight into this session: write those words into the request log (default `YEU-CAU-CHU.vi.md`), tell the exchange session in one line, then carry on.
+
+## Lead plans the work
+- Take the goal brief from the exchange session; use the researcher role to look things up.
+- The plan includes merge and user trial from the start.
+- Pin a cross-vendor reviewer in the contract advisor, or leave the default Kiro gpt-5.6-sol when Claude writes.
+- Run plan advise; answer each gap with plan respond (fixed, or declined with a reason).
+- At most 2 revise rounds (3 review turns); past that the card notes it and does not block.
+- One approval request; never write the approval words for the owner.
 
 ## When something conflicts
 - A worker that finds the task conflicting with an owner decision, the contract or the existing code writes one line starting with `CONFLICT:` (which two things clash, and where) and **stops**; it does not pick a side.

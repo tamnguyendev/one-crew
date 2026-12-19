@@ -368,7 +368,11 @@ def box_card(project, state_root, name, revision, choose):
     event = state['advice'].get(revision)
     advice = None if not event else {'model': event.get('model'), 'usable': bool(event.get('usable')) and event.get('sha') in (None, sha),
                                      'objections': sum(1 for a in (event.get('answers') or []) if isinstance(a, dict) and a.get('verdict') == 'objection')}
-    if event and 'gaps' in event: advice.update(independence=event.get('independence'), provider=event.get('provider'), gaps=event.get('gaps'))
+    if event and 'gaps' in event:
+        from onecrew.v2 import plan_rounds
+        rounds = plan_rounds.view(state, revision, event)
+        advice.update(independence=event.get('independence'), provider=event.get('provider'), gaps=event.get('gaps'),
+                      round=rounds.get('round'), over_rounds=rounds.get('over_rounds'), responses=rounds.get('responses'))
     presentation = contract.get('presentation') or {}
     view = dict(plan=name, revision=revision, sha=sha, project=str(project), state_root=str(state_root), output=contract.get('output') or [],
                 owned=(contract.get('scope') or {}).get('owned') or [], non_goals=contract.get('non_goals') or [], risk=presentation.get('risk'),

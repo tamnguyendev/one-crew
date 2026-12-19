@@ -29,6 +29,8 @@ class AdvisorProviderErrorTests(AdvisorFixture):
         patcher = patch.object(advisor, 'call', fake); patcher.start(); self.addCleanup(patcher.stop)
 
     def _plan_with_decision(self):
+        # các test này kiểm đường Claude cũ; mặc định Kiro có test riêng trong tests/test_lapkh.py
+        patcher = patch.object(advisor, 'claude_author', lambda revision_event: False); patcher.start(); self.addCleanup(patcher.stop)
         advisor.init_rules(self.ledger)
         plans.propose(self.ledger, 'P1', sourced(plan_json(), decisions=[DECISION]), AUTHOR)
 

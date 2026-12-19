@@ -158,6 +158,9 @@ class AdvisorFixture(Fixture):
         from onecrew.v2.verifiers import advisor
         self.stub()
         if rules: advisor.init_rules(self.ledger)
+        # các test này kiểm đường Claude cũ; mặc định Kiro có test riêng trong tests/test_lapkh.py
+        if 'advisor' not in extra:
+            patcher = patch.object(advisor, 'claude_author', lambda revision_event: False); patcher.start(); self.addCleanup(patcher.stop)
         plans.propose(self.ledger, 'P1', sourced(plan_json(), decisions=[DECISION], **extra), author)
 
     def advice(self):

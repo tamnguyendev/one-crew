@@ -14,7 +14,7 @@ from .ownership import session_info
 
 ANCHOR = 'plan:'
 KINDS = ('plan.proposed', 'plan.amended', 'plan.approved', 'plan.accepted', 'verdict.recorded', 'milestone.passed',
-         'milestone.failed', 'milestone.stopped', 'attention.exceeded', 'dispatch.refused_no_plan', 'verdict.receipt_issued', 'plan.advised')
+         'milestone.failed', 'milestone.stopped', 'attention.exceeded', 'dispatch.refused_no_plan', 'verdict.receipt_issued', 'plan.advised', 'plan.gaps_answered')
 # Class-B kinds the projector also reads, but which exist only on `plan-ns:` roots (W30c): kept apart from KINDS, the class-0/A set a
 # `plan:` anchor may carry (00 section 6.1, T13a). compat.check_write refuses them on a `plan:` anchor.
 NS_KINDS = ('plan.closed',)
@@ -68,7 +68,8 @@ def derive(ledger, conn, name):
     state = {'name': namespaces.parse(row['request_key'])[0], 'selector': row['request_key'], 'anchor': row['request_key'],
              'task_id': row['id'], 'revisions': {}, 'latest': 0, 'approved': None, 'accepted': None, 'verdicts': [],
              'stopped': {}, 'issued': set(), 'issued_seq': {}, 'issued_at': {}, 'run_starts': {}, 'run_receipts': {}, 'receipt_runs': {}, 'policy_epoch': None, 'exceeded': 0, 'advice': {},
-             'owner_approved': None, 'owner_approval_seq': None, 'recorded': [], 'batch_seen': set(), 'owner_approvals': {}}
+             'owner_approved': None, 'owner_approval_seq': None, 'recorded': [], 'batch_seen': set(), 'owner_approvals': {},
+             'advised_all': [], 'gap_answers': []}
     from . import policy_epoch
     state['policy_epoch'] = policy_epoch.seq(conn, row['id'])          # dev22 (A-lite): the plan's epoch for the running checkout policy
     marks = ','.join('?' * len(READ_KINDS))
@@ -127,7 +128,10 @@ def derive(ledger, conn, name):
         elif kind == 'verdict.recorded': state['verdicts'].append(dict(p, seq=event['seq']))
         elif kind == 'milestone.stopped': state['stopped'][p['revision']] = p
         elif kind == 'attention.exceeded': state['exceeded'] += 1
-        elif kind == 'plan.advised': state['advice'][p['revision']] = p       # the latest advice of a revision; it informs, it never decides
+        elif kind == 'plan.advised':
+            state['advice'][p['revision']] = p       # the latest advice of a revision; it informs, it never decides
+            state['advised_all'].append((p.get('revision'), p.get('usable'), p.get('receipt')))
+        elif kind == 'plan.gaps_answered': state['gap_answers'].append(p)   # every answer, in order; one per gap is chosen when shown
     state['status'] = status(state)
     return state
 
@@ -1128,10 +1132,17 @@ def close(ledger, name, by, reference, *, dry_run=False):
     return dict(_show(ledger, state['selector']), closed_now=record)
 
 
-def _advice_view(event, sha):
-    """The advisor's answers for `plan show` (objections included, never filtered), or None before `plan advise`."""
+def _advice_view(event, sha, state=None):
+    """The advisor's answers for `plan show` (objections included, never filtered), or None before `plan advise`.
+
+    With `state` (derive's result), the review round and the lead's answers of this review are added. Without it, the
+    view is the one it always was."""
     if not event: return None
-    return {k: event.get(k) for k in ('model', 'provider', 'independence', 'usable', 'answers', 'gaps', 'receipt', 'at')} | {'current': event.get('sha') == sha}
+    view = {k: event.get(k) for k in ('model', 'provider', 'independence', 'usable', 'answers', 'gaps', 'receipt', 'at')} | {'current': event.get('sha') == sha}
+    if state is not None:
+        from . import plan_rounds
+        view.update(plan_rounds.view(state, event.get('revision'), event))
+    return view
 
 
 def show(ledger, name, revision=None):
@@ -1166,7 +1177,7 @@ def _show(ledger, name, revision=None):
                 'revisions': [{'revision': r, 'sha': p['sha'], 'reason': p.get('reason')} for r, p in sorted(state['revisions'].items())],
                 'contract': dict(contract, items=items),
                 'step0': step0.step0_status(conn, state['task_id'], revision), 'size': contract['size'],
-                'origin': contract.get('origin'), 'decisions': contract.get('decisions'), 'advice': _advice_view(state['advice'].get(revision), sha),
+                'origin': contract.get('origin'), 'decisions': contract.get('decisions'), 'advice': _advice_view(state['advice'].get(revision), sha, state),
                 'stop': dict(contracts.stop_limits(contract), repairs_used=sum(v['failures'] for v in milestone_views(contract, state, revision))),
                 'attention': {'questions_limit': contract['attention']['questions'], 'questions_used': len(requests),
                               'exceeded': state['exceeded']},

@@ -192,6 +192,8 @@ class AdvisorTests(AdvisorFixture):
     def test_the_model_call_is_the_reviewers_headless_call(self):
         from onecrew.v2.verifiers import reviewer
         seen = []
+        # các test này kiểm đường Claude cũ; mặc định Kiro có test riêng trong tests/test_lapkh.py
+        patcher = patch.object(advisor, 'claude_author', lambda revision_event: False); patcher.start(); self.addCleanup(patcher.stop)
         with patch.object(reviewer, 'call', lambda prompt, config, env, scratch, limit: (seen.append((config, scratch)) or (answers(), {}, None, False, b'r'))):
             advisor.init_rules(self.ledger)
             plans.propose(self.ledger, 'P1', sourced(plan_json(), decisions=[DECISION]), AUTHOR)
@@ -310,6 +312,8 @@ class RulesTests(AdvisorFixture):
         return code, out.getvalue()
 
     def test_the_cli_init_show_and_advise(self):
+        # các test này kiểm đường Claude cũ; mặc định Kiro có test riêng trong tests/test_lapkh.py
+        patcher = patch.object(advisor, 'claude_author', lambda revision_event: False); patcher.start(); self.addCleanup(patcher.stop)
         code, out = self.cli('rules', 'init')
         self.assertEqual((code, json.loads(out)['created']), (0, True))
         self.assertEqual(json.loads(self.cli('rules', 'init')[1])['created'], False)
@@ -323,6 +327,8 @@ class RulesTests(AdvisorFixture):
         self.assertEqual(self.prompts[1][1], 'claude-sonnet-5-5')
 
     def test_the_cli_refuses_the_authors_model_with_exit_2(self):
+        # các test này kiểm đường Claude cũ; mặc định Kiro có test riêng trong tests/test_lapkh.py
+        patcher = patch.object(advisor, 'claude_author', lambda revision_event: False); patcher.start(); self.addCleanup(patcher.stop)
         self.cli('rules', 'init'); self.stub()
         plans.propose(self.ledger, 'P1', sourced(plan_json()), 'claude-opus-5-5')
         code, out = self.cli('advise', 'P1')
