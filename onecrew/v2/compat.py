@@ -25,6 +25,7 @@ CLASS_0 = (
     'hook.stop_blocked', 'request.created', 'request.revised', 'request.deferred', 'request.answered',
 )
 CLASS_A = (
+    'plan.gaps_answered',  # chỉ báo, không quyền duyệt hay chạy
     'hook.observed',  # Filtered local Claude host event on the target plan. No execution or approval authority.
     'hook.exchange',  # TRAODOI: what agents told each other, masked and cut, on the target plan. Read only by the Sessions page.
     'hook.usage',     # TRANGTHAT: the token counts of a session bound to the plan, at the end of a turn; records only, read by the tracking page.

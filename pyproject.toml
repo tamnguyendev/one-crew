@@ -95,6 +95,7 @@ py-modules = [
     "onecrew.v2.policy_epoch",
     "onecrew.v2.plan_binding",
     "onecrew.v2.plan_cli",
+    "onecrew.v2.plan_rounds",
     "onecrew.v2.providers",
     "onecrew.v2.proposal",
     "onecrew.v2.report",

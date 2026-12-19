@@ -295,6 +295,8 @@ class MatrixTests(ProviderFixture):
         with self.assertRaises(LedgerError): advisor.advise(self.ledger, 'P1', None, 'kiro')                 # no model for it anywhere: asked, not guessed
 
     def test_the_old_default_is_kept_a_contract_without_advisor_asks_claude_with_the_default_model(self):
+        # mặc định cũ claude vẫn giữ khi mặc định Kiro không áp dụng
+        patcher = patch.object(advisor, 'claude_author', lambda revision_event: False); patcher.start(); self.addCleanup(patcher.stop)
         advisor.init_rules(self.ledger)
         plans.propose(self.ledger, 'P1', sourced(plan_json(), decisions=[DECISION]), 'claude-fable-5-1')
         self.reply(advisor_answers())

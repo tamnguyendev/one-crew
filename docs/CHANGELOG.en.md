@@ -2,6 +2,13 @@
 
 ## Unreleased (v2.5.0.dev44)
 
+- **The lead plans, at most two revise rounds, one approval request (`plan respond`, review rounds):**
+  - `plan show` and the approval card count review rounds: a round is a revision with at least one usable plan review; asking again on the same revision adds none, an unusable answer neither counts nor erases one. At most 2 revise rounds, so 3 reviews; a 4th review is never refused, the card says "quá 2 vòng sửa".
+  - New `onecrew plan respond <plan> --file <json> --author <model>` records the lead's answer to each gap of the latest usable review ({"responses": [{"gap": n, "action": "fixed"|"declined", "reason": "1-300 characters"}]}) as the event `plan.gaps_answered` (class A, informs only). A wrong file is refused and records nothing. It is not an owner verb and blocks nothing.
+  - The approval card's plan-reviewer line shows "lượt soát k/3", puts the gaps the lead declined first, and after each gap "lead: đã sửa", "lead không sửa: <reason, 100 characters>" or "lead chưa trả lời". Cards of older events are unchanged.
+  - Default plan reviewer: with no advisor pinned in the contract, no `--provider`/`--model`/`--auth`, and a Claude author of the revision (`author` or `content_author`), `plan advise` asks Kiro gpt-5.6-sol. Pins, flags and non-Claude authors work as before. When Kiro fails (not installed, out of quota, timeout, error) the advice is inconclusive and names Kiro and how to pin another reviewer; Claude is never called in its place.
+  - The coordinator role template (version 2) has a "lead plans the work" part and the exchange role template (version 2) hands over only a goal brief.
+
 - **The plan reviewer also judges against the goal (`plan advise`):**
   - The same single reviewer call now also names gaps against the pinned goal, from four angles that are hints, not rules: missing work, a real trial, the trial environment, and how two tasks interact. Q1 to Q3 are unchanged word for word.
   - The reviewer also sees the preconditions, the acceptance steps, the roles, the kind of check of each milestone, and up to 20 open contracts of the same repository (every worktree; other repositories are never sent, each contract lists at most 20 files, the number left out is stated).

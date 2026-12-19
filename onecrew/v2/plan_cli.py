@@ -61,11 +61,15 @@ def _parser():
     p.add_argument('name'); p.add_argument('--node', required=True); p.add_argument('--artifact-sha', required=True)
     p.add_argument('--not-ready', action='store_true'); p.add_argument('--unknown', action='append', default=[])
     p.add_argument('--evidence', action='append', default=[])
-    p = plan.add_parser('advise', help='One independent model call: three fixed questions about the latest revision, judged against the owner rules. Advice only.')
-    p.add_argument('name'); p.add_argument('--model', help='Must differ from the model that wrote the plan (default: the contract advisor, else ONECREW_DEFAULT_MODEL, or DEFAULT_MODEL in claude_cli).')
-    p.add_argument('--provider', choices=['claude', 'codex', 'kiro'], help='The advisor CLI (default: the contract advisor, else claude). Read-only; never changed on a quota error.')
+    p = plan.add_parser('advise', help='One independent model call: three fixed questions about the latest revision, judged against the owner rules. Advice only. The reviewer is the contract advisor when one is pinned. When none is pinned and none of --model, --provider, --auth is given, a revision written by Claude (author or content_author) is reviewed by kiro gpt-5.6-sol; any other author keeps claude with the default model. If that default Kiro call fails the review stays inconclusive and Claude is not called instead.')
+    p.add_argument('name'); p.add_argument('--model', help='Must differ from the model that wrote the plan (default: the contract advisor; if none is pinned, gpt-5.6-sol on kiro when the author is Claude, else ONECREW_DEFAULT_MODEL or DEFAULT_MODEL in claude_cli).')
+    p.add_argument('--provider', choices=['claude', 'codex', 'kiro'], help='The advisor CLI (default: the contract advisor; if none is pinned, kiro when the author is Claude, else claude). Read-only; never changed on a quota error.')
     p.add_argument('--auth', choices=['subscription', 'api'], help='The credential of the claude call: subscription (the CLI login, default) or api '
                    '(ANTHROPIC_API_KEY of this onecrew process, given to the claude process only; default: the contract advisor auth). Neither replaces the other on failure.')
+    respond = plan.add_parser('respond', help='Record the lead answer to each gap of the latest usable review (fixed, or declined with a reason of 1-300 characters) as a plan.gaps_answered event. Informational only: blocks nothing, not an owner verb.')
+    respond.add_argument('name')
+    respond.add_argument('--file', required=True, help='JSON file {"responses": [...]} with one answer per gap (UTF-8).')
+    respond.add_argument('--author', required=True, help='The model id of the lead giving the answers.')
     rules = plan.add_parser('rules', help='The owner-rules file the advisor reads (<state-root>/plans/owner-rules.md).').add_subparsers(dest='action', required=True)
     rules.add_parser('init', help='Copy examples/owner-rules.vi.md there if absent (never overwrites).')
     rules.add_parser('show', help='Print the owner-rules file.')
@@ -163,6 +167,15 @@ def _dispatch(ledger, args):
             from . import review_policy
             return review_policy.decide(ledger, args.name, args.node, artifact_sha=args.artifact_sha,
                                         ready=not args.not_ready, unknowns=args.unknown, evidence=args.evidence)
+        if args.command == 'respond':
+            from . import plan_rounds
+            try:
+                body = json.loads(Path(args.file).read_text(encoding='utf-8'))
+            except (OSError, ValueError) as exc:
+                raise LedgerError(f'Cannot read the responses file as UTF-8 JSON: {exc}')
+            if not isinstance(body, dict) or not isinstance(body.get('responses'), list):
+                raise LedgerError('The responses file must be a JSON object with a list "responses".')
+            return plan_rounds.respond(ledger, args.name, body['responses'], args.author)
         if args.command == 'advise':
             from .verifiers import advisor
             return advisor.advise(ledger, args.name, args.model, args.provider, args.auth)

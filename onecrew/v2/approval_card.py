@@ -39,15 +39,37 @@ def listing(items, each, most, word, plan):
 
 
 def reviewer_text(advice):
-    """The plan reviewer's block (SOATKH): who, whether cross-vendor, at most 3 gaps and the count of the rest. One line."""
+    """The plan reviewer's block (SOATKH): who, whether cross-vendor, at most 3 gaps and the count of the rest. One line. With LAPKH (advice
+    carries round/over_rounds/responses from plan_rounds.view) the head also names the review round k/3 and, past the two repair rounds,
+    'quá 2 vòng sửa'; the gaps the lead declined come first and each shown gap carries the lead's answer right after it (no separator between)."""
+    from onecrew.v2 import plan_rounds
     gaps = advice.get('gaps')
     head = 'Người soát kế hoạch ' + one_line(advice.get('provider') or '', 20) + ' ' + one_line(advice.get('model'), 60)
     head = head.replace('  ', ' ')
+    review_round = advice.get('round')
+    if review_round:
+        head += ' lượt soát ' + str(int(review_round)) + '/3'
+    if advice.get('over_rounds'):
+        head += ' · quá 2 vòng sửa'
     if not (advice.get('usable') and advice.get('independence') == 'cross_vendor' and isinstance(gaps, list)):
         head += ' (chưa soát khác hãng)'
     if not isinstance(gaps, list): return head
     if not gaps: return head + ': không thấy thiếu'
-    text = head + ' thấy thiếu: ' + ' · '.join(one_line(g.get('what') if isinstance(g, dict) else g, 100) for g in gaps[:3])
+    answered = {}
+    if review_round:
+        for entry in (advice.get('responses') or []):
+            if isinstance(entry, dict) and isinstance(entry.get('gap'), int) and not isinstance(entry.get('gap'), bool): answered[entry['gap']] = entry
+    ordered = sorted(enumerate(gaps, 1), key=lambda item: 0 if (answered.get(item[0]) or {}).get('action') == 'declined' else 1)
+    shown = []
+    for n, gap in ordered[:3]:
+        part = one_line(gap.get('what') if isinstance(gap, dict) else gap, 100)
+        if review_round:
+            entry = answered.get(n)
+            if entry is None: part += ' (lead chưa trả lời)'
+            elif entry.get('action') == 'declined': part += ' (lead không sửa: ' + one_line(entry.get('reason'), plan_rounds.CARD_REASON) + ')'
+            else: part += ' (lead: đã sửa)'
+        shown.append(part)
+    text = head + ' thấy thiếu: ' + ' · '.join(shown)
     return text + (f' · và {len(gaps) - 3} chỗ thiếu nữa' if len(gaps) > 3 else '')
 
 
