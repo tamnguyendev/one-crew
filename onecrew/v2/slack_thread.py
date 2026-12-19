@@ -77,9 +77,94 @@ def _at(iso):
     return f' lúc {clock}' if clock else ''
 
 
-def _ai_lines(story, contract):
-    """Part 2: the lead's delegation, follow-up and messages, and the replies of the roles. Not built in part 1."""
-    return []
+WRITER, REVIEW, TEST = ('back-end', 'front-end', 'dev', 'coder', 'lap-trinh'), ('reviewer', 'soat', 'review'), ('tester', 'chay-kiem', 'test', 'qa')
+PM = 'PM (AI)'
+
+
+def _group(role):
+    """The group of a role name of the contract: review words, then test words, else Developer (a name that matches nothing is a Developer too)."""
+    name = str(role or '').casefold()
+    if any(w in name for w in REVIEW): return 'Code Reviewer'
+    if any(w in name for w in TEST): return 'Tester'
+    return 'Developer'
+
+
+def _names(story, contract):
+    """{role name: (sender name, short name)}: the roles the story hands work to (oldest first), numbered inside a group that holds more than one."""
+    seen = {}
+    for rnd in reversed(story.get('rounds') or []):
+        for entry in rnd.get('entries') or []:
+            if entry.get('kind') == 'delegation':
+                roles = seen.setdefault(_group(entry.get('role')), [])
+                if entry.get('role') not in roles: roles.append(entry.get('role'))
+    out = {}
+    for group, roles in seen.items():
+        for i, role in enumerate(roles):
+            number = i + 1 if len(roles) > 1 else 0
+            out[role] = (sender(group, number, role_runner(contract, role)), f'{group} {number}' if number else group)
+    return out
+
+
+def _who(names, contract_less_role):
+    """(sender name, short name) of a role: from the table, else a Developer/Reviewer/Tester with no number and no model."""
+    if contract_less_role in names: return names[contract_less_role]
+    group = _group(contract_less_role)
+    return sender(group, 0, ''), group
+
+
+def _blocked(contract):
+    """The engine and model strings of this contract (roles and milestone verifiers): they never appear in the words of a line, only in a sender name."""
+    found = []
+    for role in ((contract or {}).get('assignment') or {}).get('roles') or []:
+        if isinstance(role, dict): found += [role.get('engine'), role.get('model')]
+    for entry in (contract or {}).get('milestones') or []:
+        config = ((entry.get('verifier') if isinstance(entry, dict) else None) or {}).get('config') or {}
+        found += [config.get('provider'), config.get('model')]
+    return tuple(sorted({x.casefold() for x in found if isinstance(x, str) and x}))
+
+
+def _minutes(start, end):
+    import datetime
+    try:
+        return int((datetime.datetime.fromisoformat(end) - datetime.datetime.fromisoformat(start)).total_seconds() // 60)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _said(item, short, blocked, start=None):
+    """The words of a role's reply: its result sentence, or a masked reply that also passes the same filter, else a fixed sentence (never dropped)."""
+    text = (item.get('text') if isinstance(item.get('text'), dict) else {}).get('text')
+    said = slack_filter.ai_text(text, blocked)
+    if said: return said
+    minutes = _minutes(start, item.get('at'))
+    return f'{short}: đã trả lời sau {minutes} phút.' if minutes >= 1 else f'{short}: đã trả lời.'
+
+
+def _ai_entry(story, rnd, entry, names, blocked, index):
+    """The lines of the lead and of the roles for one delegation or message of the story: PM gives work and follows up; a role answers."""
+    out, key = [], rnd.get('key')
+    if entry.get('kind') == 'delegation':
+        role = entry.get('role')
+        who, short = _who(names, role)
+        group = _group(role)
+        label = entry.get('label') if isinstance(entry.get('label'), str) else ''
+        said = None if 'engine-role:' in label.casefold() else slack_filter.ai_text(label, blocked)
+        out.append(_line(story, PM, 'PM', f'Giao việc cho {short}' + (f': {said.rstrip(".")}.' if said else '.'), 'del', key, entry.get('start') or entry.get('at'), role))
+        for i, item in enumerate(entry.get('items') or []):
+            if item.get('kind') == 'reply':
+                out.append(_line(story, who, group, _said(item, short, blocked, entry.get('start')), 'rep', key, item.get('at'), role, i))
+            elif item.get('kind') == 'followup':
+                out.append(_line(story, PM, 'PM', f'Nhắn thêm cho {short}.', 'fol', key, item.get('at'), role, i))
+    else:
+        if entry.get('side') == 'role':
+            role = entry.get('from')
+            who, short = _who(names, role)
+            out.append(_line(story, who, _group(role), _said(entry, short, blocked), 'msg', key, index, entry.get('at'), role))
+        else:
+            to = entry.get('to')
+            where = _who(names, to)[1] if to in names else 'phiên khác'          # only a role the story knows is named; the rest is words of the lead or of another session
+            out.append(_line(story, PM, 'PM', f'PM (AI) nhắn cho {where}.', 'msg', key, index, entry.get('at'), 'lead'))
+    return out
 
 
 TURN_WORDS = {'request': 'trả lời câu hỏi', 'owner_try': 'thử rồi nghiệm thu', 'accept': 'nghiệm thu', 'stopped': 'việc dừng, cần bạn xem'}
@@ -125,11 +210,13 @@ def lines(story, contract=None, root_status=None, milestones=None, checks=None, 
     The story is the only required input. The rest are the machine fields of the task in tracking.overview(), all optional: root_status ('accepted' or 'closed')
     words the closing line; milestones ([{'id', 'state'}]) give "Bạn đã ghi M2 đạt."; checks (the task situation.repairs) give ", còn n lượt sửa" on a failed check
     (the text only, never the key); needs (needs_user) gives the kind of the owner's turn."""
-    out, coordinator, total = [], 'Coordinator (AI)', {}
+    out, coordinator, total, names, blocked = [], 'Coordinator (AI)', {}, _names(story, contract), _blocked(contract)
     for rnd in reversed(story.get('rounds') or []):                       # the story lists the newest round first
-        for entry in rnd.get('entries') or []:
+        for index, entry in enumerate(rnd.get('entries') or []):
             kind = entry.get('kind')
-            if kind == 'approval' and entry.get('by') != 'machine':
+            if kind in ('delegation', 'message'):
+                out.extend(_ai_entry(story, rnd, entry, names, blocked, index))           # in the order of the story, between the machine's lines
+            elif kind == 'approval' and entry.get('by') != 'machine':
                 revision = entry.get('revision')
                 number = f' {revision}' if _int(revision) else ''
                 out.append(_line(story, coordinator, 'Coordinator', f'Bạn đã duyệt bản{number}{_at(entry.get("at"))}.', 'appr', revision, entry.get('at')))
@@ -146,7 +233,6 @@ def lines(story, contract=None, root_status=None, milestones=None, checks=None, 
                     seen = {'pass': 'không thấy lỗi', 'fail': 'thấy lỗi, phải sửa'}.get(entry.get('result'), 'chưa có kết luận')   # never "đạt" or "trượt": only the machine says that
                     who = sender('Independent Reviewer', 0, milestone_runner(contract, entry.get('milestone')))
                     out.append(_line(story, who, 'Independent Reviewer', f'Soát độc lập {code} (AI): {seen}.', 'rev', rnd.get('key'), entry.get('milestone'), entry.get('at'), at_all))
-    out.extend(_ai_lines(story, contract))
     for code in _owner_manual(contract, story, milestones):
         out.append(_line(story, coordinator, 'Coordinator', f'Bạn đã ghi {slack_filter.milestone(code)} đạt.', 'own', code))
     turn = story.get('turn') or {}

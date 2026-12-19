@@ -95,6 +95,30 @@ def milestone(code):
     return code if isinstance(code, str) and MILESTONE_CODE.fullmatch(code) else 'mốc'
 
 
+VENDORS = ('codex', 'kiro', 'claude', 'anthropic', 'openai', 'gpt', 'gemini', 'grok', 'sonnet', 'opus', 'haiku')       # an engine or model name never reaches a line's words
+
+
+HOST_TAIL = re.compile(r'\s*\((?:patch|soát|kỹ năng)\b[^()]*\)[.\s]*$')          # the stamp the task page appends to a reply: (patch <12 hex>), (soát ...), (kỹ năng id ...)
+HEX_WORD = re.compile(r'[0-9a-fA-F]{7,}')
+
+
+def ai_text(text, blocked=()):
+    """A sentence an AI wrote, made safe for a line, or None (the caller then uses a fixed sentence): the machine stamps at its end are cut first; then only plain words
+    of at most 140 characters (result_line.allowed: no path, code, long number, key, e-mail or address), no hash-like word (7+ hex characters with a digit), no
+    engine or model name (the fixed list and `blocked`, the contract's own), mentions and & < > escaped."""
+    from . import result_line
+    if not isinstance(text, str): return None
+    while True:
+        cut = HOST_TAIL.sub('', text)
+        if cut == text: break
+        text = cut
+    if not result_line.allowed(text): return None
+    low = text.casefold()
+    if any(name in low for name in VENDORS + tuple(blocked)): return None
+    if any(HEX_WORD.fullmatch(w.strip('.,;:!?()-–—%\'"·…')) and any(c.isdigit() for c in w) for w in text.split()): return None
+    return escape(text.strip())
+
+
 def summary(count):
     """The one message of the first run: how many things already wait for the owner (a number, nothing else)."""
     if not isinstance(count, int) or isinstance(count, bool) or count < 1: raise ValueError('Số việc không đúng')

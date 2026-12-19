@@ -226,6 +226,75 @@ class Lines(Base):
         self.assertNotEqual(s, self.th.status(finish(basic()), NAME))
 
 
+def it(kind, at, text, raw=False):
+    return {'kind': kind, 'at': T % at, 'text': {'text': text, 'raw': raw}}
+
+
+def deleg(at, role, label, items):
+    return entry('delegation', at, role=role, label=label, start=T % at, end=items[-1]['at'], followups=0, replies=len(items), result=None, items=items)
+
+
+def ai_story():
+    give = it('delegate', '09:00', 'LOIGIAONGUYENVAN đọc D:\\r\\x.py', True)
+    return story([entry('approval', '09:30', revision=1, by='owner', text='x'),
+                  deleg('09:34', 'back-end', 'sửa lỗi', [give, it('reply', '10:20', 'Đã sửa sáu lỗi, ca mới đều đạt.'), it('followup', '10:33', 'NHANTHEMBIMAT', True),
+                                                         it('reply', '10:41', 'Đã sửa lỗi kêu hai lần.')]),
+                  deleg('10:50', 'front-end', 'giao diện', [give, it('reply', '11:00', 'Giao diện xong.')]),
+                  deleg('10:22', 'reviewer', 'kiro read', [give, it('reply', '10:31', 'see D:\\a\\b.py <@U12345678> xoxb-123456789012345678901234 Codex gpt-6 http://x.y', True)]),
+                  deleg('10:55', 'tester', 'chạy test', [give, it('reply', '10:58', 'Đã kiểm lại lỗi cũ.', True)]),
+                  entry('message', '11:04', **{'from': 'Lead', 'to': 'Phiên khác', 'side': 'lead', 'text': {'text': 'LOIPMBIMAT báo tiến độ', 'raw': True}})])
+
+
+def roles(dev=('kiro', 'grok-4.7')):
+    c = contract()
+    c['assignment']['roles'] = [{'name': 'back-end', 'engine': dev[0], 'model': dev[1]}, {'name': 'front-end', 'model': 'claude-sonnet-5-5'},
+                                {'name': 'reviewer', 'engine': 'codex', 'model': 'gpt-5.6-sol'}, {'name': 'tester'}]
+    return c
+
+
+class Ai(Base):
+    def test_a_no_word_of_the_lead_or_a_path_leaks_and_safe_words_stay(self):
+        ls = self.lines(ai_story(), roles())
+        text = '\n'.join(x['text'] for x in ls)
+        for bad in ('LOIGIAONGUYENVAN', 'NHANTHEMBIMAT', 'LOIPMBIMAT', 'D:\\', 'xoxb', '<@', 'http', 'Codex', 'Kiro', 'gpt-', 'grok'):
+            self.assertNotIn(bad, text)
+        by = lambda who: [x['text'] for x in ls if x['who'].startswith(who)]
+        self.assertTrue(any('Giao việc cho' in t and 'sửa lỗi' in t for t in by('PM')) and any('Nhắn thêm cho' in t for t in by('PM')))
+        self.assertTrue(any('Giao việc cho' in t and 'kiro' not in t.lower() for t in by('PM')) and any('nhắn cho' in t for t in by('PM')))
+        self.assertIn('Đã sửa sáu lỗi, ca mới đều đạt.', by('Developer 1'))
+        self.assertIn('Đã kiểm lại lỗi cũ.', by('Tester'))                        # a safe raw paragraph is kept
+        self.assertEqual(len(by('Code Reviewer')), 1)                              # an unsafe one is still a line (the sample sentence)
+
+    def test_a_machine_marks_and_model_names_are_not_sent_and_same_minute_messages_stay(self):
+        d = deleg('09:34', 'back-end', 'sửa lỗi', [it('delegate', '09:34', 'x', True), it('reply', '10:20', 'Đã sửa xong (patch 3f9a1c2b7d4e) (soát 0a1b2c3d4e5f).'),
+                                                   it('reply', '10:30', 'Đã chạy bằng zeta-9.1.')])
+        msg = entry('message', '11:04', **{'from': 'Lead', 'to': 'Phiên khác', 'side': 'lead', 'text': {'text': 'LOIPMBIMAT', 'raw': True}})
+        ls = self.lines(story([d, msg, dict(msg)]), roles(('codex', 'zeta-9.1')))
+        dev = [x['text'] for x in ls if x['who'].startswith('Developer')]
+        self.assertEqual(len(dev), 2)
+        self.assertTrue('Đã sửa xong' in dev[0] and not re.search(r'[0-9a-f]{12}', dev[0]) and 'zeta' not in dev[1], dev)
+        self.assertEqual(sum('nhắn cho' in x['text'] for x in ls), 2)
+
+    def test_a_same_group_roles_are_numbered_and_named_from_the_contract(self):
+        who = {x['who'] for x in self.lines(ai_story(), roles())}
+        self.assertLessEqual({'PM (AI)', 'Developer 1 · Kiro grok-4.7 (AI)', 'Developer 2 · Claude sonnet-5-5 (AI)', 'Code Reviewer · Codex gpt-5.6-sol (AI)', 'Tester (AI)'}, who)
+        self.assertIn('Developer 1 (AI)', {x['who'] for x in self.lines(ai_story())})
+
+    def test_a_lines_keep_the_order_and_a_changed_model_resends_nothing(self):
+        ls = self.lines(ai_story(), roles())
+        t = [x['text'] for x in ls]
+        idx = [next((i for i, x in enumerate(t) if w in x), -1) for w in ('bản 1', 'Giao việc cho', 'Đã sửa sáu lỗi', 'Nhắn thêm', 'Đã sửa lỗi kêu')]
+        self.assertTrue(idx[0] >= 0 and idx == sorted(idx), idx)
+        self.assertEqual([x['key'] for x in ls], [x['key'] for x in self.lines(ai_story(), roles(('codex', 'zeta-9.1')))])
+        part = ai_story()
+        part['rounds'][0]['entries'] = part['rounds'][0]['entries'][:2]
+        self.sync(part, Net(), contract=roles())
+        self.sync(ai_story(), Net(), contract=roles())
+        n = Net()
+        self.sync(ai_story(), n, contract=roles(('codex', 'zeta-9.1')))
+        self.assertEqual(n.calls, [])
+
+
 class Send(Base):
     def call(self, fn, *a, **kw):
         net = Net()
