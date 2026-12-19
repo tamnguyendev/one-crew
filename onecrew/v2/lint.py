@@ -562,6 +562,32 @@ def _saved_baseline_warnings(project, contract):
     return warnings
 
 
+_RELEASE_TITLE = re.compile(r'REL\d')
+
+
+def release_warnings(contract):
+    """KHAIBAN: [(code, text)] reminders for the optional release block. Warnings only: plan lint still exits 0, and nothing is added to reasons."""
+    release = contract.get('release') if isinstance(contract, dict) else None
+    if not release:
+        title = contract.get('title') if isinstance(contract, dict) else None
+        if isinstance(title, str) and _RELEASE_TITLE.match(title):
+            return [('release_block_missing',
+                     'Hợp đồng trông như hợp đồng phát hành (tiêu đề bắt đầu bằng REL và một số) nhưng chưa liệt kê các việc trong khối release. '
+                     'Chỉ là lời nhắc, duyệt vẫn như cũ.')]
+        return []
+    out = []
+    trial = release.get('trial_milestone')
+    kind = next((m['verifier']['type'] for m in contract['milestones'] if m['id'] == trial), None)
+    if kind != 'command':
+        out.append(('release_trial_missing',
+                    'Hợp đồng phát hành chưa có mốc thử như người dùng trên gói (trial_milestone trỏ một mốc lệnh máy); chỉ là lời nhắc, duyệt vẫn như cũ.'))
+    for work in release.get('works') or []:
+        if not work.get('trials') and not work.get('no_trial_because'):
+            out.append(('release_work_no_trial',
+                        f'Việc «{work.get("plan")}» trong khối phát hành chưa nêu trials hay no_trial_because. Chỉ là lời nhắc, duyệt vẫn như cũ.'))
+    return out
+
+
 def check(ledger, raw, author=None, ack_criteria=False):
     """(reasons, warnings): reasons make `plan lint` exit 1, warnings are printed and change nothing. `ack_criteria` silences the two criteria
     warnings (the author has read them); the missing "fail if" is a reason either way."""
@@ -578,7 +604,7 @@ def check(ledger, raw, author=None, ack_criteria=False):
                                                'nghiệm thu. Khai owner_gate nếu muốn bản sửa nhỏ ghi sổ hay việc nội bộ duyệt gộp.'))
     return reasons, (warnings + owner_view_warnings(contract) + _command_input_warnings(ledger.project, contract)
                      + existing_test_warnings(ledger.project, contract)
-                     + _saved_baseline_warnings(ledger.project, contract) + assignment_warnings(raw) + lead_warnings(contract))
+                     + _saved_baseline_warnings(ledger.project, contract) + assignment_warnings(raw) + lead_warnings(contract) + release_warnings(contract))
 
 
 def assignment_warnings(raw):

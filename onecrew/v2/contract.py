@@ -204,6 +204,7 @@ FIELDS = FIELDS | {'advisor'}
 # Optional: without it nothing is restricted and the normalized contract is byte-identical. A model is compared as the exact string.
 FIELDS = FIELDS | {'models', 'execution'}      # BONOI: `execution` = how the work runs (execution.normalize); absent, the contract is byte-identical
 FIELDS = FIELDS | {'assignment'}               # PHANCONG: the guide and roles, kept inline so the revision sha seals the text (assignment.normalize)
+FIELDS = FIELDS | {'release'}                  # KHAIBAN: optional; absent, the contract is byte-identical
 MAX_MODELS = 20
 
 
@@ -318,6 +319,9 @@ def validate(value):
     if 'assignment' in value:   # PHANCONG: after models, so a role's model is checked against the contract's own list of the claude provider too
         from . import assignment
         optional['assignment'] = assignment.normalize(value['assignment'], optional['models'].get('claude') if 'models' in optional else None)
+    if 'release' in value:
+        from . import release
+        optional['release'] = release.normalize(value['release'], [m['id'] for m in milestones])
     return {**optional, 'schema_version': SCHEMA_VERSION, 'title': text_field(value.get('title'), 'title', 200),
             'size': size, 'understanding': _understanding(value.get('understanding'), size),
             'options': _options(value.get('options'), size),
