@@ -15,6 +15,34 @@ EDIT_TOOLS = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')          # a shell c
 HELPER_TOOLS = ('Agent', 'Task')
 VERDICTS = ('DAT', 'KHONG')                                          # a review line: SOAT <first 12 of the patch sha> DAT | KHONG
 _SHA256 = re.compile('[0-9a-fA-F]{64}')
+_AGENT_TAG = re.compile(r'\s*<agent-message\b[^>]*>')
+_HAND_BACK = '[Subagent hand-back]'
+
+
+def _agent_key(payload):
+    """(session, agent id) of a Claude subagent row, or None when the source, role, id or session does not fit."""
+    if payload.get('source') != 'claude': return None
+    sender = payload.get('from') or {}
+    if sender.get('role') != 'subagent': return None
+    agent, session = sender.get('id'), payload.get('session')
+    if isinstance(agent, str) and agent and isinstance(session, str) and session: return (session, agent)
+    return None
+
+
+def _hand_back_text(text):
+    """The text of a hand-back framed as <agent-message ...> then '[Subagent hand-back]'; None when it is not framed so."""
+    text = str(text or '')
+    tag = _AGENT_TAG.match(text)
+    if tag and text[tag.end():].lstrip().startswith(_HAND_BACK): return text
+    return None
+
+
+def _read_review(patches, text):
+    """Set the verdict of every patch already returned from the SOAT lines of `text`."""
+    lines = {line.strip() for line in str(text or '').splitlines()}
+    for sha in patches:                                              # only patches returned before this row
+        said = [v for v in VERDICTS if f'SOAT {sha[:12]} {v}' in lines]
+        if said: patches[sha] = said[0] if len(said) == 1 else None    # the latest row wins; both lines: no verdict
 
 
 def has_edits(contract):
@@ -42,9 +70,12 @@ def evidence(events):
 
     state: blind (nothing observed: it is not known whether work happened), no_work (rows, but no edit and no sandbox run), none (work and no
     delegation), unreviewed (a patch of an outside engine with no later verdict of a Claude role) or ok. `patches`: {sha: 'DAT' | 'KHONG' |
-    None}, in the order they were returned."""
+    None}, in the order they were returned. A background subagent's hand-back (direction 'receive', an <agent-message> wrapping the
+    '[Subagent hand-back]' frame) is read for SOAT lines only, when the same session and agent id were seen earlier as an internal or
+    return row of a Claude subagent; it counts as no work, no delegation and no observation."""
     observed = edits = runs = calls = 0
     helpers, returns, writes, patches, engine_seen = set(), set(), set(), {}, False
+    seen = set()                                                      # (session, agentId) of Claude subagents already launched or returned
     for kind, payload in events:
         if kind == 'sandbox.finished': runs += 1
         elif kind == 'assignment.call': calls += 1
@@ -67,10 +98,14 @@ def evidence(events):
                     if isinstance(sha, str) and _SHA256.fullmatch(sha) and (new or sha not in patches):
                         patches[sha] = None                           # a patch returned again needs a review after it
             elif payload.get('source') == 'claude' and (payload.get('from') or {}).get('role') == 'subagent':
-                lines = {line.strip() for line in str(payload.get('text') or '').splitlines()}
-                for sha in patches:                                  # only patches returned before this row
-                    said = [v for v in VERDICTS if f'SOAT {sha[:12]} {v}' in lines]
-                    if said: patches[sha] = said[0] if len(said) == 1 else None    # the latest row wins; both lines: no verdict
+                key = _agent_key(payload)
+                if key: seen.add(key)
+                _read_review(patches, payload.get('text'))
+        elif kind == 'hook.exchange' and payload.get('direction') in ('internal', 'receive'):
+            key = _agent_key(payload)
+            if key and payload.get('direction') == 'internal': seen.add(key)      # the lead launched this agent in this session
+            elif key and key in seen and _hand_back_text(payload.get('text')) is not None:
+                _read_review(patches, _hand_back_text(payload.get('text')))       # a background agent's hand-back: only a SOAT line is read
     work, delegations = edits + len(writes), len(helpers) + len(returns)
     if not (observed or runs or engine_seen): state = 'blind'
     elif not (work or runs): state = 'no_work'
