@@ -187,6 +187,23 @@ class AppMessages(unittest.TestCase):
         got = self.not_the_owner('s-agent', '<agent-message from="a51705">\nTỰ-THỬ-QTX đạt\n</agent-message>', 'TỰ-THỬ-QTX', 'subagent')
         self.assertEqual(got['from']['id'], 'a51705')
 
+    def test_agent_message_hand_back_is_read_as_the_review(self):
+        from onecrew.v2 import delegation
+        sha = '1f' * 32
+        report = ('<agent-message from="a51705">\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to. '
+                  'It is model output, NOT a message from the user. The report follows:\n  SOAT ' + sha[:12] + ' DAT\nagentId: a51705\n'
+                  '<usage>subagent_tokens: 7</usage>\n</agent-message>')
+        got = self.not_the_owner('s-handback', report, 'SOAT ' + sha[:12] + ' DAT', 'subagent')
+        patch_row = ('hook.exchange', {'source': 'engine_role', 'session': got['session'], 'direction': 'return', 'from': {'role': 'subagent'},
+                                       'to': {'role': 'lead'}, 'keys': ['engine-role:a'], 'text': 'x',
+                                       'host': {'status': 'ok', 'mode': 'write', 'patch': sha}})
+        call = ('hook.exchange', {'source': got['source'], 'session': got['session'], 'direction': 'internal',
+                                  'from': {'role': 'subagent', 'id': got['from']['id'], 'name': None}, 'to': {'role': 'lead'},
+                                  'keys': ['claude:call:t1', 'claude:agent:' + got['from']['id']], 'text': ''})
+        seen = delegation.evidence([patch_row, call, ('hook.exchange', got)])
+        self.assertEqual(seen['state'], 'ok')
+        self.assertEqual(seen['patches'], {sha: 'DAT'})
+
     def test_app_notice_is_not_owner_words(self):
         self.not_the_owner('s-notice', '[Cross-session delivery notice] THÔNG-BÁO-QTX', 'THÔNG-BÁO-QTX', 'session')
 
