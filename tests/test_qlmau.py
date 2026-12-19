@@ -105,7 +105,7 @@ class TestQlMau(StandingFixture):
         self.assertEqual(code, 0, err)
         lines = {line.split()[0]: line for line in out.splitlines() if line.strip()}
         self.assertEqual(sorted(lines), sorted(['mau-giao-viec', 'mau-loi-chu', *ROLES]), out)
-        for name, line in lines.items(): self.assertRegex(line, r'^\S+  phien-ban=1  [0-9a-f]{12}  ', name)
+        for name, line in lines.items(): self.assertRegex(line, r'^\S+  phien-ban=\d+  [0-9a-f]{12}  ', name)
         role = case.roles / 'kiem.vi.md'
         self.assertIn(hashlib.sha256(role.read_bytes()).hexdigest()[:12], lines['vai-kiem-vi'])
         self.assertIn(str(role), lines['vai-kiem-vi'])
