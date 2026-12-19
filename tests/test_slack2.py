@@ -219,6 +219,12 @@ class Lines(Base):
         a, b = turn('owner_try'), turn('accept')
         self.assertTrue(len(a) == len(b) == 1 and a[0]['key'] != b[0]['key'] and 'nghiệm thu' in b[0]['text'] and 'CAUHOIBIMAT' not in a[0]['text'] + b[0]['text'])
 
+    def test_a_status_is_built_from_since_not_from_free_subtitle(self):
+        self.need('th')
+        s = self.th.status(dict(basic(), subtitle='chờ bạn từ 12:21 <@U1> C:\\x'), NAME)
+        self.assertTrue('chờ bạn từ 12:21' in s and '<@' not in s and 'C:\\' not in s, s)
+        self.assertIn('xong lúc 17:05', self.th.status(dict(finish(basic()), subtitle='xong <@U1>'), NAME))
+
     def test_a_status_has_name_and_not_the_turn_question(self):
         self.need('th')
         s = self.th.status(basic(), NAME)
@@ -274,6 +280,12 @@ class Ai(Base):
         self.assertEqual(len(dev), 2)
         self.assertTrue('Đã sửa xong' in dev[0] and not re.search(r'[0-9a-f]{12}', dev[0]) and 'zeta' not in dev[1], dev)
         self.assertEqual(sum('nhắn cho' in x['text'] for x in ls), 2)
+
+    def test_a_role_without_engine_is_claude_only_for_a_claude_model(self):
+        c = contract()
+        c['assignment']['roles'] = [{'name': 'back-end', 'model': 'zeta-9.1'}, {'name': 'front-end', 'model': 'claude-sonnet-5-5'}]
+        dev = [x['who'] for x in self.lines(ai_story(), c) if x['who'].startswith('Developer')]
+        self.assertTrue(any('zeta-9.1' in w and 'Claude' not in w for w in dev) and any('Claude sonnet-5-5' in w for w in dev), dev)
 
     def test_a_same_group_roles_are_numbered_and_named_from_the_contract(self):
         who = {x['who'] for x in self.lines(ai_story(), roles())}
@@ -423,6 +435,19 @@ class Sync(Base):
         self.assertEqual(heads(n2), [])
         self.assertGreaterEqual(self.sy.counts(self.root)['unknown'], 1)
 
+    def test_a_status_claim_before_update_unknown_not_repeated_and_cap_no_new_head(self):
+        old = head_ts(self.start())[0]
+        table = next(Path(self.local).rglob('threads.json'))
+        before, seen = table.read_text(encoding='utf-8'), []
+        self.sync(finish(basic()), Net(fail=lambda m, p: 'net' if m == 'chat.update' else None, hook=lambda m, p: seen.append(table.read_text(encoding='utf-8')) if m == 'chat.update' else None))
+        self.assertTrue(seen and seen[0] != before)
+        n2 = Net()
+        self.sync(finish(basic()), n2)
+        self.assertEqual([c for c in n2.calls if c[0] == 'chat.update'], [])
+        n3 = Net(lambda m, p: 'thread_not_found' if p.get('thread_ts') == old else None)
+        self.sync(grow(finish(basic()), 3), n3, limit=1)
+        self.assertEqual((head_ts(n3), len(posts(n3, ok=False)) <= 1), ([], True))
+
     def test_a_status_edited_in_place_when_text_changes(self):
         first = head_ts(self.start())[0]
         n1, n2 = Net(), Net()
@@ -562,6 +587,12 @@ class Cli(Sources):
         self.assertTrue('M1 trượt' in out and IRK in out)
         self.assertNotRegex(out, r'LOIDUYETBIMAT|CAUHOIBIMAT|D:\\\\')
         self.assertEqual(tree_bytes(self.root, self.local), before)
+
+    def test_a_failed_test_thread_turns_the_switch_off(self):
+        self.need()
+        slack_config.set_threads(self.root, True)
+        code, _ = self.main('setup', '--threads', 'on', net=Net(lambda m, p: 'msg_too_long' if p.get('thread_ts') else None))
+        self.assertTrue(code and slack_config.load(self.root).get('threads') is False)
 
     def test_a_threads_off_then_on_sends_nothing_back(self):
         self.need()

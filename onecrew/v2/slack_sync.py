@@ -136,15 +136,26 @@ def _head(state_root, table, plan, t, client, channel, head, when, note, pause, 
 
 def _update(state_root, table, plan, t, client, channel, head, when, pause, sent, limit):
     """Change the head message's text in place; a gone head makes a new thread; a refused edit is dropped (the text is display only). Returns messages sent."""
-    try:
-        slack_send.update(client, channel, t['ts'], head)
-        t['status'] = _hash(head)
-    except slack_send.SendError as error:
-        if any(code in str(error) for code in GONE):
-            if sent >= limit: return 0                       # a new thread counts against the limit: it waits for the next run
-            return _head(state_root, table, plan, t, client, channel, head, when, 'Luồng mới: tin cũ không còn.', pause, sent)
-        if not any(code in str(error) for code in PER_LINE): raise
-        t['status'] = _hash(head)
+    new = _hash(head)
+    if t.get('status_sending') != new:
+        t['status_sending'] = new                            # the claim is saved before Slack is called: a run that dies in between never edits the same text twice
+        _save(state_root, table)
+        try:
+            slack_send.update(client, channel, t['ts'], head)
+            t['status'] = new
+        except slack_send.SendError as error:
+            if error.unknown_outcome or any(code in str(error) for code in PER_LINE):
+                t['status'] = new                            # may have arrived, or Slack refuses this edit: not tried again with the same text
+            else:
+                t.pop('status_sending', None)                # refused before it arrived: tried again next run
+                _save(state_root, table)
+                if any(code in str(error) for code in GONE):
+                    if sent >= limit: return 0               # a new thread counts against the limit: it waits for the next run
+                    return _head(state_root, table, plan, t, client, channel, head, when, 'Luồng mới: tin cũ không còn.', pause, sent)
+                raise
+    else:
+        t['status'] = new                                    # a claim from a run that died: counted as edited
+    t.pop('status_sending', None)
     _save(state_root, table)
     return 0
 
@@ -202,6 +213,10 @@ def sync(state_root, client, channel, jobs, now=None, limit=20, pause=time.sleep
             except slack_send.SendError as error:
                 if any(code in str(error) for code in GONE) and not error.unknown_outcome:
                     del t['keys'][line['key']]                             # the head is gone: a new thread, then this line again (it did not arrive)
+                    _save(state_root, table)
+                    if sent >= limit:                                      # the new head counts against the limit: the line stays pending for the next run
+                        stopped = True
+                        break
                     sent += _head(state_root, table, plan, t, client, channel, head, when, 'Luồng mới: tin cũ không còn.', pause, sent)
                     if t.get('head') == 'unknown': out['unknown'] += 1
                     if t.get('head') != 'sent': break

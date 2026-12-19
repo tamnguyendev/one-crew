@@ -89,15 +89,16 @@ def _threads(parsed, client, store):
         return {'threads': False}
     client = _client(client, store)
     if client is None: raise LedgerError(NO_TOKEN)
+    if config.get('threads'): slack_config.set_threads(root, False)     # off while the test goes: a failed test leaves it off
     try:
         head = slack_send.post(client, config['channel'], 'Thử OneCrew: luồng thử.', username='PM (AI)', icon_emoji=':compass:')
         slack_send.post(client, config['channel'], 'Thử OneCrew: dòng của một vai.', thread_ts=head, username='Developer (AI)', icon_emoji=':hammer_and_wrench:')
     except slack_send.SendError as problem:
         if 'missing_scope' in str(problem): raise LedgerError(NO_SCOPE) from None
         raise
-    slack_config.set_threads(root, True)
     from . import slack_sync
-    slack_sync.reseed(root)                         # off then on again: what the stories hold now is not sent back
+    slack_sync.reseed(root)                         # off then on again: what the stories hold now is not sent back; the switch goes on last
+    slack_config.set_threads(root, True)
     return {'threads': True}
 
 

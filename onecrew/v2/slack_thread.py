@@ -33,11 +33,12 @@ def contract_for(state_root, plan):
 
 
 def runner(engine, model):
-    """'Kiro grok-4.7'; a Claude model loses its 'claude-' prefix; '' when the contract gives no model (nothing is guessed)."""
+    """'Kiro grok-4.7'. An engine name comes only from the contract's engine field, or from a 'claude-' prefix of its own model string (then 'Claude sonnet-5-5');
+    with neither, the model alone is written, no engine name is assumed. A Claude model loses its 'claude-' prefix; '' when the contract gives no model."""
     if not isinstance(model, str) or not model: return ''
-    name = engine if isinstance(engine, str) and engine else 'claude'
+    name = engine if isinstance(engine, str) and engine else ('claude' if model.startswith('claude-') else '')
     short = model[len('claude-'):] if name == 'claude' and model.startswith('claude-') else model
-    return f'{name.capitalize()} {short}'
+    return f'{name.capitalize()} {short}' if name else short
 
 
 def sender(group, number, who):
@@ -250,6 +251,11 @@ def lines(story, contract=None, root_status=None, milestones=None, checks=None, 
 def status(story, name):
     """The one-line status of the head message; the name passed slack_filter.task_name."""
     name = slack_filter.task_name(name, None)
-    if story.get('group') == 'done': return f"{name} · {story.get('subtitle') or 'xong'}"
-    if (story.get('turn') or {}).get('who') == 'owner': return f"{name} · Đến lượt bạn · {story.get('subtitle') or ''}".rstrip(' ·')
+    turn = story.get('turn') or {}
+    if story.get('group') == 'done':
+        clock = slack_filter.clock(story.get('since'))
+        return f'{name} · xong lúc {clock}' if clock else f'{name} · xong'
+    if turn.get('who') == 'owner':                  # fixed words and a time made by the machine; the story's own subtitle text is not copied
+        clock = slack_filter.clock(turn.get('since') or story.get('since'))
+        return f'{name} · Đến lượt bạn' + (f' · chờ bạn từ {clock}' if clock else '')
     return f'{name} · AI đang làm'
