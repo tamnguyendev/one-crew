@@ -242,9 +242,11 @@ def lines(story, contract=None, root_status=None, milestones=None, checks=None, 
         text += _at(story.get('since')) + (': bạn đã nghiệm thu.' if root_status == 'accepted' else '.')
         out.append(_line(story, coordinator, 'Coordinator', text, 'done', story.get('since')))
     elif turn.get('who') == 'owner':
-        found = next((n for n in needs or [] if isinstance(n, dict)), None)
+        held = [n for n in needs or [] if isinstance(n, dict) and n.get('kind') == 'approve' and n.get('held') is True]   # THONGNHAT: the review is open
+        found = next((n for n in needs or [] if isinstance(n, dict) and not any(n is h for h in held)), None)
         need = dict(found, _real=True) if found else {'kind': story.get('sub')}     # the kind of the turn: the ledger's need, else the story's own sub
-        out.append(_line(story, coordinator, 'Coordinator', _turn_text(need), 'turn', *_turn_key(need, turn.get('since'))))     # one per turn; no mention in a thread
+        if found or not held:                                                       # only held approvals wait: no turn line until the last one is reviewed
+            out.append(_line(story, coordinator, 'Coordinator', _turn_text(need), 'turn', *_turn_key(need, turn.get('since'))))     # one per turn; no mention in a thread
     return out
 
 

@@ -14,7 +14,7 @@ from ..ledger import LedgerError, text_field
 from .claude_cli import DEFAULT_MODEL
 from .providers import PROVIDERS
 
-KEYS = ('guide', 'roles', 'models', 'max_usd', 'max_tokens')
+KEYS = ('guide', 'roles', 'models', 'max_usd', 'max_tokens', 'tiers')
 ROLE_KEYS = ('name', 'description', 'tools', 'engine', 'model', 'prompt', 'skill', 'skill_revision')
 ROLES_FILE = 'assignment-roles.json'     # the user's own role set, under the state root: offered, never applied
 ROLE_NAME = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?')
@@ -97,6 +97,67 @@ def _role(value, index, names, models):
     return role
 
 
+TIER_IDS = ('easy', 'medium', 'hard')
+TIER_KEYS = ('id', 'when', 'roles', 'lead_model', 'max_usd')
+TIER_WORDS = {'easy': ('dễ', 'easy'), 'medium': ('vừa', 'medium'), 'hard': ('khó', 'hard')}
+MAX_TIER_ROLES, MAX_TIER_WHEN = 6, 200
+
+
+def _tiers(value, names, allowed, block_usd):
+    """THONGNHAT (V4): the table of tiers of the block, or LedgerError naming the field. Which helper roles and which lead model suit an easy,
+    a medium or a hard task; only declared and shown to the owner here, nothing is enforced while a run goes."""
+    if not isinstance(value, list) or not 1 <= len(value) <= 3: raise LedgerError('assignment.tiers: a list of 1 to 3 tiers (easy, medium, hard).')
+    out, seen = [], set()
+    for i, item in enumerate(value):
+        where = f'assignment.tiers[{i}]'
+        if not isinstance(item, dict): raise LedgerError(f'{where}: expected an object with id, when, roles and, if wanted, lead_model and max_usd.')
+        unknown = sorted(set(item) - set(TIER_KEYS))
+        if unknown: raise LedgerError(f'{where}: unknown key {", ".join(unknown)} (a tier takes {", ".join(TIER_KEYS)}).')
+        tier = item.get('id')
+        if tier not in TIER_IDS: raise LedgerError(f'{where}.id: one of {", ".join(TIER_IDS)} ({tier!r}).')
+        if tier in seen: raise LedgerError(f'assignment.tiers: duplicate tier {tier}.')
+        seen.add(tier)
+        where = f'assignment.tiers[{tier}]'
+        when = text_field(item.get('when'), where + '.when', MAX_TIER_WHEN)
+        if '\n' in when or '\r' in when: raise LedgerError(f'{where}.when: one line.')
+        roles = item.get('roles')
+        if not isinstance(roles, list) or not 1 <= len(roles) <= MAX_TIER_ROLES or not all(isinstance(r, str) for r in roles):
+            raise LedgerError(f'{where}.roles: a list of 1 to {MAX_TIER_ROLES} role names of the block.')
+        stray = [r for r in roles if r not in names]
+        if stray: raise LedgerError(f'{where}.roles: {", ".join(stray)} is not a role of the block ({", ".join(sorted(names)) or "no role"}).')
+        entry = {'id': tier, 'when': when.strip(), 'roles': list(roles)}
+        if 'lead_model' in item:
+            model = item['lead_model']
+            if not isinstance(model, str) or not MODEL.fullmatch(model): raise LedgerError(f'{where}.lead_model: a model id such as claude-opus-5-5.')
+            if allowed is not None and model not in allowed: raise LedgerError(f'{where}.lead_model: {model} is not in the model list ({", ".join(allowed)}).')
+            entry['lead_model'] = model
+        if 'max_usd' in item:
+            usd = item['max_usd']
+            if type(usd) not in (int, float) or not 0 < usd <= 1000: raise LedgerError(f'{where}.max_usd: a number above 0 and at most 1000.')
+            if block_usd is not None and usd > block_usd: raise LedgerError(f'{where}.max_usd: {usd} is above the block\'s max_usd {block_usd}.')
+            entry['max_usd'] = usd
+        out.append(entry)
+    return out
+
+
+def tier_lines(block):
+    """The lines of the tier table in subagents.md; [] without tiers (the file is then the one it always was)."""
+    if not block.get('tiers'): return []
+    lines = ['## Bảng bậc (tiers)', '']
+    for tier in block['tiers']:
+        lines.append(f'- {tier["id"]}: {tier["when"]} -> vai {", ".join(tier["roles"])}' + (f'; lead model {tier["lead_model"]}' if tier.get('lead_model') else '')
+                     + (f'; tối đa {tier["max_usd"]} USD' if tier.get('max_usd') else ''))
+    return lines + ['']
+
+
+def tier_sentence(block, lang='vi'):
+    """'Bậc: dễ [roles]; vừa [roles]; khó [roles].' (en: 'Tiers: easy [...]'); '' without tiers."""
+    tiers = {t['id']: t for t in block.get('tiers') or []}
+    if not tiers: return ''
+    parts = [f'{TIER_WORDS[i][0 if lang == "vi" else 1]} [{", ".join(tiers[i]["roles"])}]' for i in TIER_IDS if i in tiers]
+    return ('Bậc: ' if lang == 'vi' else 'Tiers: ') + '; '.join(parts) + '.'
+
+
 def normalize(value, contract_models=None):
     """The block as the contract keeps it, or LedgerError naming the field. `contract_models` is the contract's own `models` list of the
     claude provider (MODELCAP), when it has one: a role's model must be in it too."""
@@ -127,6 +188,7 @@ def normalize(value, contract_models=None):
         tokens = value['max_tokens']
         if type(tokens) is not int or not 1 <= tokens <= 10 ** 9: raise LedgerError('assignment.max_tokens: an integer from 1 to 1000000000.')
         block['max_tokens'] = tokens
+    if 'tiers' in value: block['tiers'] = _tiers(value['tiers'], names, allowed, block.get('max_usd'))
     return block
 
 
@@ -154,6 +216,9 @@ def lint_warnings(raw):
         if isinstance(name, str) and not name_looks_like_role(name):
             out.append(('assignment_role_name', f'assignment.roles[{name}]: «{name}» không phải tên vai; đặt tên theo người phụ trách '
                                                 'như front-end, back-end, researcher, tester.'))
+    roles = block.get('roles')
+    if isinstance(roles, list) and len(roles) >= 2 and 'tiers' not in block:
+        out.append(('tiers_missing', 'assignment.tiers: khối có từ 2 vai trở lên mà chưa có bảng bậc (dễ, vừa, khó); chủ cần biết việc nào dùng vai nào và model nào.'))
     return out
 
 
@@ -203,6 +268,7 @@ def list_file(block):
     for role in block['roles']:
         lines += [f'## {role["name"]}', '', f'- description: {role["description"]}', f'- tools: {", ".join(role["tools"]) if role.get("tools") else "(mọi công cụ)"}',
                   f'- model: {role.get("model") or "(như lead)"}' + (f' (engine {outside(role)})' if outside(role) else '') + (f', skill {role["skill"]}@{role["skill_revision"]}' if role.get('skill') else ''), '', role['prompt'].rstrip('\n'), '']
+    lines += tier_lines(block)
     lines += engine_lines('<PLAN>', block)
     return '\n'.join(lines)
 
@@ -265,8 +331,9 @@ def summary_line(block, lang='vi'):
         model = role.get('model') or ('như lead' if lang == 'vi' else 'as the lead')
         return f'{role["name"]} ({tools}; {outside(role) + " " if outside(role) else ""}{model})'
     roles = '; '.join(one(r) for r in block['roles']) or ('không có vai' if lang == 'vi' else 'no role')
-    if lang == 'vi': return f'Phân công: hướng dẫn {len(block["guide"])} ký tự; {len(block["roles"])} vai: {roles}.'
-    return f'Assignment: guide of {len(block["guide"])} characters; {len(block["roles"])} roles: {roles}.'
+    tail = tier_sentence(block, lang)
+    if lang == 'vi': return f'Phân công: hướng dẫn {len(block["guide"])} ký tự; {len(block["roles"])} vai: {roles}.' + (' ' + tail if tail else '')
+    return f'Assignment: guide of {len(block["guide"])} characters; {len(block["roles"])} roles: {roles}.' + (' ' + tail if tail else '')
 
 
 def card_lines(state_root, project_id, name, revision, block):

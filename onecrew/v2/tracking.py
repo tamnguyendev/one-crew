@@ -889,10 +889,17 @@ def _needs_user(state, requests, views, level, engine_view, project=None, state_
         if advice_pending:
             template = None
             reason = (reason + '. ' if reason else '') + tracking_text.t('Chờ kết quả cố vấn. AI chạy onecrew plan advise {selector} trước khi chủ duyệt.').format(selector=selector)
+        from . import plan_rounds
+        # THONGNHAT: the bell waits while the advisor is pending, while the lead has gaps of the newest review unanswered, or when every gap is
+        # answered and at least one is "fixed" (a new revision is promised). It rings for agree, all declined, reraised and over_rounds.
+        review = (state.get('advice') or {}).get(revision)
+        stand = plan_rounds.view(state, revision, review)
+        stood = (stand.get('disagreement') or {}).get('kind')
+        held = bool(advice_pending) or stood == 'pending' or (stood == 'answered' and any(r.get('action') == 'fixed' for r in stand.get('responses') or ()))
         needs.append({**({'owner_ask': tracking_text.t('Duyệt việc: ') + owner['request']} if owner['present'] else {}),
                       'source_kind': 'scope_change' if revision > 1 else 'plan_approval',
                       'source_label': (tracking_text.t('Đề xuất đổi phạm vi: bản {revision} chờ bạn duyệt').format(revision=revision) if revision > 1 else tracking_text.t('Kế hoạch chờ bạn duyệt')),
-                      'kind': 'approve','question': tracking_text.t('Duyệt bản {revision} của plan {name} (plan approve, lệnh của chủ sở hữu)').format(revision=state['latest'], name=state['name']),
+                      'kind': 'approve', 'held': held, 'question': tracking_text.t('Duyệt bản {revision} của plan {name} (plan approve, lệnh của chủ sở hữu)').format(revision=state['latest'], name=state['name']),
                       'id': state.get('task_id'), 'revision': revision, 'title': clean((contract or {}).get('title')),
                       'reason': reason, 'impact': clean((written.get('acceptance_diff') or {}).get('summary')),
                       'reply_command': template, 'human_command': template, 'reply_shell': REPLY_SHELL,
