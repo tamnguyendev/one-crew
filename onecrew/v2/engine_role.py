@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -20,7 +21,7 @@ import uuid
 from pathlib import Path
 
 from ..ledger import Ledger, LedgerError
-from . import assignment, authority, contract as contracts, exchange, plan as plans, providers, where
+from . import assignment, authority, contract as contracts, exchange, plan as plans, providers, reply_frame, where
 from .verifiers import command
 
 PROMPT_CAP = 120_000            # bytes of a whole prompt; a longer one is refused, never cut
@@ -189,12 +190,37 @@ def check_patch(root, data, owned):
     return 'ok', None, paths
 
 
-def _take_patch(root, answer, owned):
-    """check_patch of the one ```diff block of an answer, with its raw bytes."""
-    blocks = DIFF_BLOCK.findall(answer)
-    if len(blocks) != 1: return 'bad_patch', f'the answer holds {len(blocks)} diff blocks, not exactly one', [], b''
-    data = blocks[0].encode('utf-8', 'replace')
-    return (*check_patch(root, data, owned), data)
+def _once(root, answer, owned):
+    """(status, cause, paths, data, frame) of one answer, without any resend."""
+    frame = reply_frame.take_diff(answer)
+    if not frame['ok']: return 'bad_patch', f'{frame["code"]}: {frame["detail"]}', [], b'', frame
+    data = frame['patch'].encode('utf-8', 'replace')
+    return (*check_patch(root, data, owned), data, frame)
+
+
+def take_with_resend(root, answer, owned, resend=None):
+    """(status, cause, paths, data, frame): check_patch of the one ```diff block of an answer, taken through reply_frame. When `resend` is given and
+    the form is wrong (no usable block) or `git apply` refuses it, the engine is asked once more; a refusal of scope, path, binary, link or mode is final."""
+    status, cause, paths, data, frame = _once(root, answer, owned)
+    out = {'v': reply_frame.VERSION, 'fixed': list(frame['fixed']), 'resent': False, 'code': frame['code']}
+    again = resend is not None and (not frame['ok'] or (status == 'bad_patch' and (cause or '').startswith('git apply')))
+    if again:
+        reason = frame['code'] if not frame['ok'] else cause
+        try:
+            second = resend('\n\n## Your previous answer was refused\n' + str(reason)[:300] +
+                           '\nAnswer again with exactly one ```diff block that `git apply` takes.')
+        except Exception:
+            second = None
+        if isinstance(second, str) and second.strip():
+            status, cause, paths, data, frame = _once(root, second, owned)
+            out = {'v': reply_frame.VERSION, 'fixed': list(frame['fixed']), 'resent': True, 'code': frame['code']}
+    return status, cause, paths, data, out
+
+
+def host_frame(frame):
+    """{} when the form was right the first time; else {'frame': compact JSON string <= 200 chars} (exchange keeps host values as short strings)."""
+    if not frame or (not frame.get('fixed') and not frame.get('resent') and not frame.get('code')): return {}
+    return {'frame': json.dumps({'v': frame.get('v', 1), 'fixed': list(frame.get('fixed') or [])[:6], 'resent': bool(frame.get('resent')), 'code': frame.get('code')}, separators=(',', ':'))[:200]}
 
 
 # ---- the run ------------------------------------------------------------------------------------------------------------------------
@@ -249,6 +275,7 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
 
     row('delegate', LEAD, party, ask, f'{engine} {mode}', {'engine': engine, 'mode': mode})
     status, cause, usage, answer, paths, data, kept = 'error', None, {}, '', [], b'', {}
+    frame, extra = {'v': 1, 'fixed': [], 'resent': False, 'code': None}, [0]
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
             if skill:
@@ -259,11 +286,17 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
                 (agents / f'onecrew-{role_name}.json').write_text(json.dumps(spec), encoding='utf-8')
             agent = {'agent': f'onecrew-{role_name}'} if skill else {}
             answer, usage, error, timed_out, _ = providers.call(engine, prompt, model, env, scratch, minutes, prefix=prefix, **agent)
-        if timed_out: status, cause = 'timeout', f'{engine} did not finish within {minutes:g} minutes'
-        elif error and error.startswith(providers.QUOTA + ':'): status, cause = 'quota', error
-        elif error or not answer.strip(): cause = error or f'{engine} sent an empty answer'
-        elif mode == 'read': status = 'ok'
-        else: status, cause, paths, data = _take_patch(root, answer, contract['scope']['owned'])
+
+            def again(more):
+                reply, used, error2, timed2, _ = providers.call(engine, prompt + more, model, env, scratch, minutes, prefix=prefix, **agent)
+                spent2 = _spent(used)
+                if spent2: extra[0] += spent2
+                return '' if error2 or timed2 else reply
+            if timed_out: status, cause = 'timeout', f'{engine} did not finish within {minutes:g} minutes'
+            elif error and error.startswith(providers.QUOTA + ':'): status, cause = 'quota', error
+            elif error or not answer.strip(): cause = error or f'{engine} sent an empty answer'
+            elif mode == 'read': status = 'ok'
+            else: status, cause, paths, data, frame = take_with_resend(root, answer, contract['scope']['owned'], again)
         if status == 'ok' and mode == 'write':
             sha = hashlib.sha256(data).hexdigest()
             patch_file = folder / f'{call_id}.patch'
@@ -277,15 +310,18 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
     else:
         head = cause if status == 'quota' else f'{status}: {cause}'       # a quota error already starts with "quota"
         text = f'{head}\n\n{answer}' if answer else head
-    host = {'status': status, 'engine': engine, 'mode': mode, **({'patch': kept['patch']} if kept else {})}
+    host = {'status': status, 'engine': engine, 'mode': mode, **({'patch': kept['patch']} if kept else {}), **host_frame(frame)}
     if reviewed:
         host['reviewed'] = reviewed
         if commit: host['base'] = commit
     if skill: host.update(skill=skill['id'], skill_sha=hashlib.sha256(skill['body'].encode('utf-8')).hexdigest())
     label = f'{engine} {mode} {status}' + (f' patch {kept["patch"][:12]}' if kept else '')
+    if frame['fixed']: label += ' đã chuẩn hóa'
+    if frame['resent']: label += ' gửi lại'
     if reviewed: label += f' soát {reviewed[:12]}'
     if skill: label += f' kỹ năng {skill["id"]} {host["skill_sha"][:12]}'
-    row('return', party, LEAD, text, label, host, _spent(usage))
+    first = _spent(usage)
+    row('return', party, LEAD, text, label, host, None if first is None and not extra[0] else (first or 0) + extra[0])
     return {'status': status, 'plan': plan, 'role': role_name, 'engine': engine, 'model': model, 'mode': mode, 'call_id': call_id,
             'report': exchange.masked_whole(text), **kept}
 
@@ -310,7 +346,7 @@ def main(argv=None):
         ledger = Ledger(parsed.project, where.state_root_for(parsed.project, parsed.state_root))
         files = list(dict.fromkeys(f.strip() for f in parsed.files.split(',') if f.strip()))
         value = run(ledger, parsed.plan, parsed.role, parsed.ask, files, parsed.base, parsed.diff_file, parsed.minutes)
-    except (LedgerError, OSError, ValueError, TypeError) as error:
+    except (LedgerError, OSError, ValueError, TypeError, sqlite3.OperationalError) as error:
         print(json.dumps({'error': str(error), 'type': type(error).__name__}, ensure_ascii=False))
         return 2
     print(json.dumps(value, ensure_ascii=False, indent=2))

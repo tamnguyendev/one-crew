@@ -161,13 +161,23 @@ class Ledger:
         if write:
             self.state_root.mkdir(parents=True, exist_ok=True)
         uri = self.path.as_uri() + ('?mode=rwc' if write else '?mode=ro')
-        conn = sqlite3.connect(uri, uri=True, timeout=10, isolation_level=None)
+        try:
+            wait = float(os.environ.get('ONECREW_LEDGER_BUSY_SECONDS', '30'))
+            if not wait > 0 or wait == float('inf'): wait = 30.0
+        except ValueError:
+            wait = 30.0
+        conn = sqlite3.connect(uri, uri=True, timeout=wait, isolation_level=None)
         conn.row_factory = sqlite3.Row
         try:
             conn.execute('PRAGMA foreign_keys=ON')
             if write:
                 conn.execute('PRAGMA synchronous=FULL')
-            conn.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
+            try:
+                conn.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
+            except sqlite3.OperationalError as error:
+                if 'locked' in str(error).lower() or 'busy' in str(error).lower():
+                    raise LedgerError(f'ledger_busy: the ledger is held by another process for more than {wait:g} seconds ({error}); try again later.') from None
+                raise
             version = conn.execute('PRAGMA user_version').fetchone()[0]
             app_id = conn.execute('PRAGMA application_id').fetchone()[0]
             if version == 0 and app_id == 0:
