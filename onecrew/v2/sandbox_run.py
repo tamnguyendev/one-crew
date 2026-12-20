@@ -19,6 +19,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -130,10 +131,11 @@ def task_text(contract):
     return '\n'.join(lines)
 
 
-def lead_argv(contract, block):
+def lead_argv(contract, block, model=None):
     argv = [*LEAD_ARGV, task_text(contract), '--output-format', 'stream-json', '--verbose', '--append-system-prompt-file', '{ro:rules}',
             '--permission-mode', 'bypassPermissions']
     if block.get('max_usd'): argv += ['--max-budget-usd', f'{block["max_usd"]:g}']
+    if model: argv += ['--model', model]
     return argv
 
 
@@ -506,9 +508,13 @@ def refuse_plan(ledger, name):
     return state, contract, sha, block
 
 
-def run(ledger, name, chosen, *, minutes=None):
-    """Run ONE lead session of plan `name` through the backend `chosen` (a SandboxBackend, from backend()). Returns the finished record."""
+def run(ledger, name, chosen, *, minutes=None, model=None, untracked=False, carry=None, max_usd=None):
+    """Run ONE lead session of plan `name` through the backend `chosen` (a SandboxBackend, from backend()). Returns the finished record.
+    VONG1: `model` pins the lead's model, `untracked` also copies the files git does not track (not the ignored ones), `carry(ctx) -> (applied, note)`
+    replaces the plain copy home and makes an error result `refused` or `quota` instead of done (see _finish)."""
     state, contract, sha, block = refuse_plan(ledger, name)
+    if max_usd is not None:                  # the effective ceiling is the smaller of the block's and the caller's
+        block = {**block, 'max_usd': min(v for v in (block.get('max_usd'), max_usd) if v)}
     limit_minutes = contract['budget']['time']
     if minutes is not None:
         if type(minutes) not in (int, float) or not 0 < minutes <= limit_minutes: raise LedgerError(f'--minutes: above 0 and at most the contract\'s {limit_minutes}.')
@@ -516,7 +522,7 @@ def run(ledger, name, chosen, *, minutes=None):
     run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:6]
     folder = Path(ledger.state_root) / 'sandbox' / name / run_id
     work, result = folder / 'work', folder / 'result'
-    names = tracked(ledger.project)
+    names = tracked(ledger.project) + (_untracked(ledger.project) if untracked else [])
     work.mkdir(parents=True)
     manifest = {}
     for rel in names:
@@ -535,7 +541,7 @@ def run(ledger, name, chosen, *, minutes=None):
     start = assignment.snapshot(start_files)
     emit = _emitter(ledger, state['task_id'])
     allowed = assignment.allowed_models(block)
-    argv = lead_argv(contract, block)
+    argv = lead_argv(contract, block, model)
     emit('sandbox.started', {'plan': name, 'run': run_id, 'revision': state['latest'], 'sha': sha, 'folder': str(folder),
                              'limits': {'minutes': limit_minutes, 'max_usd': block.get('max_usd'), 'max_tokens': block.get('max_tokens'), 'models': allowed},
                              'argv': [a if i != 2 else '<task>' for i, a in enumerate(argv)]})
@@ -593,10 +599,10 @@ def run(ledger, name, chosen, *, minutes=None):
         session.fetch(result)
     finally:
         session.close()
-    return _finish(ledger, name, state, contract, block, run_id, folder, result, manifest, start, stream, emit)
+    return _finish(ledger, name, state, contract, block, run_id, folder, result, manifest, start, stream, emit, carry)
 
 
-def _finish(ledger, name, state, contract, block, run_id, folder, result, manifest, start, stream, emit):
+def _finish(ledger, name, state, contract, block, run_id, folder, result, manifest, start, stream, emit, carry=None):
     got = _files(result) if result.is_dir() else {}
     end_files = {rel: path.read_bytes().decode('utf-8', 'replace') for rel, path in got.items() if _lead_file(rel, manifest)}
     end = assignment.snapshot(end_files)
@@ -609,19 +615,26 @@ def _finish(ledger, name, state, contract, block, run_id, folder, result, manife
     added = [rel for rel in changed if rel not in manifest]
     ignored = set(_ignored(ledger.project, added))
     changed = [rel for rel in changed if rel not in ignored]
-    outside = [rel for rel in changed + removed if not authority.owned_match(rel, contract['scope']['owned'])]
+    match = _in_scope if carry is not None else authority.owned_match
+    outside = [rel for rel in changed + removed if not match(rel, contract['scope']['owned'])]
     patch = []
     for rel in changed + removed:
         old = (Path(ledger.project) / rel).read_bytes().decode('utf-8', 'replace').splitlines(keepends=True) if rel in manifest and (Path(ledger.project) / rel).is_file() else []
         new = got[rel].read_bytes().decode('utf-8', 'replace').splitlines(keepends=True) if rel in got else []
         patch += difflib.unified_diff(old, new, 'a/' + rel, 'b/' + rel)
     (folder / 'changes.patch').write_bytes(''.join(patch).encode('utf-8'))
+    failed = _lead_failure(stream.last_result) if carry is not None else None      # only a round of `auto run` tells an error result from done
     applied, note = False, None
     if outside: note = 'outside_scope'
     elif changed or removed:
         moved = [rel for rel in changed + removed if rel in manifest and (not (Path(ledger.project) / rel).is_file() or _sha(Path(ledger.project) / rel) != manifest[rel])]
         moved += [rel for rel in added if (Path(ledger.project) / rel).exists()]
         if moved: note = 'project_changed: ' + ', '.join(moved[:5])
+        elif carry is not None:
+            if failed: note = 'lead_' + failed
+            else:
+                applied, note = carry({'contract': contract, 'got': got, 'changed': changed, 'removed': removed, 'manifest': manifest, 'patch': ''.join(patch),
+                                       'last_text': str((stream.last_result or {}).get('result') or '')})
         else:
             for rel in changed:
                 (Path(ledger.project) / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -633,6 +646,7 @@ def _finish(ledger, name, state, contract, block, run_id, folder, result, manife
     # calls (D12), rows left out (D13); the lead is never asked again
     finished_state = 'stopped' if stream.limit else 'done' if stream.ended else 'incomplete'
     if outside and finished_state == 'done': finished_state = 'outside_scope'
+    if failed and (carry is not None or not stream.limit): finished_state = failed
     record = {'plan': name, 'run': run_id, 'state': finished_state, 'turn_ended': stream.ended, 'limit': stream.limit,
               'last_text': str(last.get('result') or '')[:MAX_TEXT], 'cost_usd': last.get('total_cost_usd'), 'tokens': stream.tokens(),
               'resolved_models': {c: v['resolved'] for c, v in stream.calls.items() if v['resolved']},
@@ -657,6 +671,29 @@ def _ignored(project, paths):
     done = subprocess.run(['git', '-C', str(project), 'check-ignore', '--no-index', '--stdin', '-z'], input=b'\0'.join(p.encode('utf-8') for p in paths),
                           capture_output=True)
     return [p.decode('utf-8') for p in done.stdout.split(b'\0') if p]
+
+
+def _untracked(project):
+    return [p.decode('utf-8') for p in _git(project, 'ls-files', '-z', '--others', '--exclude-standard').split(b'\0') if p]
+
+
+def _lead_failure(last):
+    """'refused' or 'quota' when the lead's last result is an error (a refused key, a spent allowance): such a session is not done."""
+    if not isinstance(last, dict): return None
+    status = last.get('api_error_status')
+    http_error = type(status) in (int, float) and status >= 400
+    if not last.get('is_error') and not http_error: return None
+    quota = status == 429 or re.search(r'usage limit|rate limit|quota|credit', str(last.get('result') or ''), re.I)
+    return 'quota' if quota else 'refused'
+
+
+def _in_scope(rel, owned):
+    """authority.owned_match; for a name it refuses (a [ ] name such as [slug].tsx) the match of auto_carry."""
+    try:
+        return authority.owned_match(rel, owned)
+    except LedgerError:
+        from . import auto_carry
+        return auto_carry.in_scope(rel, owned)
 
 
 # ---- what the ledger holds about the runs -----------------------------------------------------------------------------------------------

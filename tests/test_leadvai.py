@@ -27,7 +27,7 @@ PATCH, PATCH2, PATCH3 = '1f' * 32, '2e' * 32, '3d' * 32
 NOT_OK = ('error', 'quota', 'timeout', 'bad_patch', 'out_of_scope')
 BASE_FIELDS = {'schema_version', 'title', 'size', 'understanding', 'options', 'preconditions', 'output', 'scope', 'non_goals', 'items',
                'milestones', 'budget', 'attention', 'stop', 'profile_version', 'origin', 'decisions', 'presentation', 'authority',
-               'review_policy', 'solution_ref', 'standing', 'owner_gate', 'advisor', 'models', 'execution', 'assignment', 'release'}
+               'review_policy', 'solution_ref', 'standing', 'owner_gate', 'advisor', 'models', 'execution', 'assignment', 'release', 'auto'}
 BASE_REQUIRED = {'schema_version', 'title', 'size', 'understanding', 'preconditions', 'output', 'scope', 'items', 'milestones', 'budget'}
 
 

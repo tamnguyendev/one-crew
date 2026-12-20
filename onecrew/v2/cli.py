@@ -7,7 +7,7 @@ import sys
 
 from .messages import t
 
-GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau', 'sandbox', 'engine-role', 'release', 'slack')
+GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau', 'sandbox', 'engine-role', 'release', 'slack', 'auto')
 # SQD: `decision` is a group of the installed command only. In a checkout the word is v1's JEV verb (`decision configure|doctor`, onecrew/cli.py),
 # which routes GROUPS before it, so it is not listed there; from a checkout: python -m onecrew.v2.cli decision ...
 INSTALLED_GROUPS = ('decision',)
@@ -138,6 +138,9 @@ def route(args, index):
     if args[index] in ('notifications', 'desktop'):
         from .notification_cli import main as notification_main
         return notification_main(args)
+    if args[index] == 'auto':                    # VONG1: one round of an owner-approved plan; refused in an AI session
+        from .auto_run import main as auto_main
+        return auto_main(args)
     if args[index] == 'release':                 # KHAIBAN: read-only
         from .release import main as release_main
         return release_main(args)

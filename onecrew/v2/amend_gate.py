@@ -10,7 +10,7 @@ KINDS = ('cau-soat', 'luot-soat', 'su-viec')
 MAX_EXTRA_REPAIRS = 2
 # top-level fields that are never a record
 FIELD_CATEGORY = {
-    'authority': 'quyen', 'owner_gate': 'quyen', 'review_policy': 'quyen', 'standing': 'quyen',
+    'authority': 'quyen', 'owner_gate': 'quyen', 'review_policy': 'quyen', 'standing': 'quyen', 'auto': 'quyen',
     'non_goals': 'pham-vi', 'items': 'pham-vi', 'output': 'pham-vi', 'understanding': 'pham-vi', 'preconditions': 'pham-vi', 'origin': 'pham-vi',
     'budget': 'chi-phi', 'attention': 'chi-phi',
     'options': 'phuong-an', 'title': 'phuong-an', 'size': 'phuong-an', 'decisions': 'phuong-an'}

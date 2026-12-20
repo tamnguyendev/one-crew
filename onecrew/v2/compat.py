@@ -34,7 +34,7 @@ CLASS_A = (
     'review.observed',
     'review.run_started', 'review.run_result', 'review.run_finished', 'review.run_held',  # optional observations, never milestone/node authority
     'review.advice_started', 'review.advice',         # RD-A2: stored advice and its lifecycle; a proposal only, never node/milestone authority
-    'evidence.reuse',
+    'evidence.reuse', 'auto.started', 'auto.intent', 'auto.closed', 'auto.reply_dropped',
     'plan.goal_pinned',
     'adapter.violation',
     'executor.observed',
