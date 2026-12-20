@@ -278,6 +278,9 @@ class Bell(unittest.TestCase):
         text = lambda *needs: [l['text'] for l in slack_thread.lines(copy.deepcopy(story), needs=list(needs))]
         self.assertEqual(text({'kind': 'approve', 'revision': 2, 'held': True}), [])
         self.assertEqual(text({'kind': 'approve', 'revision': 2, 'held': False}), ['Tới lượt bạn: duyệt bản 2.'])
+        other = text({'kind': 'accept'})                    # a need after a held approval keeps its own turn line
+        self.assertTrue(other)
+        self.assertEqual(text({'kind': 'approve', 'revision': 2, 'held': True}, {'kind': 'accept'}), other)
 
     def test_c_the_bell_key_does_not_change_when_it_is_let_go(self):
         def key(need):
