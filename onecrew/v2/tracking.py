@@ -889,10 +889,12 @@ def _needs_user(state, requests, views, level, engine_view, project=None, state_
         if advice_pending:
             template = None
             reason = (reason + '. ' if reason else '') + tracking_text.t('Chờ kết quả cố vấn. AI chạy onecrew plan advise {selector} trước khi chủ duyệt.').format(selector=selector)
+        from . import plan_rounds
+        held = bool(advice_pending) or plan_rounds.disagreement(state, revision, (state.get('advice') or {}).get(revision))['kind'] == 'pending'     # THONGNHAT: the bell waits
         needs.append({**({'owner_ask': tracking_text.t('Duyệt việc: ') + owner['request']} if owner['present'] else {}),
                       'source_kind': 'scope_change' if revision > 1 else 'plan_approval',
                       'source_label': (tracking_text.t('Đề xuất đổi phạm vi: bản {revision} chờ bạn duyệt').format(revision=revision) if revision > 1 else tracking_text.t('Kế hoạch chờ bạn duyệt')),
-                      'kind': 'approve','question': tracking_text.t('Duyệt bản {revision} của plan {name} (plan approve, lệnh của chủ sở hữu)').format(revision=state['latest'], name=state['name']),
+                      'kind': 'approve', 'held': held, 'question': tracking_text.t('Duyệt bản {revision} của plan {name} (plan approve, lệnh của chủ sở hữu)').format(revision=state['latest'], name=state['name']),
                       'id': state.get('task_id'), 'revision': revision, 'title': clean((contract or {}).get('title')),
                       'reason': reason, 'impact': clean((written.get('acceptance_diff') or {}).get('summary')),
                       'reply_command': template, 'human_command': template, 'reply_shell': REPLY_SHELL,

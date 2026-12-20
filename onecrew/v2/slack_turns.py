@@ -49,6 +49,7 @@ def needs(state_root, now=None):
             for need in task.get('needs_user') or []:
                 kind = need.get('kind') if isinstance(need, dict) else None
                 if not isinstance(kind, str) or kind not in KINDS: continue
+                if kind == 'approve' and need.get('held') is True: continue      # THONGNHAT: the last revision is not reviewed yet
                 revision, milestone = need.get('revision'), (need.get('milestone') if kind == 'owner_try' else None)
                 detail = need.get('source') if kind == 'stopped' else milestone or need.get('id') or need.get('request_id')
                 key = hashlib.sha256(json.dumps([root, task.get('id'), kind, revision, detail], ensure_ascii=False, default=str).encode('utf-8')).hexdigest()[:32]

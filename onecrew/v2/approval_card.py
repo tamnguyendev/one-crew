@@ -39,6 +39,24 @@ def listing(items, each, most, word, plan):
 
 
 def reviewer_text(advice):
+    """THONGNHAT: the reviewer's block by how the advisor and the lead stand (advice['disagreement'], from plan_rounds.view): agree is one line
+    that names the advisor and the round, no gap; over_rounds or reraised starts with BẤT ĐỒNG and then the whole old text, plus the number of
+    gaps the lead declined and the advisor raised again; any other kind, or no key, is the old text byte for byte."""
+    found = advice.get('disagreement') if isinstance(advice, dict) else None
+    kind = found.get('kind') if isinstance(found, dict) else None
+    if kind == 'agree':
+        who = ' '.join(w for w in (one_line(advice.get('provider') or '', 20), one_line(advice.get('model'), 60)) if w)
+        text = 'Cố vấn đồng ý' + (': ' + who if who else '')
+        if advice.get('round'): text += ' · lượt soát ' + str(int(advice['round'])) + '/3'
+        return text
+    old = _reviewer_text_old(advice)
+    if kind in ('over_rounds', 'reraised'):
+        again = len(found.get('reraised') or [])
+        return 'BẤT ĐỒNG: ' + old + (f' · cố vấn nêu lại {again} chỗ lead đã bác' if again else '')
+    return old
+
+
+def _reviewer_text_old(advice):
     """The plan reviewer's block (SOATKH): who, whether cross-vendor, at most 3 gaps and the count of the rest. One line. With LAPKH (advice
     carries round/over_rounds/responses from plan_rounds.view) the head also names the review round k/3 and, past the two repair rounds,
     'quá 2 vòng sửa'; the gaps the lead declined come first and each shown gap carries the lead's answer right after it (no separator between)."""

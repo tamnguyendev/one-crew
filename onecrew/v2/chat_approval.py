@@ -372,7 +372,8 @@ def box_card(project, state_root, name, revision, choose):
         from onecrew.v2 import plan_rounds
         rounds = plan_rounds.view(state, revision, event)
         advice.update(independence=event.get('independence'), provider=event.get('provider'), gaps=event.get('gaps'),
-                      round=rounds.get('round'), over_rounds=rounds.get('over_rounds'), responses=rounds.get('responses'))
+                      round=rounds.get('round'), over_rounds=rounds.get('over_rounds'), responses=rounds.get('responses'),
+                      disagreement=rounds.get('disagreement'))
     presentation = contract.get('presentation') or {}
     view = dict(plan=name, revision=revision, sha=sha, project=str(project), state_root=str(state_root), output=contract.get('output') or [],
                 owned=(contract.get('scope') or {}).get('owned') or [], non_goals=contract.get('non_goals') or [], risk=presentation.get('risk'),

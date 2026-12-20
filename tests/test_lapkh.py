@@ -249,14 +249,17 @@ class RoundTests(Lapkh):
         self.assertIn('lead chưa trả lời', seg.split('THIEU-2')[0].split('·')[0], card)
         full = [r for r in (self.view().get('responses') or []) if r.get('gap') == 5]
         self.assertTrue(full and len(full[0].get('reason') or '') >= 290, 'plan show keeps the whole reason')
-        # answering the same review again keeps the earlier answers; per gap the newest wins
+        # answering the same review again keeps the earlier answers; per gap the first answer is kept (THONGNHAT)
         plan_rounds.respond(self.ledger, 'P1', [{'gap': 1, 'action': 'fixed', 'reason': 'thêm bước thử chung'}], AUTHOR)
-        plan_rounds.respond(self.ledger, 'P1', [{'gap': 5, 'action': 'fixed', 'reason': 'LYDO-Y sửa luôn'}], AUTHOR)
+        with self.assertRaises(LedgerError) as caught:                 # THONGNHAT: the first answer to a gap is kept
+            plan_rounds.respond(self.ledger, 'P1', [{'gap': 5, 'action': 'fixed', 'reason': 'LYDO-Y sửa luôn'}], AUTHOR)
+        self.assertTrue(str(caught.exception).startswith('answer_conflict:'))
+        plan_rounds.respond(self.ledger, 'P1', [{'gap': 4, 'action': 'fixed', 'reason': 'LYDO-Y sửa luôn'}], AUTHOR)
         resp = self.view().get('responses') or []
         got = {r.get('gap'): r for r in resp}
-        self.assertEqual((set(got), len(resp)), ({1, 5}, 2), resp)
-        self.assertEqual((got[1].get('action'), got[5].get('action')), ('fixed', 'fixed'))
-        self.assertIn('LYDO-Y', got[5].get('reason') or '')
+        self.assertEqual((set(got), len(resp)), ({1, 4, 5}, 3), resp)
+        self.assertEqual((got[1].get('action'), got[4].get('action'), got[5].get('action')), ('fixed', 'fixed', 'declined'))
+        self.assertIn('LYDO-Y', got[4].get('reason') or '')
 
     def test_a_plan_respond_through_the_cli(self):
         self.assertIsNotNone(plan_rounds, 'onecrew.v2.plan_rounds is missing')

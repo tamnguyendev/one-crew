@@ -244,7 +244,8 @@ def lines(story, contract=None, root_status=None, milestones=None, checks=None, 
     elif turn.get('who') == 'owner':
         found = next((n for n in needs or [] if isinstance(n, dict)), None)
         need = dict(found, _real=True) if found else {'kind': story.get('sub')}     # the kind of the turn: the ledger's need, else the story's own sub
-        out.append(_line(story, coordinator, 'Coordinator', _turn_text(need), 'turn', *_turn_key(need, turn.get('since'))))     # one per turn; no mention in a thread
+        if not (found and found.get('kind') == 'approve' and found.get('held') is True):       # THONGNHAT: no turn while the review is open
+            out.append(_line(story, coordinator, 'Coordinator', _turn_text(need), 'turn', *_turn_key(need, turn.get('since'))))     # one per turn; no mention in a thread
     return out
 
 
