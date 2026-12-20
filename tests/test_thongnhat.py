@@ -91,6 +91,13 @@ class Disagreement(unittest.TestCase):
         got = plan_rounds.view(state, 1, state['advice'][1])
         self.assertEqual(got.get('disagreement'), {'kind': 'pending', 'open_gaps': [2], 'reraised': []})
 
+    def test_a_an_old_ledger_keeps_the_first_answer_for_respond(self):
+        import inspect
+        self.assertIn('first', inspect.signature(plan_rounds._responses).parameters, 'respond must read the first answer of a gap')
+        state = make_state({1: ['a']}, [(1, [fixed(1)]), (1, [declined(1, 'later')])])     # written before THONGNHAT: two answers to gap 1
+        self.assertEqual(plan_rounds._responses(state, state['advice'][1], first=True)[0]['action'], 'fixed')
+        self.assertEqual(plan_rounds._responses(state, state['advice'][1])[0]['action'], 'declined', 'the shown answers are as before')
+
     def test_c_view_without_event_is_empty(self):
         self.assertEqual(plan_rounds.view({}, 1, None), {})
 

@@ -39,8 +39,9 @@ def view(state, revision, event):
             'disagreement': {'kind': found['kind'], 'open_gaps': found['open_gaps'], 'reraised': found['reraised']}}
 
 
-def _responses(state, event):
-    """Answers for this review's receipt only: event order, one per gap, the newest kept, then by gap number."""
+def _responses(state, event, first=False):
+    """Answers for this review's receipt only: event order, one per gap, the newest kept (the first with `first`, as respond keeps
+    it: a ledger written before THONGNHAT may hold several answers to one gap), then by gap number."""
     receipt = event.get('receipt') if isinstance(event, dict) else None
     merged = {}
     for payload in state.get('gap_answers') or ():
@@ -48,6 +49,7 @@ def _responses(state, event):
         for item in payload.get('responses') or ():
             if isinstance(item, dict) and 'gap' in item:
                 gap = item['gap']
+                if first and gap in merged: continue
                 merged[gap] = {'gap': gap, 'action': item.get('action'), 'reason': item.get('reason')}
     return [merged[gap] for gap in sorted(merged)]
 
@@ -114,7 +116,7 @@ def respond(ledger, name, responses, author):
         now = (current.get('advice') or {}).get(current.get('latest'))
         if current.get('latest') != revision or not isinstance(now, dict) or now.get('receipt') != receipt:
             raise LedgerError(f'Plan {name} changed while the gaps were being answered; read the review and answer it again.')
-        kept = {item['gap']: item for item in _responses(current, now)}
+        kept = {item['gap']: item for item in _responses(current, now, first=True)}
         for item in out:                    # `out` names each gap once: _checked refuses a gap answered twice in one command
             old = kept.get(item['gap'])
             if old and (old['action'], old['reason']) != (item['action'], item['reason']):
