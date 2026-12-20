@@ -161,7 +161,59 @@ class Rounds(Lapkh):
             plan_rounds.respond(self.ledger, 'P1', [{'gap': 1, 'action': 'fixed', 'reason': 'a'}], AUTHOR)
             self.assertIs(need().get('held'), True)
             plan_rounds.respond(self.ledger, 'P1', [{'gap': 2, 'action': 'fixed', 'reason': 'b'}], AUTHOR)
-            self.assertIs(need().get('held'), False)
+            self.assertIs(need().get('held'), True, 'both fixed: the lead promised a new revision, the bell still waits')
+
+    def bells(self):
+        """How many approve bells are new since the last call (the Slack key of a bell never rings twice)."""
+        with patch('onecrew.v2.tracking._runtime_binding', return_value={'verified': True, 'runtime': 'fixture', 'reason': None}):
+            keys = [n['key'] for n in slack_turns.needs(self.ledger.state_root) if n['kind'] == 'approve']
+        fresh = [k for k in keys if k not in self.seen]
+        self.seen.extend(fresh)
+        return len(fresh)
+
+    def test_a_fixed_then_amend_rings_once_at_the_last_revision(self):
+        self.seen = []
+        self.reply = reply([gap(1), gap(2)])
+        counts = [self.bells()]
+        self.advise()
+        counts.append(self.bells())
+        plan_rounds.respond(self.ledger, 'P1', [{'gap': 1, 'action': 'fixed', 'reason': 'a'}, {'gap': 2, 'action': 'fixed', 'reason': 'b'}], AUTHOR)
+        counts.append(self.bells())
+        self.amend(2)
+        counts.append(self.bells())
+        self.reply = reply([gap(3)])
+        self.advise()
+        counts.append(self.bells())
+        plan_rounds.respond(self.ledger, 'P1', [{'gap': 1, 'action': 'fixed', 'reason': 'c'}], AUTHOR)
+        counts.append(self.bells())
+        self.amend(3)
+        counts.append(self.bells())
+        self.reply = reply([])
+        self.advise()
+        self.assertEqual(counts, [0] * 7, 'no bell while the lead repairs')
+        self.assertEqual(self.bells(), 1, 'one bell for the last revision, which the advisor agrees with')
+        self.assertEqual(self.bells(), 0)
+
+    def test_a_every_gap_declined_rings_at_once(self):
+        self.seen = []
+        self.reply = reply([gap(1), gap(2)])
+        self.advise()
+        plan_rounds.respond(self.ledger, 'P1', [{'gap': 1, 'action': 'declined', 'reason': 'a'}], AUTHOR)
+        self.assertEqual(self.bells(), 0, 'one gap is still unanswered')
+        plan_rounds.respond(self.ledger, 'P1', [{'gap': 2, 'action': 'declined', 'reason': 'b'}], AUTHOR)
+        self.assertEqual(self.bells(), 1)
+
+    def test_a_raised_again_with_a_fixed_answer_rings(self):
+        self.seen = []
+        self.reply = reply([gap(1), gap(2)])
+        self.advise()
+        plan_rounds.respond(self.ledger, 'P1', [{'gap': 1, 'action': 'declined', 'reason': 'a'}, {'gap': 2, 'action': 'fixed', 'reason': 'b'}], AUTHOR)
+        self.assertEqual(self.bells(), 0, 'one fixed answer: a new revision is coming')
+        self.amend(2)
+        self.reply = reply([gap(1)])
+        self.advise()
+        plan_rounds.respond(self.ledger, 'P1', [{'gap': 1, 'action': 'fixed', 'reason': 'doi y'}], AUTHOR)
+        self.assertEqual(self.bells(), 1, 'the advisor raised a declined gap again: disagreement rings')
 
 
 class Cards(unittest.TestCase):
@@ -262,8 +314,16 @@ class Bell(unittest.TestCase):
         pending = make_state({2: ['a', 'b']}, [(2, [fixed(1)])])
         self.assertIs(self.need(pending).get('held'), True)
         answered = make_state({2: ['a', 'b']}, [(2, [fixed(1), fixed(2)])])
-        self.assertIs(self.need(answered).get('held'), False)
+        self.assertIs(self.need(answered).get('held'), True, 'every gap answered, one fixed: a new revision is promised')
+        mixed = make_state({2: ['a', 'b']}, [(2, [declined(1), fixed(2)])])
+        self.assertIs(self.need(mixed).get('held'), True)
+        all_declined = make_state({2: ['a', 'b']}, [(2, [declined(1), declined(2)])])
+        self.assertIs(self.need(all_declined).get('held'), False, 'every gap declined: no new revision is coming')
         self.assertIs(self.need(make_state({2: []})).get('held'), False)
+        raised = make_state({1: ['Missing the shared test step'], 2: ['Missing the shared test step', 'other']}, [(1, [declined(1)]), (2, [fixed(1), fixed(2)])])
+        self.assertIs(self.need(raised).get('held'), False, 'raised again rings even with a fixed answer')
+        over = make_state({1: ['a'], 2: ['b'], 3: ['c'], 4: ['d']}, [(4, [fixed(1)])])
+        self.assertIs(self.need(dict(over, latest=4, revisions={4: {}})).get('held'), False, 'over the rounds rings even with a fixed answer')
 
     def test_a_the_bell_skips_a_held_approval(self):
         def found(*needs):
