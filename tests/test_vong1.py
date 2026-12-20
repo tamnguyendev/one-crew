@@ -412,13 +412,13 @@ class TestVong1(unittest.TestCase):
         self.assertEqual(code, 2, 'the plan is only proposed')
         self.approve(self.raw(), 'P2')
         buffer = io.StringIO()
-        with patch.dict(os.environ, {AI_MARKERS[0]: '1'}), contextlib.redirect_stdout(buffer):
+        with human(), patch.dict(os.environ, {'CLAUDE_CODE_CHILD_SESSION': '1'}), contextlib.redirect_stdout(buffer):
             code = cli.main(['--project', str(self.root), '--state-root', str(self.ledger.state_root), 'auto', 'run', 'P2', '--backend', 'fake'])
         self.assertEqual(code, 2)
         self.assertEqual((backend.opened, self.stamp()), ([], False))
         run, *_ = self.modules()
-        for marker in AI_MARKERS:
-            with self.subTest(marker=marker), patch.dict(os.environ, {marker: '1'}), self.assertRaises(LedgerError):
+        for marker, value in (('CLAUDE_CODE_CHILD_SESSION', '1'), ('ONECREW_ACTOR', 'onecrew')):    # the two real marks, from a clean environment
+            with self.subTest(marker=marker), human(), patch.dict(os.environ, {marker: value}), self.assertRaises(LedgerError):
                 run.run(self.ledger, 'P2', backend)
         self.assertEqual((backend.opened, self.stamp()), ([], False))
 
