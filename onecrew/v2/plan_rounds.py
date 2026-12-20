@@ -115,7 +115,7 @@ def respond(ledger, name, responses, author):
         if current.get('latest') != revision or not isinstance(now, dict) or now.get('receipt') != receipt:
             raise LedgerError(f'Plan {name} changed while the gaps were being answered; read the review and answer it again.')
         kept = {item['gap']: item for item in _responses(current, now)}
-        for item in out:
+        for item in out:                    # `out` names each gap once: _checked refuses a gap answered twice in one command
             old = kept.get(item['gap'])
             if old and (old['action'], old['reason']) != (item['action'], item['reason']):
                 raise LedgerError(f'answer_conflict: gap {item["gap"]} already has the answer {old["action"]} ("{old["reason"]}") for this review; '
