@@ -2586,6 +2586,8 @@ def check(args):
         if plan is not None and judge_call(plan, root, bad_plan, source, event, bad_input, limited=role != SESSION, refuse_unresolvable=role == CWD and not watched,
                                            ledger_over=done) == 2: code = 2
     if code == 0 and not bad_input:
+        code = lead_watch_call(args, event)
+    if code == 0 and not bad_input:
         written = transcript_written(event)             # BANDUYET: a plan in enforce mode has said so above; no plan, a proposed one or log mode say it here
         if written is not None:
             print(f'Blocked by OneCrew (protected): {written} is a Claude session transcript: only Claude Code writes it.', file=sys.stderr)
@@ -2603,6 +2605,33 @@ def check(args):
             print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': ENGINE_NOTICE}}, ensure_ascii=False), flush=True)
     return code
 
+
+
+def lead_watch_call(args, event):
+    try:
+        from . import lead_watch
+        plan, root, bad, _ = governing(args, event)
+        if plan is None or bad or plan.get('status') not in ('approved', 'stopped_with_report') or not lead_watch.applies(plan): return 0
+        kind = lead_watch.classify(event, root) or ('contract' if lead_watch.helper_violation(event) else None)
+        if kind is None: return 0
+        note_call(event)
+        session = event.get('session_id'); tid = event.get('tool_use_id')
+        state = session_state(root, session).get('lead_watch') or {'seen': [], 'n': {}}
+        if tid and tid in state['seen']: return 0
+        n = dict(state['n']); n[kind] = n.get(kind, 0) + 1
+        session_state(root, session, {'lead_watch': {'seen': (state['seen'] + [tid] if tid else state['seen'])[-50:], 'n': n}})
+        state_root = plan.get('state_root')
+        limit = 0 if kind == 'contract' else lead_watch.limit(state_root)
+        if not lead_watch.due(n[kind], limit): return 0
+        how = ' Giao bang Agent cho vai trong assignment.roles (viet/soat/chay test); lead chi dieu phoi va doc dong Ket qua.'
+        text = f"{lead_watch.MARK} " + ('plan propose/amend/respond la viec cua lead; vai phu bao lead.' if kind == 'contract' else f'lead tu lam viec {kind} lan {n[kind]}.' + how)
+        record(root, plan, 'reminded', str(event.get('tool_name')), text, 'lead_watch:' + kind, session=session)
+        if lead_watch.blocking(state_root) and plan.get('mode') == 'enforce':
+            print('Blocked by OneCrew: ' + text, file=sys.stderr); return 2
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': text}}, ensure_ascii=False), flush=True)
+    except Exception:
+        pass
+    return 0
 
 ENGINE_NOTICE = 'OneCrew: this shell call runs an engine (kiro-cli/codex) directly: use `onecrew engine-role run <plan> --role <role> --ask "..."` so the question and answer land in the ledger, or `onecrew plan advise <plan>` for advice.'
 
@@ -2885,6 +2914,10 @@ def prompt(args):
     split = None if bad or bad_input else tach_phien.note(event, root, plan, record, session_state)
     typed = '\n'.join(p for p in (typed, split) if p) or None
     rule = None if bad or bad_input else result_rule(plan)         # TRANGE3: a plan that edits tells its helper roles how to open a reply
+    try:
+        from . import lead_watch as _lw
+        if not bad and not bad_input and _lw.applies(plan): rule = ((rule + '\n') if rule else '') + _lw.MARK + ' lead chi dieu phoi: giao sua, soat, test cho vai phu.'
+    except Exception: pass
     if hit is None:
         owner_context(None if bad else plan, root, event, 'UserPromptSubmit', '\n'.join(p for p in (typed, line, rule) if p) or None)
         return 0

@@ -554,6 +554,9 @@ def main(argv=None, *, opener=None, key=None):
     import argparse
     from pathlib import Path
     from .evidence_cli import _ledger
+    if argv and any(w in ('template', 'check') for w in argv[:8]) and 'advise' not in argv:
+        from . import review_frame
+        return review_frame.main(argv)
     parser = argparse.ArgumentParser(prog='onecrew review', allow_abbrev=False)
     parser.add_argument('--project', type=Path, default=Path.cwd()); parser.add_argument('--state-root', type=Path)
     groups = parser.add_subparsers(dest='group', required=True)

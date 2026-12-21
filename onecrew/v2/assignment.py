@@ -202,6 +202,17 @@ def name_looks_like_role(name):
     return isinstance(name, str) and not NOT_A_ROLE.fullmatch(name.lower())
 
 
+DELEGATING = {'Agent', 'Task', 'SendMessage', 'mcp__ccd_session__start_session', 'mcp__ccd_session_mgmt__send_message'}
+
+
+def delegating_roles(block):
+    out = []
+    for r in (block or {}).get('roles') or []:
+        t = r.get('tools') if isinstance(r, dict) else None
+        if t and DELEGATING & set(t): out.append(r['name'])
+    return sorted(out)
+
+
 def lint_warnings(raw):
     """[(code, text)] warnings, never refusals: a guide over GUIDE_WARN characters (it costs context in every session) and a role name that is
     not the name of a role. Read from the raw block (lint only reaches it when the block passed the form check)."""
@@ -216,6 +227,7 @@ def lint_warnings(raw):
         if isinstance(name, str) and not name_looks_like_role(name):
             out.append(('assignment_role_name', f'assignment.roles[{name}]: «{name}» không phải tên vai; đặt tên theo người phụ trách '
                                                 'như front-end, back-end, researcher, tester.'))
+    for name in delegating_roles(block): out.append(('role_delegates', f'assignment.roles[{name}]: vai khai cong cu giao viec tiep hay nhan tin.'))
     roles = block.get('roles')
     if isinstance(roles, list) and len(roles) >= 2 and 'tiers' not in block:
         out.append(('tiers_missing', 'assignment.tiers: khối có từ 2 vai trở lên mà chưa có bảng bậc (dễ, vừa, khó); chủ cần biết việc nào dùng vai nào và model nào.'))
