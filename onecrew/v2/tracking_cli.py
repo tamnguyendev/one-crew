@@ -16,6 +16,7 @@ arguments `stop` is unchanged (the marker's server). See tracking_web.stop_targe
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -120,7 +121,7 @@ def _handoff(opts, state_root):
     project = opts.project.resolve()
     ledger = _ledger(opts, state_root)
     if opts.hcommand == 'make':
-        if any(c in opts.plan for c in '/\\') or opts.plan in ('', '.', '..'): raise LedgerError('plan: a name, not a path.')
+        if re.search(r'[<>:"/\\|?*\x00-\x1f]|[. ]$', opts.plan) or opts.plan in ('', '.', '..'): raise LedgerError('plan: a name that is a valid file name, not a path.')
         rec = lh.build(ledger, project, opts.plan, opts.next_step)
         dirty = lh.dirty_of(project)
         if dirty:
@@ -137,6 +138,7 @@ def _handoff(opts, state_root):
     except (OSError, ValueError, RecursionError):
         rec = None
     code = lh.judge(rec, lh.head_of(project), lh.dirty_of(project), lh.ledger_rev(ledger, opts.plan))
+    if code == 'ok' and rec['plan'] != opts.plan: code = 'plan'            # a handoff of another plan is not this plan's
     if code != 'ok':
         print('KHONG ' + code); return 1
     print(f'DAT {rec["plan"]} {rec["commit"][:12]}')

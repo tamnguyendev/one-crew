@@ -120,7 +120,7 @@ def already_recorded(project, plan, tool_use_id):
             item = json.loads(line)
         except ValueError:
             continue
-        if isinstance(item, dict) and item.get('tool_use_id') == tool_use_id and item.get('plan') == name and item.get('rule') != 'plan_restored': return True
+        if isinstance(item, dict) and item.get('tool_use_id') == tool_use_id and item.get('plan') == name and item.get('rule') != 'plan_restored' and not str(item.get('rule')).startswith('context_watch:'): return True
     return False
 
 
@@ -196,14 +196,15 @@ def record(project, plan, event, tool, reason, rule, subject='', session=None, m
     """Append to <project>/.onecrew/violations.jsonl (no ledger lock). Only when .onecrew/ exists: a repo without a plan stays untouched.
     BONHO: `targets`, the resolved memory files a memory_shell command writes, kept as `targets`; `written`, the digests of what a memory Write puts
     in its file (memory_digests); a memory record also carries `at_exact`, its time to the microsecond (memory_now)."""
-    if CALL['quiet']: return
-    if rule != 'plan_restored' and already_recorded(project, plan, CALL['tool_use_id']): return        # #25 (review P2-4): one call, one record
+    if CALL['quiet']: return False
+    free = rule == 'plan_restored' or rule.startswith('context_watch:')       # CHIPHI45: the context line sits beside the call's own line, never instead of it
+    if not free and already_recorded(project, plan, CALL['tool_use_id']): return False        # #25 (review P2-4): one call, one record
     folder = Path(project) / '.onecrew'
     try:
         folder.mkdir(exist_ok=True)                      # a plan governs this project, so the record goes in even if .onecrew/ was deleted
     except OSError:
-        return
-    if rule != 'plan_restored' and not claim_call(folder, plan, CALL['tool_use_id']): return        # #25 (review 2, P2-A): the other hook of this call got there first
+        return False
+    if not free and not claim_call(folder, plan, CALL['tool_use_id']): return False        # #25 (review 2, P2-A): the other hook of this call got there first
     line = {'id': uuid.uuid4().hex, 'at': now(), 'event': event, 'tool': tool, 'rule': rule, 'reason': reason[:400], 'subject': subject[:4000 if rule in MEMORY_RULES else 300],
             'plan': (plan or {}).get('plan'), 'revision': (plan or {}).get('revision'), 'mode': mode or (plan or {}).get('mode'), 'session': session,
             'agent_id': CALL['agent_id'], 'agent_type': CALL['agent_type'], 'tool_use_id': CALL['tool_use_id'], 'scope': CALL['scope']}
@@ -214,8 +215,9 @@ def record(project, plan, event, tool, reason, rule, subject='', session=None, m
     try:
         with appending(folder / 'violations.lock'):       # FIX25B (Codex F5): one writer at a time; without it concurrent appends overwrote each other (344 of 360 lines)
             with (folder / 'violations.jsonl').open('ab') as stream: stream.write(data)
+        return True
     except OSError:
-        pass
+        return False
 
 
 def session_state(project, session, update=None):
@@ -2592,12 +2594,16 @@ def check(args):
             return 2
         # a direct engine call (kiro-cli/codex) earns one notice: the project hook says it; the user hook says it only when the project is attached
         # to OneCrew and has no hook of its own running this call (the same guess note_call uses for quiet)
-        alone = not user or ((session_project / '.onecrew').is_dir() and not (has_project_hook(session_project, same) if not no_id else has_project_hook(session_project)))
-        engine = engine_call(event) and alone
+        def alone():
+            return not user or ((session_project / '.onecrew').is_dir() and not (has_project_hook(session_project, same) if not no_id else has_project_hook(session_project)))
+        engine = engine_call(event) and alone()
         said = False
         for (plan, root, bad_plan, _), role in governed:
             if role == SESSION and plan and not bad_plan:
-                watch = context_note(event, root, plan) if alone else None          # CHIPHI45: a reminder about the lead's context, never a gate
+                try:
+                    watch = context_note(event, root, plan) if alone() else None          # CHIPHI45: a reminder about the lead's context, never a gate
+                except Exception:                                    # noqa: BLE001 - a reminder never locks the session
+                    watch = None
                 owner_context(plan, root, event, 'PreToolUse', context='\n'.join(p for p in (ENGINE_NOTICE if engine else '', watch) if p))
                 said = True
                 break
@@ -2904,8 +2910,9 @@ def context_note(event, root, plan):
         if not watch.due(marks, kind, tokens) or not watch_applies(plan): return None
         tally = watch.tally(path, mine.get('cw_tally') if isinstance(mine.get('cw_tally'), dict) else None)
         times = (marks.get(kind) or [0, 0])[0]
+        if not record(root, plan, 'reminded', str(event.get('tool_name') or 'PreToolUse'), f'reminded about the lead context ({kind}): last turn {tokens} tokens',
+                      'context_watch:' + kind, session=session): return None          # the counter moves only when the line is in the ledger
         session_state(root, session, {'cw': dict(marks, **{kind: [times + 1, tokens]}), 'cw_tally': watch.trimmed(tally)})
-        record(root, plan, 'reminded', str(event.get('tool_name') or 'PreToolUse'), f'reminded about the lead context ({kind}): last turn {tokens} tokens', 'context_watch:' + kind, session=session)
         return watch.note(kind, tokens, tally)
     except Exception:                                    # noqa: BLE001 - a reminder never locks the session
         return None

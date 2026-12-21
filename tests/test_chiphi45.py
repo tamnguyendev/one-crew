@@ -904,5 +904,56 @@ class TestThuan(Base):
         self.assertIn('2026-12-01', str(checked2))
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------------
+# review round: the context line beside another line, plan names, the handoff of another plan, tracked files under .onecrew/
+# ---------------------------------------------------------------------------------------------------------------------------------------
+class TestReview(Base):
+    def test_context_line_is_written_beside_a_logged_line_of_the_same_call(self):
+        lab = self.lab(mode='log')
+        p = lab.transcript('t.jsonl', [160000])
+        event = {'session_id': 's1', 'cwd': str(lab.root), 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'tool_name': 'Edit',
+                 'tool_input': {'file_path': str(lab.root / 'outside.txt'), 'old_string': 'a', 'new_string': 'b'}, 'tool_use_id': 'toolu_cp45_log1', 'transcript_path': str(p)}
+        rc, out, err = lab.run('hook', 'check', stdin=json.dumps(event).encode('utf-8'))
+        self.assertEqual(rc, 0, (out, err))
+        mine = [v for v in lab.violations() if v.get('tool_use_id') == 'toolu_cp45_log1']
+        self.assertTrue(any(v.get('event') == 'logged' for v in mine), mine)
+        self.assertEqual([v.get('rule') for v in mine if str(v.get('rule')).startswith('context_watch:')], ['context_watch:low'], mine)
+        self.assertTrue(MARK in out + err, out)
+        event['tool_use_id'] = 'toolu_cp45_log2'
+        rc, out, err = lab.run('hook', 'check', stdin=json.dumps(event).encode('utf-8'))
+        self.assertFalse(MARK in out + err, 'the counter moved once: the same size does not remind again')
+
+    def test_make_refuses_a_plan_name_that_is_not_a_file_name(self):
+        lab = self.lab()
+        for name in ('a:b', 'a?b', 'a|b', 'x.', 'a/b'):
+            rc, out, err = lab.run('track', 'handoff', 'make', name, '--next', 'x')
+            self.assertEqual(rc, 2, (name, out, err))
+        self.assertFalse((lab.root / '.onecrew' / 'handoff').exists() and any((lab.root / '.onecrew' / 'handoff').iterdir()))
+
+    def test_show_refuses_a_handoff_of_another_plan(self):
+        lab = self.lab()
+        lh = self.mod('lead_handoff')
+        self.assertEqual(lab.run('track', 'handoff', 'make', 'P1', '--next', 'Giao tester.')[0], 0)
+        path = lab.root / '.onecrew' / 'handoff' / 'P1.json'
+        rec = json.loads(path.read_text(encoding='utf-8'))
+        rec['plan'] = 'Q9'
+        rec['digest'] = lh.digest_of(rec)
+        other = lab.base / 'q9.json'
+        other.write_text(json.dumps(rec), encoding='utf-8')
+        rc, out, err = lab.run('track', 'handoff', 'show', 'P1', '--file', str(other))
+        self.assertEqual((rc, lines_of(out)), (1, ['KHONG plan']), (out, err))
+
+    def test_a_tracked_file_under_onecrew_that_changes_is_dirty(self):
+        lab = self.lab()
+        keep = lab.root / '.onecrew' / 'keep.txt'
+        keep.write_text('one\n', encoding='utf-8')
+        lab.git('add', '-f', '.onecrew/keep.txt')
+        lab.git('commit', '-q', '-m', 'track keep')
+        self.assertEqual(lab.run('track', 'handoff', 'make', 'P1', '--next', 'Giao tester.')[0], 0, 'untracked files under .onecrew/ do not make the tree dirty')
+        keep.write_text('two\n', encoding='utf-8')
+        rc, out, err = lab.run('track', 'handoff', 'show', 'P1')
+        self.assertEqual((rc, lines_of(out)), (1, ['KHONG dirty']), (out, err))
+
+
 if __name__ == '__main__':
     unittest.main()

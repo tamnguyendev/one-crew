@@ -72,7 +72,7 @@ def dirty_of(project):
         if len(entry) < 4: continue
         if entry[0] in 'RC' or entry[1] in 'RC': i += 1          # a rename or copy is followed by its old path
         path = entry[3:]
-        if path.replace('\\', '/').startswith('.onecrew/'): continue
+        if entry[:2] == '??' and path.replace('\\', '/').startswith('.onecrew/'): continue        # only what git does not track (an ignored file is not listed at all)
         paths.append(path)
     return paths
 
