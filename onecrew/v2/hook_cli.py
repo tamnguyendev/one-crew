@@ -3084,7 +3084,45 @@ def background_hook(args):
     if event.get('hook_event_name') == 'PostToolUse':
         from . import owner_results
         owner_results.hook(plan, root, event)
+    if event.get('hook_event_name') == 'SubagentStop': return lead_subagent_stop(event, root, plan)
     return 0
+
+
+def lead_subagent_stop(event, root, plan):
+    """MOHINH45A: a role call (agent_id) of a plan whose assignment has a `lead` key must open its answer with one line `Kết quả: ...`. Without it the
+    call is stopped (exit 2, the reason on stderr) at most lead_role.MAX_BLOCKS times per agent_id, counted in the hook state of the session, then let go;
+    every sighting writes one `subagent_stop:no_result` line. stop_hook_active is no reason to let go. A plan in log mode is only written down.
+    Whatever is missing or wrong (no plan, no lead, a role outside the block, no agent_id, a payload that cannot be judged, any error): exit 0, no line."""
+    try:
+        from . import engine_role, lead_role
+        agent_id, kind, text = event.get('agent_id'), event.get('agent_type'), event.get('last_assistant_message')
+        if plan is None or plan.get('status') != 'approved' or not (isinstance(agent_id, str) and agent_id and isinstance(kind, str) and isinstance(text, str)): return 0
+        block = engine_role.plan_block(plan)
+        if not block or not isinstance(block.get('lead'), dict) or kind not in lead_role.covered(block) or lead_role.has_result_line(text): return 0
+        session = event.get('session_id')
+        # The count is one file per block, created with O_EXCL (like claim_call): no read-then-write of a shared file, so two hooks cannot lose a count.
+        folder = Path(root) / '.onecrew' / 'subagent-stop'
+        key = hashlib.sha1(f'{session}\0{agent_id}'.encode('utf-8', 'replace')).hexdigest()[:24]
+        slots = [folder / f'{key}.{n}' for n in range(1, lead_role.MAX_BLOCKS + 1)]
+        blocked = sum(1 for slot in slots if slot.exists())
+        again = lead_role.stop_decision(text, blocked) == 'block' and plan.get('mode') == 'enforce'
+        record(root, plan, 'reminded', 'SubagentStop', f'{kind} {agent_id}: thiếu dòng Kết quả (lần {blocked + 1}).', 'subagent_stop:no_result', session=session)
+        if not again: return 0
+        message = ('[vai-ket-qua] OneCrew: lời trả của vai phải mở bằng đúng một dòng `Kết quả: <một câu tiếng Việt ≤140 ký tự>`; '
+                   f'viết lại lời trả với dòng đó ở đầu (lần chặn {blocked + 1}/{lead_role.MAX_BLOCKS}).\n')
+        sys.stderr.flush()
+        sys.stderr.buffer.write(message.encode('utf-8'))
+        sys.stderr.buffer.flush()
+        folder.mkdir(exist_ok=True)
+        for slot in slots:                               # the block counts only once its count is saved: an unsaved count lets the role go
+            try:
+                os.close(os.open(str(slot), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return 2
+            except FileExistsError:
+                continue
+        return 0
+    except Exception:
+        return 0
 
 
 def template_note(plan, tool, event):
@@ -3598,6 +3636,8 @@ BACKGROUND_EVENTS = (('PostToolUse', 'background', 10, 'Agent|Task|Bash|PowerShe
                      ('SubagentStart', 'background', 10, None, 'continue'),
                      ('SubagentStop', 'background', 10, None, 'continue'),
                      ('SessionEnd', 'background', 5, None, 'continue'))
+# MOHINH45A (opt-in: `onecrew init --lead-agent`): the one background event that may now answer, SubagentStop (lead_subagent_stop); never fails a call.
+LEAD_EVENTS = (('SubagentStop', 'background', 10, None, 'continue'),)
 # GSDP-A (D11, opt-in: `onecrew init --remind on`): the delegation reminder, a PreToolUse entry of its OWN next to the check entry (never merged into its
 # matcher: the check gate fails closed and judges expiry first, so an expired plan would then block the delegation). It never blocks: onFailure continue.
 REMIND_MATCHER = 'Agent|Task|SendMessage|mcp__ccd_session__start_session|mcp__ccd_session_mgmt__send_message'      # = giao_viec.MATCHER
@@ -3637,6 +3677,12 @@ def portable_settings(exe, state_root, remind=False, box=False):
     root from <project>/.onecrew/config.json, so no handler names a repo, an interpreter or a state root. `remind`: `init --remind on` (GSDP-A)."""
     return build_settings(lambda verb, timeout, fail: {'type': 'command', 'command': str(exe), 'args': ['hook', verb], 'timeout': timeout, 'onFailure': fail},
                           state_root, remind=remind, box=box)
+
+
+def lead_settings(exe):
+    """MOHINH45A: {'hooks': {event: [entry]}} of LEAD_EVENTS for the installed executable (what `init --lead-agent` adds next to the usual entries)."""
+    return {'hooks': {event: [dict({'matcher': matcher} if matcher else {}, hooks=[{'type': 'command', 'command': str(exe), 'args': ['hook', verb], 'timeout': timeout, 'onFailure': fail}])]
+                      for event, verb, timeout, matcher, fail in LEAD_EVENTS}}
 
 
 def settings(project, state_root, repo, background=False, box=False):

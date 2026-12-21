@@ -454,6 +454,80 @@ def say(line):
     print(line, flush=True)
 
 
+def write_lead_agent(path, exe):
+    """MOHINH45A: the step of `init --lead-agent` that is its own: read settings.local.json, put in "agent": "onecrew-lead" and one SubagentStop entry of
+    ours (everything else as it is), write it back only when it differs. True when the file is right, False (told) when it could not be done."""
+    existing, bad = read_settings(path)
+    if bad:
+        say(t('init.bad_settings', reason=bad))
+        return False
+    try:
+        merged = add_lead_agent(existing, exe)
+    except SettingsShape as error:
+        say(t('init.bad_settings', reason=t('settings.shape', path=path, field=error.key, expected=t('shape.' + error.expected))))
+        return False
+    if merged == existing and path.exists(): return True
+    backup = path.with_name(path.name + '.bak')
+    if path.exists() and not backup.exists(): shutil.copyfile(path, backup)
+    write_text(path, dump(merged))
+    say(f'--lead-agent: {path}: "agent": "onecrew-lead" + SubagentStop (hook background).')
+    return True
+
+
+def lead_agent_problem(root, shared, exe=None):
+    """MOHINH45A: why `init --lead-agent` must not run (a sentence), or None: --shared, no lead file written by `engine-role apply`, a key `agent` of the owner's own."""
+    from . import lead_role
+    if shared: return t('init.bad_settings', reason='--lead-agent writes settings.local.json only: it cannot go with --shared.')
+    if not (root / lead_role.AGENTS_DIR / (lead_role.LEAD_NAME + '.md')).is_file():
+        return t('init.bad_settings', reason=f'--lead-agent needs {lead_role.AGENTS_DIR}/{lead_role.LEAD_NAME}.md: run `onecrew engine-role apply <PLAN>` first.')
+    existing, bad = read_settings(root / '.claude' / 'settings.local.json')
+    if not bad and 'agent' in existing and existing['agent'] != lead_role.LEAD_NAME:
+        return t('init.bad_settings', reason=f'.claude/settings.local.json already has "agent": {json.dumps(existing["agent"], ensure_ascii=False)[:80]}, which is not {lead_role.LEAD_NAME}.')
+    if not bad and exe is not None:             # a shape that add_lead_agent cannot take is refused now, before the usual steps write anything
+        try:
+            add_lead_agent(existing, exe)
+        except SettingsShape as error:
+            return t('init.bad_settings', reason=t('settings.shape', path=root / '.claude' / 'settings.local.json', field=error.key, expected=t('shape.' + error.expected)))
+    return None
+
+
+def add_lead_agent(settings, exe):
+    """MOHINH45A: `settings` with "agent": "onecrew-lead" and OneCrew's SubagentStop entry (replaced in place when it is there, never doubled); the rest stays."""
+    from . import lead_role
+    merged = copy.deepcopy(settings)
+    merged['agent'] = lead_role.LEAD_NAME
+    hooks = merged.setdefault('hooks', {})
+    if not isinstance(hooks, dict): raise SettingsShape('hooks', 'object')
+    for event, entries in hook_cli.lead_settings(exe)['hooks'].items():
+        current = hooks.get(event, [])
+        if not isinstance(current, list): raise SettingsShape('hooks.' + event, 'list')
+        result, placed = [], False
+        for entry in current:
+            handlers = entry.get('hooks') if isinstance(entry, dict) else None
+            if not isinstance(handlers, list) or not any(is_ours(h) for h in handlers):
+                result.append(entry)
+                continue
+            if not placed: result += copy.deepcopy(entries); placed = True
+            rest = [h for h in handlers if not is_ours(h)]
+            if rest: result.append(dict(entry, hooks=rest))
+        if not placed: result += copy.deepcopy(entries)
+        hooks[event] = result
+    return merged
+
+
+def lead_agent_line(root, plan):
+    """MOHINH45A: the text of the doctor WARN `[lead-agent]` when the open plan declares a lead and the lead file or the key `agent` is missing, else None."""
+    from . import engine_role, lead_role
+    block = engine_role.plan_block(plan) if isinstance(plan, dict) and plan.get('status') == 'approved' else None
+    if not block or not isinstance(block.get('lead'), dict): return None
+    missing = []
+    if not (root / lead_role.AGENTS_DIR / (lead_role.LEAD_NAME + '.md')).is_file():
+        missing.append(f'thiếu tệp {lead_role.AGENTS_DIR}/{lead_role.LEAD_NAME}.md (chạy `onecrew engine-role apply {plan.get("plan")}`)')
+    if not any((read_settings(root / '.claude' / name)[0] or {}).get('agent') == lead_role.LEAD_NAME for name in ('settings.local.json', 'settings.json')):
+        missing.append(f'thiếu khóa agent {lead_role.LEAD_NAME} trong .claude/settings.local.json (chạy `onecrew init --lead-agent`)')
+    return ('hợp đồng khai lead nhưng ' + '; '.join(missing)) if missing else None
+
+
 def save_page_language(state, value):
     """NGONNGU: set "lang" of <state root>/tracking.json, every other key kept; a file that cannot be read or written stays as it is."""
     path = state / 'tracking.json'
@@ -468,7 +542,7 @@ def save_page_language(state, value):
 
 
 def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=input, claude=claude_status, remind=None, box=None, lang=None,
-         ask_lang=None):
+         ask_lang=None, lead_agent=False):
     """Exit code: 0 done; 1 done but the Claude CLI is missing or logged out; 2 nothing written (not a git repo, bad settings file, a config.json
     or wiki folder init cannot use, no installed command, declined); 3 done except the wiki skeleton (what was written and the error are told).
     `remind` (GSDP-A, D11): 'on' adds the delegation reminder entry (and the template plans/mau-giao-viec.md when the state root has none), 'off'
@@ -486,6 +560,11 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         say(t('init.no_exe'))
         return 2
     exe = Path(exe).resolve()
+    if lead_agent:                               # MOHINH45A: refused before anything is written
+        problem = lead_agent_problem(root, shared, exe)
+        if problem:
+            say(problem)
+            return 2
     chosen = state_root or where.configured_state_root(root) or where.default_state_root()
     try:
         ledger = Ledger(root, chosen)
@@ -503,7 +582,7 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         if not bad and our_entries(found):
             picked, targets = True, [shared_path]
             found, bad = read_settings(settings_path)
-            if bad or our_entries(found): targets.append(settings_path)      # an unreadable settings.local.json is reported by the loop below, as before
+            if bad or {e for e in our_entries(found) if e != 'SubagentStop'}: targets.append(settings_path)     # an unreadable settings.local.json is reported by the loop below, as before
     from . import giao_viec
     template_path = giao_viec.template_path(state)
     files = []
@@ -573,6 +652,7 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         if todo['wiki']: wiki_written, wiki_failed = write_wiki(wiki_step, 'vi' if messages.lang() == 'vi' else 'en', root)     # last: a wiki error never undoes the rest
     else:
         say(t('init.nothing'))
+    if lead_agent and not write_lead_agent(root / '.claude' / 'settings.local.json', exe): return 2       # MOHINH45A: its own step, after the usual ones
     if lang is None and not yes:           # NGONNGU: the language of the tracking pages, asked only of a person
         asker = ask_lang or (input if sys.stdin is not None and sys.stdin.isatty() else None)
         if asker:
@@ -1188,6 +1268,8 @@ def doctor_facts(project=None, state_root=None, exe=None, claude=claude_status):
                         detail += t('doctor.plan_copies', project=mine.get('status'), state=theirs.get('status'), name=plan.get('plan'))
                         if level == 'PASS': level = 'WARN'
                 add(level, 'doctor.plan', detail)
+                lead_line = lead_agent_line(root, plan)                 # MOHINH45A
+                if lead_line: lines.append(('WARN', '[lead-agent]', t('doctor.user_bad', reason=lead_line)))
     level, detail = check_user_hook()                                  # #25
     add(level, 'doctor.user', detail)
     profile = read_settings(user_settings_file())[0] or {}
@@ -1226,6 +1308,8 @@ def _parser():
     p.add_argument('--shared', action='store_true', help=t('cli.shared'))
     p.add_argument('--yes', '-y', action='store_true', help=t('cli.yes'))
     p.add_argument('--lang', choices=['en', 'vi'], help=t('cli.lang'))
+    p.add_argument('--lead-agent', action='store_true', help='MOHINH45A: write "agent": "onecrew-lead" and the SubagentStop hook into .claude/settings.local.json '
+                                                              '(needs .claude/agents/onecrew-lead.md from `onecrew engine-role apply`; not with --shared).')
     p.add_argument('--box', choices=['on'], help='DUYETALLOW: on adds the PreToolUse and PostToolUse entries of ExitPlanMode (hook box): the owner approves an ordinary plan by one click on the plan box; without it a re-init keeps what is there.')
     p.add_argument('--remind', choices=['on', 'off'], help='GSDP-A: on adds the delegation reminder entry (hook remind, never blocks) and its template; off removes it; '
                                                           'without it a re-init keeps what is there.')
@@ -1240,7 +1324,7 @@ def main(argv=None):
     except (AttributeError, ValueError):
         pass
     args = _parser().parse_args(argv)
-    if args.group == 'init': return init(args.project, args.state_root, args.shared, args.yes, remind=args.remind, box=args.box, lang=args.lang)
+    if args.group == 'init': return init(args.project, args.state_root, args.shared, args.yes, remind=args.remind, box=args.box, lang=args.lang, lead_agent=args.lead_agent)
     return doctor(args.project, args.state_root)
 
 

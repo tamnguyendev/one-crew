@@ -21,7 +21,7 @@ import uuid
 from pathlib import Path
 
 from ..ledger import Ledger, LedgerError
-from . import assignment, authority, contract as contracts, exchange, plan as plans, providers, reply_frame, where
+from . import assignment, authority, contract as contracts, exchange, lead_role, plan as plans, providers, reply_frame, where
 from .verifiers import command
 
 PROMPT_CAP = 120_000            # bytes of a whole prompt; a longer one is refused, never cut
@@ -326,13 +326,127 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
             'report': exchange.masked_whole(text), **kept}
 
 
+# ---- MOHINH45A: the role files of a plan with a `lead` key ---------------------------------------------------------------------------
+
+def plan_block(plan):
+    """The assignment block of the plan an active-plan document names (read from its sealed revision), or None when there is none or on any error."""
+    try:
+        ledger = Ledger(Path(plan['project']), Path(plan['state_root']))
+        block = contracts.read_revision(ledger, plan['anchor'], plan['revision'], plan.get('plan_sha'))[0].get('assignment')
+        return block if isinstance(block, dict) else None
+    except Exception:
+        return None
+
+
+def _exclude_path(root):
+    code, out, err = _git(root, 'rev-parse', '--git-path', 'info/exclude')
+    if code: raise LedgerError(f'--project: not a git repository ({err[:200]}).')
+    path = Path(out.decode('utf-8', 'replace').strip())
+    return path if path.is_absolute() else Path(root) / path
+
+
+def _swap(jobs, made):
+    """Put every (path, bytes) of `jobs` in place, all or nothing. Each content is first written whole to a temporary file beside its target; only when
+    every temporary file is written is a target replaced (os.replace), the old file being moved to a backup name first. A failure puts every target back the
+    same way (a new file is removed); a failure of that putting back is NOT swallowed: LedgerError names each file that is not restored and the backup that
+    holds its old content (those backups stay). Temporary files and the other backups are always removed. `made` = folders this run creates (removed when empty on failure)."""
+    tag = uuid.uuid4().hex[:8]
+    temps = [(path, data, path.with_name(f'{path.name}.{tag}.tmp'), path.with_name(f'{path.name}.{tag}.old')) for path, data in jobs]
+    state = {}                                  # path -> 'new' (no old file, target replaced) | 'moved' (old file in backup, target absent) | 'done' (old in backup, target new)
+    keep = set()
+    try:
+        for path, data, tmp, _ in temps:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(tmp, 'xb') as stream: stream.write(data)
+        for path, _, tmp, old in temps:
+            if path.exists():
+                os.replace(path, old)
+                state[path] = 'moved'
+                os.replace(tmp, path)
+                state[path] = 'done'
+            else:
+                os.replace(tmp, path)
+                state[path] = 'new'
+    except BaseException as error:
+        failed = []
+        for path, _, _, old in reversed(temps):
+            if path not in state: continue
+            try:
+                if state[path] == 'new': os.unlink(path)
+                else: os.replace(old, path)       # 'moved': the target is absent; 'done': the new file is replaced by the old one
+            except OSError as problem:
+                failed.append(f'{path} ({type(problem).__name__}; old content in {old if state[path] != "new" else "none: remove the file"})')
+                keep.add(old)
+        if failed:
+            raise LedgerError(f'apply failed ({type(error).__name__}: {error}) and could not put back: {"; ".join(failed)}.') from error
+        raise
+    finally:
+        for _, _, tmp, old in temps:
+            for leftover in (tmp, old):
+                if leftover in keep: continue
+                try: leftover.unlink()
+                except OSError: pass
+        if sys.exc_info()[0] is not None and not keep:           # a failed run leaves no folder it made (nothing is left in them now)
+            for folder in made:
+                try: folder.rmdir()
+                except OSError: pass
+
+
+def apply(ledger, name):
+    """MOHINH45A: write .claude/agents of the project from the assignment block (the latest revision, approved or proposed) of plan `name`: a file for
+    each Claude role, onecrew-lead.md, and the overrides general-purpose.md and Explore.md; put /.claude/agents/ into .git/info/exclude once.
+    All or nothing: every refusal comes before the first write. {'plan', 'written', 'unchanged'} (project-relative paths, sorted)."""
+    with ledger.transaction() as conn:
+        state = plans.derive(ledger, conn, name)
+    if state is None: raise LedgerError(f'No plan named {name}.')
+    contract, _ = plans.load(ledger, state)
+    block = contract.get('assignment')
+    lead = block.get('lead') if isinstance(block, dict) else None
+    if not lead: raise LedgerError(f'Plan {name} has no assignment.lead: there is no lead file to write.')
+    plan = state['name']
+    claude = [r for r in block['roles'] if not assignment.outside(r)]
+    taken = lead_role.clash([r['name'] for r in claude])
+    if taken: raise LedgerError(f'assignment.roles: {", ".join(taken)} would write the file of the lead or of a built-in role; give the role another name.')
+    wanted = {f'{lead_role.AGENTS_DIR}/{r["name"]}.md': lead_role.role_text(plan, assignment.role_file(r)) for r in claude}
+    wanted[f'{lead_role.AGENTS_DIR}/{lead_role.LEAD_NAME}.md'] = lead_role.lead_file(plan, lead)
+    for over in lead_role.OVERRIDES: wanted[f'{lead_role.AGENTS_DIR}/{over}.md'] = lead_role.override_file(plan, over, lead)
+    root = Path(ledger.project)
+    exclude = _exclude_path(root)
+    written, same = [], []
+    for rel in sorted(wanted):
+        target, data = root / rel, wanted[rel].encode('utf-8')
+        if target.is_symlink() or (target.exists() and not target.is_file()): raise LedgerError(f'{rel}: exists and is not a plain file; OneCrew does not write over it.')
+        if not target.exists(): written.append(rel); continue
+        try:
+            current = target.read_bytes()
+        except OSError as error:
+            raise LedgerError(f'{rel}: cannot be read ({type(error).__name__}).') from error
+        if current == data: same.append(rel)
+        elif lead_role.is_generated(current.decode('utf-8', 'replace')): written.append(rel)
+        else: raise LedgerError(f'{rel}: exists and was not written by OneCrew; move it or merge it by hand, nothing was written.')
+    # Everything is read and built before the first write: the contents of the files and the new text of the exclude file.
+    try:
+        old_exclude = exclude.read_bytes() if exclude.exists() else None
+    except OSError as error:
+        raise LedgerError(f'{exclude}: cannot be read ({type(error).__name__}); nothing was written.') from error
+    old_text = (old_exclude or b'').decode('utf-8', 'replace')
+    new_exclude = None
+    if lead_role.EXCLUDE_LINE not in old_text.splitlines():
+        new_exclude = (old_text + ('' if not old_text or old_text.endswith('\n') else '\n') + lead_role.EXCLUDE_LINE + '\n').encode('utf-8')
+    jobs = [(root / rel, wanted[rel].encode('utf-8')) for rel in written] + ([(exclude, new_exclude)] if new_exclude is not None else [])
+    _swap(jobs, [d for d in (root / '.claude' / 'agents', root / '.claude') if not d.exists()])
+    return {'plan': plan, 'written': written, 'unchanged': same}
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     if 'engine-role' in args: args.remove('engine-role')
     parser = argparse.ArgumentParser(prog='onecrew engine-role', allow_abbrev=False)
     parser.add_argument('--project', type=Path, default=Path.cwd())
     parser.add_argument('--state-root', type=Path)
-    one = parser.add_subparsers(dest='command', required=True).add_parser('run', allow_abbrev=False)
+    verbs = parser.add_subparsers(dest='command', required=True)
+    verbs.add_parser('apply', allow_abbrev=False).add_argument('plan')
+    one = verbs.add_parser('run', allow_abbrev=False)
     one.add_argument('plan')
     one.add_argument('--role', required=True)
     one.add_argument('--ask', required=True)
@@ -344,7 +458,10 @@ def main(argv=None):
     parsed = parser.parse_args(args)
     try:
         ledger = Ledger(parsed.project, where.state_root_for(parsed.project, parsed.state_root))
-        files = list(dict.fromkeys(f.strip() for f in parsed.files.split(',') if f.strip()))
+        if parsed.command == 'apply':
+            print(json.dumps(apply(ledger, parsed.plan), ensure_ascii=False, indent=2))
+            return 0
+        files =list(dict.fromkeys(f.strip() for f in parsed.files.split(',') if f.strip()))
         value = run(ledger, parsed.plan, parsed.role, parsed.ask, files, parsed.base, parsed.diff_file, parsed.minutes)
     except (LedgerError, OSError, ValueError, TypeError, sqlite3.OperationalError) as error:
         print(json.dumps({'error': str(error), 'type': type(error).__name__}, ensure_ascii=False))
