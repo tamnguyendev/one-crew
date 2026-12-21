@@ -943,6 +943,32 @@ class TestReview(Base):
         rc, out, err = lab.run('track', 'handoff', 'show', 'P1', '--file', str(other))
         self.assertEqual((rc, lines_of(out)), (1, ['KHONG plan']), (out, err))
 
+    def test_repeated_call_and_result_rows_are_not_counted_again(self):
+        lab = self.lab()
+        p = lab.transcript('t.jsonl', [160000], extra=[asst('r0', blocks=[tool_use('t1', 'Read')]), result_row('t1', 'x' * 300)])
+        a = lab.hook('check', p)
+        self.assertIn('Read 1', context_text(a))
+        self.assertIn('300', context_text(a))
+        write_rows(p, [asst('r0b', blocks=[tool_use('t1', 'Read')]), result_row('t1', 'x' * 300), asst('b9', 215000)], 'a')
+        b = lab.hook('check', p)
+        self.assertTrue(marked(b), 'a 50k rise reminds again')
+        self.assertIn('Read 1', context_text(b))
+        self.assertNotIn('Read 2', context_text(b))
+        self.assertIn('300', context_text(b))
+        self.assertNotIn('600', context_text(b))
+
+    def test_an_old_call_repeated_after_more_than_300_calls_is_not_counted_again(self):
+        lab = self.lab()
+        many = [asst(f'm{i}', blocks=[tool_use(f'u{i}', 'Read')]) for i in range(305)]
+        p = lab.transcript('t.jsonl', [160000], extra=many)
+        a = lab.hook('check', p)
+        self.assertIn('Read 305', context_text(a))
+        write_rows(p, [asst('again', blocks=[tool_use('u0', 'Read')]), asst('b9', 215000)], 'a')
+        b = lab.hook('check', p)
+        self.assertTrue(marked(b))
+        self.assertIn('Read 305', context_text(b))
+        self.assertNotIn('Read 306', context_text(b))
+
     def test_a_tracked_file_under_onecrew_that_changes_is_dirty(self):
         lab = self.lab()
         keep = lab.root / '.onecrew' / 'keep.txt'

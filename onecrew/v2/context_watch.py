@@ -18,7 +18,6 @@ MARK = '[ngu-canh]'
 CONFIG_NAME = 'chi-phi.json'
 DEFAULT_LOW, DEFAULT_HIGH = 150_000, 300_000
 STEP, MAX_TIMES = 50_000, 3
-KEEP_IDS = 300                 # the ids a stored tally keeps (a result comes right after its call)
 
 
 def level(tokens, low=DEFAULT_LOW, high=DEFAULT_HIGH):
@@ -87,6 +86,7 @@ def tally(path, state=None):
     if isinstance(state, dict):
         st = {'offset': state.get('offset', 0) if type(state.get('offset')) is int else 0, 'ids': dict(state.get('ids') or {}),
               'calls': dict(state.get('calls') or {}), 'chars': dict(state.get('chars') or {})}
+        if isinstance(state.get('done'), dict): st['done'] = dict(state['done'])
     try:
         with Path(path).open('rb') as stream:
             size = stream.seek(0, 2)
@@ -112,17 +112,17 @@ def tally(path, state=None):
                     st['ids'][block['id']] = block.get('name')
                     st['calls'][block.get('name')] = st['calls'].get(block.get('name'), 0) + 1
             elif block.get('type') == 'tool_result':
-                name = st['ids'].get(block.get('tool_use_id'), '(khong ro)')
+                rid = block.get('tool_use_id')
+                if isinstance(rid, str):                           # a result repeated in later rows adds nothing: one count per tool_use_id
+                    done = st.setdefault('done', {})
+                    if rid in done: continue
+                    done[rid] = 1
+                name = st['ids'].get(rid, '(khong ro)')
                 st['chars'][name] = st['chars'].get(name, 0) + _chars(block.get('content'))
     st['offset'] += used
     return st
 
 
-def trimmed(state):
-    """The state with only the last ids kept, for the hook's small per-session file."""
-    ids = state.get('ids') or {}
-    if len(ids) <= KEEP_IDS: return state
-    return dict(state, ids=dict(list(ids.items())[-KEEP_IDS:]))
 
 
 def note(level, tokens, state):

@@ -2912,7 +2912,7 @@ def context_note(event, root, plan):
         times = (marks.get(kind) or [0, 0])[0]
         if not record(root, plan, 'reminded', str(event.get('tool_name') or 'PreToolUse'), f'reminded about the lead context ({kind}): last turn {tokens} tokens',
                       'context_watch:' + kind, session=session): return None          # the counter moves only when the line is in the ledger
-        session_state(root, session, {'cw': dict(marks, **{kind: [times + 1, tokens]}), 'cw_tally': watch.trimmed(tally)})
+        session_state(root, session, {'cw': dict(marks, **{kind: [times + 1, tokens]}), 'cw_tally': tally})            # every id seen is kept: a repeated row of an old call is never counted again
         return watch.note(kind, tokens, tally)
     except Exception:                                    # noqa: BLE001 - a reminder never locks the session
         return None
