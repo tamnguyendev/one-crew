@@ -19,6 +19,8 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 packages = ["onecrew.templates"]          # only the data package (owner-rules templates); the modules below bring their own packages in
 py-modules = [
+    "onecrew.v2.lead_watch",
+    "onecrew.v2.review_frame",
     "onecrew.console",
     "onecrew.admission_core",
     "onecrew.artifact_core",
