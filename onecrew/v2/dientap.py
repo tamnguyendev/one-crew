@@ -116,7 +116,8 @@ def ui_scope(paths):
     """D4: a path ends with a UI file extension or sits under a UI folder name; case is ignored."""
     for raw in paths or ():
         p = _p(raw)
-        if p.endswith(UI_EXT) or any(part in UI_DIR for part in p.split('/')[:-1]): return True
+        folders = p.split('/') if str(raw).endswith(('/', '\\')) else p.split('/')[:-1]      # a scope 'app/' is itself a folder
+        if p.endswith(UI_EXT) or any(part in UI_DIR for part in folders): return True
     return False
 
 

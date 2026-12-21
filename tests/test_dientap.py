@@ -316,6 +316,13 @@ class Pure(unittest.TestCase):
                 bad.append((name, got, want))
         self.assertEqual(bad, [])
 
+    def test_ui_scope_folder_scope(self):
+        self.need()
+        self.assertTrue(dientap.ui_scope(['app/']), 'pham vi la ca thu muc app/')
+        self.assertTrue(dientap.ui_scope(['src\\Apps\\']))
+        self.assertFalse(dientap.ui_scope(['app.py']))
+        self.assertFalse(dientap.ui_scope(['src/api/']))
+
     def test_ui_scope_cases(self):
         self.need()
         bad = [(p, w) for p, w in UI_CASES if bool(dientap.ui_scope(p)) is not w]
