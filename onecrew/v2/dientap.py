@@ -148,9 +148,10 @@ def lint_codes(contract):
         cover = [r for r in reh if s['id'] in r['steps']]
         if not cover: out.add('rehearsal_missing')
         else:
-            if not any(kind.get(r['milestone']) == 'command' and order[r['milestone']] < order.get(s['milestone'], -1) for r in cover):
-                out.add('rehearsal_late')
+            early = [r for r in cover if kind.get(r['milestone']) == 'command' and order[r['milestone']] < order.get(s['milestone'], -1)]
+            if not early: out.add('rehearsal_late')
             if not any(_tool(r['tool']) == _tool(s['tool']) for r in cover): out.add('rehearsal_tool')
+            elif early and not any(_tool(r['tool']) == _tool(s['tool']) for r in early): out.add('rehearsal_tool')     # one row: earlier AND same tool
         mine = [r for r in rows if r['step'] == s['id']]
         system = [r for r in mine if r['tier'] == 'system-rehearsal' and _tool(r['tool']) == _tool(s['tool'])]
         if not mine: out.add('trace_missing')
@@ -198,9 +199,12 @@ def check_evidence(shot, log, ctx):
     if not apps: out.append('log_no_app')
     if not apis: out.append('log_no_api')
     if apps and apis:
-        pairs = [(a, b) for a in apps for b in apis if a < b and rows[a].get('trace') == rows[b].get('trace')]
+        def linked(a, b):                   # a missing or empty trace links nothing
+            trace = rows[a].get('trace')
+            return type(trace) is str and bool(trace.strip()) and trace == rows[b].get('trace')
+        pairs = [(a, b) for a in apps for b in apis if a < b and linked(a, b)]
         if not pairs:
-            same = any(rows[a].get('trace') == rows[b].get('trace') for a in apps for b in apis)
+            same = any(linked(a, b) for a in apps for b in apis)
             out.append('log_order' if same else 'log_trace')
         elif not any(type(rows[b].get('status')) is int and 200 <= rows[b]['status'] < 300 for _, b in pairs): out.append('log_api_failed')
     return sorted(set(out))

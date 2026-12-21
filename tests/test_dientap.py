@@ -261,6 +261,17 @@ class Pure(unittest.TestCase):
         c2 = con(CMD5, None, ['src/Apps/CertManager.WinUI/'], ['Cai app'], 'internal')
         self.assertEqual(dientap.lint_codes(c2), [], 'owner_gate internal: khong bat')
 
+    def test_one_rehearsal_must_be_earlier_and_same_tool(self):
+        self.need()
+        # MD (truoc M2) chi goi API, MX (sau M2) dung app: khong dong nao vua dung truoc vua cung cong cu
+        c = con(STD + [m('MX', 'command')], {'steps': [S()], 'rehearses': [R(tool='curl API'), R(ms='MX')], 'scenarios': [T()]})
+        self.assertEqual(dientap.lint_codes(c), ['rehearsal_tool'])
+
+    def test_log_without_trace_links_nothing(self):
+        self.need()
+        log = '\n'.join([json.dumps({'hop': 'app', 'what': 'bam'}), json.dumps({'hop': 'api', 'status': 200})])
+        self.assertEqual(dientap.check_evidence(PNG + b'\x00' * 8, log, {'commit_time': 1.0, 'shot_time': 2.0}), ['log_trace'])
+
     def test_data_groups_only_system_rehearsal_same_tool(self):
         self.need()
         want_missing = ['data_groups_missing']
