@@ -14,7 +14,7 @@ def _h(data):
 
 
 def _shape(r):
-    if not isinstance(r, dict) or set(r) != KEYS or r['v'] != 1 or type(r['ok']) is not bool:
+    if not isinstance(r, dict) or set(r) != KEYS or type(r['v']) is not int or r['v'] != 1 or type(r['ok']) is not bool:
         return False
     if not all(isinstance(r[k], str) for k in ('turn', 'commit')) or not isinstance(r['criteria'], list) or not isinstance(r['findings'], list):
         return False
@@ -55,7 +55,16 @@ def _git(repo, *args):
 def _template(a):
     from ..ledger import Ledger
     from . import contract as contracts, plan as plans
-    ledger = Ledger(Path(a.project), Path(a.state_root))
+    from . import where
+    project = Path(a.project) if a.project else Path.cwd()
+    state_root = where.state_root_for(project, Path(a.state_root) if a.state_root else None)
+    if state_root is None:                      # no flag, no config.json: the state root the project's running contract names
+        try:
+            named = json.loads((project / '.onecrew' / 'active-plan.json').read_text(encoding='utf-8-sig')).get('state_root')
+            state_root = Path(named) if isinstance(named, str) and named else None
+        except Exception:
+            state_root = None
+    ledger = Ledger(project, state_root)
     with ledger.transaction() as conn:
         st = plans.derive(ledger, conn, a.plan)
     rev = st['latest']
@@ -65,13 +74,22 @@ def _template(a):
         print('khong co moc soat nay')
         return 2
     print(json.dumps({'v': 1, 'turn': a.turn, 'milestone': a.milestone, 'criteria': [{'id': q['id'], 'question': q['question']} for q in m['verifier']['config']['criteria']],
-                      'scope': con['scope']['owned'], 'result_path': f'.onecrew/scratch/soat-{a.turn}.json', 'fields': sorted(KEYS)}, ensure_ascii=False))
+                      'scope': con['scope']['owned'], 'result_path': f'.onecrew/scratch/soat-{a.turn}.json', 'fields': sorted(KEYS),
+                      'note': 'file_sha = sha256 of the bytes of `git show <commit>:<file>`; line_sha = sha256 of that line without its line break (CRLF accepted); line counts from 1.'},
+                     ensure_ascii=False))
     return 0
 
 
 def _check(a):
     commit = _git(a.repo, 'rev-parse', a.commit).stdout.decode().strip()
     codes = []
+    teps = a.tep or []
+    if len(teps) > 1 and len(teps) != len(a.file):          # one --tep per --file; a single --tep belongs to the one file whose bytes it names
+        print('KHONG dung so --tep phai bang so --file')
+        return 2
+    if len(teps) == 1 and len(a.file) > 1:
+        shas = [_h(Path(n).read_bytes()) if Path(n).is_file() else None for n in a.file]
+        teps = [teps[0] if i == (shas.index(teps[0]) if teps[0] in shas else 0) else None for i in range(len(a.file))]
     for name in a.file:
         path = Path(name)
         if not path.is_file():
@@ -89,7 +107,7 @@ def _check(a):
                     got = _git(a.repo, 'show', f'{commit}:{f["file"]}')
                     if got.returncode == 0:
                         files[f['file']] = got.stdout
-        codes.append(judge(res, commit, files, a.turn, a.tep, _h(raw)))
+        codes.append(judge(res, commit, files, a.turn, (teps[len(codes)] if teps else None), _h(raw)))
     if len(set(codes)) > 1:
         print('KHONG conflict hai tep soat mau thuan: goi soat moi bang onecrew review template')
         return 1
@@ -111,7 +129,7 @@ def main(argv):
     c.add_argument('--repo', required=True)
     c.add_argument('--commit', required=True)
     c.add_argument('--turn', required=True)
-    c.add_argument('--tep')
+    c.add_argument('--tep', action='append')
     a = p.parse_args(argv)
     try:
         return _template(a) if a.verb == 'template' else _check(a)

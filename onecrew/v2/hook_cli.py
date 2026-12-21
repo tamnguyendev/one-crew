@@ -2585,8 +2585,9 @@ def check(args):
     for ((plan, root, bad_plan, source), role), done in zip(governed, ended):
         if plan is not None and judge_call(plan, root, bad_plan, source, event, bad_input, limited=role != SESSION, refuse_unresolvable=role == CWD and not watched,
                                            ledger_over=done) == 2: code = 2
+    lead_note = None
     if code == 0 and not bad_input:
-        code = lead_watch_call(args, event)
+        code, lead_note = lead_watch_call(args, event)
     if code == 0 and not bad_input:
         written = transcript_written(event)             # BANDUYET: a plan in enforce mode has said so above; no plan, a proposed one or log mode say it here
         if written is not None:
@@ -2596,42 +2597,43 @@ def check(args):
         # to OneCrew and has no hook of its own running this call (the same guess note_call uses for quiet)
         engine = engine_call(event) and (not user or ((session_project / '.onecrew').is_dir() and not (has_project_hook(session_project, same) if not no_id else has_project_hook(session_project))))
         said = False
+        context = '\n'.join(part for part in (ENGINE_NOTICE if engine else '', lead_note) if part)      # one JSON block, whoever speaks
         for (plan, root, bad_plan, _), role in governed:
             if role == SESSION and plan and not bad_plan:
-                owner_context(plan, root, event, 'PreToolUse', context=ENGINE_NOTICE if engine else '')
+                owner_context(plan, root, event, 'PreToolUse', context=context)
                 said = True
                 break
-        if engine and not said:             # no session plan looped over the call: say the one notice here
-            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': ENGINE_NOTICE}}, ensure_ascii=False), flush=True)
+        if context and not said:             # no session plan looped over the call: say the one block here
+            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': context}}, ensure_ascii=False), flush=True)
     return code
 
 
 
 def lead_watch_call(args, event):
+    """(code, reminder or None). The reminder is merged by check() into the one context block; code 2 only when the owner's switch blocks."""
     try:
         from . import lead_watch
+        kind = lead_watch.classify(event, None) or ('contract' if lead_watch.helper_violation(event) else None)
+        if kind is None: return 0, None
         plan, root, bad, _ = governing(args, event)
-        if plan is None or bad or plan.get('status') not in ('approved', 'stopped_with_report') or not lead_watch.applies(plan): return 0
-        kind = lead_watch.classify(event, root) or ('contract' if lead_watch.helper_violation(event) else None)
-        if kind is None: return 0
-        note_call(event)
+        if plan is None or bad or plan.get('status') not in ('approved', 'stopped_with_report') or not lead_watch.applies(plan): return 0, None
         session = event.get('session_id'); tid = event.get('tool_use_id')
         state = session_state(root, session).get('lead_watch') or {'seen': [], 'n': {}}
-        if tid and tid in state['seen']: return 0
+        if tid and tid in state['seen']: return 0, None
         n = dict(state['n']); n[kind] = n.get(kind, 0) + 1
         session_state(root, session, {'lead_watch': {'seen': (state['seen'] + [tid] if tid else state['seen'])[-50:], 'n': n}})
         state_root = plan.get('state_root')
         limit = 0 if kind == 'contract' else lead_watch.limit(state_root)
-        if not lead_watch.due(n[kind], limit): return 0
+        if not lead_watch.due(n[kind], limit): return 0, None
         how = ' Giao bang Agent cho vai trong assignment.roles (viet/soat/chay test); lead chi dieu phoi va doc dong Ket qua.'
         text = f"{lead_watch.MARK} " + ('plan propose/amend/respond la viec cua lead; vai phu bao lead.' if kind == 'contract' else f'lead tu lam viec {kind} lan {n[kind]}.' + how)
         record(root, plan, 'reminded', str(event.get('tool_name')), text, 'lead_watch:' + kind, session=session)
         if lead_watch.blocking(state_root) and plan.get('mode') == 'enforce':
-            print('Blocked by OneCrew: ' + text, file=sys.stderr); return 2
-        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': text}}, ensure_ascii=False), flush=True)
+            print('Blocked by OneCrew: ' + text, file=sys.stderr); return 2, None
+        return 0, text
     except Exception:
         pass
-    return 0
+    return 0, None
 
 ENGINE_NOTICE = 'OneCrew: this shell call runs an engine (kiro-cli/codex) directly: use `onecrew engine-role run <plan> --role <role> --ask "..."` so the question and answer land in the ledger, or `onecrew plan advise <plan>` for advice.'
 

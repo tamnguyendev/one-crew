@@ -348,6 +348,31 @@ class TestHookLead(LabCase):
         self.assertIn(r[0], (0, 2)); self.assertNotIn(MARK, r[1] + r[2]); self.assertIn(r2[0], (0, 2)); self.assertNotIn(MARK, r2[1] + r2[2])
 
 
+class TestHookOneBlock(LabCase):
+    """Khi hook in cau nhac lead dong thoi voi mot loi bao khac (ENGINE_NOTICE cung di qua owner_context), stdout chi duoc co MOT khoi JSON."""
+
+    def one_json(self, r):
+        text = r[1].strip()
+        try: return json.loads(text)
+        except ValueError as e: self.fail(f'stdout khong phai dung mot json: {e}: {text[:300]!r}')
+
+    def test_lead_reminder_with_engine_notice_is_one_json(self):
+        l = self.lab(); cmd = 'codex exec "hoi" ; git diff'
+        for _ in range(2):
+            r = l.sh(cmd); self.assertEqual(r[0], 0, r[2]); self.assertNotIn(MARK, r[1] + r[2])
+        r = l.sh(cmd); self.assertEqual(r[0], 0, r[2])
+        doc = self.one_json(r)
+        text = doc['hookSpecificOutput']['additionalContext']
+        self.assertIn(MARK, text, 'cau nhac lead'); self.assertIn('engine-role', text, 'loi bao engine')
+        self.assertEqual(len(l.lw('diff')), 1)
+
+    def test_lead_reminder_alone_is_one_json(self):
+        l = self.lab()
+        for _ in range(2): l.sh('git diff')
+        r = l.sh('git diff'); doc = self.one_json(r)
+        self.assertIn(MARK, doc['hookSpecificOutput']['additionalContext'])
+
+
 class TestHookHelper(LabCase):
     def test_helper_changing_contract_reminded_lead_and_show_not(self):
         l = self.lab()
@@ -436,6 +461,23 @@ class TestReviewCommands(LabCase):
         self.assertTrue(lines[0].startswith('KHONG conflict'), lines); self.assertIn('review template', lines[0])
         rc, out, err = self.l.run('review', 'check', '--file', str(a), '--file', str(a), '--repo', str(self.l.root), '--commit', 'HEAD', '--turn', 'T1')
         self.assertEqual(rc, 0); self.assertTrue(out.strip().startswith('DAT ok'), out)
+
+    def test_two_files_one_tep_no_false_conflict(self):
+        a = self.put('a', self.F())
+        b = self.l.base / 'b2.json'; b.write_text(json.dumps(self.F(), indent=2) + '\n', encoding='utf-8')
+        self.assertNotEqual(a.read_bytes(), b.read_bytes())
+        rc, out, err = self.l.run('review', 'check', '--file', str(a), '--file', str(b), '--repo', str(self.l.root), '--commit', 'HEAD', '--turn', 'T1',
+                                  '--tep', hx(a.read_bytes()))
+        lines = [x for x in out.splitlines() if x.strip()]
+        self.assertEqual(rc, 0, (out, err)); self.assertEqual(len(lines), 1, lines); self.assertTrue(lines[0].startswith('DAT ok'), lines)
+
+    def test_template_without_project_and_state_root(self):
+        cmd = [sys.executable, '-B', '-X', 'utf8', '-m', 'onecrew', 'review', 'template', 'P1', '--milestone', 'MR', '--turn', 'T1']
+        done = subprocess.run(cmd, capture_output=True, env=self.l.env, cwd=self.l.root, timeout=120)
+        out, err = done.stdout.decode('utf-8', 'replace'), done.stderr.decode('utf-8', 'replace')
+        self.assertEqual(done.returncode, 0, err)
+        t = json.loads(out)
+        self.assertEqual((t.get('turn'), t.get('milestone')), ('T1', 'MR')); self.assertEqual([c.get('id') for c in t.get('criteria', [])], ['R1'])
 
     def test_missing_file_exit_2(self):
         rc, lines = self.check(self.l.base / 'khong-co.json'); self.assertEqual(rc, 2)
