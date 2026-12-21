@@ -2,7 +2,6 @@
 
 TestPure: the text rules. TestDienTap walks the user's path on a temporary repository with its own temporary ledger: apply writes the files,
 init --lead-agent writes the key and the hook into settings.local.json, the hook reads a SubagentStop payload from stdin, doctor and plan lint speak."""
-import datetime as dt
 import json
 import os
 import subprocess
@@ -14,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from onecrew.ledger import Ledger, LedgerError          # noqa: E402
-from onecrew.v2 import active_plan as ap, assignment, lead_role, namespaces, plan as plans         # noqa: E402
+from onecrew.ledger import LedgerError          # noqa: E402
+from onecrew.v2 import assignment, lead_role         # noqa: E402
 
 SONNET, HAIKU, OPUS = 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'
 KET_QUA = 'Kết quả:'
