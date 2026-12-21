@@ -604,7 +604,16 @@ def check(ledger, raw, author=None, ack_criteria=False):
                                                'nghiệm thu. Khai owner_gate nếu muốn bản sửa nhỏ ghi sổ hay việc nội bộ duyệt gộp.'))
     return reasons, (warnings + owner_view_warnings(contract) + _command_input_warnings(ledger.project, contract)
                      + existing_test_warnings(ledger.project, contract)
-                     + _saved_baseline_warnings(ledger.project, contract) + assignment_warnings(raw) + lead_warnings(contract) + release_warnings(contract))
+                     + _saved_baseline_warnings(ledger.project, contract) + assignment_warnings(raw) + lead_warnings(contract) + release_warnings(contract)
+                     + rehearsal_warnings(ledger, contract))
+
+
+def rehearsal_warnings(ledger, contract):
+    """DIENTAP (D2): the rehearsal codes on the validated contract, only when the ledger has an owner-rules file. Warnings only: plan lint still
+    exits 0; plan propose of a new contract refuses them only while the owner's switch plans/dien-tap.json is on (plan.refuse_form)."""
+    if not step0.rules_path(ledger).exists(): return []
+    from . import dientap
+    return dientap.warnings(contract)
 
 
 def assignment_warnings(raw):

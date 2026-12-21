@@ -7,7 +7,7 @@ import sys
 
 from .messages import t
 
-GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau', 'sandbox', 'engine-role', 'release', 'slack', 'auto')
+GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau', 'sandbox', 'engine-role', 'release', 'slack', 'auto', 'rehearsal')
 # SQD: `decision` is a group of the installed command only. In a checkout the word is v1's JEV verb (`decision configure|doctor`, onecrew/cli.py),
 # which routes GROUPS before it, so it is not listed there; from a checkout: python -m onecrew.v2.cli decision ...
 INSTALLED_GROUPS = ('decision',)
@@ -60,6 +60,8 @@ def route(args, index):
     if args[index] == 'mau':                         # QLMAU: reads template files only; no owner verb, no ledger
         from .giao_viec import mau_main
         return mau_main(args)
+    if args[index] == 'rehearsal':                   # DIENTAP: reads its two files and the repository's git; no ledger
+        return rehearsal_main(rest)
     if args[index] == 'owner' and (rest[:1] == ['help'] or rest[-1:] in (['-h'], ['--help'])):
         from .owner_cli import syntax
         return syntax(rest)
@@ -146,6 +148,49 @@ def route(args, index):
         return release_main(args)
     from .plan_cli import main as v2_main
     return v2_main(args)
+
+
+def rehearsal_main(rest):
+    """`rehearsal check --shot <png> --log <jsonl> --commit <ref> [--repo <dir>]` (DIENTAP D5): prints each code of dientap.check_evidence and the
+    screenshot's sha256; exit 0 with no code, 1 with a code, 2 on wrong use (a missing file, a ref that is not a commit). Writes nothing."""
+    import argparse
+    import hashlib
+    import shutil
+    import subprocess
+    from pathlib import Path
+    from . import dientap
+    parser = argparse.ArgumentParser(prog='onecrew rehearsal')
+    sub = parser.add_subparsers(dest='command', required=True)
+    check = sub.add_parser('check', help='Check a screenshot and an e2e log (app then api, same trace, 2xx) against a commit. Read-only.')
+    check.add_argument('--shot', required=True, type=Path); check.add_argument('--log', required=True, type=Path)
+    check.add_argument('--commit', required=True); check.add_argument('--repo', type=Path, default=Path('.'))
+    try:
+        args = parser.parse_args(rest)
+    except SystemExit as stop:
+        return 2 if stop.code else 0
+    try:
+        shot, log = args.shot.read_bytes(), args.log.read_text(encoding='utf-8-sig')
+        shot_time = args.shot.stat().st_mtime
+    except (OSError, ValueError) as error:
+        print(f'rehearsal check: cannot read the evidence files: {error}', file=sys.stderr)
+        return 2
+    git = shutil.which('git')
+    ref = args.commit
+    done = None
+    if git and ref and not ref.startswith('-'):
+        try:
+            done = subprocess.run([git, '-C', str(args.repo), 'show', '-s', '--format=%ct', ref + '^{commit}', '--'], capture_output=True, text=True,
+                                  encoding='utf-8', errors='replace', timeout=60)
+        except (OSError, subprocess.TimeoutExpired):
+            done = None
+    stamp = done.stdout.strip().splitlines()[-1] if done is not None and done.returncode == 0 and done.stdout.strip() else ''
+    if not stamp.isdigit():
+        print(f'rehearsal check: {ref!r} is not a commit of {args.repo}' + ('' if git else ' (git not found)'), file=sys.stderr)
+        return 2
+    codes = dientap.check_evidence(shot, log, {'commit_time': float(stamp), 'shot_time': shot_time})
+    for code in codes: print(code)
+    print('sha256 ' + hashlib.sha256(shot).hexdigest())
+    return 1 if codes else 0
 
 
 def main(argv=None):
