@@ -969,6 +969,25 @@ class TestReview(Base):
         self.assertIn('Read 305', context_text(b))
         self.assertNotIn('Read 306', context_text(b))
 
+    def test_parallel_hooks_of_one_session_write_one_line_for_one_size(self):
+        lab = self.lab()
+        p = lab.transcript('t.jsonl', [160000])
+        procs = []
+        for i in range(6):
+            event = {'session_id': 's1', 'cwd': str(lab.root), 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'tool_name': 'Bash',
+                     'tool_input': {'command': 'echo hi'}, 'tool_use_id': f'toolu_cp45_par{i}', 'transcript_path': str(p)}
+            cmd = [sys.executable, '-B', '-X', 'utf8', '-m', 'onecrew', '--project', str(lab.root), '--state-root', str(lab.state), 'hook', 'check']
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=lab.env, cwd=lab.root)
+            proc.stdin.write(json.dumps(event).encode('utf-8'))
+            proc.stdin.close()                                              # all six are started before any is waited for
+            procs.append(proc)
+        for proc in procs:
+            proc.stdout.read(), proc.stderr.read()
+            self.assertEqual(proc.wait(timeout=120), 0)
+            proc.stdout.close(), proc.stderr.close()
+        lines = lab.rules_of('context_watch:')
+        self.assertEqual(lines, ['context_watch:low'], 'one line for one context size, however many hooks run at once')
+
     def test_a_tracked_file_under_onecrew_that_changes_is_dirty(self):
         lab = self.lab()
         keep = lab.root / '.onecrew' / 'keep.txt'

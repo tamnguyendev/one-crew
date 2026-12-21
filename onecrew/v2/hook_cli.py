@@ -2905,15 +2905,17 @@ def context_note(event, root, plan):
         kind = watch.level(tokens, low, high)
         if kind is None: return None
         session = event.get('session_id')
-        mine = session_state(root, session)
-        marks = mine.get('cw') if isinstance(mine.get('cw'), dict) else {}
-        if not watch.due(marks, kind, tokens) or not watch_applies(plan): return None
-        tally = watch.tally(path, mine.get('cw_tally') if isinstance(mine.get('cw_tally'), dict) else None)
-        times = (marks.get(kind) or [0, 0])[0]
-        if not record(root, plan, 'reminded', str(event.get('tool_name') or 'PreToolUse'), f'reminded about the lead context ({kind}): last turn {tokens} tokens',
-                      'context_watch:' + kind, session=session): return None          # the counter moves only when the line is in the ledger
-        session_state(root, session, {'cw': dict(marks, **{kind: [times + 1, tokens]}), 'cw_tally': tally})            # every id seen is kept: a repeated row of an old call is never counted again
-        return watch.note(kind, tokens, tally)
+        lock = Path(root) / '.onecrew' / ('context-watch-' + re.sub(r'[^\w.-]', '_', str(session))[:80] + '.lock')
+        with appending(lock, wait=3.0, required=True):          # one lock per session: read the counters, decide, write the line and the counters as one step (no lock: silence)
+            mine = session_state(root, session)
+            marks = mine.get('cw') if isinstance(mine.get('cw'), dict) else {}
+            if not watch.due(marks, kind, tokens) or not watch_applies(plan): return None
+            tally = watch.tally(path, mine.get('cw_tally') if isinstance(mine.get('cw_tally'), dict) else None)
+            times = (marks.get(kind) or [0, 0])[0]
+            if not record(root, plan, 'reminded', str(event.get('tool_name') or 'PreToolUse'), f'reminded about the lead context ({kind}): last turn {tokens} tokens',
+                          'context_watch:' + kind, session=session): return None          # the counter moves only when the line is in the ledger
+            session_state(root, session, {'cw': dict(marks, **{kind: [times + 1, tokens]}), 'cw_tally': tally})        # every id seen is kept: a repeated row of an old call is never counted again
+            return watch.note(kind, tokens, tally)
     except Exception:                                    # noqa: BLE001 - a reminder never locks the session
         return None
 
