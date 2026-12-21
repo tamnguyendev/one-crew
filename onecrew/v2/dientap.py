@@ -157,9 +157,8 @@ def lint_codes(contract):
         if not mine: out.add('trace_missing')
         elif not system: out.add('trace_no_system')
         else:
-            have = {g for r in system for g in r.get('data_groups') or []}
             want = set(TEXT_GROUPS if s.get('text_input') else ()) | ({WINDOW_GROUP} if str(s.get('ui_path') or '').strip() else set())
-            if not want <= have: out.add('data_groups_missing')
+            if not any(want <= set(r.get('data_groups') or []) for r in system): out.add('data_groups_missing')    # one row walks them all
     if runs and ui_scope(contract['scope']['owned']):
         if not reh or any(not set(EVIDENCE) <= set(r.get('evidence') or []) for r in reh): out.add('rehearsal_evidence')
     return sorted(out)
@@ -191,7 +190,7 @@ def check_evidence(shot, log, ctx):
     for line in str(log).splitlines():
         if not line.strip(): continue
         try: row = json.loads(line)
-        except ValueError: return sorted(set(out + ['log_unreadable']))
+        except (ValueError, RecursionError): return sorted(set(out + ['log_unreadable']))     # a line nested too deep is unreadable too
         if not isinstance(row, dict): return sorted(set(out + ['log_unreadable']))
         rows.append(row)
     apps = [i for i, r in enumerate(rows) if r.get('hop') == 'app']

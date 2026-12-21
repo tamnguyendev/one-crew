@@ -279,10 +279,19 @@ class Pure(unittest.TestCase):
         c = con(STD, {'steps': [S(text=True)], 'rehearses': [R()],
                       'scenarios': [T(groups=('cua-so-nho',)), T(tier='api', groups=TEXT_GROUPS), T(tool='curl API', groups=TEXT_GROUPS)]})
         self.assertEqual(dientap.lint_codes(c), want_missing)
-        # du nhom, chia tren hai dong system-rehearsal cung cong cu: dat
+        # nhom chia tren hai dong system-rehearsal: khong dong nao di du, van thieu
         c = con(STD, {'steps': [S(text=True)], 'rehearses': [R()],
                       'scenarios': [T(groups=('co-dau', 'cua-so-nho')), T(groups=('ky-tu-la', 'do-dai'))]})
+        self.assertEqual(dientap.lint_codes(c), want_missing)
+        # mot dong system-rehearsal cung cong cu di du bon nhom: dat
+        c = con(STD, {'steps': [S(text=True)], 'rehearses': [R()],
+                      'scenarios': [T(groups=('co-dau', 'ky-tu-la', 'do-dai', 'cua-so-nho')), T(groups=('co-dau',))]})
         self.assertEqual(dientap.lint_codes(c), [])
+
+    def test_deeply_nested_log_is_unreadable(self):
+        self.need()
+        log = '[' * 100000 + ']' * 100000
+        self.assertIn('log_unreadable', dientap.check_evidence(PNG + b'\x00' * 8, log, {'commit_time': 1.0, 'shot_time': 2.0}))
 
     def test_check_evidence_cases(self):
         self.need()
