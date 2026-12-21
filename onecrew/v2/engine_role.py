@@ -345,6 +345,53 @@ def _exclude_path(root):
     return path if path.is_absolute() else Path(root) / path
 
 
+def _swap(jobs, made):
+    """Put every (path, bytes) of `jobs` in place, all or nothing. Each content is first written whole to a temporary file beside its target; only when
+    every temporary file is written is a target replaced (os.replace), the old file being moved to a backup name first. A failure puts every target back the
+    same way (a new file is removed); a failure of that putting back is NOT swallowed: LedgerError names each file that is not restored and the backup that
+    holds its old content (those backups stay). Temporary files and the other backups are always removed. `made` = folders this run creates (removed when empty on failure)."""
+    tag = uuid.uuid4().hex[:8]
+    temps = [(path, data, path.with_name(f'{path.name}.{tag}.tmp'), path.with_name(f'{path.name}.{tag}.old')) for path, data in jobs]
+    state = {}                                  # path -> 'new' (no old file, target replaced) | 'moved' (old file in backup, target absent) | 'done' (old in backup, target new)
+    keep = set()
+    try:
+        for path, data, tmp, _ in temps:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(tmp, 'xb') as stream: stream.write(data)
+        for path, _, tmp, old in temps:
+            if path.exists():
+                os.replace(path, old)
+                state[path] = 'moved'
+                os.replace(tmp, path)
+                state[path] = 'done'
+            else:
+                os.replace(tmp, path)
+                state[path] = 'new'
+    except BaseException as error:
+        failed = []
+        for path, _, _, old in reversed(temps):
+            if path not in state: continue
+            try:
+                if state[path] == 'new': os.unlink(path)
+                else: os.replace(old, path)       # 'moved': the target is absent; 'done': the new file is replaced by the old one
+            except OSError as problem:
+                failed.append(f'{path} ({type(problem).__name__}; old content in {old if state[path] != "new" else "none: remove the file"})')
+                keep.add(old)
+        if failed:
+            raise LedgerError(f'apply failed ({type(error).__name__}: {error}) and could not put back: {"; ".join(failed)}.') from error
+        raise
+    finally:
+        for _, _, tmp, old in temps:
+            for leftover in (tmp, old):
+                if leftover in keep: continue
+                try: leftover.unlink()
+                except OSError: pass
+        if sys.exc_info()[0] is not None and not keep:           # a failed run leaves no folder it made (nothing is left in them now)
+            for folder in made:
+                try: folder.rmdir()
+                except OSError: pass
+
+
 def apply(ledger, name):
     """MOHINH45A: write .claude/agents of the project from the assignment block (the latest revision, approved or proposed) of plan `name`: a file for
     each Claude role, onecrew-lead.md, and the overrides general-purpose.md and Explore.md; put /.claude/agents/ into .git/info/exclude once.
@@ -387,25 +434,7 @@ def apply(ledger, name):
     if lead_role.EXCLUDE_LINE not in old_text.splitlines():
         new_exclude = (old_text + ('' if not old_text or old_text.endswith('\n') else '\n') + lead_role.EXCLUDE_LINE + '\n').encode('utf-8')
     jobs = [(root / rel, wanted[rel].encode('utf-8')) for rel in written] + ([(exclude, new_exclude)] if new_exclude is not None else [])
-    before = {path: (path.read_bytes() if path.exists() else None) for path, _ in jobs}
-    made = [d for d in (root / '.claude' / 'agents', root / '.claude') if not d.exists()]
-    done = []
-    try:
-        for path, data in jobs:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            done.append(path)
-            path.write_bytes(data)
-    except BaseException:                       # all or nothing: put back what was written (or take away what was new), then say why
-        for path in reversed(done):
-            try:
-                if before[path] is None: path.unlink(missing_ok=True)
-                else: path.write_bytes(before[path])
-            except OSError:
-                pass
-        for folder in made:
-            try: folder.rmdir()
-            except OSError: pass
-        raise
+    _swap(jobs, [d for d in (root / '.claude' / 'agents', root / '.claude') if not d.exists()])
     return {'plan': plan, 'written': written, 'unchanged': same}
 
 

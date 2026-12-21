@@ -357,25 +357,40 @@ class TestDienTap(unittest.TestCase):
         lab = self.lab()
         exclude = lab.root / '.git' / 'info' / 'exclude'
         exclude_before = exclude.read_bytes() if exclude.exists() else None
-        real = Path.write_bytes
-        calls = []
+        real, calls = os.replace, []
+        where = str(lab.root)
 
-        def failing(self, data):
-            calls.append(self.name)
-            if len(calls) == 2: raise OSError('disk full')
-            return real(self, data)
-        with mock.patch.object(Path, 'write_bytes', failing), self.assertRaises(OSError):
+        def failing(first_bad, always=False):
+            def replace(src, dst):
+                if not str(src).startswith(where): return real(src, dst)
+                calls.append((Path(src).name, Path(dst).name))
+                if len(calls) == first_bad or (always and len(calls) > first_bad): raise OSError('disk full')
+                return real(src, dst)
+            return replace
+        everything = lambda: sorted(p.relative_to(lab.root).as_posix() for p in lab.root.rglob('*') if p.is_file() and not p.relative_to(lab.root).as_posix().startswith(('.git/', '.onecrew/')))
+        before_tree = everything()
+        with mock.patch.object(os, 'replace', failing(2)), self.assertRaises(OSError):
             engine_role.apply(Ledger(lab.root, lab.state), 'P1')
         self.assertGreaterEqual(len(calls), 2)
+        self.assertEqual(everything(), before_tree)                           # no target, no temporary file, no backup left
         self.assertFalse((lab.root / '.claude').exists())
         self.assertEqual(exclude.read_bytes() if exclude.exists() else None, exclude_before)
         self.assertEqual(lab.run('engine-role', 'apply', 'P1')[0], 0)         # and a later run is whole
-        (lab.root / AGENTS / 'viet.md').write_text(lead_role.mark_line('P1') + '\nrac\n', encoding='utf-8', newline='')
-        (lab.root / AGENTS / 'soat.md').write_text(lead_role.mark_line('P1') + '\nrac2\n', encoding='utf-8', newline='')
-        calls.clear()
-        with mock.patch.object(Path, 'write_bytes', failing), self.assertRaises(OSError):
+        rubbish = {'viet.md': lead_role.mark_line('P1') + '\nrac\n', 'soat.md': lead_role.mark_line('P1') + '\nrac2\n'}
+        for name, text in rubbish.items(): (lab.root / AGENTS / name).write_text(text, encoding='utf-8', newline='')
+        before_tree = everything()
+        for bad in range(1, 5):                                               # a failure at any replace puts every old file back
+            calls.clear()
+            with mock.patch.object(os, 'replace', failing(bad)), self.assertRaises(OSError):
+                engine_role.apply(Ledger(lab.root, lab.state), 'P1')
+            self.assertEqual(everything(), before_tree, bad)
+            self.assertEqual({n: lab.text(n) for n in rubbish}, rubbish, bad)
+        calls.clear()                                                         # a failure while putting back is told, not swallowed
+        with mock.patch.object(os, 'replace', failing(2, always=True)), self.assertRaises(LedgerError) as caught:
             engine_role.apply(Ledger(lab.root, lab.state), 'P1')
-        self.assertEqual((lab.text('viet.md'), lab.text('soat.md')), (lead_role.mark_line('P1') + '\nrac\n', lead_role.mark_line('P1') + '\nrac2\n'))
+        self.assertIn('could not put back', str(caught.exception))
+        self.assertIn('.old', str(caught.exception))
+        self.assertEqual(lab.run('engine-role', 'apply', 'P1')[0], 0)
 
     def test_doctor_names_lead_agent_once(self):
         _, out, _ = self.lab().run('doctor')
