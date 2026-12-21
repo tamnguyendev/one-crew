@@ -2615,23 +2615,29 @@ def lead_watch_call(args, event):
         from . import lead_watch
         # Two disjoint branches, split by agent_id (contract LEADDIEUPHOI, D9/I5b):
         #  (i) no agent_id = the lead: classify() counts its own edit / diff / test calls and may remind the lead;
-        #  (ii) agent_id = a helper role: its edits, diffs and tests are NEVER counted (classify() returns None for it); only
-        #       helper_violation() applies (plan propose|amend|respond is the lead's job), counted under the separate kind 'contract'.
-        if event.get('agent_id'): kind = lead_watch.helper_violation(event)        # None or 'contract'
-        else: kind = lead_watch.classify(event, None)                                # None, 'edit', 'diff' or 'test'
+        #  (ii) agent_id = a helper role: NOTHING of it is counted (no counter is read or written, no threshold). Only
+        #       helper_violation() applies (plan propose|amend|respond is the lead's job): a note to the helper and one ledger line, every time.
+        helper = bool(event.get('agent_id'))
+        kind = lead_watch.helper_violation(event) if helper else lead_watch.classify(event, None)    # helper: None|'contract'; lead: None|'edit'|'diff'|'test'
         if kind is None: return 0, None
         plan, root, bad, _ = governing(args, event)
         if plan is None or bad or plan.get('status') not in ('approved', 'stopped_with_report') or not lead_watch.applies(plan): return 0, None
         session = event.get('session_id'); tid = event.get('tool_use_id')
+        if helper:
+            state_root = plan.get('state_root')
+            text = f'{lead_watch.MARK} plan propose/amend/respond la viec cua lead; vai phu bao lead.'
+            record(root, plan, 'reminded', str(event.get('tool_name')), text, 'lead_watch:contract', session=session)      # the rule name the check suite reads
+            if lead_watch.blocking(state_root) and plan.get('mode') == 'enforce':
+                print('Blocked by OneCrew: ' + text, file=sys.stderr); return 2, None
+            return 0, text
         state = session_state(root, session).get('lead_watch') or {'seen': [], 'n': {}}
         if tid and tid in state['seen']: return 0, None
         n = dict(state['n']); n[kind] = n.get(kind, 0) + 1
         session_state(root, session, {'lead_watch': {'seen': (state['seen'] + [tid] if tid else state['seen'])[-50:], 'n': n}})
         state_root = plan.get('state_root')
-        limit = 0 if kind == 'contract' else lead_watch.limit(state_root)
-        if not lead_watch.due(n[kind], limit): return 0, None
+        if not lead_watch.due(n[kind], lead_watch.limit(state_root)): return 0, None
         how = ' Giao bang Agent cho vai trong assignment.roles (viet/soat/chay test); lead chi dieu phoi va doc dong Ket qua.'
-        text = f"{lead_watch.MARK} " + ('plan propose/amend/respond la viec cua lead; vai phu bao lead.' if kind == 'contract' else f'lead tu lam viec {kind} lan {n[kind]}.' + how)
+        text = f'{lead_watch.MARK} lead tu lam viec {kind} lan {n[kind]}.' + how
         record(root, plan, 'reminded', str(event.get('tool_name')), text, 'lead_watch:' + kind, session=session)
         if lead_watch.blocking(state_root) and plan.get('mode') == 'enforce':
             print('Blocked by OneCrew: ' + text, file=sys.stderr); return 2, None
