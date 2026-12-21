@@ -61,6 +61,15 @@ def _parser():
     a.add_argument('--scratch', required=True, type=Path, help='Thư mục có sẵn để chứa bản sao tạm.')
     a.add_argument('--port', type=int, default=0, help='0 = cổng trống bất kỳ.')
     a.add_argument('--no-browser', action='store_true', help='Chỉ in URL, không mở trình duyệt.')
+    a = sub.add_parser('cost', help='CHIPHI45: tiền theo vai và mô hình từ nhật ký phiên (mỗi message.id một lần; giá từ plans/gia-mo-hinh.json hay bảng mặc định). Chỉ đọc.')
+    a.add_argument('--file', required=True, type=Path, help='Nhật ký chính của phiên (<phiên>.jsonl); nhật ký vai phụ nằm ở <phiên>/subagents.')
+    a.add_argument('--plan', help='Báo thêm vai chạy khác mô hình hợp đồng đã khai.'); a.add_argument('--json', action='store_true')
+    a = sub.add_parser('handoff', help='CHIPHI45: bàn giao cho lead mới, dựng từ sổ và git.')
+    hs = a.add_subparsers(dest='hcommand', required=True)
+    b = hs.add_parser('make', help='Ghi .onecrew/handoff/<plan>.json (mục tiêu, mốc, câu hỏi mở, việc còn lại, bước kế); từ chối khi cây git bẩn.')
+    b.add_argument('plan'); b.add_argument('--next', required=True, dest='next_step', help='Bước kế, 1 đến 300 ký tự.'); b.add_argument('--out', type=Path)
+    b = hs.add_parser('show', help='Đọc bàn giao, từ chối (KHONG <mã>) khi tệp sửa tay, commit khác, cây bẩn hay hợp đồng đổi bản. Không ghi gì.')
+    b.add_argument('plan'); b.add_argument('--file', type=Path)
     sub.add_parser('status', help='Server theo dõi của sổ này (marker + /api/health): có dùng lại được không, vì sao không.')
     a = sub.add_parser('stop', help='Dừng server theo dõi mà `track open` đã mở cho sổ này (chỉ tiến trình khớp định danh; không dừng task).')
     a.add_argument('--url', help='Dừng ĐÚNG server này (đi cùng --instance và --pid): http://127.0.0.1:<cổng>/, kể cả khi marker của sổ đã trỏ sang server khác.')
@@ -76,6 +85,63 @@ def _state_root(opts):
     root = state_root_for(project, opts.state_root)
     ledger = Ledger(project, root)                 # resolves the default state root exactly as every other command does; writes nothing
     return ledger.state_root, ledger.project_id
+
+
+def _ledger(opts, state_root):
+    from . import lint
+    return lint.ReadOnlyLedger(opts.project.resolve(), state_root)
+
+
+def _cost(opts, state_root):
+    """`track cost`: read-only. Exit 2 when the log is missing."""
+    from . import context_watch, cost_report, lead_handoff
+    if not opts.file.is_file(): raise LedgerError(f'--file: {opts.file} is not a file.')
+    table, source, checked = cost_report.read_prices(state_root)
+    rows = cost_report.aggregate(opts.file)
+    warnings = []
+    total = 0.0
+    for row in rows:
+        price = cost_report.price_of(table, row['model'])
+        row['usd'] = cost_report.usd(row, price) if price else None
+        total += row['usd'] or 0.0
+    if cost_report.stale(checked): warnings.append(f'bang gia cu: kiem ngay {checked}, qua {cost_report.STALE_DAYS} ngay')
+    if opts.plan: warnings += cost_report.model_drift(rows, lead_handoff.plan_facts(_ledger(opts, state_root), opts.plan).get('contract') or {})
+    state = context_watch.tally(opts.file)
+    tools = {name: {'calls': state['calls'].get(name, 0), 'chars': state['chars'].get(name, 0)} for name in sorted(set(state['calls']) | set(state['chars']), key=str)}
+    value = {'rows': rows, 'total_usd': total, 'prices': source, 'warnings': warnings, 'lead_tools': tools}
+    if opts.json: print(json.dumps(value, ensure_ascii=False, indent=1))
+    else: print(cost_report.render(value), end='')
+    return 0
+
+
+def _handoff(opts, state_root):
+    """`track handoff make|show`. make writes only the handoff file; show writes nothing."""
+    from . import lead_handoff as lh
+    project = opts.project.resolve()
+    ledger = _ledger(opts, state_root)
+    if opts.hcommand == 'make':
+        if any(c in opts.plan for c in '/\\') or opts.plan in ('', '.', '..'): raise LedgerError('plan: a name, not a path.')
+        rec = lh.build(ledger, project, opts.plan, opts.next_step)
+        dirty = lh.dirty_of(project)
+        if dirty:
+            print(f'KHONG dirty: {len(dirty)} duong dan chua commit (vi du {dirty[0]}); commit hay bo truoc khi dung ban giao.'); return 1
+        path = (opts.out or lh.default_path(project, opts.plan)).resolve()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(rec, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        print(f'DAT {path}')
+        return 0
+    path = (opts.file or lh.default_path(project, opts.plan)).resolve()
+    if not path.is_file(): raise LedgerError(f'no handoff file at {path}.')
+    try:
+        rec = json.loads(path.read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError, RecursionError):
+        rec = None
+    code = lh.judge(rec, lh.head_of(project), lh.dirty_of(project), lh.ledger_rev(ledger, opts.plan))
+    if code != 'ok':
+        print('KHONG ' + code); return 1
+    print(f'DAT {rec["plan"]} {rec["commit"][:12]}')
+    print(lh.render(rec))
+    return 0
 
 
 def main(argv=None):
@@ -107,6 +173,8 @@ def main(argv=None):
             print(f"# blob {value['key']} ({value['bytes']} bytes{', cắt' if value['truncated'] else ''}; lọc: {value['redaction']['rule']})")
             print(value['text'])
             return 0
+        if opts.command == 'cost': return _cost(opts, state_root)
+        if opts.command == 'handoff': return _handoff(opts, state_root)
         from . import tracking_web
         if opts.command == 'status':
             print(json.dumps(tracking_web.status_page(state_root), ensure_ascii=False, indent=1)); return 0

@@ -2592,11 +2592,13 @@ def check(args):
             return 2
         # a direct engine call (kiro-cli/codex) earns one notice: the project hook says it; the user hook says it only when the project is attached
         # to OneCrew and has no hook of its own running this call (the same guess note_call uses for quiet)
-        engine = engine_call(event) and (not user or ((session_project / '.onecrew').is_dir() and not (has_project_hook(session_project, same) if not no_id else has_project_hook(session_project))))
+        alone = not user or ((session_project / '.onecrew').is_dir() and not (has_project_hook(session_project, same) if not no_id else has_project_hook(session_project)))
+        engine = engine_call(event) and alone
         said = False
         for (plan, root, bad_plan, _), role in governed:
             if role == SESSION and plan and not bad_plan:
-                owner_context(plan, root, event, 'PreToolUse', context=ENGINE_NOTICE if engine else '')
+                watch = context_note(event, root, plan) if alone else None          # CHIPHI45: a reminder about the lead's context, never a gate
+                owner_context(plan, root, event, 'PreToolUse', context='\n'.join(p for p in (ENGINE_NOTICE if engine else '', watch) if p))
                 said = True
                 break
         if engine and not said:             # no session plan looped over the call: say the one notice here
@@ -2867,6 +2869,48 @@ def result_rule(plan):
         return None
 
 
+def watch_applies(plan):
+    """CHIPHI45: does the lead's context watch apply to this plan: it edits files with an owned scope, declares helper roles (assignment.roles), and its state
+    root holds the owner's rules? False on any error."""
+    try:
+        if not plan.get('state_root') or not (Path(plan['state_root']) / 'plans' / 'owner-rules.md').is_file(): return False
+        from ..ledger import Ledger
+        from . import contract as contracts
+        ledger = Ledger(Path(plan['project']), Path(plan['state_root']))
+        contract = contracts.read_revision(ledger, plan['anchor'], plan['revision'], plan.get('plan_sha'))[0]
+        roles = (contract.get('assignment') or {}).get('roles')
+        return (contract.get('authority') or {}).get('edit') is True and bool((contract.get('scope') or {}).get('owned')) and isinstance(roles, list) and bool(roles)
+    except Exception:                                    # noqa: BLE001 - a reminder never locks the session
+        return False
+
+
+def context_note(event, root, plan):
+    """CHIPHI45 (I1-I3): the lead's context reminder for this call (and its ledger line, its session counters and its tool tally), or None. Only for a call
+    without agent_id, of a plan watch_applies says yes to; the sizes come from the transcript; never a gate, any error is silence."""
+    try:
+        if event.get('agent_id') or plan.get('status') != 'approved': return None
+        path = event.get('transcript_path')
+        if not isinstance(path, str) or not path: return None
+        from . import context_watch as watch
+        state_root = plan.get('state_root')
+        if watch.off(state_root): return None
+        tokens = watch.context_tokens(path)
+        low, high = watch.thresholds(state_root)
+        kind = watch.level(tokens, low, high)
+        if kind is None: return None
+        session = event.get('session_id')
+        mine = session_state(root, session)
+        marks = mine.get('cw') if isinstance(mine.get('cw'), dict) else {}
+        if not watch.due(marks, kind, tokens) or not watch_applies(plan): return None
+        tally = watch.tally(path, mine.get('cw_tally') if isinstance(mine.get('cw_tally'), dict) else None)
+        times = (marks.get(kind) or [0, 0])[0]
+        session_state(root, session, {'cw': dict(marks, **{kind: [times + 1, tokens]}), 'cw_tally': watch.trimmed(tally)})
+        record(root, plan, 'reminded', str(event.get('tool_name') or 'PreToolUse'), f'reminded about the lead context ({kind}): last turn {tokens} tokens', 'context_watch:' + kind, session=session)
+        return watch.note(kind, tokens, tally)
+    except Exception:                                    # noqa: BLE001 - a reminder never locks the session
+        return None
+
+
 def prompt(args):
     event, bad_input = read_stdin()
     if isinstance(event, dict): drop_box_asked(event)      # DUYETALLOW: a prompt after the plan box ends it (Reject sends no hook event)
@@ -2882,7 +2926,7 @@ def prompt(args):
     line = f"The owner's rules are in {rules}; read them before proposing or presenting anything." if rules.is_file() else None
     typed = None if bad or bad_input else owner_typed_note(event, root, plan)
     from . import tach_phien      # TACHPHIEN: one reminder to split a long session, for a turn the owner typed; it never blocks
-    split = None if bad or bad_input else tach_phien.note(event, root, plan, record, session_state)
+    split = None if bad or bad_input or watch_applies(plan) else tach_phien.note(event, root, plan, record, session_state)      # CHIPHI45: context_watch replaces it
     typed = '\n'.join(p for p in (typed, split) if p) or None
     rule = None if bad or bad_input else result_rule(plan)         # TRANGE3: a plan that edits tells its helper roles how to open a reply
     if hit is None:
