@@ -14,7 +14,7 @@ from ..ledger import LedgerError, text_field
 from .claude_cli import DEFAULT_MODEL
 from .providers import PROVIDERS
 
-KEYS = ('guide', 'roles', 'models', 'max_usd', 'max_tokens', 'tiers')
+KEYS = ('guide', 'roles', 'models', 'max_usd', 'max_tokens', 'tiers', 'lead')
 ROLE_KEYS = ('name', 'description', 'tools', 'engine', 'model', 'prompt', 'skill', 'skill_revision')
 ROLES_FILE = 'assignment-roles.json'     # the user's own role set, under the state root: offered, never applied
 ROLE_NAME = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?')
@@ -158,6 +158,25 @@ def tier_sentence(block, lang='vi'):
     return ('Bậc: ' if lang == 'vi' else 'Tiers: ') + '; '.join(parts) + '.'
 
 
+LEAD_KEYS = ('model', 'helper_model')
+
+
+def _lead(value, allowed):
+    """MOHINH45A: the `lead` key of the block, {model, helper_model?}, as declared (no default is put in), or LedgerError naming assignment.lead."""
+    if not isinstance(value, dict): raise LedgerError('assignment.lead: an object {"model": ..., "helper_model": ...}.')
+    unknown = sorted(set(value) - set(LEAD_KEYS))
+    if unknown: raise LedgerError(f'assignment.lead: unknown key {", ".join(unknown)} (it takes {", ".join(LEAD_KEYS)}).')
+    if 'model' not in value: raise LedgerError('assignment.lead.model: required.')
+    out = {}
+    for key in LEAD_KEYS:
+        if key not in value: continue
+        model = value[key]
+        if not isinstance(model, str) or not MODEL.fullmatch(model): raise LedgerError(f'assignment.lead.{key}: a model id such as claude-opus-5-5.')
+        if allowed is not None and model not in allowed: raise LedgerError(f'assignment.lead.{key}: {model} is not in the model list ({", ".join(allowed)}).')
+        out[key] = model
+    return out
+
+
 def normalize(value, contract_models=None):
     """The block as the contract keeps it, or LedgerError naming the field. `contract_models` is the contract's own `models` list of the
     claude provider (MODELCAP), when it has one: a role's model must be in it too."""
@@ -189,6 +208,7 @@ def normalize(value, contract_models=None):
         if type(tokens) is not int or not 1 <= tokens <= 10 ** 9: raise LedgerError('assignment.max_tokens: an integer from 1 to 1000000000.')
         block['max_tokens'] = tokens
     if 'tiers' in value: block['tiers'] = _tiers(value['tiers'], names, allowed, block.get('max_usd'))
+    if 'lead' in value: block['lead'] = _lead(value['lead'], allowed)
     return block
 
 
@@ -229,6 +249,10 @@ def lint_warnings(raw):
                                                 'như front-end, back-end, researcher, tester.'))
     for name in delegating_roles(block): out.append(('role_delegates', f'assignment.roles[{name}]: vai khai cong cu giao viec tiep hay nhan tin.'))
     roles = block.get('roles')
+    if isinstance(block.get('lead'), dict):      # MOHINH45A: with a lead file every Claude role must say its model (its file is written from it)
+        for role in roles if isinstance(roles, list) else []:
+            if isinstance(role, dict) and role.get('engine') in (None, 'claude') and not role.get('model'):
+                out.append(('role_model_missing', f'assignment.roles[{role.get("name")}]: vai Claude không khai model; khi khối có lead, tệp vai cần model.'))
     if isinstance(roles, list) and len(roles) >= 2 and 'tiers' not in block:
         out.append(('tiers_missing', 'assignment.tiers: khối có từ 2 vai trở lên mà chưa có bảng bậc (dễ, vừa, khó); chủ cần biết việc nào dùng vai nào và model nào.'))
     return out

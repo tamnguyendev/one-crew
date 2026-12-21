@@ -21,7 +21,7 @@ import uuid
 from pathlib import Path
 
 from ..ledger import Ledger, LedgerError
-from . import assignment, authority, contract as contracts, exchange, plan as plans, providers, reply_frame, where
+from . import assignment, authority, contract as contracts, exchange, lead_role, plan as plans, providers, reply_frame, where
 from .verifiers import command
 
 PROMPT_CAP = 120_000            # bytes of a whole prompt; a longer one is refused, never cut
@@ -326,13 +326,78 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
             'report': exchange.masked_whole(text), **kept}
 
 
+# ---- MOHINH45A: the role files of a plan with a `lead` key ---------------------------------------------------------------------------
+
+def plan_block(plan):
+    """The assignment block of the plan an active-plan document names (read from its sealed revision), or None when there is none or on any error."""
+    try:
+        ledger = Ledger(Path(plan['project']), Path(plan['state_root']))
+        block = contracts.read_revision(ledger, plan['anchor'], plan['revision'], plan.get('plan_sha'))[0].get('assignment')
+        return block if isinstance(block, dict) else None
+    except Exception:
+        return None
+
+
+def _exclude_path(root):
+    code, out, err = _git(root, 'rev-parse', '--git-path', 'info/exclude')
+    if code: raise LedgerError(f'--project: not a git repository ({err[:200]}).')
+    path = Path(out.decode('utf-8', 'replace').strip())
+    return path if path.is_absolute() else Path(root) / path
+
+
+def apply(ledger, name):
+    """MOHINH45A: write .claude/agents of the project from the assignment block (the latest revision, approved or proposed) of plan `name`: a file for
+    each Claude role, onecrew-lead.md, and the overrides general-purpose.md and Explore.md; put /.claude/agents/ into .git/info/exclude once.
+    All or nothing: every refusal comes before the first write. {'plan', 'written', 'unchanged'} (project-relative paths, sorted)."""
+    with ledger.transaction() as conn:
+        state = plans.derive(ledger, conn, name)
+    if state is None: raise LedgerError(f'No plan named {name}.')
+    contract, _ = plans.load(ledger, state)
+    block = contract.get('assignment')
+    lead = block.get('lead') if isinstance(block, dict) else None
+    if not lead: raise LedgerError(f'Plan {name} has no assignment.lead: there is no lead file to write.')
+    plan = state['name']
+    claude = [r for r in block['roles'] if not assignment.outside(r)]
+    taken = lead_role.clash([r['name'] for r in claude])
+    if taken: raise LedgerError(f'assignment.roles: {", ".join(taken)} would write the file of the lead or of a built-in role; give the role another name.')
+    wanted = {f'{lead_role.AGENTS_DIR}/{r["name"]}.md': lead_role.role_text(plan, assignment.role_file(r)) for r in claude}
+    wanted[f'{lead_role.AGENTS_DIR}/{lead_role.LEAD_NAME}.md'] = lead_role.lead_file(plan, lead)
+    for over in lead_role.OVERRIDES: wanted[f'{lead_role.AGENTS_DIR}/{over}.md'] = lead_role.override_file(plan, over, lead)
+    root = Path(ledger.project)
+    exclude = _exclude_path(root)
+    written, same = [], []
+    for rel in sorted(wanted):
+        target, data = root / rel, wanted[rel].encode('utf-8')
+        if target.is_symlink() or (target.exists() and not target.is_file()): raise LedgerError(f'{rel}: exists and is not a plain file; OneCrew does not write over it.')
+        if not target.exists(): written.append(rel); continue
+        try:
+            current = target.read_bytes()
+        except OSError as error:
+            raise LedgerError(f'{rel}: cannot be read ({type(error).__name__}).') from error
+        if current == data: same.append(rel)
+        elif lead_role.is_generated(current.decode('utf-8', 'replace')): written.append(rel)
+        else: raise LedgerError(f'{rel}: exists and was not written by OneCrew; move it or merge it by hand, nothing was written.')
+    for rel in written:
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(wanted[rel].encode('utf-8'))
+    lines = exclude.read_text(encoding='utf-8').splitlines() if exclude.exists() else []
+    if lead_role.EXCLUDE_LINE not in lines:
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        text = exclude.read_text(encoding='utf-8') if exclude.exists() else ''
+        exclude.write_bytes((text + ('' if not text or text.endswith('\n') else '\n') + lead_role.EXCLUDE_LINE + '\n').encode('utf-8'))
+    return {'plan': plan, 'written': written, 'unchanged': same}
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     if 'engine-role' in args: args.remove('engine-role')
     parser = argparse.ArgumentParser(prog='onecrew engine-role', allow_abbrev=False)
     parser.add_argument('--project', type=Path, default=Path.cwd())
     parser.add_argument('--state-root', type=Path)
-    one = parser.add_subparsers(dest='command', required=True).add_parser('run', allow_abbrev=False)
+    verbs = parser.add_subparsers(dest='command', required=True)
+    verbs.add_parser('apply', allow_abbrev=False).add_argument('plan')
+    one = verbs.add_parser('run', allow_abbrev=False)
     one.add_argument('plan')
     one.add_argument('--role', required=True)
     one.add_argument('--ask', required=True)
@@ -344,7 +409,10 @@ def main(argv=None):
     parsed = parser.parse_args(args)
     try:
         ledger = Ledger(parsed.project, where.state_root_for(parsed.project, parsed.state_root))
-        files = list(dict.fromkeys(f.strip() for f in parsed.files.split(',') if f.strip()))
+        if parsed.command == 'apply':
+            print(json.dumps(apply(ledger, parsed.plan), ensure_ascii=False, indent=2))
+            return 0
+        files =list(dict.fromkeys(f.strip() for f in parsed.files.split(',') if f.strip()))
         value = run(ledger, parsed.plan, parsed.role, parsed.ask, files, parsed.base, parsed.diff_file, parsed.minutes)
     except (LedgerError, OSError, ValueError, TypeError, sqlite3.OperationalError) as error:
         print(json.dumps({'error': str(error), 'type': type(error).__name__}, ensure_ascii=False))
