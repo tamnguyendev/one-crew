@@ -2911,6 +2911,7 @@ def context_note(event, root, plan):
             marks = mine.get('cw') if isinstance(mine.get('cw'), dict) else {}
             if not watch.due(marks, kind, tokens) or not watch_applies(plan): return None
             tally = watch.tally(path, mine.get('cw_tally') if isinstance(mine.get('cw_tally'), dict) else None)
+            if tally is None: return None                       # the log could not be read: no line, no counter, no reminder
             times = (marks.get(kind) or [0, 0])[0]
             if not record(root, plan, 'reminded', str(event.get('tool_name') or 'PreToolUse'), f'reminded about the lead context ({kind}): last turn {tokens} tokens',
                           'context_watch:' + kind, session=session): return None          # the counter moves only when the line is in the ledger

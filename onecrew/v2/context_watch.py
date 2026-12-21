@@ -81,7 +81,7 @@ def _chars(content):
 def tally(path, state=None):
     """The state (offset, ids, calls, chars) after reading the whole lines the file gained since state['offset']. A half line (no newline yet) waits for
     the next call; helper sessions (isSidechain) are skipped; a file shorter than the offset is counted again from its start; a missing file changes
-    nothing."""
+    nothing; a log that exists but cannot be read gives None."""
     st = _empty()
     if isinstance(state, dict):
         st = {'offset': state.get('offset', 0) if type(state.get('offset')) is int else 0, 'ids': dict(state.get('ids') or {}),
@@ -93,8 +93,10 @@ def tally(path, state=None):
             if size < st['offset']: st = _empty()
             stream.seek(st['offset'])
             chunk = stream.read(size - st['offset'])
-    except OSError:
+    except FileNotFoundError:
         return st
+    except OSError:                                     # the log exists but cannot be read: None, so a caller stays silent instead of trusting old counters
+        return None
     cut = chunk.rfind(b'\n')
     used = cut + 1 if cut >= 0 else 0
     for line in chunk[:used].split(b'\n'):
