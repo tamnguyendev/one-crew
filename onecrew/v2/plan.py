@@ -613,6 +613,13 @@ def refuse_form(ledger, raw, author, verb='Propose', fix=None):
         for code, text in lint.lead_warnings(contracts.validate(raw)):
             raise LedgerError(f'{verb} refused: the switch plans/lead-subagent.json is on; nothing was written. '
                               f'{fix[0].upper() + fix[1:] if fix else "Name a role and " + verb.lower() + " again"}:\n - [{code}] {text}')
+    from . import dientap
+    if verb == 'Propose' and dientap.blocking(ledger.state_root):    # DIENTAP (D2): a new contract only; amend and reuse of an open plan only warn
+        found = dientap.warnings(contracts.validate(raw))
+        if found:
+            raise LedgerError('Propose refused: the switch plans/dien-tap.json is on and the contract does not declare and rehearse the steps the '
+                              'owner runs; nothing was written. Add the rehearsal block and propose again:'
+                              + ''.join(f'\n - [{code}] {text}' for code, text in found))
 
 
 AMEND_FIX = 'the existing plan was not reused; plan amend writes a new revision with the fix (the four sentences of the owner part), then approve it'
@@ -629,11 +636,14 @@ def refuse_owner_part(ledger, contract, verb='Propose', fix=None):
                           f'{fix[0].upper() + fix[1:] if fix else "Fix it and " + verb.lower() + " again"}:' + ''.join(f'\n - [{c}] {t}' for c, t in reasons))
 
 
-def with_warnings(shown, contract):
-    """dev14 (owner "Đồng ý"): the result of propose / amend / approve carries the owner-part warnings (words that may be technical); never a refusal."""
+def with_warnings(shown, contract, ledger=None):
+    """dev14 (owner "Đồng ý"): the result of propose / amend / approve carries the owner-part warnings (words that may be technical); never a refusal.
+    DIENTAP: with the ledger (propose, amend), the rehearsal warnings too, as '[code] text' lines, when the ledger has an owner-rules file."""
     from . import lint
     warnings = lint.owner_view_warnings(contract) + lint.lead_warnings(contract)
     if warnings and isinstance(shown, dict): shown = dict(shown, warnings=[list(w) for w in warnings])
+    found = lint.rehearsal_warnings(ledger, contract) if ledger is not None else []
+    if found and isinstance(shown, dict): shown = dict(shown, rehearsal_warnings=[f'[{code}] {text}' for code, text in found])
     return shown
 
 
@@ -666,7 +676,7 @@ def propose(ledger, name, raw, author, workflow=False, capabilities=None, reuse_
             # way out: plan amend, then approve the new revision.
             if check_form: refuse_form(ledger, raw, author, verb='Reuse', fix=AMEND_FIX)
             else: refuse_owner_part(ledger, contract, verb='Reuse', fix=AMEND_FIX)
-            return with_warnings(_show(ledger, reused), contract)     # review of dev14 (P3): the warnings of a first propose, again
+            return with_warnings(_show(ledger, reused), contract, ledger)     # review of dev14 (P3): the warnings of a first propose, again
     selector = namespaces.NAMESPACED + name
     from . import solution_link
     solution_link.prepare(ledger, selector, contract)
@@ -691,7 +701,7 @@ def propose(ledger, name, raw, author, workflow=False, capabilities=None, reuse_
             raise LedgerError(f'Plan {name}: the written revision does not hash to the proposed contract.')
 
     _anchor(ledger, name, contract['title'], then=first_revision)
-    shown = with_warnings(_show(ledger, selector), contract)
+    shown = with_warnings(_show(ledger, selector), contract, ledger)
     return _assignment_view(ledger, name, 1, contract, shown)
 
 
@@ -780,7 +790,7 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
     from . import active_plan; active_plan.export(ledger, name)  # L2: one line (hooks read the exported file, not the ledger)
     shown = _show(ledger, name)
     if gate_view: shown = dict(shown, amend_gate=gate_view)
-    return _assignment_view(ledger, state['name'], revision, contract, with_warnings(shown, contract))
+    return _assignment_view(ledger, state['name'], revision, contract, with_warnings(shown, contract, ledger))
 
 
 CATEGORY_ORDER = ('pham-vi', 'quyen', 'chi-phi', 'phuong-an')

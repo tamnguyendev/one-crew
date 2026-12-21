@@ -206,6 +206,7 @@ FIELDS = FIELDS | {'models', 'execution'}      # BONOI: `execution` = how the wo
 FIELDS = FIELDS | {'assignment'}               # PHANCONG: the guide and roles, kept inline so the revision sha seals the text (assignment.normalize)
 FIELDS = FIELDS | {'release'}                  # KHAIBAN: optional; absent, the contract is byte-identical
 FIELDS = FIELDS | {'auto'}                     # VONG1: optional; absent, the contract is byte-identical
+FIELDS = FIELDS | {'rehearsal'}                # DIENTAP: optional; absent, the contract is byte-identical
 MAX_MODELS = 20
 
 
@@ -326,6 +327,9 @@ def validate(value):
     if 'auto' in value:
         from . import auto_block
         optional['auto'] = auto_block.normalize(value['auto'])
+    if 'rehearsal' in value:    # DIENTAP: steps name milestones and acceptance steps 1..n of the presentation
+        from . import dientap
+        optional['rehearsal'] = dientap.normalize(value['rehearsal'], {'milestones': milestones, 'presentation': optional.get('presentation')})
     return {**optional, 'schema_version': SCHEMA_VERSION, 'title': text_field(value.get('title'), 'title', 200),
             'size': size, 'understanding': _understanding(value.get('understanding'), size),
             'options': _options(value.get('options'), size),

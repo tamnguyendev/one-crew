@@ -5,6 +5,7 @@ import difflib
 import unicodedata
 
 from ..ledger import LedgerError
+from . import dientap
 
 MAX_ROUNDS = 2                                  # repair rounds; the review after the last repair is the one past them
 ACTIONS = ('fixed', 'declined')
@@ -109,7 +110,7 @@ def respond(ledger, name, responses, author):
     with ledger.transaction() as conn:
         state = plans.anchor_events(ledger, conn, name)
     revision, advice = _reviewed(state, name)
-    out = _checked(responses, advice.get('gaps'))
+    out = _checked(responses, advice.get('gaps'), ledger.project)
     receipt = advice.get('receipt')
     with ledger.transaction(write=True) as conn:
         current = plans.anchor_events(ledger, conn, name)
@@ -139,8 +140,9 @@ def _reviewed(state, name):
     return revision, advice
 
 
-def _checked(responses, gaps):
-    """The answers, normalized, or LedgerError. A bool is not a gap number."""
+def _checked(responses, gaps, project_root=None):
+    """The answers, normalized, or LedgerError. A bool is not a gap number. DIENTAP (D12): a decline of a real_trial or test_environment gap
+    needs evidence [{path, sha256}] of real files (dientap.decline_codes), always, switch or not; the evidence is kept with the answer."""
     if type(responses) is not list or not responses:
         raise LedgerError('responses: expected a non-empty list.')
     n, seen, out = len(gaps), set(), []
@@ -157,5 +159,11 @@ def _checked(responses, gaps):
         if type(reason) is not str or not reason.strip() or len(reason.strip()) > MAX_REASON:
             raise LedgerError(f'reason: expected 1 to {MAX_REASON} characters.')
         seen.add(gap)
-        out.append({'gap': gap, 'action': action, 'reason': reason.strip()})
+        angle = gaps[gap - 1].get('angle') if isinstance(gaps[gap - 1], dict) else None
+        found = dientap.decline_codes({'angle': angle}, item, project_root or '.')
+        if found:                           # every decline is checked, a repeat of an answer written before DIENTAP too
+            raise LedgerError(f'decline_needs_evidence: {", ".join(found)}: gap {gap} ({angle}) is declined without evidence '
+                              'files [{"path", "sha256"}] that exist with that sha256; fix it or give the evidence. Nothing was written.')
+        keep = action == 'declined' and angle in dientap.TRIAL_ANGLES
+        out.append({'gap': gap, 'action': action, 'reason': reason.strip(), **({'evidence': item['evidence']} if keep else {})})
     return out
