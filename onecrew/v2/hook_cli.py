@@ -3046,19 +3046,27 @@ def lead_subagent_stop(event, root, plan):
         block = engine_role.plan_block(plan)
         if not block or not isinstance(block.get('lead'), dict) or kind not in lead_role.covered(block) or lead_role.has_result_line(text): return 0
         session = event.get('session_id')
-        counts = dict(session_state(root, session).get('subagent_stop') or {})
-        blocked = counts.get(agent_id, 0) if type(counts.get(agent_id, 0)) is int else 0
+        # The count is one file per block, created with O_EXCL (like claim_call): no read-then-write of a shared file, so two hooks cannot lose a count.
+        folder = Path(root) / '.onecrew' / 'subagent-stop'
+        key = hashlib.sha1(f'{session}\0{agent_id}'.encode('utf-8', 'replace')).hexdigest()[:24]
+        slots = [folder / f'{key}.{n}' for n in range(1, lead_role.MAX_BLOCKS + 1)]
+        blocked = sum(1 for slot in slots if slot.exists())
         again = lead_role.stop_decision(text, blocked) == 'block' and plan.get('mode') == 'enforce'
         record(root, plan, 'reminded', 'SubagentStop', f'{kind} {agent_id}: thiếu dòng Kết quả (lần {blocked + 1}).', 'subagent_stop:no_result', session=session)
         if not again: return 0
-        counts[agent_id] = blocked + 1
-        session_state(root, session, {'subagent_stop': dict(list(counts.items())[-50:])})
         message = ('[vai-ket-qua] OneCrew: lời trả của vai phải mở bằng đúng một dòng `Kết quả: <một câu tiếng Việt ≤140 ký tự>`; '
                    f'viết lại lời trả với dòng đó ở đầu (lần chặn {blocked + 1}/{lead_role.MAX_BLOCKS}).\n')
         sys.stderr.flush()
         sys.stderr.buffer.write(message.encode('utf-8'))
         sys.stderr.buffer.flush()
-        return 2
+        folder.mkdir(exist_ok=True)
+        for slot in slots:                               # the block counts only once its count is saved: an unsaved count lets the role go
+            try:
+                os.close(os.open(str(slot), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return 2
+            except FileExistsError:
+                continue
+        return 0
     except Exception:
         return 0
 

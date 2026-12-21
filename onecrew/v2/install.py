@@ -500,7 +500,7 @@ def lead_agent_line(root, plan):
         missing.append(f'thiếu tệp {lead_role.AGENTS_DIR}/{lead_role.LEAD_NAME}.md (chạy `onecrew engine-role apply {plan.get("plan")}`)')
     if not any((read_settings(root / '.claude' / name)[0] or {}).get('agent') == lead_role.LEAD_NAME for name in ('settings.local.json', 'settings.json')):
         missing.append(f'thiếu khóa agent {lead_role.LEAD_NAME} trong .claude/settings.local.json (chạy `onecrew init --lead-agent`)')
-    return ('[lead-agent] hợp đồng khai lead nhưng ' + '; '.join(missing)) if missing else None
+    return ('hợp đồng khai lead nhưng ' + '; '.join(missing)) if missing else None
 
 
 def save_page_language(state, value):
@@ -557,7 +557,7 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         if not bad and our_entries(found):
             picked, targets = True, [shared_path]
             found, bad = read_settings(settings_path)
-            if bad or our_entries(found): targets.append(settings_path)      # an unreadable settings.local.json is reported by the loop below, as before
+            if bad or {e for e in our_entries(found) if e != 'SubagentStop'}: targets.append(settings_path)     # an unreadable settings.local.json is reported by the loop below, as before
     from . import giao_viec
     template_path = giao_viec.template_path(state)
     files = []
@@ -1258,7 +1258,7 @@ def doctor_facts(project=None, state_root=None, exe=None, claude=claude_status):
                         if level == 'PASS': level = 'WARN'
                 add(level, 'doctor.plan', detail)
                 lead_line = lead_agent_line(root, plan)                 # MOHINH45A
-                if lead_line: lines.append(('WARN', 'lead-agent', t('doctor.user_bad', reason=lead_line)))
+                if lead_line: lines.append(('WARN', '[lead-agent]', t('doctor.user_bad', reason=lead_line)))
     level, detail = check_user_hook()                                  # #25
     add(level, 'doctor.user', detail)
     profile = read_settings(user_settings_file())[0] or {}

@@ -303,6 +303,35 @@ class TestDienTap(unittest.TestCase):
         self.assertEqual([mixed.stop('a1', 'viet', 'x')[0], mixed.stop('a1', 'viet', 'Kết quả: ok\nđủ')[0], mixed.stop('a1', 'viet', 'x')[0]], [2, 0, 2])
         self.assertEqual(len(mixed.stop_rows()), 2)
 
+    def test_subagent_stop_lets_go_when_the_count_cannot_be_saved(self):
+        lab = self.lab()
+        (lab.root / '.onecrew' / 'subagent-stop').write_text('not a folder', encoding='utf-8')
+        self.assertEqual([lab.stop('a1', 'viet', 'x')[0] for _ in range(3)], [0, 0, 0])
+
+    def test_subagent_stop_count_is_one_file_per_block_and_survives_other_state(self):
+        lab = self.lab()
+        self.assertEqual(lab.stop('a1', 'viet', 'x')[0], 2)
+        (lab.root / '.onecrew' / 'hook-state.json').write_text('{}', encoding='utf-8')      # the shared state file is no part of the count
+        self.assertEqual([lab.stop('a1', 'viet', 'x')[0], lab.stop('a1', 'viet', 'x')[0]], [2, 0])
+        self.assertEqual(len(list((lab.root / '.onecrew' / 'subagent-stop').iterdir())), 2)
+
+    def test_init_after_lead_agent_does_not_double_the_hooks_when_settings_json_has_them(self):
+        lab = self.lab()
+        lab.run('init', '--yes', '--lang', 'vi', '--shared')
+        lab.run('engine-role', 'apply', 'P1')
+        rc, out, err = lab.run('init', '--yes', '--lang', 'vi', '--lead-agent')
+        self.assertIn(rc, (0, 1), out + err)
+        local = lab.settings()
+        self.assertEqual((local['agent'], list(local['hooks'])), ('onecrew-lead', ['SubagentStop']))
+        first = (lab.root / '.claude' / 'settings.local.json').read_bytes()
+        lab.run('init', '--yes', '--lang', 'vi')
+        self.assertEqual((lab.root / '.claude' / 'settings.local.json').read_bytes(), first)
+
+    def test_doctor_names_lead_agent_once(self):
+        _, out, _ = self.lab().run('doctor')
+        lines = [x for x in out.splitlines() if '[lead-agent]' in x]
+        self.assertEqual((len(lines), lines[0].count('[lead-agent]')), (1, 1))
+
     def test_subagent_stop_covers_the_built_in_roles_and_passes_everything_else(self):
         lab = self.lab()
         self.assertEqual([lab.stop('b1', 'general-purpose', 'x')[0], lab.stop('b2', 'Explore', 'x')[0]], [2, 2])
