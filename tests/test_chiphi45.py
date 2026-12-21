@@ -99,7 +99,8 @@ def asst(mid, tokens=None, model='claude-opus-5-5', blocks=(), side=False, usage
     """An assistant turn. `tokens` = input + cache creation + cache read in total (10 fresh input, the rest cache read)."""
     u = usage or ({'input_tokens': 10, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': tokens - 10, 'output_tokens': 5} if tokens
                   else {'input_tokens': 1, 'output_tokens': 1})
-    return {'type': 'assistant', 'isSidechain': side, 'sessionId': 's1', 'timestamp': '2026-12-21T10:00:00.000Z',
+    stamp = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=60)).isoformat(timespec='milliseconds').replace('+00:00', 'Z')      # always a minute old
+    return {'type': 'assistant', 'isSidechain': side, 'sessionId': 's1', 'timestamp': stamp,
             'message': {'id': mid, 'role': 'assistant', 'model': model, 'content': list(blocks), 'usage': u}}
 
 
@@ -850,7 +851,7 @@ class TestThuan(Base):
 
         def rec(**kw):
             r = {'v': 1, 'plan': 'P1', 'revision': 1, 'plan_sha': 'a' * 64, 'commit': 'c' * 40, 'branch': 'claude/x', 'facts': {'latest_revision': 1, 'milestones': []},
-                 'next': 'Giao tester viet test.', 'made': '2026-12-21T10:00:00+00:00'}
+                 'next': 'Giao tester viet test.', 'made': (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=60)).isoformat(timespec='seconds')}
             r.update({k: v for k, v in kw.items() if k != 'digest'})
             r['digest'] = kw['digest'] if 'digest' in kw else digest(r)
             return r
@@ -897,11 +898,12 @@ class TestThuan(Base):
             for k, v in p.items():
                 self.assertAlmostEqual(table[model][k], v, places=9, msg=f'{model} {k}')
         (d / 'plans').mkdir()
-        (d / 'plans' / 'gia-mo-hinh.json').write_text(json.dumps({'checked': '2026-12-01', 'models': {'claude-opus-5-5': PRICE_OPUS}}), encoding='utf-8')
+        day = (dt.date.today() - dt.timedelta(days=5)).isoformat()
+        (d / 'plans' / 'gia-mo-hinh.json').write_text(json.dumps({'checked': day, 'models': {'claude-opus-5-5': PRICE_OPUS}}), encoding='utf-8')
         table2, source2, checked2 = cr.read_prices(d)
         self.assertEqual(source2, 'tep')
         self.assertEqual(list(table2), ['claude-opus-5-5'])
-        self.assertIn('2026-12-01', str(checked2))
+        self.assertIn(day, str(checked2))
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------
@@ -1013,6 +1015,31 @@ class TestReview(Base):
         keep.write_text('two\n', encoding='utf-8')
         rc, out, err = lab.run('track', 'handoff', 'show', 'P1')
         self.assertEqual((rc, lines_of(out)), (1, ['KHONG dirty']), (out, err))
+
+    @unittest.skipUnless(os.name == 'nt', 'byte-range locks that deny reads are a Windows behaviour')
+    def test_a_log_that_cannot_be_read_gives_no_reminder_line_or_counter(self):
+        import msvcrt
+        lab = self.lab()
+        p = lab.base / 'locked.jsonl'
+        write_rows(p, [{'type': 'user', 'sessionId': 's1', 'message': {'role': 'user', 'content': 'x' * 700000}}, asst('a0', 160000)])
+        self.assertGreater(p.stat().st_size, 600 * 1024, 'bigger than 512 KiB: a tail reader never touches the first bytes')
+        f = open(p, 'rb+')
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 16)                      # the first 16 bytes cannot be read by another process
+
+        def release():
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 16)
+            finally:
+                f.close()
+        self.addCleanup(release)
+        r = lab.hook('check', p)
+        self.assertEqual(r[0], 0, r)
+        self.assertFalse(marked(r), r)
+        self.assertEqual(lab.rules_of('context_watch:'), [])
+        state_path = lab.root / '.onecrew' / 'hook-state.json'
+        state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
+        self.assertTrue(all('cw' not in v and 'cw_tally' not in v for v in state.values() if isinstance(v, dict)), state)
 
 
 if __name__ == '__main__':
