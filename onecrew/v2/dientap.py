@@ -140,9 +140,9 @@ def lint_codes(contract):
     out = set()
     if runs:
         accept = (contract.get('presentation') or {}).get('acceptance_steps') or []
-        need = [] if (contract.get('owner_gate') or {}).get('acceptance') == 'internal' else range(1, len(accept) + 1)
-        if any(not any(s.get('acceptance') == n for s in steps) for n in need): out.add('rehearsal_owner_steps')
         owners = [mid for mid in kind if kind[mid] == 'owner-manual']
+        # runs: an internal gate fires only beside an owner-manual milestone, and then the owner runs the acceptance steps too
+        if any(not any(s.get('acceptance') == n for s in steps) for n in range(1, len(accept) + 1)): out.add('rehearsal_owner_steps')
         if any(not any(s['milestone'] == o for s in steps) for o in owners): out.add('rehearsal_owner_steps')
     for s in steps:
         cover = [r for r in reh if s['id'] in r['steps']]
@@ -173,7 +173,7 @@ def blocking(state_root):
     """The owner's switch: True only while <state_root>/plans/dien-tap.json is {"block": true} (a BOM allowed); missing, unreadable or else: off."""
     try:
         value = json.loads(Path(state_root, *SWITCH).read_text(encoding='utf-8').lstrip('\ufeff'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return False
     return isinstance(value, dict) and value.get('block') is True
 

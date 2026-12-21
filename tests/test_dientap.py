@@ -267,6 +267,17 @@ class Pure(unittest.TestCase):
         c = con(STD + [m('MX', 'command')], {'steps': [S()], 'rehearses': [R(tool='curl API'), R(ms='MX')], 'scenarios': [T()]})
         self.assertEqual(dientap.lint_codes(c), ['rehearsal_tool'])
 
+    def test_internal_gate_beside_owner_manual_needs_acceptance_steps(self):
+        self.need()
+        c = con(STD, GOOD, accept=['Ban mo app, dung khong?'], gate='internal')
+        self.assertEqual(dientap.lint_codes(c), ['rehearsal_owner_steps'], 'moc owner-manual: chu chay ca buoc nghiem thu')
+
+    def test_switch_nested_too_deep_is_off(self):
+        self.need()
+        d = Path(tempfile.mkdtemp(prefix='kd-sw-')); self.addCleanup(shutil.rmtree, d, True)
+        (d / 'plans').mkdir(); (d / 'plans' / 'dien-tap.json').write_text('[' * 100000 + ']' * 100000, encoding='utf-8')
+        self.assertIs(dientap.blocking(d), False)
+
     def test_log_without_trace_links_nothing(self):
         self.need()
         log = '\n'.join([json.dumps({'hop': 'app', 'what': 'bam'}), json.dumps({'hop': 'api', 'status': 200})])
@@ -574,6 +585,8 @@ class Cli(unittest.TestCase):
         self.assertEqual(rc, 2, t[-400:])
         rc, t = self.run_cli(*self.check_args(shot, good, 'khongco123'))
         self.assertEqual(rc, 2, t[-400:])
+        rc, t = self.run_cli(*self.check_args(shot, good, 'HEAD..HEAD'))
+        self.assertEqual(rc, 2, 'mot khoang commit khong phai mot commit: ' + t[-400:])
 
     def test_rehearsal_check_not_png(self):
         shot, good = self.root / f'jpg{self.n}.png', self.root / f'd{self.n}.jsonl'

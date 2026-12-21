@@ -178,12 +178,15 @@ def rehearsal_main(rest):
     ref = args.commit
     done = None
     if git and ref and not ref.startswith('-'):
-        try:
-            done = subprocess.run([git, '-C', str(args.repo), 'show', '-s', '--format=%ct', ref + '^{commit}', '--'], capture_output=True, text=True,
-                                  encoding='utf-8', errors='replace', timeout=60)
-        except (OSError, subprocess.TimeoutExpired):
-            done = None
-    stamp = done.stdout.strip().splitlines()[-1] if done is not None and done.returncode == 0 and done.stdout.strip() else ''
+        def git_out(*cmd):
+            try:
+                got = subprocess.run([git, '-C', str(args.repo), *cmd], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
+            except (OSError, subprocess.TimeoutExpired):
+                return ''
+            return got.stdout.strip() if got.returncode == 0 else ''
+        sha = git_out('rev-parse', '--verify', '--quiet', ref + '^{commit}')        # exactly one commit: a range is refused
+        done = git_out('show', '-s', '--format=%ct', sha, '--') if len(sha) in (40, 64) and '\n' not in sha else ''
+    stamp = done if done is not None else ''
     if not stamp.isdigit():
         print(f'rehearsal check: {ref!r} is not a commit of {args.repo}' + ('' if git else ' (git not found)'), file=sys.stderr)
         return 2
