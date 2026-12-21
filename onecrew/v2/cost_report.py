@@ -72,8 +72,9 @@ def _usage(raw):
     return {'in': whole('input_tokens'), 'out': whole('output_tokens'), 'cache_read': whole('cache_read_input_tokens'), 'cache_write_5m': w5, 'cache_write_1h': w1}
 
 
-def _messages(path, lead):
-    """[(model, usage)] of one log, one per message.id (the last line of an id wins, the id keeps its first place)."""
+def _messages(path, lead, seen):
+    """[(model, usage)] of one log, one per message.id (the last line of an id wins, the id keeps its first place). `seen` holds the ids of the logs read
+    before (the lead first, then the helpers by file name): an id counts once in the whole session, in the first log that has it."""
     got = {}
     try:
         with Path(path).open('rb') as stream:
@@ -86,9 +87,11 @@ def _messages(path, lead):
                 if lead and row.get('isSidechain'): continue
                 message = row['message']
                 if not isinstance(message.get('usage'), dict) or not isinstance(message.get('id'), str): continue
+                if message['id'] in seen: continue
                 got[message['id']] = (message.get('model') or '?', _usage(message['usage']))
     except OSError:
         return []
+    seen.update(got)
     return list(got.values())
 
 
@@ -103,7 +106,8 @@ def aggregate(path):
             for k in KEYS: a[k] += usage[k]
             a['msgs'] += 1
 
-    add('lead', _messages(path, True))
+    seen = set()
+    add('lead', _messages(path, True, seen))
     sub = path.parent / path.stem / 'subagents'
     for f in sorted(sub.glob('agent-*.jsonl')) if sub.is_dir() else []:
         role = 'chua-biet'
@@ -111,7 +115,7 @@ def aggregate(path):
             role = json.loads(f.with_suffix('.meta.json').read_text(encoding='utf-8-sig')).get('agentType') or 'chua-biet'
         except Exception:                               # noqa: BLE001 - no meta, or a broken one: unknown role
             pass
-        add(role if isinstance(role, str) else 'chua-biet', _messages(f, False))
+        add(role if isinstance(role, str) else 'chua-biet', _messages(f, False, seen))
     return [dict(role=r, model=m, **v) for (r, m), v in sorted(acc.items())]
 
 

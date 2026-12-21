@@ -988,6 +988,21 @@ class TestReview(Base):
         lines = lab.rules_of('context_watch:')
         self.assertEqual(lines, ['context_watch:low'], 'one line for one context size, however many hooks run at once')
 
+    def test_one_message_id_in_the_lead_and_a_helper_log_is_paid_once(self):
+        lab = self.lab()
+        main = build_session(lab.base)
+        sub = main.parent / 'sid1' / 'subagents'
+        # the helper log repeats the lead's message m2 (sonnet, 10 in / 5 out): it must not be paid twice
+        write_rows(sub / 'agent-a5.jsonl', [asst('m2', model='claude-sonnet-5-5', side=True, usage={'input_tokens': 10, 'output_tokens': 5})])
+        (sub / 'agent-a5.meta.json').write_text(json.dumps({'agentType': 'dup', 'model': 'claude-sonnet-5-5'}), encoding='utf-8')
+        rc, out, err = lab.run('track', 'cost', '--file', str(main), '--json')
+        self.assertEqual(rc, 0, (out, err))
+        j = json.loads(out)
+        rows = {(r['role'], r['model']): r for r in j['rows']}
+        self.assertNotIn(('dup', 'claude-sonnet-5-5'), rows, 'the lead was read first: the id stays with the lead')
+        self.assertEqual(rows[('lead', 'claude-sonnet-5-5')]['msgs'], 1)
+        self.assertEqual(sum(r['msgs'] for r in j['rows']), 5)
+
     def test_a_tracked_file_under_onecrew_that_changes_is_dirty(self):
         lab = self.lab()
         keep = lab.root / '.onecrew' / 'keep.txt'
