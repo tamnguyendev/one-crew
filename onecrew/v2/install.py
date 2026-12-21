@@ -454,7 +454,27 @@ def say(line):
     print(line, flush=True)
 
 
-def lead_agent_problem(root, shared):
+def write_lead_agent(path, exe):
+    """MOHINH45A: the step of `init --lead-agent` that is its own: read settings.local.json, put in "agent": "onecrew-lead" and one SubagentStop entry of
+    ours (everything else as it is), write it back only when it differs. True when the file is right, False (told) when it could not be done."""
+    existing, bad = read_settings(path)
+    if bad:
+        say(t('init.bad_settings', reason=bad))
+        return False
+    try:
+        merged = add_lead_agent(existing, exe)
+    except SettingsShape as error:
+        say(t('init.bad_settings', reason=t('settings.shape', path=path, field=error.key, expected=t('shape.' + error.expected))))
+        return False
+    if merged == existing and path.exists(): return True
+    backup = path.with_name(path.name + '.bak')
+    if path.exists() and not backup.exists(): shutil.copyfile(path, backup)
+    write_text(path, dump(merged))
+    say(f'--lead-agent: {path}: "agent": "onecrew-lead" + SubagentStop (hook background).')
+    return True
+
+
+def lead_agent_problem(root, shared, exe=None):
     """MOHINH45A: why `init --lead-agent` must not run (a sentence), or None: --shared, no lead file written by `engine-role apply`, a key `agent` of the owner's own."""
     from . import lead_role
     if shared: return t('init.bad_settings', reason='--lead-agent writes settings.local.json only: it cannot go with --shared.')
@@ -463,6 +483,11 @@ def lead_agent_problem(root, shared):
     existing, bad = read_settings(root / '.claude' / 'settings.local.json')
     if not bad and 'agent' in existing and existing['agent'] != lead_role.LEAD_NAME:
         return t('init.bad_settings', reason=f'.claude/settings.local.json already has "agent": {json.dumps(existing["agent"], ensure_ascii=False)[:80]}, which is not {lead_role.LEAD_NAME}.')
+    if not bad and exe is not None:             # a shape that add_lead_agent cannot take is refused now, before the usual steps write anything
+        try:
+            add_lead_agent(existing, exe)
+        except SettingsShape as error:
+            return t('init.bad_settings', reason=t('settings.shape', path=root / '.claude' / 'settings.local.json', field=error.key, expected=t('shape.' + error.expected)))
     return None
 
 
@@ -536,7 +561,7 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         return 2
     exe = Path(exe).resolve()
     if lead_agent:                               # MOHINH45A: refused before anything is written
-        problem = lead_agent_problem(root, shared)
+        problem = lead_agent_problem(root, shared, exe)
         if problem:
             say(problem)
             return 2
@@ -575,21 +600,6 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
             say(t('init.bad_settings', reason=t('settings.shape', path=path, field=error.key, expected=t('shape.' + error.expected))))
             return 2
         files.append((path, existing, reminding, merged))
-    if lead_agent:                               # MOHINH45A: the key and the SubagentStop entry go into settings.local.json only, whatever else init writes
-        found = next((i for i, (path, _, _, _) in enumerate(files) if path == settings_path), None)
-        if found is None:
-            existing, bad = read_settings(settings_path)
-            if bad:
-                say(t('init.bad_settings', reason=bad))
-                return 2
-            files.append((settings_path, existing, False, existing))
-            found = len(files) - 1
-        path, existing, reminding, merged = files[found]
-        try:
-            files[found] = (path, existing, reminding, add_lead_agent(merged, exe))
-        except SettingsShape as error:
-            say(t('init.bad_settings', reason=t('settings.shape', path=path, field=error.key, expected=t('shape.' + error.expected))))
-            return 2
     wiki_step = wiki_plan(root)
     if wiki_step['action'] == 'refuse':
         say(t('init.wiki_refused', reason=wiki_step['reason']))
@@ -642,6 +652,7 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         if todo['wiki']: wiki_written, wiki_failed = write_wiki(wiki_step, 'vi' if messages.lang() == 'vi' else 'en', root)     # last: a wiki error never undoes the rest
     else:
         say(t('init.nothing'))
+    if lead_agent and not write_lead_agent(root / '.claude' / 'settings.local.json', exe): return 2       # MOHINH45A: its own step, after the usual ones
     if lang is None and not yes:           # NGONNGU: the language of the tracking pages, asked only of a person
         asker = ask_lang or (input if sys.stdin is not None and sys.stdin.isatty() else None)
         if asker:

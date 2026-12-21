@@ -327,6 +327,56 @@ class TestDienTap(unittest.TestCase):
         lab.run('init', '--yes', '--lang', 'vi')
         self.assertEqual((lab.root / '.claude' / 'settings.local.json').read_bytes(), first)
 
+    def test_lead_agent_step_changes_only_the_agent_key_and_the_subagent_stop_entry(self):
+        lab = self.lab()
+        lab.run('engine-role', 'apply', 'P1')
+        lab.run('init', '--yes', '--lang', 'vi')
+        path = lab.root / '.claude' / 'settings.local.json'
+        user = lab.settings()
+        user['env'] = {'X': '1'}
+        user['hooks']['SubagentStop'] = [{'hooks': [{'type': 'command', 'command': 'echo ben-thu-ba'}]}]
+        path.write_text(json.dumps(user), encoding='utf-8')
+        before = lab.settings()
+        rc, out, err = lab.run('init', '--yes', '--lang', 'vi', '--lead-agent')
+        self.assertIn(rc, (0, 1), out + err)
+        after = lab.settings()
+
+        def strip(settings):
+            rest = json.loads(json.dumps(settings))
+            rest.pop('agent', None)
+            rest['hooks']['SubagentStop'] = [e for e in rest['hooks']['SubagentStop'] if e not in stop_entries(settings)]
+            return rest
+        self.assertEqual(strip(after), strip(before))
+        self.assertEqual((after['agent'], len(stop_entries(after))), ('onecrew-lead', 1))
+        self.assertNotIn('agent', before)
+
+    def test_apply_is_all_or_nothing_when_a_write_fails(self):
+        from unittest import mock
+        from onecrew.ledger import Ledger
+        from onecrew.v2 import engine_role
+        lab = self.lab()
+        exclude = lab.root / '.git' / 'info' / 'exclude'
+        exclude_before = exclude.read_bytes() if exclude.exists() else None
+        real = Path.write_bytes
+        calls = []
+
+        def failing(self, data):
+            calls.append(self.name)
+            if len(calls) == 2: raise OSError('disk full')
+            return real(self, data)
+        with mock.patch.object(Path, 'write_bytes', failing), self.assertRaises(OSError):
+            engine_role.apply(Ledger(lab.root, lab.state), 'P1')
+        self.assertGreaterEqual(len(calls), 2)
+        self.assertFalse((lab.root / '.claude').exists())
+        self.assertEqual(exclude.read_bytes() if exclude.exists() else None, exclude_before)
+        self.assertEqual(lab.run('engine-role', 'apply', 'P1')[0], 0)         # and a later run is whole
+        (lab.root / AGENTS / 'viet.md').write_text(lead_role.mark_line('P1') + '\nrac\n', encoding='utf-8', newline='')
+        (lab.root / AGENTS / 'soat.md').write_text(lead_role.mark_line('P1') + '\nrac2\n', encoding='utf-8', newline='')
+        calls.clear()
+        with mock.patch.object(Path, 'write_bytes', failing), self.assertRaises(OSError):
+            engine_role.apply(Ledger(lab.root, lab.state), 'P1')
+        self.assertEqual((lab.text('viet.md'), lab.text('soat.md')), (lead_role.mark_line('P1') + '\nrac\n', lead_role.mark_line('P1') + '\nrac2\n'))
+
     def test_doctor_names_lead_agent_once(self):
         _, out, _ = self.lab().run('doctor')
         lines = [x for x in out.splitlines() if '[lead-agent]' in x]

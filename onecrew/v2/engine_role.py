@@ -377,15 +377,35 @@ def apply(ledger, name):
         if current == data: same.append(rel)
         elif lead_role.is_generated(current.decode('utf-8', 'replace')): written.append(rel)
         else: raise LedgerError(f'{rel}: exists and was not written by OneCrew; move it or merge it by hand, nothing was written.')
-    for rel in written:
-        target = root / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(wanted[rel].encode('utf-8'))
-    lines = exclude.read_text(encoding='utf-8').splitlines() if exclude.exists() else []
-    if lead_role.EXCLUDE_LINE not in lines:
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        text = exclude.read_text(encoding='utf-8') if exclude.exists() else ''
-        exclude.write_bytes((text + ('' if not text or text.endswith('\n') else '\n') + lead_role.EXCLUDE_LINE + '\n').encode('utf-8'))
+    # Everything is read and built before the first write: the contents of the files and the new text of the exclude file.
+    try:
+        old_exclude = exclude.read_bytes() if exclude.exists() else None
+    except OSError as error:
+        raise LedgerError(f'{exclude}: cannot be read ({type(error).__name__}); nothing was written.') from error
+    old_text = (old_exclude or b'').decode('utf-8', 'replace')
+    new_exclude = None
+    if lead_role.EXCLUDE_LINE not in old_text.splitlines():
+        new_exclude = (old_text + ('' if not old_text or old_text.endswith('\n') else '\n') + lead_role.EXCLUDE_LINE + '\n').encode('utf-8')
+    jobs = [(root / rel, wanted[rel].encode('utf-8')) for rel in written] + ([(exclude, new_exclude)] if new_exclude is not None else [])
+    before = {path: (path.read_bytes() if path.exists() else None) for path, _ in jobs}
+    made = [d for d in (root / '.claude' / 'agents', root / '.claude') if not d.exists()]
+    done = []
+    try:
+        for path, data in jobs:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            done.append(path)
+            path.write_bytes(data)
+    except BaseException:                       # all or nothing: put back what was written (or take away what was new), then say why
+        for path in reversed(done):
+            try:
+                if before[path] is None: path.unlink(missing_ok=True)
+                else: path.write_bytes(before[path])
+            except OSError:
+                pass
+        for folder in made:
+            try: folder.rmdir()
+            except OSError: pass
+        raise
     return {'plan': plan, 'written': written, 'unchanged': same}
 
 
