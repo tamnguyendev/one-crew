@@ -2613,7 +2613,12 @@ def lead_watch_call(args, event):
     """(code, reminder or None). The reminder is merged by check() into the one context block; code 2 only when the owner's switch blocks."""
     try:
         from . import lead_watch
-        kind = lead_watch.classify(event, None) or ('contract' if lead_watch.helper_violation(event) else None)
+        # Two disjoint branches, split by agent_id (contract LEADDIEUPHOI, D9/I5b):
+        #  (i) no agent_id = the lead: classify() counts its own edit / diff / test calls and may remind the lead;
+        #  (ii) agent_id = a helper role: its edits, diffs and tests are NEVER counted (classify() returns None for it); only
+        #       helper_violation() applies (plan propose|amend|respond is the lead's job), counted under the separate kind 'contract'.
+        if event.get('agent_id'): kind = lead_watch.helper_violation(event)        # None or 'contract'
+        else: kind = lead_watch.classify(event, None)                                # None, 'edit', 'diff' or 'test'
         if kind is None: return 0, None
         plan, root, bad, _ = governing(args, event)
         if plan is None or bad or plan.get('status') not in ('approved', 'stopped_with_report') or not lead_watch.applies(plan): return 0, None

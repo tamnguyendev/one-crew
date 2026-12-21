@@ -75,12 +75,14 @@ def _template(a):
         return 2
     print(json.dumps({'v': 1, 'turn': a.turn, 'milestone': a.milestone, 'criteria': [{'id': q['id'], 'question': q['question']} for q in m['verifier']['config']['criteria']],
                       'scope': con['scope']['owned'], 'result_path': f'.onecrew/scratch/soat-{a.turn}.json', 'fields': sorted(KEYS),
-                      'note': 'file_sha = sha256 of the bytes of `git show <commit>:<file>`; line_sha = sha256 of that line without its line break (CRLF accepted); line counts from 1.'},
+                      'note': 'file_sha = sha256 of the bytes of `git show <commit>:<file>`; line_sha = sha256 of that line after removing its line break (LF or CRLF); line counts from 1. commit = the reviewed commit, usually HEAD.'},
                      ensure_ascii=False))
     return 0
 
 
 def _check(a):
+    # --commit is the commit under review (default HEAD). A result whose own `commit` differs is a stale head: judge() answers 'commit'.
+    # We do not force HEAD when the caller names a commit.
     commit = _git(a.repo, 'rev-parse', a.commit).stdout.decode().strip()
     codes = []
     teps = a.tep or []
@@ -89,7 +91,10 @@ def _check(a):
         return 2
     if len(teps) == 1 and len(a.file) > 1:
         shas = [_h(Path(n).read_bytes()) if Path(n).is_file() else None for n in a.file]
-        teps = [teps[0] if i == (shas.index(teps[0]) if teps[0] in shas else 0) else None for i in range(len(a.file))]
+        if teps[0] not in shas:                      # a single --tep that names none of the files is a wrong tep, not the first file's
+            print('KHONG tep')
+            return 1
+        teps = [teps[0] if sha == teps[0] else None for sha in shas]
     for name in a.file:
         path = Path(name)
         if not path.is_file():
@@ -127,7 +132,7 @@ def main(argv):
     c = verbs.add_parser('check')
     c.add_argument('--file', action='append', required=True)
     c.add_argument('--repo', required=True)
-    c.add_argument('--commit', required=True)
+    c.add_argument('--commit', default='HEAD', help='the commit under review, usually HEAD (default)')
     c.add_argument('--turn', required=True)
     c.add_argument('--tep', action='append')
     a = p.parse_args(argv)

@@ -19,7 +19,7 @@ def _prog(words):
 
 
 def classify(event, root):
-    """'edit' | 'diff' | 'test' | None for the lead's own call; helpers (agent_id) are never counted."""
+    """Lead branch (D9/I5b): 'edit' | 'diff' | 'test' | None for a call WITHOUT agent_id (the lead's own). A call with agent_id (a helper) is always None."""
     if event.get('agent_id'):
         return None
     tool, ti = event.get('tool_name'), event.get('tool_input')
@@ -64,7 +64,8 @@ def limit(state_root):
 
 
 def helper_violation(event):
-    """'contract' when a helper (agent_id) runs onecrew plan propose|amend|respond; the lead does not count."""
+    """Helper branch (D9/I5b): 'contract' only when a call WITH agent_id (a helper role) runs onecrew plan propose|amend|respond.
+    A call without agent_id (the lead) is None here: the lead is counted by classify(), never by this function. A helper's edit/diff/test is not counted anywhere."""
     if not event.get('agent_id'):
         return None
     ti = event.get('tool_input')
