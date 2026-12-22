@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from ..ledger import LedgerError
-from . import auto_carry, ownership, plan as plans, sandbox_run, verdict
+from . import auto_block, auto_carry, ownership, plan as plans, sandbox_run, verdict
 from .engine_role import new_call_id
 
 STATES = ('waiting_owner', 'waiting_check', 'needs_question', 'failed', 'refused', 'quota', 'stopped')
@@ -36,6 +36,13 @@ def _refuse():
 
 def run(ledger, plan, backend, minutes=None):
     _refuse()
+    with ledger.transaction() as conn:                 # the auto_unsafe check comes first, so each of its four codes shows (read only)
+        seen = plans.derive(ledger, conn, plan)
+    if seen is not None and seen['status'] == 'approved':      # no plan / not approved: refuse_plan says so as before
+        reasons = auto_block.lint_reasons(plans.load(ledger, seen)[0])
+        if reasons:
+            old = f' (sandbox_no_assignment: plan {plan} has no assignment block.)' if any(c == 'auto_no_assignment' for c, _ in reasons) else ''
+            raise LedgerError(f'auto_unsafe: plan {plan} is not fit to run unseen: ' + '; '.join(f'[{c}] {t}' for c, t in reasons) + old)
     state, contract, sha, block = sandbox_run.refuse_plan(ledger, plan)
     approved = state.get('approved') or {}
     if approved.get('recorded') or approved.get('by') != 'owner': raise LedgerError(f'auto_not_owner_approved: plan {plan} was not approved by the owner.')
