@@ -128,7 +128,7 @@ def _tiers(value, names, allowed, block_usd):
         entry = {'id': tier, 'when': when.strip(), 'roles': list(roles)}
         if 'lead_model' in item:
             model = item['lead_model']
-            if not isinstance(model, str) or not MODEL.fullmatch(model): raise LedgerError(f'{where}.lead_model: a model id such as claude-opus-5-5.')
+            if not isinstance(model, str) or not MODEL.fullmatch(model): raise LedgerError(f'{where}.lead_model: a model id as in claude_cli.')
             if allowed is not None and model not in allowed: raise LedgerError(f'{where}.lead_model: {model} is not in the model list ({", ".join(allowed)}).')
             entry['lead_model'] = model
         if 'max_usd' in item:
@@ -171,7 +171,7 @@ def _lead(value, allowed):
     for key in LEAD_KEYS:
         if key not in value: continue
         model = value[key]
-        if not isinstance(model, str) or not MODEL.fullmatch(model): raise LedgerError(f'assignment.lead.{key}: a model id such as claude-opus-5-5.')
+        if not isinstance(model, str) or not MODEL.fullmatch(model): raise LedgerError(f'assignment.lead.{key}: a model id as in claude_cli.')
         if allowed is not None and model not in allowed: raise LedgerError(f'assignment.lead.{key}: {model} is not in the model list ({", ".join(allowed)}).')
         out[key] = model
     return out

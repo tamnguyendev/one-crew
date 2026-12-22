@@ -253,6 +253,9 @@ TEXT = {
     'tachphien.stage.approved': {'en': 'the plan is approved', 'vi': 'plan đã được duyệt'},
     'tachphien.stage.milestone': {'en': 'a milestone has passed', 'vi': 'một mốc vừa đạt'},
     'tachphien.stage.acceptance': {'en': "every milestone has passed and the owner's acceptance is next", 'vi': 'đã đủ mốc, chờ chủ nghiệm thu'},
+    'lead.missing_file': {'en': 'file {path} is missing (run `onecrew engine-role apply {plan}`)', 'vi': 'thiếu tệp {path} (chạy `onecrew engine-role apply {plan}`)'},
+    'lead.missing_key': {'en': 'key agent {name} is missing in .claude/settings.local.json (run `onecrew init --lead-agent`)', 'vi': 'thiếu khóa agent {name} trong .claude/settings.local.json (chạy `onecrew init --lead-agent`)'},
+    'lead.warn': {'en': 'the contract declares a lead but {what}', 'vi': 'hợp đồng khai lead nhưng {what}'},
 }
 
 

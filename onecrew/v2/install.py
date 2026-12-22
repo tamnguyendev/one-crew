@@ -522,10 +522,10 @@ def lead_agent_line(root, plan):
     if not block or not isinstance(block.get('lead'), dict): return None
     missing = []
     if not (root / lead_role.AGENTS_DIR / (lead_role.LEAD_NAME + '.md')).is_file():
-        missing.append(f'thiếu tệp {lead_role.AGENTS_DIR}/{lead_role.LEAD_NAME}.md (chạy `onecrew engine-role apply {plan.get("plan")}`)')
+        missing.append(t('lead.missing_file', path=f'{lead_role.AGENTS_DIR}/{lead_role.LEAD_NAME}.md', plan=plan.get('plan')))
     if not any((read_settings(root / '.claude' / name)[0] or {}).get('agent') == lead_role.LEAD_NAME for name in ('settings.local.json', 'settings.json')):
-        missing.append(f'thiếu khóa agent {lead_role.LEAD_NAME} trong .claude/settings.local.json (chạy `onecrew init --lead-agent`)')
-    return ('hợp đồng khai lead nhưng ' + '; '.join(missing)) if missing else None
+        missing.append(t('lead.missing_key', name=lead_role.LEAD_NAME))
+    return t('lead.warn', what='; '.join(missing)) if missing else None
 
 
 def save_page_language(state, value):
