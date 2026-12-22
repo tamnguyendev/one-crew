@@ -291,6 +291,8 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
                 reply, used, error2, timed2, _ = providers.call(engine, prompt + more, model, env, scratch, minutes, prefix=prefix, **agent)
                 spent2 = _spent(used)
                 if spent2: extra[0] += spent2
+                nonlocal answer
+                if not (error2 or timed2) and reply.strip(): answer = reply          # MOHINH45B: the row keeps the answer that was really taken
                 return '' if error2 or timed2 else reply
             if timed_out: status, cause = 'timeout', f'{engine} did not finish within {minutes:g} minutes'
             elif error and error.startswith(providers.QUOTA + ':'): status, cause = 'quota', error

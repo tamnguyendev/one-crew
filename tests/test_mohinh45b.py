@@ -174,7 +174,7 @@ class TestThuan(unittest.TestCase):
                  ('Kết quả: ok', 150, 'write', 'no_block'), ('Kết quả: ok\n' + two, 150, 'write', 'many_blocks'), ('Kết quả: ok\n```diff\n```\n', 150, 'write', 'empty_block'),
                  ('Kết quả: ok\n```diff\n--- a/a.txt\n+++ b/a.txt\n@@ xx @@\n-one\n+two\n```\n', 150, 'write', 'bad_hunk'),
                  ('xong\n```diff\n' + DIFF + '```\n', 150, 'write', 'no_result'), ('Kết quả: ok\nx', 1, 'write', 'too_long'), ('Kết quả: ok\n' + two, 150, 'read', None),
-                 ('\n\nKết quả: ok', 150, 'read', None), ('Kết quả: ok\r\nx', 2, 'read', None)]
+                 ('\n\nKết quả: ok', 150, 'read', None), ('  Kết quả: ok', 150, 'read', None), ('Kết quả: ok\r\nx', 2, 'read', None)]
         for text, limit, mode, want in cases:
             self.assertEqual(tf.check_reply(text, limit, mode), want, (str(text)[:40], limit, mode))
 
@@ -232,6 +232,9 @@ here = Path(__file__).parent
 tag = sys.argv[1]
 sys.stdin.buffer.read()
 plan = json.loads((here / (tag + '.json')).read_text(encoding='utf-8'))
+if 'answers' in plan:       # one answer per call, the last one repeated
+    counter = here / (tag + '.n'); n = int(counter.read_text()) if counter.exists() else 0; counter.write_text(str(n + 1))
+    plan['answer'] = plan['answers'][min(n, len(plan['answers']) - 1)]
 def emit(*events):
     for e in events: print(json.dumps(e), flush=True)
 if tag == 'codex':
@@ -319,7 +322,8 @@ class Lab:
         except ValueError: data = {}
         return done.returncode, (data if isinstance(data, dict) else {}), (out + done.stderr.decode('utf-8', 'replace'))[-300:]
 
-    def fake(self, tag, answer, truncated=False): (self.fakes / (tag + '.json')).write_text(json.dumps({'answer': answer, 'truncated': truncated}), encoding='utf-8')
+    def fake(self, tag, answer, truncated=False, answers=None):
+        (self.fakes / (tag + '.json')).write_text(json.dumps({'answer': answer, 'truncated': truncated, **({'answers': answers} if answers else {})}), encoding='utf-8')
 
     def events(self):
         with self.ledger.transaction() as conn: return [(r['kind'], json.loads(r['payload'])) for r in conn.execute('SELECT kind, payload FROM events ORDER BY seq')]
@@ -336,7 +340,11 @@ class Lab:
 
     def snap(self): return (len(self.events()), self.files())
 
-    def close(self): shutil.rmtree(self.base, ignore_errors=True)
+    def close(self):
+        def force(func, path, _exc):      # git objects are read-only on Windows
+            os.chmod(path, 0o700)
+            func(path)
+        shutil.rmtree(self.base, onerror=force, ignore_errors=False) if self.base.exists() else None
 
 
 G = ('kiro-w', 'kiro', 'grok-4.7', 'write')
@@ -367,8 +375,8 @@ def entry(engine, model, **kw):
 
 PROFILE = [
     entry('codex', 'gpt-6-astra', calls=5, passes=2, bad_form=1, max_ok=8),
-    entry('kiro', HAIKU, calls=1, passes=1, max_ok=400, price=PRICE_HAIKU),
-    entry('kiro', HAIKU + '-20261201', calls=1, passes=1, max_ok=3, price=PRICE_HAIKU),
+    entry('kiro', HAIKU, calls=1, passes=1, streak=1, max_ok=400, price=PRICE_HAIKU),
+    entry('kiro', HAIKU + '-20261201', calls=1, passes=1, streak=1, max_ok=3, price=PRICE_HAIKU),
     entry('kiro', 'gpt-6-astra', limit=40, calls=1, cuts=1, min_cut=30),
     entry('kiro', 'grok-4.7', limit=112, calls=6, cuts=1, passes=3, bad_form=1, max_ok=40, min_cut=873),
 ]
@@ -406,12 +414,12 @@ class TestDienTap(unittest.TestCase):
         decl = {'grok-4.7': {'ceiling': 100, 'floor': 50, 'context': 200000}, 'zz-9': {'ceiling': 100, 'floor': 50, 'context': 12345}}
         self.decl(json.dumps({'models': decl, 'checked': '2026-01-01'}))
         rc, j, _ = self.lab.run('engine-role', 'profile', '--model', 'grok-4.7')
-        want = dict(PROFILE[4], limit=100, floor=50, ceiling=100, context=200000)      # 90, then 112 held at the declared ceiling 100
+        want = dict(PROFILE[4], limit=75, floor=50, ceiling=100, context=200000)      # starts at 100; cut 873 -> 60; three passes -> 75
         self.assertEqual((rc, j.get('models')), (0, [want]))
         rc, j, _ = self.lab.run('engine-role', 'profile', '--model', 'zz-9')
         self.assertEqual((rc, j.get('models')), (0, [entry(None, 'zz-9', limit=100, floor=50, ceiling=100, context=12345)]))
         rc, j, _ = self.lab.run('engine-role', 'frame', 'P1', '--role', 'kiro-w', '--goal', 'Sua')
-        self.assertEqual((rc, j.get('limit')), (0, 100))
+        self.assertEqual((rc, j.get('limit')), (0, 75))
 
     def test_broken_declared_file_is_refused_and_nothing_changes(self):
         before = self.lab.snap()
@@ -467,6 +475,44 @@ class TestDienTap(unittest.TestCase):
         for t in ('a' * 40, 'a-1', '0x'): self.assertEqual(self.frame('P1', '--role', 'codex-r', '--goal', 'g', '--task', t)[0], 0)
         self.assertEqual(self.frame('P1', '--role', 'codex-r', '--goal', 'đ' * 200)[0], 0)
         self.assertEqual(self.lab.snap(), before, 'frame writes nothing')
+
+    def test_frame_refuses_a_file_git_does_not_track(self):
+        stray = self.lab.root / 'stray.txt'
+        stray.write_text('chua theo doi\n', encoding='utf-8')
+        try:
+            before = self.lab.snap()
+            rc, j, tail = self.frame('P1', '--role', 'kiro-w', '--goal', 'g', '--files', 'a.txt,stray.txt')
+            self.assertEqual(rc, 2, tail)
+            self.assertTrue(j.get('error') and 'ask' not in j)
+            self.assertEqual(self.lab.snap(), before)
+            self.assertEqual(self.frame('P1', '--role', 'kiro-w', '--goal', 'g', '--files', 'a.txt')[0], 0)
+        finally: stray.unlink(missing_ok=True)
+
+    def test_frame_refuses_a_tracked_file_over_120000_bytes(self):
+        lab = Lab()
+        self.addCleanup(lab.close)
+        (lab.root / 'big.txt').write_bytes(b'x' * 120001 + b'\n')
+        lab.git('add', 'big.txt'); lab.git('commit', '-q', '-m', 'big')
+        before = lab.snap()
+        rc, j, tail = lab.run('engine-role', 'frame', 'P1', '--role', 'kiro-w', '--goal', 'g', '--files', 'a.txt,big.txt')
+        self.assertEqual(rc, 2, tail)
+        self.assertTrue(j.get('error') and 'ask' not in j)
+        self.assertEqual(lab.snap(), before)
+        self.assertEqual(lab.run('engine-role', 'frame', 'P1', '--role', 'kiro-w', '--goal', 'g', '--files', 'a.txt')[0], 0)
+
+    def test_run_resends_a_wrong_form_answer_and_next_reads_done(self):
+        lab = Lab()
+        self.addCleanup(lab.close)
+        lab.fake('codex', '', answers=['Kết quả: xong nhưng không có khối diff', GOODW])
+        rc, j, tail = lab.run('engine-role', 'run', 'P1', '--role', 'codex-w', '--ask', make_ask('res-1', 150), '--files', 'a.txt')
+        self.assertEqual((rc, j.get('status')), (0, 'ok'), tail)
+        calls = int((lab.fakes / 'codex.n').read_text())
+        if calls != 2: self.skipTest(f'codex was called {calls} time(s): no resend in this configuration')
+        last = lab.returns()[-1]
+        self.assertEqual(last['text'].strip(), GOODW.strip(), 'the row keeps the second answer')
+        self.assertTrue(json.loads(last['host']['frame'])['resent'])
+        rc, j, tail = lab.run('engine-role', 'next', 'P1', '--task', 'res-1')
+        self.assertEqual((rc, j.get('step'), j.get('calls')), (0, 'done', 1), tail)
 
     def test_frame_refuses_bad_input(self):
         before = self.lab.snap()

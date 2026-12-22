@@ -112,14 +112,10 @@ def _plan(ledger, name):
 
 def _file(root, name):
     from ..ledger import LedgerError
-    rel = name.replace('\\', '/')
-    parts = rel.split('/')
-    if rel.startswith('/') or ':' in rel or any(p in ('', '.', '..') or p.lower() in ('.git', 'git~1') for p in parts):
-        raise LedgerError(f'--files {name}: a relative path of a file of the project, without .., a drive or .git.')
-    path = Path(root) / rel
-    if not path.is_file() or os.path.normcase(str(path.resolve())) != os.path.normcase(str(Path(root).resolve() / rel)):
-        raise LedgerError(f'--files {name}: not a regular file of the project (missing, a folder, or reached through a link).')
-    return rel, path.read_bytes().decode('utf-8-sig', 'replace')
+    from . import engine_role
+    rel, text = engine_role._file(root, name)             # the same condition `run` applies: a tracked regular file inside the project
+    if len(text.encode('utf-8', 'replace')) > engine_role.PROMPT_CAP: raise LedgerError(f'--files {name}: over {engine_role.PROMPT_CAP} bytes, which `run` would refuse.')
+    return rel, text
 
 
 def _frame(ledger, parsed):
