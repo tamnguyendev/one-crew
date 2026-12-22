@@ -245,7 +245,8 @@ class Base(unittest.TestCase):
 
 class SlackPartOneTests(Base):
     def test_slack_group_last_and_help(self):
-        self.assertEqual(cli.GROUPS[-1], 'slack')
+        # the groups auto (VONG1 35c70391) and rehearsal (DIENTAPB 000662f8) were appended after slack
+        self.assertEqual(cli.GROUPS[-3:], ('slack', 'auto', 'rehearsal'))
         self.assertEqual(cli.GROUPS[28], 'engine-role')
         self.assertNotIn('slack', cli.GROUPS[:29])
         lines = cli.help_lines()

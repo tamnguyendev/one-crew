@@ -193,7 +193,8 @@ class DefaultModelTests(unittest.TestCase):
         place that goes stale when the default changes. Tests may name a model; the package and its docs may not."""
         files = list((ROOT / 'onecrew').rglob('*.py')) + list((ROOT / 'docs').rglob('*.md')) + [ROOT / 'pyproject.toml']
         holders = sorted(str(p.relative_to(ROOT)).replace('\\', '/') for p in files if 'claude-opus-5-5' in p.read_text(encoding='utf-8', errors='replace'))
-        self.assertEqual(holders, ['onecrew/v2/claude_cli.py'])
+        # cost_report.py holds the price table of the three Claude models (sonnet and haiku are not in claude_cli)
+        self.assertEqual(holders, ['onecrew/v2/claude_cli.py', 'onecrew/v2/cost_report.py'])
 
 
 class PackagingTests(unittest.TestCase):

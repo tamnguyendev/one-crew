@@ -52,7 +52,8 @@ ROLE = {'name': 'front-end', 'description': 'Sửa tệp', 'tools': ['Read', 'Ed
 ROUNDS_MODULE, LINE_MODULE = 'onecrew.v2.tracking_rounds', 'onecrew.v2.result_line'
 # C01: sha256 of the RAW bytes of the HTTP bodies a real server sends for the old answers (overview, task head, task) of the sample ledger, built in a
 # fixed folder under TEMP with a stopped clock and counted ids, measured on the 2.5.0.dev42 tree (commit e955b39) with this interpreter on this machine
-OLD_ANSWERS = 'ca02a1869f19c7f11738bc0817386a4b56e704d995a7a88de583a2f9c78d2f6a'
+# changed at THONGNHAT de0f307a (need approve carries the key 'held'); the hash is the one of the py312 of the checker
+OLD_ANSWERS = '68c40e733ab1b38314610699876f9d602e3a48638cc9bae9bc2be006d9fb1e19'
 C01_FOLDER = 'onecrew-trange3-c01'
 C01_INSTANT = (2026, 12, 1, 8, 0, 0)
 
