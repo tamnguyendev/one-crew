@@ -43,6 +43,9 @@ class TestAutolint(unittest.TestCase):
         bonoi.BoNoi.setUp(self)
 
     def rows(self, name):
+        """The rows of a plan; [] for a plan that was never written (derive gives None for it)."""
+        with self.ledger.transaction() as conn:
+            if plans.derive(self.ledger, conn, name) is None: return []
         return pc.TestPhanCong.rows(self, None, name)
 
     def raw(self, code=None):
