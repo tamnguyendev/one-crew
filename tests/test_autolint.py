@@ -4,14 +4,19 @@ before it opens a session. A plan saved by an older build (the rules switched of
 test_c_* are controls green on the base; every other case is red on the base by assertion (FAIL, never ERROR). Temporary ledger, no network."""
 import contextlib
 import copy
+import importlib
+import json
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from onecrew.ledger import LedgerError
+from onecrew.ledger import Ledger, LedgerError
 from onecrew.v2 import auto_block, lint, plan as plans
-from tests import test_bonoi as bonoi, test_phancong as pc
+from tests.v2_fixture import AUTHOR, DECISION, plan_json, sourced
 
 AUTO = {'lead_model': 'claude-opus-5-5', 'max_rounds': 1, 'max_hours': 2, 'max_usd': 5, 'checks_run_project_code': False}
 AI_MARKERS = ('CLAUDE_CODE_CHILD_SESSION', 'CLAUDECODE', 'ONECREW_ACTOR')
@@ -34,22 +39,44 @@ def tag(prefix, code):
     return prefix + code[5:8] + code[-2:]
 
 
-class TestAutolint(unittest.TestCase):
-    git = bonoi.BoNoi.git
-    need = bonoi.BoNoi.need
-    block_raw = pc.TestPhanCong.block_raw
+GUIDE = '# Hướng dẫn của việc\nChỉ sửa a.txt. Câu riêng của hướng dẫn: ĐỌC-KỸ-7731.\n'
+BLOCK = {'guide': GUIDE,
+         'roles': [{'name': 'front-end', 'description': 'Sửa trang và chữ', 'tools': ['Read', 'Edit'], 'model': 'claude-sonnet-5-5', 'prompt': 'Bạn sửa trang.'},
+                   {'name': 'tester', 'description': 'Viết và chạy test', 'tools': ['Read', 'Bash'], 'model': 'claude-haiku-5-5', 'prompt': 'Bạn viết test và chạy nó.'}],
+         'models': ['claude-sonnet-5-5', 'claude-haiku-5-5']}
 
+
+class TestAutolint(unittest.TestCase):
     def setUp(self):
-        bonoi.BoNoi.setUp(self)
+        temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.root = self.base / 'project'
+        self.root.mkdir()
+        for args in (('init', '-q'), ('config', 'user.name', 'T'), ('config', 'user.email', 't@localhost')): self.git(*args)
+        (self.root / 'a.txt').write_text('one\n')
+        self.git('add', '.')
+        self.git('commit', '-q', '-m', 'base')
+        self.ledger = Ledger(self.root, self.base / 'state')
+
+    def git(self, *args):
+        return subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def need(self, name):
+        try: return importlib.import_module(name)
+        except ImportError as error: self.fail(f'{name} is missing: {error}')
 
     def rows(self, name):
         """The rows of a plan; [] for a plan that was never written (derive gives None for it)."""
         with self.ledger.transaction() as conn:
-            if plans.derive(self.ledger, conn, name) is None: return []
-        return pc.TestPhanCong.rows(self, None, name)
+            state = plans.derive(self.ledger, conn, name)
+            if state is None: return []
+            return [(r['kind'], json.loads(r['payload'])) for r in conn.execute('SELECT kind, payload FROM events WHERE task_id=? ORDER BY seq', (state['task_id'],))]
 
     def raw(self, code=None):
-        value = self.block_raw(None, ['a.txt', 'b.txt', 'docs'])
+        value = sourced(plan_json(), decisions=[DECISION])
+        value['assignment'] = copy.deepcopy(BLOCK)
+        value['scope'] = {'owned': ['a.txt', 'b.txt', 'docs']}
         value['assignment']['max_usd'] = 4
         value['auto'] = copy.deepcopy(AUTO)
         value['milestones'] = [{'id': 'M1', 'title': 'Read only check', 'verifier': {'type': 'command', 'config': {'argv': [sys.executable, '-c', 'print(1)']}}, 'covers': ['O1']},
@@ -63,7 +90,7 @@ class TestAutolint(unittest.TestCase):
         return value
 
     def lint_codes(self, raw):
-        return [c for c, _ in lint.check(lint.ReadOnlyLedger(self.root, self.ledger.state_root), raw, pc.AUTHOR)[0]]
+        return [c for c, _ in lint.check(lint.ReadOnlyLedger(self.root, self.ledger.state_root), raw, AUTHOR)[0]]
 
     def attempt(self, fn):
         """The text of the LedgerError fn raised; a call that goes through, or fails another way, fails by assertion."""
@@ -73,7 +100,7 @@ class TestAutolint(unittest.TestCase):
         self.fail('not refused: the call went through')
 
     def propose_cmd(self, raw, name='P1', **kw):
-        return plans.propose(self.ledger, name, raw, pc.AUTHOR, check_form=True, **kw)
+        return plans.propose(self.ledger, name, raw, AUTHOR, check_form=True, **kw)
 
     def saved_old(self, code, name='P1', approved=False):
         """A plan of a build before AUTOLINT: written with the rules off (and approved by the owner's row, as the owner's terminal would)."""
@@ -119,14 +146,14 @@ class TestAutolint(unittest.TestCase):
     def test_a_propose_library_call_refuses_too(self):
         for code in CODES:
             with self.subTest(code=code):
-                self.has_code(self.attempt(lambda: plans.propose(self.ledger, tag('L', code), self.raw(code), pc.AUTHOR)), code)
+                self.has_code(self.attempt(lambda: plans.propose(self.ledger, tag('L', code), self.raw(code), AUTHOR)), code)
 
     def test_a_amend_refuses_auto_no_assignment_auto_scope_wide_auto_scope_control_auto_record_minor(self):
         self.propose_cmd(self.raw())
         before = self.rows('P1')
         for code in CODES:
             with self.subTest(code=code):
-                text = self.attempt(lambda: plans.amend(self.ledger, 'P1', self.raw(code), 'make it unsafe', pc.AUTHOR, check_form=True))
+                text = self.attempt(lambda: plans.amend(self.ledger, 'P1', self.raw(code), 'make it unsafe', AUTHOR, check_form=True))
                 self.has_code(text, code)
                 self.assertEqual(self.rows('P1'), before, 'refuse must write nothing')
 
