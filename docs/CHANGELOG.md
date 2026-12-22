@@ -1,5 +1,70 @@
 # CHANGELOG
 
+## v2.5.0.dev45: one self-run round, the lead coordinates cheap helpers, model profiles and a helper ladder, unsafe self-run contracts refused
+
+- **Forgiving patch intake (`onecrew engine-role run`, write roles):**
+  - A diff block that is wrong only in form is put right before it is checked: an indented fence, a title after the fence, empty context lines without the leading space, and wrong line counts in hunk headers. Changed lines are not rewritten.
+  - When there is still no single usable block, or `git apply` refuses it, the engine is asked once more. A refusal for scope, path, binary, link or file mode is final. The return row shows when the answer was normalized or sent again.
+- **Busy ledger (all commands and hooks that open it):** OneCrew now waits up to 30 seconds instead of 10 (set `ONECREW_LEDGER_BUSY_SECONDS` to change it), then refuses with `ledger_busy`.
+- **One self-run round (`onecrew auto run <PLAN> [--backend docker]`):**
+  - It needs the Docker sandbox: a server reached over ssh, a `sandbox-docker.json` configuration and your Claude key. Without them it is refused `sandbox_unavailable`. `--backend` may be left out when the `auto` block names the sandbox.
+  - A contract may carry an `auto` block: the lead model, one round (`max_rounds` is 1), at most 8 hours and 50 USD, and whether the checks run project code. `plan lint` reports an unsafe one: no `assignment` block, a scope that is too wide or holds files that steer the checks, or `record-minor` amendments.
+  - The command runs only for a plan the owner approved, in the owner's own terminal; it is refused inside an AI session. One lead session works in the sandbox, which also gets the untracked files that are not ignored.
+  - The work is brought home as one local commit by `onecrew-auto`, with no push, no tag and no git hook. Nothing is brought home when a key is found, a protected path or a path outside the scope changed, your own uncommitted changes are in the way, or the branch moved. Nothing is brought home either when the lead ends with an error or a quota refusal. A round stopped by a time or usage limit may still commit the partial work, so check the reported commit. A commit also stays when a later check fails.
+  - The run then checks the milestones in order and stops at the first owner milestone, or at the first command milestone when the checks run project code. It ends as `waiting_owner`, `waiting_check`, `needs_question`, `failed`, `refused`, `quota` or `stopped`.
+- **Advisor and lead, agreed or not:**
+  - The approval card shows one short line when the advisor agrees, and starts with `BẤT ĐỒNG` (disagreement) when the advisor raises again a gap the lead declined, or the review is past the repair rounds.
+  - `onecrew plan respond` keeps the first answer to each gap of a review; a different later answer is refused with `answer_conflict`.
+  - The Slack bell for an approval now waits while the advisor's review is pending, while gaps are unanswered, or while a promised fix has no new revision yet; on a disagreement it rings at once.
+  - The `assignment` block may hold `tiers` (easy, medium, hard), each with a one-line `when`, helper roles and optionally a lead model and a USD ceiling; they appear in the assignment summary. `plan lint` warns when a block with two or more roles has no `tiers`, and when a role has delegating or messaging tools.
+- **Rehearsal of the owner's steps:**
+  - A contract may carry a `rehearsal` block: each step the owner runs, the machine rehearsal of it with the same tool before the owner's milestone, and a table tying each step to tests and data groups.
+  - `plan lint` warns about missing or weak rehearsal when the ledger has an owner-rules file. With `plans/dien-tap.json` set to `{"block": true}` under the state root, `plan propose` refuses a new contract that has these gaps.
+  - Declining an advisor gap about the real trial or the test environment now needs evidence files with their sha256, with the switch on or off.
+  - `onecrew rehearsal check --shot <png> --log <jsonl> --commit <ref> [--repo <dir>]` checks that a screenshot is not older than a commit and that an end-to-end log shows an app call, then an API call with the same trace and a 2xx status. It writes nothing.
+- **The lead coordinates, helpers work:**
+  - In a plan that edits files and declares roles (with owner rules present), every prompt carries a short line telling the lead to delegate. Once the plan is approved, the session hook also counts the lead's own file edits (not `.md` or `.txt`), diff reads and `unittest`/`pytest` runs. It reminds on the third of each kind, then every fifth; helper roles are not counted.
+  - A helper that runs `plan propose`, `amend` or `respond` is told that this is the lead's job.
+  - These are reminders. They block only with `plans/lead-chi-dieu-phoi.json` set to `{"block": true}` and the plan in enforce mode; `limit` in the same file changes the threshold.
+  - `onecrew review template <PLAN> --milestone <id> --turn <turn>` prints the result form a reviewer must fill. `onecrew review check --file <result> --repo <dir> --turn <turn>` judges it against the commit and answers one `DAT` (pass) or `KHONG <code>` (fail) line.
+- **Lead context and cost:**
+  - In such a plan, once approved, the lead is reminded when its context passes 150 thousand tokens (compact and delegate reading) and 300 thousand (hand over to a new lead), at most three times each. It never blocks. Limits or `off` go in `plans/chi-phi.json`. The session-split reminder is no longer shown for these plans, also before approval and when the context reminders are turned off.
+  - `onecrew track handoff make <PLAN> --next "<step>"` writes a handoff from the ledger and git, and refuses a dirty tree. `track handoff show <PLAN>` rejects it when the file was edited, the commit moved, the tree is dirty or the plan changed.
+  - `onecrew track cost --file <session>.jsonl [--plan <PLAN>]` reports cost by role and model from the session logs, and with `--plan` names roles that ran another model than declared. Prices come from `plans/gia-mo-hinh.json` or a built-in table.
+
+- **Lead role and cheap helpers (`onecrew init --lead-agent`):**
+  - The lead of a plan that has an assignment no longer has file-editing tools: it coordinates and runs only `onecrew` commands, helper roles run the tests, and a change to a file goes through a helper role.
+  - Claude Code's built-in general-purpose and Explore helpers run a cheap model and read only, instead of the lead's model.
+  - A helper whose reply lacks the first summary line is made to write it again, at most twice.
+  - `onecrew init --lead-agent` writes one key and one blocking entry into the project's own settings; `onecrew doctor` reports when they are missing.
+  - `onecrew engine-role apply` applies a returned patch whole or not at all: a failed step puts every file back and the error is shown.
+- **Model profile and the helper ladder (`onecrew engine-role profile | frame | next`, nothing written):**
+  - `engine-role profile [--model <m>]` shows, per model, the line limit to ask for, learned from the ledger's return rows: it starts at 150, a cut or an over-long answer lowers it to 3/5, and three good answers in a row raise it by a quarter, kept between a floor of 40 and a ceiling of 300. The owner may set the floor, ceiling and context per model in `plans/ho-so-mo-hinh.json`; a broken file is refused.
+  - `engine-role frame <PLAN> --role <r> --goal <text> [--files a,b] [--task <id>]` prints the frame a lead hands a helper for one task: mode, line limit, files and the declarations read from each file. Wrong input is refused.
+  - `engine-role next <PLAN> --task <id>` gives the lead's next step after a helper's answer: done; a smaller limit after one failed call; split by file (by range of lines for a single file) after two in a row; another model the same role declares in `fallback_models` after three in a row; on a quota, or when no such model is left, a report to the coordinator, and it never hands the work to another role; a report to the coordinator after four in a row, on an error or a patch outside the scope, or after six calls. The lead never writes the work itself.
+  - The helper ladder now keeps the role: when a call fails or runs out of quota it only switches to another model the same role declares, never to a different role, and otherwise reports to the coordinator, who adds a role by amending the contract or asks the owner.
+  - A Kiro answer the CLI cut is recorded as `truncated` with the number of lines it sent; no patch is taken from it, and the profile lowers that model's limit.
+- **Unsafe self-run contracts are refused, not only reported:** `plan propose`, `plan amend` and approval refuse a contract whose `auto` block breaks one of the four lint rules (`auto_no_assignment`, `auto_scope_wide`, `auto_scope_control`, `auto_record_minor`) and name each code; `auto run` refuses such a plan with `auto_unsafe` before anything starts. A sound `auto` block is unchanged.
+- **Known limits:**
+  - The patch normalizing and the single resend apply only to write roles of `engine-role run`; a resend is a second engine call and costs again.
+  - `auto run` works only with the Docker sandbox on a server reached over ssh, with your Claude key. A round stopped by a limit may still leave a commit of partial work.
+  - `auto run` does one round only. When the checks run project code it stops at `waiting_check` before the first command milestone and has no command of its own to continue.
+  - The key scan before bringing work home knows only some key formats (`sk-`, `sk-ant-`, `AKIA`, GitHub `gh*_` tokens); other secrets are not detected.
+  - Tiers are only declared and shown; nothing enforces them during a run.
+  - A declined gap counts as raised again only when the wording is close; a gap that is reworded heavily is not recognized.
+  - `rehearsal check` looks at the PNG signature, the times and the log's shape, not at what the picture shows or where the log came from. Evidence for a declined gap is checked for existence and sha256, not for content.
+  - The lead watch sees edits through the edit tools, `git` diff reads and `unittest`/`pytest` runs; edits made by shell commands and other test runners are not counted. Edits to `.md` and `.txt` files are not counted.
+  - The context reminders never block. The built-in price table (21 December 2026) has three models; a model outside the table has no price and is left out of the total.
+  - The lead gets no file-editing tools only when `onecrew engine-role apply` has written the lead file and `onecrew init --lead-agent` has written the agent key into the project's settings. Without them Claude Code runs the lead with every tool, and only `onecrew doctor` warns.
+  - The agent key was tried only with Claude Code's `--settings` and project-only sources in a temporary folder, not with the real OneCrew hook in a live project, and the lead's MCP tools were not tried.
+  - A lead can still write files through shell commands; only the lead watch notices, and it only reminds unless `plans/lead-chi-dieu-phoi.json` is set to `{"block": true}` with the plan in enforce mode.
+  - A helper that cannot write the required first summary line is held back at most twice; the second hold was not tried once Claude Code has already marked the stop as a repeat.
+  - `onecrew engine-role apply` also runs while the plan is only proposed, so the lead may be restricted before you approve it; nothing else changes (the files it writes only restrict the lead).
+  - The saving is an estimate: moving helper roles from Opus to Sonnet is about 58 against 115 USD on a sample of 21/12 (up to about 28% of helper cost), with quality not measured.
+  - The line limits (start 150, 3/5 after a cut, floor 40, ceiling 300) and the ladder steps are estimates, not measured on real work; the answer check is a pure function and was not run through the real Kiro, Codex and Claude engines.
+  - A contract that already holds an unsafe `auto` block is not removed: it is refused when it is approved again and when `auto run` is called, and the owner rewrites it with `plan amend`. `auto run` was tried with a fake plan in a temporary folder, not with a real backend.
+  - A role's `fallback_models` is read but not linted or allowed by the sandbox yet; on a quota the ladder normally reports to the coordinator (per-role fallback models are planned in 46).
+
 ## v2.5.0.dev44: the lead plans in at most two rounds, a plan reviewer that judges against the goal, release contracts, a Slack thread per task, outside reviews through role commands
 
 - **The lead plans, at most two revise rounds, one approval request (`plan respond`, review rounds):**

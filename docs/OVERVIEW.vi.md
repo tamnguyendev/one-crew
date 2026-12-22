@@ -1,14 +1,14 @@
-# OneCrew dev44 · Giao việc, kiểm tra và nghiệm thu
+# OneCrew dev45 · Giao việc, kiểm tra và nghiệm thu
 
 Quay lại [README](../README.vi.md).
 
 **Giao cho AI một phạm vi rõ ràng. Theo dõi việc đang làm. Kiểm kết quả trước khi nhận.**
 
-OneCrew giúp bạn trả lời ba câu hỏi khi giao việc cho AI: **đã cho phép sửa gì, thực tế đã thay đổi gì và bằng chứng nào đủ để nhận kết quả?** Bản `2.5.0.dev44` lưu hợp đồng, quyết định và kết quả kiểm tra vào sổ cục bộ. Dashboard đọc sổ này. Các lệnh dùng model vẫn sử dụng tài khoản nhà cung cấp đã cấu hình.
+OneCrew giúp bạn trả lời ba câu hỏi khi giao việc cho AI: **đã cho phép sửa gì, thực tế đã thay đổi gì và bằng chứng nào đủ để nhận kết quả?** Bản `2.5.0.dev45` lưu hợp đồng, quyết định và kết quả kiểm tra vào sổ cục bộ. Dashboard đọc sổ này. Các lệnh dùng model vẫn sử dụng tài khoản nhà cung cấp đã cấu hình.
 
 [English README](OVERVIEW.en.md) · [Bắt đầu trên Windows](GETTING-STARTED.en.md) · [Thay đổi các phiên bản](CHANGELOG.md) · [Bằng chứng kiểm](#bang-chung) · [Giới hạn](#gioi-han)
 
-**Phiên bản:** `2.5.0.dev44` (beta), đã thử trên Windows. Thử bằng một dự án Git dùng riêng và một sổ riêng. Hãy chọn rõ một bản phát hành, đừng cài từ `main`.
+**Phiên bản:** `2.5.0.dev45` (beta), đã thử trên Windows. Thử bằng một dự án Git dùng riêng và một sổ riêng. Hãy chọn rõ một bản phát hành, đừng cài từ `main`.
 
 <a id="chon-cach-chay"></a>
 <!-- muc: choose -->
@@ -58,7 +58,7 @@ Hợp với việc cần phạm vi rõ, kết quả kiểm được, hoặc bàn
 <!-- muc: features -->
 ## Làm được gì
 
-Các khả năng dưới đây có trong dev44. Có mặt trong bản không có nghĩa mọi host, nhà cung cấp hay quy trình đã được thử đầu cuối.
+Các khả năng dưới đây có trong dev45. Có mặt trong bản không có nghĩa mọi host, nhà cung cấp hay quy trình đã được thử đầu cuối.
 
 | Khả năng | Bạn nhận được |
 |---|---|
@@ -90,7 +90,7 @@ Quy trình này cũng hợp với việc tài liệu hoặc phân tích mã ngu�
 
 **Yêu cầu:** Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ và đăng nhập Claude Code CLI dùng được. Project phải là repo Git có ít nhất một commit. Hướng dẫn này chưa kiểm Linux và macOS.
 
-1. **Thử bằng repo Git dùng riêng, đã có commit.** Theo [hướng dẫn cài đặt](GETTING-STARTED.en.md) (tiếng Anh) để chọn đúng wheel, kiểm SHA và tạo sổ ngoài repo. Bước cài có thể thay đổi hook cấp người dùng; dùng chế độ thử của script (không có `-Apply`) trước khi áp dụng. Hướng dẫn này cài bản `2.5.0.dev44`.
+1. **Thử bằng repo Git dùng riêng, đã có commit.** Theo [hướng dẫn cài đặt](GETTING-STARTED.en.md) (tiếng Anh) để chọn đúng wheel, kiểm SHA và tạo sổ ngoài repo. Bước cài có thể thay đổi hook cấp người dùng; dùng chế độ thử của script (không có `-Apply`) trước khi áp dụng. Hướng dẫn này cài bản `2.5.0.dev45`.
 2. Làm hết hướng dẫn từ bước 1: cuối cùng bạn có một tệp lời chào được kiểm bằng lệnh, một kết quả đã ghi và một việc hiện trong dashboard. Bản thử không khẳng định đã kiểm reviewer dùng model thật hay mọi đường hook.
 
 **Đang dùng OneCrew rồi?** Đừng thay runtime dùng chung khi còn việc đang chạy. Đọc trước phần [nâng cấp dự án có sẵn](GETTING-STARTED.en.md#upgrading-an-existing-project). Cài thành công chưa chứng minh plan và nơi tiêu thụ cũ chuyển runtime an toàn. Dự án khởi tạo trước dev41 phải chạy lại `onecrew init` thì mới có hộp Allow để duyệt từ chat.
@@ -169,7 +169,7 @@ Chi tiết của bản này và các bản trước nằm trong [changelog tiế
 <!-- muc: carried -->
 ## Có từ các bản trước
 
-| Có từ | Vẫn dùng được ở dev44 |
+| Có từ | Vẫn dùng được ở dev45 |
 |---|---|
 | dev40 | Trong git worktree, phiên AI ghi đúng thư mục memory mà Claude Code thật sự dùng; mỗi lần ghi memory để lại một bản ghi của hook; phiên mở dưới hợp đồng được nhắc về memory; script nâng cấp không còn tự hoàn tác vì các deny rules mới hơn. |
 | dev39 | Nhập quan sát có giới hạn thời gian, deny rules chặn phiên AI sửa settings và phần mở rộng Claude của bạn, phân công với hướng dẫn và vai được duyệt trước, backend sandbox Docker, và [số liệu clone repository](clone-traffic.md) do một workflow chạy theo lịch thu lại. |
