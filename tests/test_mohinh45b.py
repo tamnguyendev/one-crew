@@ -195,18 +195,25 @@ class TestThuan(unittest.TestCase):
 
     def test_candidates(self):
         ld = mod('onecrew.v2.ladder')
-        cand = lambda name: {'role': name, 'model': next(r['model'] for r in BLK['roles'] if r['name'] == name)}
-        tiers = dict(BLK, tiers=[{'id': 'easy', 'when': 'x', 'roles': ['kiro-w', 'kiro-w2', 'kiro-r']}, {'id': 'medium', 'when': 'y', 'roles': ['codex-w', 'claude-w']}])
-        for block, name, want in ((BLK, 'kiro-w', ['codex-w', 'claude-w', 'kiro-w2']), (BLK, 'codex-r', ['kiro-r']), (BLK, 'claude-w', ['kiro-w', 'codex-w', 'kiro-w2']),
-                                  (tiers, 'kiro-w', ['kiro-w2']), (tiers, 'codex-w', ['claude-w']), (tiers, 'kiro-r', []), ({'guide': 'g', 'roles': [KW]}, 'kiro-w', [])):
-            self.assertEqual(ld.candidates(copy.deepcopy(block), name), [cand(n) for n in want], name)
+        for block, name, want in ((BLK, 'kiro-w', []), (BLK, 'codex-r', []), (BLK, 'nope', []), ({'guide': 'g', 'roles': [KW]}, 'kiro-w', [])):
+            self.assertEqual(ld.candidates(copy.deepcopy(block), name), want, name)
+        me = next(r for r in BLK['roles'] if r['name'] == 'kiro-w')
+        fb = copy.deepcopy(BLK)
+        for r in fb['roles']:
+            if r['name'] == 'kiro-w': r['fallback_models'] = [me['model'], 'm-x', 'm-y', 'm-x', 7]
+        self.assertEqual(ld.candidates(fb, 'kiro-w'), [{'role': 'kiro-w', 'model': 'm-x'}, {'role': 'kiro-w', 'model': 'm-y'}], 'same role, other models, main model dropped')
+        self.assertEqual(ld.candidates(fb, 'codex-w'), [], 'a role without the list gets nothing from another role')
+        for bad in ('m-x', {'a': 1}, None, 5):
+            for r in fb['roles']:
+                if r['name'] == 'kiro-w': r['fallback_models'] = bad
+            self.assertEqual(ld.candidates(fb, 'kiro-w'), [], repr(bad))
 
     def test_next_step_ladder(self):
         ld = mod('onecrew.v2.ladder')
         at = lambda code, model='m1', limit=150: {'role': 'r', 'model': model, 'code': code, 'limit': limit}
         T = 'truncated'
-        CA = [{'role': 'a', 'model': 'm1'}, {'role': 'b', 'model': 'm2'}]
-        B = {'step': 'switch', 'role': 'b', 'model': 'm2'}
+        CA = [{'role': 'r', 'model': 'm1'}, {'role': 'r', 'model': 'm2'}]
+        B = {'step': 'switch', 'role': 'r', 'model': 'm2'}
         cases = [([at(None)], ['f'], CA, {'step': 'done'}), ([at(T)] * 5 + [at(None)], ['f'], CA, {'step': 'done'}), ([at(T)] * 6, ['f'], CA, {'step': 'report'}),
                  ([at('quota')] * 5, ['f'], CA, B), ([at('quota')] * 6, ['f'], CA, {'step': 'report'}), ([at(None)] * 5 + [at(T)], ['f'], CA, {'step': 'report'}),
                  ([at(T, limit=150)], ['f'], CA, {'step': 'smaller', 'limit': 75}), ([at(T, limit=90)], ['f'], CA, {'step': 'smaller', 'limit': 45}),
@@ -222,6 +229,14 @@ class TestThuan(unittest.TestCase):
             got = dict(ld.next_step(copy.deepcopy(att), list(files), copy.deepcopy(cands)))
             got.pop('why', None)
             self.assertEqual(got, want, [a['code'] for a in att])
+        OTHER = [{'role': 'a', 'model': 'm2'}, {'role': 'b', 'model': 'm3'}]
+        for att in ([at('quota')], [at(T)] * 3):
+            got = ld.next_step(copy.deepcopy(att), ['f'], copy.deepcopy(OTHER))
+            self.assertEqual(got['step'], 'report', 'a candidate of another role is dropped')
+            self.assertIn('không giao sang vai khác', got['why'].lower())
+        for att in ([at('quota')], [at(T)] * 3, [at(T)] * 6, [at(T)] * 4, [at('error')]):
+            self.assertIn('không giao sang vai khác', ld.next_step(copy.deepcopy(att), ['f'], [])['why'].lower(), [a['code'] for a in att])
+        self.assertEqual(ld.next_step([at('quota')], ['f'], OTHER + CA[1:])['role'], 'r', 'only the same-role candidate survives')
         self.assertNotIn('lead', ' '.join(ld.STEPS), 'no step lets the lead write')
 
 
@@ -539,12 +554,12 @@ class TestDienTap(unittest.TestCase):
              ('s-cut1', 'P1', [cut(G)], {'step': 'smaller', 'limit': 75}), ('s-cut1-60', 'P1', [cut(G, 60)], {'step': 'smaller', 'limit': 40}),
              ('s-cut2', 'P1', [cut(G), cut(G, 75)], {'step': 'split-files'}),
              ('s-cut2-one', 'P1', [cut(G, files=('a.txt',)), cut(G, 75, files=('a.txt',))], {'step': 'split-lines'}),
-             ('s-cut3', 'P1', [cut(G), cut(G, 75), cut(G, 40)], {'step': 'switch', 'role': 'codex-w', 'model': 'gpt-6-astra'}),
+             ('s-cut3', 'P1', [cut(G), cut(G, 75), cut(G, 40)], {'step': 'report'}),
              ('s-cut4', 'P1', [cut(G), cut(G, 75), cut(G, 40), cut(CWR)], {'step': 'report'}),
              ('s-cut3-done', 'P1', [cut(G), cut(G, 75), cut(G, 40), ok(CWR, good, DIFF)], {'step': 'done'}),
-             ('s-quota1', 'P1', [quota(G)], {'step': 'switch', 'role': 'codex-w', 'model': 'gpt-6-astra'}),
-             ('s-quota2', 'P1', [quota(G), quota(CWR)], {'step': 'switch', 'role': 'claude-w', 'model': SONNET}),
-             ('s-quota-tiers', 'P2', [quota(G)], {'step': 'switch', 'role': 'codex-w', 'model': 'gpt-6-astra'}),
+             ('s-quota1', 'P1', [quota(G)], {'step': 'report'}),
+             ('s-quota2', 'P1', [quota(G), quota(CWR)], {'step': 'report'}),
+             ('s-quota-tiers', 'P2', [quota(G)], {'step': 'report'}),
              ('s-quota-tiers2', 'P2', [quota(G), quota(CWR)], {'step': 'report'}), ('s-quota6', 'P1', [quota(G)] * 6, {'step': 'report'}),
              ('s-error', 'P1', [err(G, 'error')], {'step': 'report'}), ('s-oos', 'P1', [err(G, 'out_of_scope')], {'step': 'report'}),
              ('s-noreturn', 'P1', [dict(r=G, status=None)], {'step': 'report'}),

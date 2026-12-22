@@ -62,7 +62,7 @@ def lead_file(plan, lead):
     head = [f'name: {LEAD_NAME}', 'description: ' + _yaml('Lead của hợp đồng OneCrew: chỉ điều phối, giao việc cho vai phụ, không tự sửa tệp.'),
             f'model: {_yaml(lead["model"])}', 'disallowedTools: ' + ', '.join(LEAD_DENIED)]
     body = ('Bạn là lead của hợp đồng OneCrew. Bạn chỉ điều phối: giao từng việc cho một vai phụ trong assignment.roles bằng công cụ Agent, '
-            'đọc dòng `Kết quả:` đầu lời trả của họ, chạy lệnh kiểm và báo chủ. Bạn không có công cụ sửa tệp (Edit, Write, MultiEdit, NotebookEdit); '
+            'đọc dòng `Kết quả:` đầu lời trả của họ, giao vai phụ chạy test và lệnh kiểm (bạn chỉ chạy lệnh `onecrew`), rồi báo chủ. Bạn không có công cụ sửa tệp (Edit, Write, MultiEdit, NotebookEdit); '
             'muốn sửa tệp thì giao vai phụ, không viết thay họ.')
     return _file(head, body, plan)
 
