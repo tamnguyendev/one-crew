@@ -125,6 +125,8 @@ class TestAutolint(unittest.TestCase):
         self.assertTrue(self.rows('P1'))
 
     def test_c_plan_lint_reports_each_code_exactly_once(self):
+        """Runs the real `plan lint` (lint.check, the function the command calls) on a plan that breaks one rule, counts the codes in its output,
+        and requires that auto_ code exactly once and no other auto_ code. So adding the rules to approve's step 0 does not make lint report one twice."""
         for code in CODES:
             with self.subTest(code=code):
                 found = self.lint_codes(self.raw(code))

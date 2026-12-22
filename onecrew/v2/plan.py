@@ -602,6 +602,8 @@ def refuse_form(ledger, raw, author, verb='Propose', fix=None):
     The same functions lint calls; the approval-only rules (open unknowns, options, preconditions, confidence) stay with approve, and the
     author/criteria notes stay lint's."""
     from . import lint
+    # AUTOLINT: this only SELECTS from the output of lint.lint to refuse propose/amend/reuse; it adds nothing to that output. Each auto_ code here
+    # comes from the one auto_block.lint_reasons call at lint.py:87.
     reasons = [r for r in lint.lint(lint.ReadOnlyLedger(ledger.project, ledger.state_root), raw, author)
                if r[0] in lint.FORM_CODES or r[0] in ('argv_control_char', 'criterion_no_fail_clause') or r[0] in lint.OWNER_CODES
                or r[0].startswith(('execution_', 'auto_'))]   # dev11/12; BONOI: what an adapter did not declare; AUTOLINT: a plan unfit to run unseen
