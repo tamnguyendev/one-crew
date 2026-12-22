@@ -32,6 +32,7 @@ PROVIDERS = ('claude', 'codex', 'kiro')
 CLI_ENV = {'claude': 'ONECREW_CLAUDE_CLI', 'codex': 'ONECREW_CODEX_CLI', 'kiro': 'ONECREW_KIRO_CLI'}
 PROGRAM = {'claude': 'claude', 'codex': 'codex', 'kiro': 'kiro-cli'}
 QUOTA = 'quota_exhausted'                 # the provider_error kind, and the prefix of the error text, of a call that ended on a usage limit
+TRUNCATED = 'truncated'                   # MOHINH45B: the prefix of the error text of a kiro answer the CLI says it cut ("truncated: ... after N lines")
 MAX_ANSWER = 200_000
 KIRO_ARG_CAP = 16_000                     # characters the v1 adapter verified on a Windows command line; a longer prompt goes on stdin (NOT verified)
 VERSION_SECONDS = 15
@@ -257,8 +258,14 @@ def parse_kiro(text):
     if finished.get('status') != 'success':
         why = str(_message(finished.get('error')) or finished.get('status'))[:300]
         return '', usage, quota_error('kiro', why) if is_quota(finished.get('error')) else 'kiro run did not succeed: ' + why
-    if finished.get('finalTextTruncated') is True: return '', usage, 'kiro answer was truncated'
+    if finished.get('finalTextTruncated') is True: return '', usage, f'{TRUNCATED}: kiro answer was cut after {len("".join(chunks).strip().splitlines())} lines'
     return ''.join(chunks).strip(), usage, None
+
+
+def cut_lines(error):
+    """N of an error 'truncated: ... after N lines' (how many lines kiro had sent when it was cut); None for any other error or a non-string."""
+    found = re.search(r'after (\d+) lines', error) if isinstance(error, str) and error.startswith(TRUNCATED + ':') else None
+    return int(found.group(1)) if found else None
 
 
 def call(provider, prompt, model, env, scratch, limit, prefix=None, agent=None):
