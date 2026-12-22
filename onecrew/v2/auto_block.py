@@ -4,7 +4,7 @@ import re
 from ..ledger import LedgerError, text_field
 
 KEYS = {'sandbox', 'lead_model', 'max_rounds', 'max_hours', 'max_usd', 'checks_run_project_code', 'selfcheck'}
-HARD = {'max_rounds': 1, 'max_hours': 8, 'max_usd': 50}       # the product's ceilings: a bigger number is refused by plan lint
+HARD = {'max_rounds': 1, 'max_hours': 8, 'max_usd': 50}       # the product's ceilings: normalize (contract.validate) refuses a bigger number, in propose, amend and lint alike
 CONTROL = ('conftest.py', 'sitecustomize.py', 'usercustomize.py', 'pytest.ini', 'tox.ini', 'setup.cfg', 'pyproject.toml', 'package.json')   # files that steer a check
 
 
