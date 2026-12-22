@@ -291,9 +291,12 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
                 reply, used, error2, timed2, _ = providers.call(engine, prompt + more, model, env, scratch, minutes, prefix=prefix, **agent)
                 spent2 = _spent(used)
                 if spent2: extra[0] += spent2
+                nonlocal answer
+                if not (error2 or timed2) and reply.strip(): answer = reply          # MOHINH45B: the row keeps the answer that was really taken
                 return '' if error2 or timed2 else reply
             if timed_out: status, cause = 'timeout', f'{engine} did not finish within {minutes:g} minutes'
             elif error and error.startswith(providers.QUOTA + ':'): status, cause = 'quota', error
+            elif providers.cut_lines(error) is not None: status, cause = 'truncated', error      # MOHINH45B: cut by the CLI; no patch is taken from it
             elif error or not answer.strip(): cause = error or f'{engine} sent an empty answer'
             elif mode == 'read': status = 'ok'
             else: status, cause, paths, data, frame = take_with_resend(root, answer, contract['scope']['owned'], again)
@@ -308,9 +311,10 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
         status, cause = 'error', f'{type(problem).__name__}: {problem}'[:300]
     if status == 'ok': text = answer
     else:
-        head = cause if status == 'quota' else f'{status}: {cause}'       # a quota error already starts with "quota"
+        head = cause if status in ('quota', 'truncated') else f'{status}: {cause}'       # a quota or truncated error already starts with its word
         text = f'{head}\n\n{answer}' if answer else head
     host = {'status': status, 'engine': engine, 'mode': mode, **({'patch': kept['patch']} if kept else {}), **host_frame(frame)}
+    if status == 'truncated': host['lines'] = str(providers.cut_lines(cause))
     if reviewed:
         host['reviewed'] = reviewed
         if commit: host['base'] = commit
@@ -441,6 +445,8 @@ def apply(ledger, name):
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     if 'engine-role' in args: args.remove('engine-role')
+    from . import task_frame                    # MOHINH45B: the verbs profile, frame and next, which write nothing
+    if (code := task_frame.dispatch(args)) is not None: return code
     parser = argparse.ArgumentParser(prog='onecrew engine-role', allow_abbrev=False)
     parser.add_argument('--project', type=Path, default=Path.cwd())
     parser.add_argument('--state-root', type=Path)
