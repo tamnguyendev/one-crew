@@ -31,6 +31,8 @@ def candidates(block, role_name):
 
 def next_step(attempts, files, candidates):
     last = attempts[-1]
+    # a call that passed ends the task even at the sixth call: the six-call cap stops further calls after failures, it never turns a passing answer into a report
+    # (pinned order of the checker interface: last code None -> done, then len >= MAX_CALLS -> report).
     if last['code'] is None: return {'step': 'done', 'why': 'Lần này đạt: việc xong.'}
     report = {'step': 'report', 'why': 'Báo điều phối: thang giao việc dừng ở đây, lead không viết thay.'}
     if len(attempts) >= MAX_CALLS: return dict(report, why=f'Đã gọi {len(attempts)} lần: báo điều phối.')

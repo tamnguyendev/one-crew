@@ -42,6 +42,9 @@ def learn(rows, declared=None):
             state['streak'] += 1
             if state['streak'] == STREAK:
                 state['limit'], state['streak'] = min(ceiling, state['limit'] * 5 // 4), 0
+        # timeout, quota, error and unknown statuses are not attempts at the answer (contract D2: "hết giờ, hết hạn mức, lỗi máy không đổi ngưỡng"),
+        # so they neither count as a pass nor break the run of passes; three passes in a row means three ok rows with no cut or bad-form row between them
+        # (checker case L11: ok, ok, timeout, ok -> 187).
         elif status in BAD_FORM:
             state['bad_form'] += 1
             state['streak'] = 0
