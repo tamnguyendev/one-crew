@@ -162,10 +162,9 @@ class TestAutolint(unittest.TestCase):
             self.saved_old(code, name, approved=True)
             with self.subTest(code=code), human():
                 text = self.attempt(lambda: auto_run.run(self.ledger, name, None))
-                if code == 'auto_no_assignment': self.assertTrue('sandbox_no_assignment' in text or 'auto_unsafe' in text, text[:300])
-                else:
-                    self.assertIn('auto_unsafe', text)
-                    self.has_code(text, code)
+                self.assertIn('auto_unsafe', text)
+                self.has_code(text, code)
+                if code == 'auto_no_assignment': self.assertIn('sandbox_no_assignment', text)
 
 
 if __name__ == '__main__':
