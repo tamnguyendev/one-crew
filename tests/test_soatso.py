@@ -24,6 +24,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tests import sothu
 import tests.test_gsdp_a_standing as _st      # module aliases: a TestCase imported by name would be collected a second time here
 import tests.test_vaingoai as _tv
 
@@ -410,25 +411,13 @@ class TestSoatsoSkill(SoatsoEngine):
 
     def setUp(self):
         # a skill file lives at <state>/skills/<64 hex>/<id>/<64 hex>/.oc-<32 hex>.tmp: with a long TEMP the path passes Windows' 260 characters,
-        # so the temporary folders of this class go under a short parent (made here, removed after) when TEMP is long
-        current = tempfile.gettempdir()
-        if len(current) > 24:
-            short = Path(os.path.splitdrive(current)[0] + os.sep) / 'osk'
-            short.mkdir(exist_ok=True)
-            patch_dir = mock.patch.object(tempfile, 'tempdir', str(short))
-            patch_dir.start(); self.addCleanup(self._rmdir_quiet, short); self.addCleanup(patch_dir.stop)
+        # so the temporary folders of this class go under a short parent of their own (tests/sothu.py: unique, removed and forgotten after)
+        sothu.short_parent(self)
         super().setUp()
         self.src = self.base / 'SKILL.md'
         self.src.write_bytes(self.BODY.encode('utf-8'))
         self.other = self.base / 'khac2.diff'
         self.other.write_bytes(b'--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-bee MARK-B-5150\n+bee SKILL-MARK-1\n')
-
-    @staticmethod
-    def _rmdir_quiet(path):
-        try:
-            path.rmdir()
-        except OSError:
-            pass
 
     def cli(self, *args):
         """`onecrew --project --state-root ...` in its own process with the AI-session marks kept as in a verdict: (code, JSON or None, tail)."""
