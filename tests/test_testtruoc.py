@@ -28,7 +28,8 @@ class TestFirst(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix='tt-'))
         self.repo, self.here = self.tmp / 'repo', self.tmp / 'here'
-        self.repo.mkdir(); (self.here / 'tests').mkdir(parents=True)
+        for top in (self.repo, self.here):      # a package, or the checkout's `tests` wins
+            (top / 'tests').mkdir(parents=True); (top / 'tests' / '__init__.py').touch()
         g = lambda *a: subprocess.run(['git', '-C', str(self.repo), *a], check=True, capture_output=True, env=env())
         g('init', '-q'); g('config', 'user.name', 'T'); g('config', 'user.email', 't@l')
         (self.repo / 'calc.py').write_text('def add(a, b):\n    return a - b\n', encoding='utf-8')
@@ -65,7 +66,6 @@ class TestFirst(unittest.TestCase):
         self.assertEqual(rc, 0, out)
 
     def refused_link(self, at, target, rel):
-        """A link `at` (under here) to `target` outside it: red refuses the test path `rel`. A folder on Windows: a junction."""
         if os.name == 'nt' and target.is_dir():
             if subprocess.run(['cmd', '/c', 'mklink', '/J', str(at), str(target)], capture_output=True).returncode: self.skipTest('no junction here')
         else:
@@ -84,15 +84,29 @@ class TestFirst(unittest.TestCase):
         self.refused_link(self.here / 'tests' / 'sub', self.outside(), 'tests/sub/test_o.py')
 
     def test_red_refuses_a_linked_tests_folder(self):
-        (self.here / 'tests').rmdir()
+        shutil.rmtree(self.here / 'tests')
         self.refused_link(self.here / 'tests', self.outside(), 'tests/test_o.py')
+
+    def two_suites(self, verb, first, *options):
+        (self.here / 'tests' / 'test_calc.py').write_text(TEST, encoding='utf-8')
+        (self.here / 'tests' / f'{first}.py').write_text('import no_such_module\n', encoding='utf-8')
+        run = f"import unittest; [unittest.main(None, argv=['x', m], exit=False) for m in ('tests.{first}', 'tests.test_calc')]"
+        return onecrew(self.here, verb, *options, '--', PY, '-B', '-c', run)
+
+    def test_red_reads_every_summary(self):
+        rc, out = self.two_suites('red', 'test_e', '--repo', str(self.repo), '--base', self.base, '--tests', 'tests/test_e.py', '--tests', 'tests/test_calc.py')
+        self.assertEqual((rc, '[red_by_error] error ran=2 failures=1 errors=1' in out), (1, True), out)
+
+    def test_green_reads_every_summary(self):
+        (self.here / 'calc.py').write_text('def add(a, b):\n    return a + b\n', encoding='utf-8')
+        rc, out = self.two_suites('green', 'test_e')
+        self.assertEqual((rc, '[not_green] error ran=2 failures=0 errors=1' in out), (1, True), out)
 
     def test_tests_patch_headers_as_git_reads_them(self):
         head = '```diff\ndiff --git a/tests/test_a.py b/tests/test_a.py\n'
         removed = head + '--- a/tests/test_a.py\n+++ b/tests/test_a.py\n@@ -1,2 +1,2 @@\n--- an old comment\n x = 1\n+def test_a(): pass\n```\n'
         rc, out = onecrew(self.tmp, 'tests', '--file', self.answer(removed))
         self.assertEqual((rc, out.strip().split(' (')[0]), (0, 'tests tests/test_a.py'), out)
-        # without a/ b/ git strips the first folder (tests/calc.py would write calc.py); a rename names its target on its own line
         bare = '```diff\n--- tests/calc.py\n+++ tests/calc.py\n@@ -1 +1 @@\n-x\n+def test_a(): pass\n```\n'
         moved = head + 'rename from tests/test_a.py\nrename to calc.py\n@@ -1 +1 @@\n-x\n+def test_a(): pass\n```\n'
         link = head + 'new file mode 120000\n--- /dev/null\n+++ b/tests/test_a.py\n@@ -0,0 +1 @@\n+def test_a(): pass\n```\n'
@@ -106,7 +120,7 @@ class TestFirst(unittest.TestCase):
         self.assertEqual((rc, '[not_green]' in out), (1, True), out)
 
     def editable(self, layout):
-        """red with a venv whose .pth names <repo>/<layout>, as an editable install does; the fix sits only in the working tree."""
+        """red with a .pth venv (an editable install); the fix is only in the working tree."""
         (self.repo / layout).mkdir()
         os.replace(self.repo / 'calc.py', self.repo / layout / 'calc.py')
         g = lambda *a: subprocess.run(['git', '-C', str(self.repo), *a], check=True, capture_output=True, env=env())

@@ -100,8 +100,7 @@ _CASE_ID = re.compile(r'^[A-Za-z][A-Za-z0-9_.-]{0,39}$')
 
 
 def take_cases(answer):
-    """The one ```cases block of an answer: a JSON list of {id, kind, given, expect}, at least one kind owner_terminal (run as the owner
-    runs it, in a real terminal). -> {'v': 1, 'ok', 'cases': [...] | None, 'fixed', 'code', 'detail'}; codes CASE_CODES."""
+    """The one ```cases block: a JSON list of {id, kind, given, expect}, at least one of kind owner_terminal. Codes CASE_CODES."""
     import json
 
     def out(ok, cases=None, fixed=(), code=None, detail=''):
@@ -141,8 +140,7 @@ def take_cases(answer):
 
 
 def _patch_files(patch):
-    """Every path the headers of a patch name, as `git apply` reads them. Hunk lines are counted, so a removed "-- x" line is no header.
-    A name without the a/ or b/ prefix gets a leading "?": git would strip its first folder, so it is never under tests/."""
+    """The paths the patch headers name (hunk lines are counted off). No a/ or b/ prefix: "?" (git would strip a folder)."""
     files, old, new = [], 0, 0
     for line in patch.split('\n'):
         line = line.rstrip('\r')
@@ -167,8 +165,7 @@ def _patch_files(patch):
 
 
 def take_tests(answer):
-    """A test patch: the one ```diff block (take_diff, the same fixes and codes) touching only files under tests/ and adding a `def test`.
-    -> take_diff's result and 'files'; codes TEST_CODES besides take_diff's."""
+    """take_diff plus 'files': only files under tests/, adding a `def test` (TEST_CODES)."""
     got = dict(take_diff(answer), files=[])
     if not got['ok']: return got
     files = _patch_files(got['patch'])
@@ -183,21 +180,20 @@ def take_tests(answer):
 
 # TESTTRUOC (V7): tests written first must be red on the base for the right reason (a failed assertion, not an import error or a missing tool).
 def red_reason(output):
-    """Read the summary of a unittest run -> {'state': red | error | green | none, 'ran', 'failures', 'errors'}.
-    red: at least one failure and no error; error: an error, or no summary at all; none: no test ran."""
+    """Sum every unittest summary -> {'state': red | error | green | none, 'ran', 'failures', 'errors'}.
+    red: a failure and no error; error: an error, or a run without its summary; none: no test ran."""
     import re
     text = output or ''
-    ran = re.findall(r'(?m)^Ran (\d+) tests? in ', text)
-    got = {'state': 'error', 'ran': int(ran[-1]) if ran else 0, 'failures': 0, 'errors': 0}
-    if not ran: return got
-    failed = re.findall(r'(?m)^FAILED \(([^)]*)\)', text)
-    for part in (failed[-1].split(',') if failed else ()):
+    ran = [int(n) for n in re.findall(r'(?m)^Ran (\d+) tests? in ', text)]
+    ends = re.findall(r'(?m)^Ran \d+ tests? in .*\s+^(OK|FAILED|NO TESTS RAN)\b(?: \(([^)]*)\))?', text)
+    got = {'state': 'error', 'ran': sum(ran), 'failures': 0, 'errors': 0}
+    for part in ','.join(counts for _, counts in ends).split(','):
         key, _, value = part.strip().partition('=')
-        if key in ('failures', 'errors') and value.isdigit(): got[key] = int(value)
-    if got['ran'] == 0: got['state'] = 'none'
-    elif got['errors']: got['state'] = 'error'
+        if key in ('failures', 'errors') and value.isdigit(): got[key] += int(value)
+    if not ran or len(ends) != len(ran) or got['errors']: pass
+    elif got['ran'] == 0: got['state'] = 'none'
     elif got['failures']: got['state'] = 'red'
-    elif not failed and re.search(r'(?m)^OK\b', text): got['state'] = 'green'
+    elif all(end != 'FAILED' for end, _ in ends): got['state'] = 'green'
     return got
 
 
@@ -215,7 +211,7 @@ def run_tests(argv, cwd, max_minutes, env=None):
     return got, output
 
 
-# Loaded by every Python process of the red run: at exit it writes the files of the modules it imported (not the interpreter's own).
+# Each Python process of the red run writes at exit the files of its modules.
 _SEEN = """import atexit, os, sys
 def _report(out=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'seen', str(os.getpid()))):
     own = tuple(os.path.normcase(os.path.realpath(p)) + os.sep for p in (sys.prefix, sys.base_prefix))
@@ -231,8 +227,7 @@ except ImportError: sys.modules['sitecustomize'] = _me
 
 
 def _base_env(repo, tree, trace):
-    """The environment of the red run. PYTHONPATH starts with the base tree and its src/ (ahead of a .pth of an editable install), then
-    the old entries, those that point into the repository moved to the same place of the base tree. `trace` holds the _SEEN hook."""
+    """PYTHONPATH: the _SEEN hook, the base tree and its src/ (ahead of an editable .pth), then the old entries moved into the tree."""
     import os
     from pathlib import Path
     env = dict(os.environ)
@@ -247,7 +242,7 @@ def _base_env(repo, tree, trace):
 
 
 def _working_modules(top, tmp, reports):
-    """The module files a red run loaded from the working tree `top`, as its processes reported them."""
+    """Reported module files that lie in the working tree `top`."""
     import os
     root, own = (os.path.normcase(os.path.realpath(p)) + os.sep for p in (top, tmp))
     names = {name for report in reports for name in report.read_text(encoding='utf-8').split('\n')}
@@ -256,8 +251,7 @@ def _working_modules(top, tmp, reports):
 
 def run_on_base(repo, base, tests, argv, *, here='.', max_minutes=10):
     """Run argv on the tree of commit `base` of `repo` with the test files `tests` (paths under `here`) laid over it, in a temp folder.
-    -> (red_reason, output). Nothing is written outside the temp folder. A Python module loaded from the working tree of `repo` (an
-    editable install that PYTHONPATH does not cover) gives state 'working_code'; 'checked' is False when no process reported."""
+    -> (red_reason, output). A module loaded from the working tree of `repo` gives state 'working_code'."""
     import io, os, shutil, subprocess, tarfile, tempfile
     from pathlib import Path, PurePosixPath
     git = shutil.which('git')
