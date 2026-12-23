@@ -172,7 +172,8 @@ def take_tests(answer):
     got = dict(take_diff(answer), files=[])
     if not got['ok']: return got
     files = _patch_files(got['patch'])
-    outside = [f for f in files if not f.startswith('tests/') or '\\' in f or '..' in f.split('/')]
+    outside = [f for f in files if not f.startswith('tests/') or '\\' in f or ':' in f or not all(p.rstrip(' .') for p in f.split('/'))]
+    if re.search(r'(?m)^(new file mode|new mode|index \S+) (120000|160000)\r?$', got['patch']): outside.append('a link (mode 120000 or 160000)')
     if not files or outside:
         return dict(got, ok=False, patch=None, code='outside_tests', detail='a test patch changes only files under tests/: ' + (', '.join(outside) or 'no file named'))
     if not re.search(r'(?m)^\+[ \t]*(async[ \t]+)?def test', got['patch']):
@@ -257,7 +258,7 @@ def run_on_base(repo, base, tests, argv, *, here='.', max_minutes=10):
     """Run argv on the tree of commit `base` of `repo` with the test files `tests` (paths under `here`) laid over it, in a temp folder.
     -> (red_reason, output). Nothing is written outside the temp folder. A Python module loaded from the working tree of `repo` (an
     editable install that PYTHONPATH does not cover) gives state 'working_code'; 'checked' is False when no process reported."""
-    import io, shutil, subprocess, tarfile, tempfile
+    import io, os, shutil, subprocess, tarfile, tempfile
     from pathlib import Path, PurePosixPath
     git = shutil.which('git')
     if git is None: raise ValueError('testfirst red: git not found')
@@ -265,10 +266,13 @@ def run_on_base(repo, base, tests, argv, *, here='.', max_minutes=10):
     found = subprocess.run([git, '-C', str(repo), 'rev-parse', '--verify', '--quiet', base + '^{commit}'], capture_output=True, text=True)
     sha = found.stdout.strip()
     if found.returncode or len(sha) not in (40, 64): raise ValueError(f'testfirst red: {base!r} is not a commit of {repo}')
+    root, laid = Path(os.path.realpath(here)), []
     for rel in tests:
-        parts = PurePosixPath(rel.replace('\\', '/'))
-        if parts.is_absolute() or '..' in parts.parts or ':' in rel or not Path(here, rel).is_file():
+        name = rel.replace('\\', '/')
+        parts, full = PurePosixPath(name), Path(os.path.realpath(Path(here, name)))     # symlinks and junctions followed
+        if parts.is_absolute() or '..' in parts.parts or ':' in rel or root not in full.parents or not full.is_file():
             raise ValueError(f'testfirst red: {rel!r} is not a test file under {here}')
+        laid.append((name, full))
     tmp = Path(tempfile.mkdtemp(prefix='onecrew-red-'))
     try:
         tree, trace, seen = tmp / 'tree', tmp / 'trace', tmp / 'seen'
@@ -278,10 +282,12 @@ def run_on_base(repo, base, tests, argv, *, here='.', max_minutes=10):
             data = subprocess.run([git, '-C', str(repo), 'archive', sha], capture_output=True, check=True).stdout
             with tarfile.open(fileobj=io.BytesIO(data)) as tar:
                 tar.extractall(tree, **({'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}))
-            for rel in tests:
-                target = tree / rel.replace('\\', '/')
+            for name, full in laid:
+                target = tree / name
+                if Path(os.path.realpath(tree)) not in Path(os.path.realpath(target)).parents:   # a link of the base tree
+                    raise ValueError(f'testfirst red: {name!r} leads out of the base tree')
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(Path(here, rel), target)
+                shutil.copyfile(full, target)
         except (OSError, tarfile.TarError, subprocess.CalledProcessError) as error:
             raise ValueError(f'testfirst red: cannot lay out the tree of {base!r}: {error}')
         got, output = run_tests(argv, tree, max_minutes, _base_env(repo, tree, trace))

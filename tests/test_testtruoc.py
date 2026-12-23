@@ -64,6 +64,29 @@ class TestFirst(unittest.TestCase):
         rc, out = onecrew(self.here, 'green', '--', PY, '-B', '-m', 'unittest', 'tests.test_calc')
         self.assertEqual(rc, 0, out)
 
+    def refused_link(self, at, target, rel):
+        """A link `at` (under here) to `target` outside it: red refuses the test path `rel`. A folder on Windows: a junction."""
+        if os.name == 'nt' and target.is_dir():
+            if subprocess.run(['cmd', '/c', 'mklink', '/J', str(at), str(target)], capture_output=True).returncode: self.skipTest('no junction here')
+        else:
+            try: os.symlink(os.path.relpath(target, at.parent), at)
+            except OSError as error: self.skipTest(f'no symlink here: {error}')
+        rc, out = onecrew(self.here, 'red', '--repo', str(self.repo), '--base', self.base, '--tests', rel, '--', PY, '-c', 'pass')
+        self.assertEqual((rc, 'not a test file under' in out), (2, True), out)
+
+    def outside(self):
+        out = self.tmp / 'outside'; out.mkdir(); (out / 'test_o.py').write_text(TEST, encoding='utf-8'); return out
+
+    def test_red_refuses_a_linked_test_file(self):
+        self.refused_link(self.here / 'tests' / 'test_o.py', self.outside() / 'test_o.py', 'tests/test_o.py')
+
+    def test_red_refuses_a_linked_folder_under_tests(self):
+        self.refused_link(self.here / 'tests' / 'sub', self.outside(), 'tests/sub/test_o.py')
+
+    def test_red_refuses_a_linked_tests_folder(self):
+        (self.here / 'tests').rmdir()
+        self.refused_link(self.here / 'tests', self.outside(), 'tests/test_o.py')
+
     def test_tests_patch_headers_as_git_reads_them(self):
         head = '```diff\ndiff --git a/tests/test_a.py b/tests/test_a.py\n'
         removed = head + '--- a/tests/test_a.py\n+++ b/tests/test_a.py\n@@ -1,2 +1,2 @@\n--- an old comment\n x = 1\n+def test_a(): pass\n```\n'
@@ -72,7 +95,8 @@ class TestFirst(unittest.TestCase):
         # without a/ b/ git strips the first folder (tests/calc.py would write calc.py); a rename names its target on its own line
         bare = '```diff\n--- tests/calc.py\n+++ tests/calc.py\n@@ -1 +1 @@\n-x\n+def test_a(): pass\n```\n'
         moved = head + 'rename from tests/test_a.py\nrename to calc.py\n@@ -1 +1 @@\n-x\n+def test_a(): pass\n```\n'
-        for patch in (bare, moved):
+        link = head + 'new file mode 120000\n--- /dev/null\n+++ b/tests/test_a.py\n@@ -0,0 +1 @@\n+def test_a(): pass\n```\n'
+        for patch in (bare, moved, link):
             rc, out = onecrew(self.tmp, 'tests', '--file', self.answer(patch))
             self.assertEqual((rc, '[outside_tests]' in out), (1, True), out)
 
