@@ -78,12 +78,10 @@ class HookPowerShellVariable(unittest.TestCase):
             f"powershell -c 'sv p 1'", f'$x = "a\\"; sv ([char]112) {other}; "b"', f'Write-Host x# \'\nsv q 1 # \'', '$x = \u2019a\u2019'))
 
     def test_a_variable_changed_again_is_not_trusted(self):
-        for command in (f"$p = 'D:\\x\\y.xml'\n$p = '{self.jsonl}'" + WRITE,
-                        "$p = 'D:\\x\\y'\n$p += '.jsonl'" + WRITE,
-                        f"foreach ($f in 'D:\\x\\y.xml', '{self.jsonl}') {{ 'a' | Out-File $f }}",
-                        f"$p = 'D:\\x\\y.xml'\nfunction ghi($p) {{ 'a' > $p }}\nghi '{self.jsonl}'"):
-            with self.subTest(command=command):
-                self.assertEqual(self.check(command)[0], 2)
+        self.refused_as_unresolved((f"$p = 'D:\\x\\y.xml'\n$p = '{self.jsonl}'" + WRITE,
+                                    "$p = 'D:\\x\\y'\n$p += '.jsonl'" + WRITE,
+                                    f"foreach ($f in 'D:\\x\\y.xml', '{self.jsonl}') {{ 'a' | Out-File $f }}",
+                                    f"$p = 'D:\\x\\y.xml'\nfunction ghi($p) {{ 'a' > $p }}\nghi '{self.jsonl}'"))
 
     def test_literal_transcript_path_stays_blocked(self):
         code, err = self.check(f"'a' | Out-File '{self.jsonl}'")
