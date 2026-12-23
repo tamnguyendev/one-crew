@@ -2524,9 +2524,9 @@ ASSIGN = r'(?i)(?<![\w$])\$(?:(?:script|global|local|private):)?(\w+)\s*([-+*/%?
 PS_TOKENS = re.compile(r"""'[^']*'|"[^"]*"|(?<![^ \t\r\n;])#[^\r\n]*""")      # a string, or a comment: whichever starts first
 # in the raw text: ${name}, the drives that hold variables / functions / aliases, $( ), backtick, --%, here-strings, <# #>, typographic quotes and dashes
 PS_OPAQUE = r"""(?i)\$[{(]|(?:variable|function|alias):|`|--%|@["']|<#|[\u2010-\u2015\u2018-\u201f]"""
-# outside strings: & (call operator), [type] / [ref], @splat, +, ::, a method call, string operators, common parameters that store into a variable,
+# outside strings: ++ / -- before or after a variable (a change without `=`; `--long` options pass), & (call operator), [type] / [ref] / index, @splat, +, ::, a method call, string operators, common parameters that store into a variable,
 # the engine objects that reach variables, New-Item with a value (-Value, -Target or piped: it writes the variable drive), ForEach-Object calling a member
-PS_UNREAD = (r"""(?i)[&\[@+]|::|\.\s*(?:[\w$]+|'_*'|"_*")?\(|(?<![\w-])-(?:join|replace|split|f|ov|pv|ev|wv|iv|(?:outv|pi|errorv|warningv|informationv)\w*)(?![\w-])"""
+PS_UNREAD = (r"""(?i)[&\[@+]|--(?![a-z])|::|\.\s*(?:[\w$]+|'_*'|"_*")?\(|(?<![\w-])-(?:join|replace|split|f|ov|pv|ev|wv|iv|(?:outv|pi|errorv|warningv|informationv)\w*)(?![\w-])"""
              r"""|\$(?:ExecutionContext|Host|PSCmdlet|MyInvocation)\b|PSVariable|PSDefaultParameterValues"""
              r"""|\|\s*(?:New-Item|ni|mkdir|md)(?![\w-])|(?<![\w$-])(?:New-Item|ni|mkdir|md)(?![\w-])[^;\r\n|}]*\s-(?:va|ta)"""
              r"""|(?:^|[|;{}(=\n\r])[ \t]*(?:ForEach-Object|%)(?![\w-])(?![ \t]*\{)""")
