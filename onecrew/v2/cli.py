@@ -7,7 +7,7 @@ import sys
 
 from .messages import t
 
-GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau', 'sandbox', 'engine-role', 'release', 'slack', 'auto', 'rehearsal')
+GROUPS = ('plan', 'verdict', 'hook', 'init', 'doctor', 'owner', 'compat', 'findings', 'executor', 'parts', 'outcome', 'continue', 'context', 'question', 'estimate', 'notifications', 'desktop', 'incident', 'lesson', 'issue', 'unknown', 'engine', 'wiki', 'support', 'track', 'review', 'mau', 'sandbox', 'engine-role', 'release', 'slack', 'auto', 'rehearsal', 'testfirst')
 # SQD: `decision` is a group of the installed command only. In a checkout the word is v1's JEV verb (`decision configure|doctor`, onecrew/cli.py),
 # which routes GROUPS before it, so it is not listed there; from a checkout: python -m onecrew.v2.cli decision ...
 INSTALLED_GROUPS = ('decision',)
@@ -40,7 +40,8 @@ OLD_HELP_LINES = ('  plan       propose / show / approve / accept / amend / enfo
                   '  track      list / show / evidence / serve / open (read-only tracking: task list, detail/timeline, local web page; OBS-1)\n'
                   '  review     advise show / request (stored advice on how to check; a proposal, never a pass; RD-A2)\n'
                   '  slack      token / setup / on / off / status / preview / forget (phone bell when it is your turn; token in Credential Manager)\n'
-                  '  release    check (read-only: every work of a release contract was accepted or passed on its pinned tree; KHAIBAN)\n')
+                  '  release    check (read-only: every work of a release contract was accepted or passed on its pinned tree; KHAIBAN)\n'
+                  '  testfirst  cases / tests / red / green (tests first: a case list, a test patch, red on the base for the right reason)\n')
 
 
 def help_lines():
@@ -62,6 +63,8 @@ def route(args, index):
         return mau_main(args)
     if args[index] == 'rehearsal':                   # DIENTAP: reads its two files and the repository's git; no ledger
         return rehearsal_main(rest)
+    if args[index] == 'testfirst':                   # TESTTRUOC: reads files, runs the test command in a temp folder; no ledger
+        return testfirst_main(rest)
     if args[index] == 'owner' and (rest[:1] == ['help'] or rest[-1:] in (['-h'], ['--help'])):
         from .owner_cli import syntax
         return syntax(rest)
@@ -194,6 +197,67 @@ def rehearsal_main(rest):
     for code in codes: print(code)
     print('sha256 ' + hashlib.sha256(shot).hexdigest())
     return 1 if codes else 0
+
+
+def testfirst_main(rest):
+    """`testfirst cases|tests --file F` | `testfirst red --base REF --tests P [--tests P ...] [--repo DIR] [--max-minutes N] -- ARGV`
+    | `testfirst green [--max-minutes N] -- ARGV` (TESTTRUOC, V7). Exit 0 pass, 1 refused ("[code] ..." first), 2 wrong use. No ledger."""
+    import argparse
+    from pathlib import Path
+    from . import reply_frame
+    argv = rest[rest.index('--') + 1:] if '--' in rest else []
+    rest = rest[:rest.index('--')] if '--' in rest else rest
+    parser = argparse.ArgumentParser(prog='onecrew testfirst')
+    sub = parser.add_subparsers(dest='command', required=True)
+    for name in ('cases', 'tests'):
+        sub.add_parser(name, help=f'Take the {name} of an answer file.').add_argument('--file', required=True, type=Path)
+    red = sub.add_parser('red', help='Run the tests on the base tree: red by a failed assertion, never by an error.')
+    red.add_argument('--base', required=True); red.add_argument('--tests', action='append', required=True)
+    red.add_argument('--repo', type=Path, default=Path('.')); red.add_argument('--max-minutes', type=int, default=10)
+    green = sub.add_parser('green', help='Run the tests here: every test passes.')
+    green.add_argument('--max-minutes', type=int, default=10)
+    try:
+        args = parser.parse_args(rest)
+    except SystemExit as stop:
+        return 2 if stop.code else 0
+    if args.command in ('cases', 'tests'):
+        try:
+            text = args.file.read_text(encoding='utf-8-sig')
+        except (OSError, ValueError) as error:
+            print(f'testfirst {args.command}: cannot read {args.file}: {error}', file=sys.stderr)
+            return 2
+        got = (reply_frame.take_cases if args.command == 'cases' else reply_frame.take_tests)(text)
+        if not got['ok']:
+            print(f'[{got["code"]}] {got["detail"]}')
+            return 1
+        fixed = f' (fixed: {", ".join(got["fixed"])})' if got['fixed'] else ''
+        if args.command == 'tests':
+            print('tests ' + ', '.join(got['files']) + fixed)
+            return 0
+        print(f'cases {len(got["cases"])}, owner_terminal {sum(c["kind"] == "owner_terminal" for c in got["cases"])}{fixed}')
+        for case in got['cases']: print(f'  {case["id"]} {case["kind"]}: {case["given"]} -> {case["expect"]}')
+        return 0
+    if not argv:
+        print(f'testfirst {args.command}: give the test command after --', file=sys.stderr)
+        return 2
+    try:
+        if args.command == 'red':
+            got, output = reply_frame.run_on_base(args.repo, args.base, args.tests, argv, max_minutes=args.max_minutes)
+            code = {'red': None, 'error': 'red_by_error', 'green': 'not_red', 'none': 'no_tests_ran', 'working_code': 'working_code'}[got['state']]
+            if not got['checked']: print('testfirst red: note: module paths not checked (no Python process reported)', file=sys.stderr)
+        else:
+            got, output = reply_frame.run_tests(argv, '.', args.max_minutes)
+            code = None if got['state'] == 'green' else 'not_green'
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+    line = f'{got["state"]} ran={got["ran"]} failures={got["failures"]} errors={got["errors"]}'
+    if code is None:
+        print(line)
+        return 0
+    print(f'[{code}] {line}')
+    print('\n'.join(output.strip().splitlines()[-12:]))
+    return 1
 
 
 def main(argv=None):

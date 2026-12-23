@@ -1,0 +1,335 @@
+{
+  "schema_version": 2,
+  "title": "Mẫu test trước: danh sách ca, test đỏ trên gốc, rồi mới viết mã",
+  "size": "S",
+  "origin": {
+    "by": "owner",
+    "at": "2026-12-19",
+    "quote": "Thay bằng lời chủ nguyên văn của việc này."
+  },
+  "understanding": {
+    "restated_goal": "Thay bằng mục tiêu của việc. Mẫu này đi đúng chuỗi của chủ, năm mốc: B1 danh sách ca được người khác hãng soát, B2 test viết trước đỏ trên gốc vì đúng lý do, B3 người khác hãng soát test viết trước, B4 mã làm test xanh, M2 bạn dùng thật một lần.",
+    "target": {
+      "repo": ".",
+      "ref": "HEAD",
+      "paths": [
+        "tests"
+      ]
+    },
+    "assumptions": [
+      {
+        "evidence": "https://github.com/tamnguyendev/one-crew/issues/108",
+        "text": "Thay bằng điều đã đọc trong mã, kèm tệp và dòng (mẫu chỉ trỏ issue gốc của cách làm test trước)."
+      }
+    ],
+    "confidence": "high",
+    "unknowns": [],
+    "no_unknowns_because": "Thay bằng lý do không còn điều chưa rõ."
+  },
+  "preconditions": [
+    {
+      "id": "P1",
+      "check": "ref_resolves",
+      "args": {
+        "repo": ".",
+        "ref": "HEAD"
+      },
+      "why": "Kho có commit gốc để so đỏ trên gốc."
+    }
+  ],
+  "output": [
+    "tests/TEN.cases.md: danh sách ca (một khối cases), có ít nhất một ca chạy như chủ trong terminal thật.",
+    "tests/test_TEN.py: test viết trước, đỏ trên gốc bằng assert.",
+    "Mã sửa làm các test đó xanh."
+  ],
+  "scope": {
+    "owned": [
+      "tests/TEN.cases.md",
+      "tests/test_TEN.py"
+    ]
+  },
+  "non_goals": [
+    "Thay bằng điều cố ý để ngoài."
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "choice": "Test viết trước mã; máy chạy chính bộ test đó trên gốc (phải đỏ vì assert) và trên cây (phải xanh).",
+      "alternative": "Viết mã trước rồi thêm test.",
+      "cost": "Thêm hai lượt soát khác hãng (danh sách ca, rồi test viết trước) trước khi viết mã; không còn mốc soát diff cuối của mã (tối đa năm mốc)."
+    }
+  ],
+  "items": [
+    {
+      "id": "I1",
+      "milestone": "B1",
+      "source": "D1",
+      "tier": "must",
+      "title": "Danh sách ca đủ hành vi, ca biên và ca chạy như chủ trong terminal thật; người soát khác hãng không thấy ca thiếu."
+    },
+    {
+      "id": "I2",
+      "milestone": "B2",
+      "source": "D1",
+      "tier": "must",
+      "title": "Test viết trước đỏ trên gốc vì assert, không vì lỗi nạp hay thiếu môi trường."
+    },
+    {
+      "id": "I3",
+      "milestone": "B3",
+      "source": "D1",
+      "tier": "must",
+      "title": "Test viết trước được người khác hãng soát: mỗi ca đã duyệt có test, test assert vào kết quả."
+    },
+    {
+      "id": "I4",
+      "milestone": "B4",
+      "source": "D1",
+      "tier": "must",
+      "title": "Mã làm chính các test đó xanh trên cây."
+    },
+    {
+      "id": "I5",
+      "milestone": "M2",
+      "source": "origin",
+      "tier": "must",
+      "title": "Bạn dùng thật một lần và thấy kết quả."
+    }
+  ],
+  "milestones": [
+    {
+      "id": "B1",
+      "title": "Người soát khác hãng soát danh sách ca trước khi viết test.",
+      "mode": "once",
+      "max_repairs": 2,
+      "covers": [
+        "O1"
+      ],
+      "verifier": {
+        "type": "reviewer",
+        "config": {
+          "provider": "codex",
+          "model": "gpt-6-astra",
+          "max_minutes": 15,
+          "criteria": [
+            {
+              "id": "C1",
+              "question": "File: tests/TEN.cases.md. If this diff changes none of these files, fail citing its first file header. Judge only lines this diff adds or changes. Does the file hold one ```cases block whose cases cover the goal's behaviour, its edge inputs and at least one case of kind owner_terminal run as the owner runs it in a real terminal? Name any missing case. Cite file:line. Fail if not."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "B2",
+      "title": "Test viết trước đỏ trên gốc vì assert (onecrew testfirst red).",
+      "mode": "once",
+      "max_repairs": 2,
+      "covers": [
+        "O2"
+      ],
+      "verifier": {
+        "type": "command",
+        "config": {
+          "argv": [
+            "onecrew",
+            "testfirst",
+            "red",
+            "--repo",
+            "D:/duong/dan/kho",
+            "--base",
+            "COMMIT_GOC",
+            "--tests",
+            "tests/test_TEN.py",
+            "--",
+            "python",
+            "-B",
+            "-m",
+            "unittest",
+            "tests.test_TEN"
+          ],
+          "cwd": null,
+          "max_minutes": 15,
+          "inputs": [
+            "tests"
+          ],
+          "env_inputs": [
+            "D:/duong/dan/kho"
+          ]
+        }
+      }
+    },
+    {
+      "id": "B3",
+      "title": "Người soát khác hãng soát test viết trước: mỗi ca đã duyệt có test, test assert vào kết quả.",
+      "mode": "once",
+      "max_repairs": 2,
+      "covers": [
+        "O2"
+      ],
+      "verifier": {
+        "type": "reviewer",
+        "config": {
+          "provider": "codex",
+          "model": "gpt-6-astra",
+          "max_minutes": 15,
+          "criteria": [
+            {
+              "id": "R1",
+              "question": "File: tests/test_TEN.py. If this diff changes none of these files, fail citing its first file header. Judge only lines this diff adds or changes. Does every case of tests/TEN.cases.md have at least one test, and does every test assert on a result the goal names, and not only run a call without an error? Cite file:line. Fail if not."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "B4",
+      "title": "Chính các test đó xanh trên cây (onecrew testfirst green).",
+      "mode": "once",
+      "max_repairs": 3,
+      "covers": [
+        "O2",
+        "O3"
+      ],
+      "verifier": {
+        "type": "command",
+        "config": {
+          "argv": [
+            "onecrew",
+            "testfirst",
+            "green",
+            "--",
+            "python",
+            "-B",
+            "-m",
+            "unittest",
+            "tests.test_TEN"
+          ],
+          "cwd": null,
+          "max_minutes": 15
+        }
+      }
+    },
+    {
+      "id": "M2",
+      "title": "Bạn dùng thật một lần và thấy kết quả.",
+      "mode": "once",
+      "max_repairs": 1,
+      "covers": [
+        "O3"
+      ],
+      "verifier": {
+        "type": "owner-manual",
+        "config": {}
+      }
+    }
+  ],
+  "budget": {
+    "max_calls": 200,
+    "time": 600
+  },
+  "attention": {
+    "questions": 1
+  },
+  "stop": {
+    "max_repairs_total": 6,
+    "max_stuck": 3
+  },
+  "authority": {
+    "apply_to_project": false,
+    "auto_accept": [],
+    "branch_at": "pinned_head",
+    "commands": false,
+    "edit": true,
+    "edit_tests": false,
+    "granted_actions": [],
+    "local_branches": [],
+    "self_decide": [],
+    "unconfined_commands": false
+  },
+  "owner_gate": {
+    "acceptance": "visible",
+    "amendments": "approve-all"
+  },
+  "profile_version": null,
+  "presentation": {
+    "request": "Thay bằng yêu cầu bằng lời của chủ.",
+    "user_sees": [
+      "Thay bằng kết quả người dùng thấy."
+    ],
+    "acceptance_steps": [
+      "Thay bằng một lần dùng thật: bạn làm gì, thấy gì, đúng không?"
+    ],
+    "not_doing": "Thay bằng điều không làm.",
+    "guard": "Danh sách ca và test viết trước đều do người khác hãng soát; test đỏ trên gốc vì assert; chính các test đó xanh trên cây.",
+    "risk": [
+      "Thay bằng điều có thể sai và cách chặn."
+    ]
+  },
+  "assignment": {
+    "guide": "# Hướng dẫn cho lead (mẫu test trước)\nLead chỉ điều phối. Thứ tự: (1) vai ca viết tests/TEN.cases.md (một khối ```cases JSON: id, kind behavior|edge|owner_terminal, given, expect), lead chạy `onecrew testfirst cases --file tests/TEN.cases.md` tới khi đạt, commit, verdict B1; (2) vai tester viết tests/test_TEN.py, `onecrew testfirst tests --file <lời trả>` khi nhận bản vá, `onecrew testfirst red` tới khi đỏ vì assert, commit, verdict B2; (3) lead gọi soát test viết trước (B3, verdict), (4) thêm các tệp mã vào scope.owned (mẫu chỉ ghi hai tệp test), vai back-end viết mã, `onecrew testfirst green`, commit, verdict B4. B2 chạy test trên cây gốc nên không cũ đi khi mã đã vào. Việc người dùng không cần tự xem: thay mốc thứ năm bằng mốc soát khác hãng diff mã và đặt owner_gate.acceptance là internal.",
+    "models": [
+      "claude-haiku-5-5",
+      "claude-sonnet-5-5",
+      "claude-opus-5-5"
+    ],
+    "max_usd": 6,
+    "max_tokens": 4000000,
+    "roles": [
+      {
+        "name": "ca",
+        "description": "Viết danh sách ca từ lời chủ.",
+        "model": "claude-sonnet-5-5",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep",
+          "Edit",
+          "Write"
+        ],
+        "prompt": "Bạn viết danh sách ca trong một khối ```cases, có ít nhất một ca chạy như chủ trong terminal thật. Mở đầu lời trả bằng đúng một dòng `Kết quả: <một câu tiếng Việt ≤140 ký tự, không đường dẫn/mã/bí mật/tên người>`. Không chạy động từ của chủ, không push, không tag."
+      },
+      {
+        "name": "tester",
+        "description": "Viết test trước, đỏ trên gốc bằng assert.",
+        "model": "claude-sonnet-5-5",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep",
+          "Edit",
+          "Write",
+          "Bash"
+        ],
+        "prompt": "Bạn viết test theo danh sách ca, chỉ dưới tests/, đỏ trên gốc bằng assert. Mở đầu lời trả bằng đúng một dòng `Kết quả: <một câu tiếng Việt ≤140 ký tự, không đường dẫn/mã/bí mật/tên người>`. Không chạy động từ của chủ, không push, không tag."
+      },
+      {
+        "name": "back-end",
+        "description": "Viết mã làm test xanh.",
+        "model": "claude-sonnet-5-5",
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep",
+          "Edit",
+          "Write",
+          "Bash"
+        ],
+        "prompt": "Bạn viết mã trong phạm vi, không sửa test đã qua B2. Mở đầu lời trả bằng đúng một dòng `Kết quả: <một câu tiếng Việt ≤140 ký tự, không đường dẫn/mã/bí mật/tên người>`. Không chạy động từ của chủ, không push, không tag."
+      }
+    ],
+    "tiers": [
+      {
+        "id": "medium",
+        "when": "Vài tệp, cần test mới: lead giao ca, tester, back-end.",
+        "roles": [
+          "ca",
+          "tester",
+          "back-end"
+        ],
+        "lead_model": "claude-opus-5-5",
+        "max_usd": 6
+      }
+    ]
+  }
+}
