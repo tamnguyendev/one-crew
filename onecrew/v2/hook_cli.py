@@ -2532,17 +2532,28 @@ PS_STATEMENT = re.compile('|'.join((
     rf'{PS_PATH}[ \t]*>>?[ \t]*{PS_PATH}',
     PS_REMOVE,
     rf'if[ \t]*\([ \t]*Test-Path[ \t]+{PS_PATH}[ \t]*\)[ \t]*\{{[ \t]*{PS_REMOVE}[ \t]*\}}',
-    rf'(?:cd|Set-Location)[ \t]+{PS_PATH}',
+    rf'(?:cd|Set-Location)[ \t]+{PS_STR}',
     r'git[ \t]+status(?:[ \t]+--?[a-z][\w-]*)*(?:[ \t]+2>&1)?',
     rf'Write-Host[ \t]+(?:"(?:[^"$\r\n]|\$\w+)*"|{PS_PATH})',
 )).join((r'[ \t]*(?:(?:', r')[ \t]*)?(?:(?<![^ \t])#.*)?')), re.I)
-# anywhere: the drives that hold variables, functions, aliases and the environment (a plain string can name them), a backtick, typographic quotes
-PS_OPAQUE = r'(?i)(?:variable|function|alias|env):|[`\u2018-\u201f]'
+# anywhere: the drives that hold variables, functions, aliases and the environment (a plain string can name them), a provider (`::`), a wildcard, a backtick,
+# typographic quotes, the other line separators
+PS_OPAQUE = r'(?i)(?:variable|function|alias|env):|::|[*?\[\]`\x85\u2018-\u201f\u2028\u2029]'
+# about_Automatic_Variables and about_Preference_Variables: some are read-only or change on their own, so an assignment does not say what they hold
+PS_RESERVED = frozenset(('_ args confirmpreference consolefilename debugpreference enabledexperimentalfeatures error erroractionpreference errorview event '
+                         'eventargs eventsubscriber executioncontext false foreach formatenumerationlimit home host informationpreference input iscoreclr islinux '
+                         'ismacos iswindows lastexitcode logcommandhealthevent logcommandlifecycleevent logenginehealthevent logenginelifecycleevent '
+                         'logproviderhealthevent logproviderlifecycleevent matches maximumaliascount maximumdrivecount maximumerrorcount maximumfunctioncount '
+                         'maximumhistorycount maximumvariablecount myinvocation nestedpromptlevel null ofs outputencoding pid profile progresspreference '
+                         'psboundparameters pscmdlet pscommandpath psculture psdebugcontext psdefaultparametervalues psedition psemailserver pshome psitem '
+                         'psmoduleautoloadingpreference psnativecommandargumentpassing psnativecommanduseerroractionpreference psscriptroot pssenderinfo '
+                         'pssessionapplicationname pssessionconfigurationname pssessionoption psstyle psuiculture psversiontable pwd sender shellid stacktrace '
+                         'switch this transcript true verbosepreference warningpreference whatifpreference').split())
 
 
 def ps_literals(command):
     """HOOKPS: {variable: path} when the whole command reads as PS_STATEMENT lines: each variable set once (any case or scope) to a quoted literal without `$`
-    or backtick, and set before a statement uses it. Else {}. So `Export-Clixml $p` is judged by the path in `$p`."""
+    or backtick, not a PS_RESERVED name, and set before a statement uses it. Else {}. So `Export-Clixml $p` is judged by the path in `$p`."""
     if re.search(PS_OPAQUE, command): return {}
     out = {}
     for line in re.split(r'\r\n?|\n', command):
@@ -2551,9 +2562,12 @@ def ps_literals(command):
         bare = re.sub(r"""'[^']*'|"[^"]*"|#.*""", '', line)
         used = [name.casefold() for name in re.findall(r'(?i)\$(?:(?:script|global|local|private):)?(\w+)', bare)]
         if statement['name']:
-            if used[0] in out: return {}
+            if used[0] in out or used[0] in PS_RESERVED: return {}
             out[used[0]] = statement['value'][1:-1]
         elif any(name not in out for name in used): return {}
+        # `(Split-Path $p)` removes the PARENT folder: not read when that folder is, holds or could be a Claude projects folder
+        for name in re.findall(r'(?i)\(Split-Path[ \t]+\$(?:(?:script|global|local|private):)?(\w+)\)', bare):
+            if could_be_transcript(re.sub(r'[\\/]+[^\\/]*[\\/]*$', '', out[name.casefold()]) + '\\*'): return {}
     return out
 
 
