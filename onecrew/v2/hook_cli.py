@@ -2566,7 +2566,8 @@ def ps_literals(command):
         key = m.group(1).casefold()
         count[key] = count.get(key, 0) + 1
         value = re.compile(r"""[ \t]*(?:'([^'$`\r\n]*)'|"([^"$`\r\n]*)")""").match(command, m.end())
-        if value and not m.group(2) and re.compile(r'[ \t]*(?=[;\r\n}]|$)').match(masked, value.end()):
+        # the statement must end there: a next line (blank and comment lines skipped) that starts with `|`, `&&`, `.`, `[`, `-` or an operator continues it
+        if value and not m.group(2) and re.compile(r'[ \t]*(?=[;\r\n}]|$)(?!\s*[|&.\[\-+*/%,=?:<>])').match(masked, value.end()):
             found[key] = (value.group(1) if value.group(1) is not None else value.group(2), m.start(), value.end())
     if '=' in re.sub(ASSIGN, ' ', text): return {}                  # an `=` that is not `$name =`: an assignment the hook does not read
     out = {}
