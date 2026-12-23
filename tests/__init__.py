@@ -19,7 +19,7 @@ def _remove(path):
     shutil.rmtree(path, onerror=writable)
 
 
-if not os.environ.get('ONECREW_TEST_SHARED_TEMP'):
+if 'ONECREW_TEST_SHARED_TEMP' not in os.environ:
     _own = tempfile.mkdtemp(prefix='o', dir=tempfile.gettempdir())
     tempfile.tempdir = _own
     atexit.register(_remove, _own)

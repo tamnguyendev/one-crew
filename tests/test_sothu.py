@@ -37,10 +37,10 @@ class SothuTemp(unittest.TestCase):
         self.temp.mkdir()
         self.addCleanup(self.tmp.cleanup)
 
-    def run_code(self, code, *args):
+    def run_code(self, code, *args, **extra):
         env = {k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE', 'ONECREW_'))}
         # all three: tempfile and ownership read TMPDIR before TEMP and TMP, so an inherited TMPDIR (a Linux server) would win over the two others
-        env.update(TMPDIR=str(self.temp), TEMP=str(self.temp), TMP=str(self.temp), PYTHONPATH=os.pathsep.join([str(ROOT), str(ROOT / 'tests')]), ONECREW_VERIFIER='1')
+        env.update(TMPDIR=str(self.temp), TEMP=str(self.temp), TMP=str(self.temp), PYTHONPATH=os.pathsep.join([str(ROOT), str(ROOT / 'tests')]), ONECREW_VERIFIER='1', **extra)
         return subprocess.run([sys.executable, '-B', '-c', code, *args], capture_output=True, cwd=ROOT, env=env, timeout=300)
 
     def test_each_process_has_its_own_temporary_folder_inside_temp(self):
@@ -58,6 +58,13 @@ class SothuTemp(unittest.TestCase):
         done = self.run_code('import os\nos.environ["ONECREW_TEST_SHARED_TEMP"] = "1"\n' + code)
         self.assertEqual(os.path.normcase(done.stdout.decode().strip().splitlines()[-1]), os.path.normcase(str(self.temp)), done.stderr.decode())
         self.assertTrue((self.temp / 'kept').exists())
+
+    def test_shared_temp_switch_set_to_an_empty_value_keeps_temp(self):
+        done = self.run_code('import os, tempfile, tests\nprint(repr(os.environ.get("ONECREW_TEST_SHARED_TEMP")))\nprint(tempfile.gettempdir())',
+                             ONECREW_TEST_SHARED_TEMP='')
+        seen, folder = done.stdout.decode().strip().splitlines()[-2:]
+        self.assertEqual(seen, "''", 'the child process got the variable, empty')
+        self.assertEqual(os.path.normcase(folder), os.path.normcase(str(self.temp)))
 
     @unittest.skipUnless(os.name == 'nt', 'the short parent is a Windows path-length measure')
     def test_short_parent_is_unique_removed_and_forgets_only_its_own_roots(self):
