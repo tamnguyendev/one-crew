@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOATSO = 'tests.test_soatso.TestSoatsoSkill.test_skill_unapproved_refused_then_runs_after_approval'
-PRINT_TEMP = ('import os, tempfile, json, tests\nfrom pathlib import Path\nkept = Path(tempfile.gettempdir(), "read-only")\n'
+PRINT_TEMP = ('import os, tempfile, json, tests\nfrom pathlib import Path\nkept = Path(tempfile.gettempdir(), f"read-only-{os.getpid()}")\n'
               'kept.write_text("x")\nos.chmod(kept, 0o444)\nprint(json.dumps([tempfile.gettempdir()]))')
 SHORT = '''import json, os, unittest
 from pathlib import Path
@@ -39,11 +39,13 @@ class SothuTemp(unittest.TestCase):
 
     def run_code(self, code, *args):
         env = {k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE', 'ONECREW_'))}
-        env.update(TEMP=str(self.temp), TMP=str(self.temp), PYTHONPATH=os.pathsep.join([str(ROOT), str(ROOT / 'tests')]), ONECREW_VERIFIER='1')
+        # all three: tempfile and ownership read TMPDIR before TEMP and TMP, so an inherited TMPDIR (a Linux server) would win over the two others
+        env.update(TMPDIR=str(self.temp), TEMP=str(self.temp), TMP=str(self.temp), PYTHONPATH=os.pathsep.join([str(ROOT), str(ROOT / 'tests')]), ONECREW_VERIFIER='1')
         return subprocess.run([sys.executable, '-B', '-c', code, *args], capture_output=True, cwd=ROOT, env=env, timeout=300)
 
     def test_each_process_has_its_own_temporary_folder_inside_temp(self):
         procs = [self.run_code(PRINT_TEMP) for _ in range(2)]
+        self.assertEqual([p.returncode for p in procs], [0, 0], procs[-1].stderr.decode(errors='replace'))
         folders = [json.loads(p.stdout.decode().strip().splitlines()[-1])[0] for p in procs]
         self.assertEqual(len(set(folders)), 2)
         for folder in folders:
