@@ -52,6 +52,8 @@ def needs(state_root, now=None):
                 if kind == 'approve' and need.get('held') is True: continue      # THONGNHAT: the last revision is not reviewed yet
                 revision, milestone = need.get('revision'), (need.get('milestone') if kind == 'owner_try' else None)
                 detail = need.get('source') if kind == 'stopped' else milestone or need.get('id') or need.get('request_id')
+                # A silence is keyed by who (session, sub-agent) and which turn (the time of its last line), never by the minutes it has lasted: one ring each.
+                if kind == 'worker_silent': detail = [need.get('session'), need.get('agent'), need.get('last_at')]
                 key = hashlib.sha256(json.dumps([root, task.get('id'), kind, revision, detail], ensure_ascii=False, default=str).encode('utf-8')).hexdigest()[:32]
                 if key in seen: continue
                 seen.add(key)

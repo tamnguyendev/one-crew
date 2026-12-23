@@ -1501,9 +1501,10 @@ SILENT_MINUTES = 30
 SILENT_DONE = frozenset({'turn_end', 'session_end', 'subagent_stop', 'ai_question', 'session_start'})    # over, waiting for the owner, or nothing begun
 SILENT_SEEN = SILENT_DONE | frozenset({'owner_prompt', 'owner_choice', 'tool_call', 'background_shell', 'external_artifact', 'subagent_start'})
 # One row per (session, sub-agent): the line with the newest time, whatever order the batches were imported in (SQLite takes the other columns from the row of
-# MAX); a session's end is grouped apart, so that it still counts for its sub-agents after the session is resumed.
+# MAX); a session's end is grouped apart, so that it still counts for its sub-agents after the session is resumed. MAX is of julianday(), which reads the
+# offset of each time: as text, 11:00+01:00 would beat the later 10:30+00:00. The fifth column only picks the row and is dropped by the callers.
 SILENT_SQL = ("SELECT json_extract(payload,'$.session'), json_extract(payload,'$.agent_id'), json_extract(payload,'$.observation'), "
-              "MAX(json_extract(payload,'$.recorded_at')) FROM events WHERE task_id=? AND kind='hook.observed' "
+              "json_extract(payload,'$.recorded_at'), MAX(julianday(json_extract(payload,'$.recorded_at'))) FROM events WHERE task_id=? AND kind='hook.observed' "
               "GROUP BY json_extract(payload,'$.session'), json_extract(payload,'$.agent_id'), json_extract(payload,'$.observation')='session_end'")
 
 
@@ -1560,14 +1561,14 @@ def silent_rows(ledger_rows, outbox_rows, *, now, minutes=SILENT_MINUTES):
     for s, a in silent_keys:                     # a silent lead has been silent since the last line of the whole session, a finished sub-agent's included
         if a is None: newest[(s, a)] = (latest[s], newest[(s, a)][1])
     found = [{'session': s, 'agent': a, 'last_at': newest[(s, a)][0].isoformat(), 'kind': 'agent' if a else 'session'} for (s, a) in silent_keys]
-    return sorted(found, key=lambda item: (item['last_at'], item['session'], item['agent'] or ''))
+    return sorted(found, key=lambda item: (_silent_time(item['last_at']), item['session'], item['agent'] or ''))
 
 
 def silent(ledger, plan, *, now=None, minutes=SILENT_MINUTES):
     """The silent sessions and agents of `plan` now; [] unless the plan is approved (an accepted or closed plan is never reported)."""
     with ledger.transaction() as conn:
         state = plans.derive(ledger, conn, plan)
-        rows = [tuple(r) for r in conn.execute(SILENT_SQL, (state['task_id'],))] if state['status'] == 'approved' else []
+        rows = [tuple(r)[:4] for r in conn.execute(SILENT_SQL, (state['task_id'],))] if state['status'] == 'approved' else []
     if state['status'] != 'approved': return []
     return silent_rows(rows, _silent_outbox(ledger.project, ledger.state_root, plan), now=now or dt.datetime.now(dt.timezone.utc), minutes=minutes)
 
@@ -1575,7 +1576,7 @@ def silent(ledger, plan, *, now=None, minutes=SILENT_MINUTES):
 def _silent_needs(conn, task_id, plan, project, state_root, now):
     """The page's needs of kind 'worker_silent' of one approved plan, one per silent session or agent; the id does not change while the silence goes on, so the bell rings once."""
     import hashlib
-    rows = [tuple(r) for r in conn.execute(SILENT_SQL, (task_id,))]
+    rows = [tuple(r)[:4] for r in conn.execute(SILENT_SQL, (task_id,))]
     out = []
     for item in silent_rows(rows, _silent_outbox(project, state_root, plan), now=now):
         gone = int((now - _silent_time(item['last_at'])).total_seconds() // 60)
