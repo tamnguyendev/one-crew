@@ -1492,6 +1492,103 @@ def _inherited(node, gen, attempt, started_seq, resumed, attempt_node, view=None
     return []
 
 
+# ---- IMLANG (issue 104, part B): a session or sub-agent that stopped in the middle of a turn ---------------------------------------------------
+# Silent = the newest line seen from a (session, sub-agent) is not the end of a turn, a session or a sub-agent, not a question waiting for the owner, and older
+# than the threshold; the end of a session ends its sub-agents too. The ledger and, read only, the outbox of lines the hook has not imported yet are read (a
+# killed session never reaches Stop, so its lines stay there). Nothing is written; what this says is only for telling the owner, never evidence for an
+# approval or an acceptance.
+SILENT_MINUTES = 30
+SILENT_DONE = frozenset({'turn_end', 'session_end', 'subagent_stop', 'ai_question', 'session_start'})    # over, waiting for the owner, or nothing begun
+SILENT_SEEN = SILENT_DONE | frozenset({'owner_prompt', 'owner_choice', 'tool_call', 'background_shell', 'external_artifact', 'subagent_start'})
+# One row per (session, sub-agent): the line with the newest time, whatever order the batches were imported in (SQLite takes the other columns from the row of
+# MAX); a session's end is grouped apart, so that it still counts for its sub-agents after the session is resumed.
+SILENT_SQL = ("SELECT json_extract(payload,'$.session'), json_extract(payload,'$.agent_id'), json_extract(payload,'$.observation'), "
+              "MAX(json_extract(payload,'$.recorded_at')) FROM events WHERE task_id=? AND kind='hook.observed' "
+              "GROUP BY json_extract(payload,'$.session'), json_extract(payload,'$.agent_id'), json_extract(payload,'$.observation')='session_end'")
+
+
+def _silent_time(value):
+    try:
+        at = dt.datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=dt.timezone.utc)
+
+
+def _silent_outbox(project, state_root, plan):
+    """[(session, agent, observation, recorded_at)] of `plan` in pending.jsonl and the batches being imported; no lock, nothing moved; a half-written line is skipped."""
+    from . import session_observe
+    folder = session_observe._outbox(project, state_root)
+    found = []
+    try:
+        names = [folder / 'pending.jsonl', *sorted(folder.glob('*.batch'))]
+    except OSError:
+        return found
+    for path in names:
+        try:
+            lines = path.read_bytes().split(b'\n')
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(row, dict) and row.get('plan') == plan and isinstance(row.get('observation'), str) and row['observation'] in SILENT_SEEN:
+                found.append((row.get('session'), row.get('agent_id'), row['observation'], row.get('recorded_at')))
+    return found
+
+
+def silent_rows(ledger_rows, outbox_rows, *, now, minutes=SILENT_MINUTES):
+    """Pure: the silent ones among the ledger's and the outbox's lines: [{'session', 'agent', 'last_at', 'kind'}] oldest first, kind 'agent' or 'session'."""
+    newest, ended = {}, {}
+    for session, agent, observation, recorded in [*ledger_rows, *outbox_rows]:
+        at = _silent_time(recorded)
+        if not isinstance(session, str) or at is None: continue
+        key = (session, agent if isinstance(agent, str) and agent else None)
+        if observation == 'session_end': ended[session] = max(at, ended.get(session, at))
+        if key not in newest or at >= newest[key][0]: newest[key] = (at, observation)
+    limit = now - dt.timedelta(minutes=minutes)
+    silent_keys = {(s, a) for (s, a), (at, observation) in newest.items()
+                   if observation not in SILENT_DONE and at < limit and not (a and s in ended and ended[s] >= at)}
+    latest = {}                                  # the newest line of each session, its sub-agents included
+    for (s, a), (at, _) in newest.items():
+        latest[s] = max(at, latest.get(s, at))
+        # A lead waiting in one foreground Agent call writes nothing of its own: a newer line of one of its sub-agents keeps it alive, and when that
+        # sub-agent is the silent one, it alone is reported (one bell). A sub-agent older than the lead's own line says nothing about the lead.
+        if a and (s, None) in newest and at >= newest[(s, None)][0] and (at >= limit or (s, a) in silent_keys): silent_keys.discard((s, None))
+    for s, a in silent_keys:                     # a silent lead has been silent since the last line of the whole session, a finished sub-agent's included
+        if a is None: newest[(s, a)] = (latest[s], newest[(s, a)][1])
+    found = [{'session': s, 'agent': a, 'last_at': newest[(s, a)][0].isoformat(), 'kind': 'agent' if a else 'session'} for (s, a) in silent_keys]
+    return sorted(found, key=lambda item: (item['last_at'], item['session'], item['agent'] or ''))
+
+
+def silent(ledger, plan, *, now=None, minutes=SILENT_MINUTES):
+    """The silent sessions and agents of `plan` now; [] unless the plan is approved (an accepted or closed plan is never reported)."""
+    with ledger.transaction() as conn:
+        state = plans.derive(ledger, conn, plan)
+        rows = [tuple(r) for r in conn.execute(SILENT_SQL, (state['task_id'],))] if state['status'] == 'approved' else []
+    if state['status'] != 'approved': return []
+    return silent_rows(rows, _silent_outbox(ledger.project, ledger.state_root, plan), now=now or dt.datetime.now(dt.timezone.utc), minutes=minutes)
+
+
+def _silent_needs(conn, task_id, plan, project, state_root, now):
+    """The page's needs of kind 'worker_silent' of one approved plan, one per silent session or agent; the id does not change while the silence goes on, so the bell rings once."""
+    import hashlib
+    rows = [tuple(r) for r in conn.execute(SILENT_SQL, (task_id,))]
+    out = []
+    for item in silent_rows(rows, _silent_outbox(project, state_root, plan), now=now):
+        gone = int((now - _silent_time(item['last_at'])).total_seconds() // 60)
+        who = 'Trợ lý con' if item['agent'] else 'Phiên'
+        out.append({'kind': 'worker_silent', 'id': hashlib.sha256(json.dumps([item['session'], item['agent'], item['last_at']]).encode('utf-8')).hexdigest()[:24],
+                    'session': item['session'], 'agent': item['agent'], 'last_at': item['last_at'], 'asked_at': item['last_at'],
+                    'question': f'{who} im lặng {gone} phút giữa lượt. Có thể chỉ là một lệnh chạy lâu, hoặc phiên đã bị tắt; xem phiên đó trước khi chờ tiếp.',
+                    'source_kind': 'hook_observed', 'source_label': tracking_text.t('Quan sát phiên: lượt chưa kết thúc mà không có tín hiệu mới'),
+                    'note': tracking_text.t('Không có lệnh nào phải chạy: mở phiên đó xem còn làm không.'),
+                    'reply_command': None, 'human_command': None, 'placeholders': [], 'action': None, 'source': ['hook.observed:' + item['session']]})
+    return out
+
+
 def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=None):
     """One root, read inside the caller's transaction `conn`. UI3: nothing here observes the project or opens a second ledger connection: `rd`
     joins `conn`, and the comparisons with the project come from `observe` (made by _observed between rounds, with no transaction open, through
@@ -1600,6 +1697,9 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
         rd, contract, state['revisions'][state['latest']]['sha'], state['advice'].get(state['latest']))
     needs = _needs_user(state, asking, views, level, engine_view, project=row['project_path'], state_root=str(reader.state_root),
                         contract=contract, acceptance=acceptance, comparison=observe.comparison, advice_pending=advice_pending)
+    quiet = []
+    if state['status'] == 'approved':      # IMLANG: a session or sub-agent that stopped mid-turn; last in the list, and not part of the situation above
+        quiet = _silent_needs(conn, row['id'], state['name'], row['project_path'], reader.state_root, now)
     from . import tracking_situation
     checks = None
     if engine_view is None and views:
@@ -1630,7 +1730,7 @@ def _item(reader, conn, row, now, *, full=False, timeline_limit=200, observe=Non
             'next_action': guidance,
             'last_update': {'seq': last[0], 'kind': last[1], 'at': last[3], 'summary': clean(_summary(last[1], last[2]), 200)} if last else None,
             'last_evidence': _last_evidence(events),
-            'needs_user': needs,
+            'needs_user': needs + quiet,
             'situation': situation,
             'active': active_rows,
             'nodes_summary': counts,
