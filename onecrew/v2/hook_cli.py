@@ -2519,6 +2519,63 @@ def could_be_transcript(raw):
     return False
 
 
+ASSIGN = r'(?i)(?<![\w$])\$(?:(?:script|global|local|private):)?(\w+)\s*([-+*/%?.]?)=(?!=)'
+# HOOKPS (#106): a variable of a PowerShell command is trusted only when the hook reads the WHOLE command: an allow list, not a list of known tricks.
+PS_TOKENS = re.compile(r"""'[^']*'|"[^"]*"|(?<![^ \t\r\n;])#[^\r\n]*""")      # a string, or a comment: whichever starts first
+# in the raw text: ${name}, the drives that hold variables / functions / aliases, $( ), backtick, --%, here-strings, <# #>, typographic quotes and dashes
+PS_OPAQUE = r"""(?i)\$[{(]|(?:variable|function|alias):|`|--%|@["']|<#|[\u2010-\u2015\u2018-\u201f]"""
+# outside strings: & (call operator), [type] / [ref], @splat, +, ::, a method call, string operators, common parameters that store into a variable,
+# the engine objects that reach variables, New-Item with a value (-Value, -Target or piped: it writes the variable drive), ForEach-Object calling a member
+PS_UNREAD = (r"""(?i)[&\[@+]|::|\.\s*(?:[\w$]+|'_*'|"_*")?\(|(?<![\w-])-(?:join|replace|split|f|ov|pv|ev|wv|iv|(?:outv|pi|errorv|warningv|informationv)\w*)(?![\w-])"""
+             r"""|\$(?:ExecutionContext|Host|PSCmdlet|MyInvocation)\b|PSVariable|PSDefaultParameterValues"""
+             r"""|\|\s*(?:New-Item|ni|mkdir|md)(?![\w-])|(?<![\w$-])(?:New-Item|ni|mkdir|md)(?![\w-])[^;\r\n|}]*\s-(?:va|ta)"""
+             r"""|(?:^|[|;{}(=\n\r])[ \t]*(?:ForEach-Object|%)(?![\w-])(?![ \t]*\{)""")
+# the only commands such a command may run: none can set a variable without a parameter refused above. No script path, no dot-source (`.`), no
+# function / filter / foreach / for / switch / param, no iex, sv, set, nv, Set-Variable, Tee-Object, sal or Import-Module.
+PS_COMMANDS = frozenset(('add-content ac clear-content compare-object convertfrom-json convertfrom-securestring convertto-json convertto-securestring '
+                         'copy-item copy cp cpi export-clixml export-csv foreach-object % format-list format-table get-childitem gci ls dir get-content gc cat '
+                         'get-credential get-date get-filehash get-item gi get-location gl pwd get-process group-object import-clixml import-csv join-path '
+                         'measure-object move-item move mv mi new-item ni mkdir md out-file out-host out-null out-string pop-location popd push-location pushd '
+                         'read-host remove-item rm del ri rmdir rename-item ren rni resolve-path select-object select select-string set-content sc set-location cd sl '
+                         'sort-object sort split-path start-sleep test-path where-object where ? write-error write-host write-output write echo write-verbose '
+                         'write-warning git python py node').split())
+PS_AUTOMATIC = frozenset('_ args error executioncontext false foreach home host input lastexitcode matches myinvocation null ofs pid profile psitem '
+                         'pscommandpath psscriptroot pshome pwd shellid stacktrace switch this true'.split())
+
+
+def ps_literals(command):
+    """HOOKPS: {variable: path} for a PowerShell variable the command sets exactly once (any letter case or scope), to a plain quoted path that is the whole
+    value of its statement (no `$`, backtick, operator or pipe after it), so `Export-Clixml $p` is judged by that path. Every variable stays unresolved when
+    the command holds anything that could set one unseen (above; also `&` or `.` running a file or block), or a command outside PS_COMMANDS; one variable stays
+    unresolved on a second or list assignment, or when its bare name appears (`sv p`, `-ov p`, `'p'`)."""
+    if re.search(PS_OPAQUE, command) or re.search(r"""["'#]""", PS_TOKENS.sub('', command)): return {}
+    masked = PS_TOKENS.sub(lambda m: ' ' * len(m.group(0)) if m.group(0)[0] == '#' else m.group(0)[0] + '_' * (len(m.group(0)) - 2) + m.group(0)[0], command)
+    code = PS_TOKENS.sub(lambda m: ' ' * len(m.group(0)) if m.group(0)[0] == '#' else m.group(0), command)      # as written, without the comments
+    text = re.sub(r'\d?>&\d', ' ', masked)
+    if re.search(PS_UNREAD, text) or re.search(r"""[\w\\/.:'"$-]\$\w""", text): return {}      # `vari$b`, `$a$b`: a string built from variables
+    said = re.sub(r'(?i)(?<![\w-])Write-Host[ \t]+"[^"]*"(?=[ \t]*(?:$|[;\r\n}]))', '', code)      # a message only printed may name a variable
+    if any(t.group(0)[0] == '"' and '$' in t.group(0) for t in PS_TOKENS.finditer(said)): return {}      # any other "...$x..." may build a drive or name
+    for piece in re.split(r'[;\r\n|{}(=]', text):                   # every place a command can start
+        piece = re.sub(r'(?i)^(?:(?:if|elseif|else|try|catch|finally|do|while|until|return|throw|exit|break|continue)(?![\w.\\/-])\s*)+', '', piece.strip())
+        if not piece or re.match(r"""[$'",)\-!]|\d+(?:\.\.?\d+)?(?:[kmgtp]b)?(?![\w.\\/>-])""", piece): continue      # an expression, not a command
+        if re.match(r'[^\s,)<>]*', piece).group(0).casefold() not in PS_COMMANDS: return {}
+    count, found = {}, {}
+    for m in re.finditer(ASSIGN, masked):
+        before = masked[:m.start()].rstrip(' \t')
+        if before and before[-1] not in ';\r\n{}=': return {}      # `($p) = x`, `$p, $q = x`, `[string]$p = x`: only a statement of its own is read
+        key = m.group(1).casefold()
+        count[key] = count.get(key, 0) + 1
+        value = re.compile(r"""[ \t]*(?:'([^'\r\n]*)'|"([^"$\r\n]*)")""").match(command, m.end())
+        if value and not m.group(2) and re.compile(r'[ \t]*(?=[;\r\n}]|$)').match(masked, value.end()):
+            found[key] = (value.group(1) if value.group(1) is not None else value.group(2), m.start(), value.end())
+    if '=' in re.sub(ASSIGN, ' ', text): return {}                  # an `=` that is not `$name =`: an assignment the hook does not read
+    out = {}
+    for key, (path, start, stop) in found.items():
+        rest = re.sub(r'(?i)\$(?:(?:script|global|local|private):)?' + key + r'(?!\w)', '$', code[:start] + code[stop:])
+        if count[key] == 1 and path and key not in PS_AUTOMATIC and not re.search(r'(?i)(?<!\w)' + key + r'(?!\w)', rest): out[key] = path
+    return out
+
+
 def transcript_written(event):
     """The session transcript a Write/Edit call or a shell command writes (a path the hook can read), else None. check() asks this whatever the plan:
     chat approval trusts the owner's words in the transcript in a project without a plan or in log mode just the same."""
@@ -2537,7 +2594,10 @@ def transcript_written(event):
             moved_home = re.search(r'(?i)\b(?:HOME|USERPROFILE|CLAUDE_CONFIG_DIR)\b\s*\+?=|\bset(?:x|-item)?\b[^\n;|&]*\b(?:HOME|USERPROFILE|CLAUDE_CONFIG_DIR)\b',
                                    data['command']) is not None
             linking = re.search(r'\bln\b|\bmklink\b|\b(?:Symbolic|Hard)Link\b|\bJunction\b', data['command'], re.I) is not None
+            literals = ps_literals(data['command']) if tool == 'PowerShell' else {}
             for raw, here in shell_effects(data['command'], base, tool == 'PowerShell')[0]:
+                named = re.fullmatch(r'(?i)\$(?:(?:script|global|local|private):)?(\w+)', raw.strip().rstrip(')'))
+                if named and named.group(1).casefold() in literals: raw = literals[named.group(1).casefold()]      # HOOKPS: `$p` set once to a literal path
                 if raw == CODE_PATH or not_a_file(raw, tool == 'PowerShell'): continue      # an interpreter's computed path: the documented residual
                 # `mem'ory`: shell_effects dropped quotes that join a name's pieces
                 spliced = raw not in re.sub(r'''(?<=[\\/\s])["']|["'](?=[\\/\s])|^["']|["']$''', '', data['command'])
@@ -2593,6 +2653,10 @@ def check(args):
     if code == 0 and not bad_input:
         written = transcript_written(event)             # BANDUYET: a plan in enforce mode has said so above; no plan, a proposed one or log mode say it here
         if written is not None:
+            if isinstance(written, str):                 # HOOKPS: a target the hook cannot resolve is not named a transcript (a resolved one is a Path)
+                print(f'Blocked by OneCrew (protected): cannot tell where {written} writes, so it may be a Claude session transcript (only Claude Code writes those). '
+                      'Write the path in the command, or run the commands from a script file with -File.', file=sys.stderr)
+                return 2
             print(f'Blocked by OneCrew (protected): {written} is a Claude session transcript: only Claude Code writes it.', file=sys.stderr)
             return 2
         # a direct engine call (kiro-cli/codex) earns one notice: the project hook says it; the user hook says it only when the project is attached
