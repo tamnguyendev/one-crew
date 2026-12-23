@@ -244,7 +244,6 @@ def testfirst_main(rest):
         if args.command == 'red':
             got, output = reply_frame.run_on_base(args.repo, args.base, args.tests, argv, max_minutes=args.max_minutes)
             code = {'red': None, 'error': 'red_by_error', 'green': 'not_red', 'none': 'no_tests_ran', 'working_code': 'working_code'}[got['state']]
-            if not got['checked']: print('testfirst red: note: module paths not checked (no Python process reported)', file=sys.stderr)
         else:
             got, output = reply_frame.run_tests(argv, '.', args.max_minutes)
             code = None if got['state'] == 'green' else 'not_green'

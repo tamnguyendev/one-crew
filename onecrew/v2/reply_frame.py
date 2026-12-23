@@ -170,7 +170,7 @@ def take_tests(answer):
     if not got['ok']: return got
     files = _patch_files(got['patch'])
     outside = [f for f in files if not f.startswith('tests/') or '\\' in f or ':' in f or not all(p.rstrip(' .') for p in f.split('/'))]
-    if re.search(r'(?m)^(new file mode|new mode|index \S+) (120000|160000)\r?$', got['patch']): outside.append('a link (mode 120000 or 160000)')
+    if re.search(r'(?m)^(new file mode|new mode|index \S+) (?!100(644|755)\r?$)', got['patch']): outside.append('a mode that is no plain file')
     if not files or outside:
         return dict(got, ok=False, patch=None, code='outside_tests', detail='a test patch changes only files under tests/: ' + (', '.join(outside) or 'no file named'))
     if not re.search(r'(?m)^\+[ \t]*(async[ \t]+)?def test', got['patch']):
@@ -181,33 +181,34 @@ def take_tests(answer):
 # TESTTRUOC (V7): tests written first must be red on the base for the right reason (a failed assertion, not an import error or a missing tool).
 def red_reason(output):
     """Sum every unittest summary -> {'state': red | error | green | none, 'ran', 'failures', 'errors'}.
-    red: a failure and no error; error: an error, or a run without its summary; none: no test ran."""
+    red: a failure, no error, last summary FAILED; error: an error or a run without its summary; none: a suite with no test run."""
     import re
     text = output or ''
     ran = [int(n) for n in re.findall(r'(?m)^Ran (\d+) tests? in ', text)]
-    ends = re.findall(r'(?m)^Ran \d+ tests? in .*\s+^(OK|FAILED|NO TESTS RAN)\b(?: \(([^)]*)\))?', text)
+    ends = re.findall(r'(?m)^Ran (\d+) tests? in .*\s+^(OK|FAILED|NO TESTS RAN)\b(?: \(([^)]*)\))?', text)
     got = {'state': 'error', 'ran': sum(ran), 'failures': 0, 'errors': 0}
-    for part in ','.join(counts for _, counts in ends).split(','):
+    for part in ','.join(counts for _, _, counts in ends).split(','):
         key, _, value = part.strip().partition('=')
         if key in ('failures', 'errors') and value.isdigit(): got[key] += int(value)
     if not ran or len(ends) != len(ran) or got['errors']: pass
-    elif got['ran'] == 0: got['state'] = 'none'
-    elif got['failures']: got['state'] = 'red'
-    elif all(end != 'FAILED' for end, _ in ends): got['state'] = 'green'
+    elif got['failures']: got['state'] = 'red' if ends[-1][1] == 'FAILED' else 'error'
+    elif any(int(n) <= sum(map(int, re.findall(r'(?:skipped|expected failures)=(\d+)', c))) for n, _, c in ends): got['state'] = 'none'
+    elif all(end != 'FAILED' for _, end, _ in ends): got['state'] = 'green'
     return got
 
 
 def run_tests(argv, cwd, max_minutes, env=None):
-    import subprocess
-    try:
-        done = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=max_minutes * 60)
-    except subprocess.TimeoutExpired:
-        return {'state': 'error', 'ran': 0, 'failures': 0, 'errors': 0}, 'timeout'
-    except OSError as error:
-        raise ValueError(f'testfirst: cannot start {argv[0]!r}: {error}')
-    output = done.stdout + done.stderr
+    import subprocess, tempfile
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:    # files: a grandchild holding a pipe outlives the timeout
+        try:
+            code = subprocess.run(argv, cwd=cwd, env=env, stdout=out, stderr=err, timeout=max_minutes * 60).returncode
+        except subprocess.TimeoutExpired:
+            return {'state': 'error', 'ran': 0, 'failures': 0, 'errors': 0}, 'timeout'
+        except OSError as error:
+            raise ValueError(f'testfirst: cannot start {argv[0]!r}: {error}')
+        output = ''.join(f.read().decode('utf-8', 'replace') for f in (out, err) if not f.seek(0)).replace('\r\n', '\n')
     got = red_reason(output)
-    if got['state'] == 'green' and done.returncode: got['state'] = 'error'      # an earlier run or a later step failed
+    if got['state'] in ('green', 'red') and bool(code) != (got['state'] == 'red'): got['state'] = 'error'    # the exit code disagrees
     return got, output
 
 
@@ -260,12 +261,12 @@ def run_on_base(repo, base, tests, argv, *, here='.', max_minutes=10):
     found = subprocess.run([git, '-C', str(repo), 'rev-parse', '--verify', '--quiet', base + '^{commit}'], capture_output=True, text=True)
     sha = found.stdout.strip()
     if found.returncode or len(sha) not in (40, 64): raise ValueError(f'testfirst red: {base!r} is not a commit of {repo}')
-    root, laid = Path(os.path.realpath(here)), []
+    root, laid = Path(os.path.realpath(here), 'tests'), []
     for rel in tests:
         name = rel.replace('\\', '/')
-        parts, full = PurePosixPath(name), Path(os.path.realpath(Path(here, name)))     # symlinks and junctions followed
-        if parts.is_absolute() or '..' in parts.parts or ':' in rel or root not in full.parents or not full.is_file():
-            raise ValueError(f'testfirst red: {rel!r} is not a test file under {here}')
+        parts, full = PurePosixPath(name).parts, Path(os.path.realpath(Path(here, name)))     # symlinks and junctions followed
+        if parts[:1] != ('tests',) or '..' in parts or ':' in rel or root not in full.parents or not full.is_file():
+            raise ValueError(f'testfirst red: {rel!r} is not a test file under {here}/tests')
         laid.append((name, full))
     tmp = Path(tempfile.mkdtemp(prefix='onecrew-red-'))
     try:
@@ -278,8 +279,8 @@ def run_on_base(repo, base, tests, argv, *, here='.', max_minutes=10):
                 tar.extractall(tree, **({'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}))
             for name, full in laid:
                 target = tree / name
-                if Path(os.path.realpath(tree)) not in Path(os.path.realpath(target)).parents:   # a link of the base tree
-                    raise ValueError(f'testfirst red: {name!r} leads out of the base tree')
+                if Path(os.path.realpath(target)) != Path(os.path.realpath(tree), name):      # a link: copyfile would follow it
+                    raise ValueError(f'testfirst red: {name!r} is a link in the base tree')
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(full, target)
         except (OSError, tarfile.TarError, subprocess.CalledProcessError) as error:
@@ -287,8 +288,8 @@ def run_on_base(repo, base, tests, argv, *, here='.', max_minutes=10):
         got, output = run_tests(argv, tree, max_minutes, _base_env(repo, tree, trace))
         top = subprocess.run([git, '-C', str(repo), 'rev-parse', '--show-toplevel'], capture_output=True, text=True, encoding='utf-8').stdout.strip()
         reports = list(seen.iterdir())
-        got['checked'] = bool(reports)
         working = _working_modules(top, tmp, reports) if top else []
+        if not reports and got['state'] == 'red': working = ['not checked, no Python process reported (-I, -E and -S skip the hook)']
         if working:
             got['state'] = 'working_code'
             output = output.rstrip() + '\nloaded from the working tree, not the base: ' + ', '.join(working[:5])
