@@ -1580,10 +1580,11 @@ def _silent_needs(conn, task_id, plan, project, state_root, now):
     out = []
     for item in silent_rows(rows, _silent_outbox(project, state_root, plan), now=now):
         gone = int((now - _silent_time(item['last_at'])).total_seconds() // 60)
-        who = 'Trợ lý con' if item['agent'] else 'Phiên'
+        who = tracking_text.t('Trợ lý con') if item['agent'] else tracking_text.t('Phiên')
         out.append({'kind': 'worker_silent', 'id': hashlib.sha256(json.dumps([item['session'], item['agent'], item['last_at']]).encode('utf-8')).hexdigest()[:24],
                     'session': item['session'], 'agent': item['agent'], 'last_at': item['last_at'], 'asked_at': item['last_at'],
-                    'question': f'{who} im lặng {gone} phút giữa lượt. Có thể chỉ là một lệnh chạy lâu, hoặc phiên đã bị tắt; xem phiên đó trước khi chờ tiếp.',
+                    'question': tracking_text.t('{who} im lặng {gone} phút giữa lượt. Có thể chỉ là một lệnh chạy lâu, hoặc phiên đã bị tắt; xem phiên đó trước khi chờ tiếp.').format(
+                        who=who, gone=gone),
                     'source_kind': 'hook_observed', 'source_label': tracking_text.t('Quan sát phiên: lượt chưa kết thúc mà không có tín hiệu mới'),
                     'note': tracking_text.t('Không có lệnh nào phải chạy: mở phiên đó xem còn làm không.'),
                     'reply_command': None, 'human_command': None, 'placeholders': [], 'action': None, 'source': ['hook.observed:' + item['session']]})
