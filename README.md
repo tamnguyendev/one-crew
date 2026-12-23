@@ -31,6 +31,12 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 - **One page for "what needs me?".** A local read-only page lists what waits for you, what was checked and what changed. Limit: it shows only what OneCrew recorded, not every chat, and a missing number means unknown, not zero.
 - **Pick up where you left off.** When you ask with `continue`, a new session gets the request, decisions, open questions and missing evidence. Limit: it does not reconnect an old chat by itself.
 - **Work by role.** A plan can name roles. A Claude Code lead can give roles' work to sub-agents, and your switch can block acceptance if records show edits but no hand-off. Limit: needs session recording; records can be forged and do not prove who did the work; the switch is off by default.
+- **Roles stay fixed.** When a model fails or runs out of quota, OneCrew only switches to another model that the same role lists, never to a different role; if none is left it reports to the coordinator. Limit: a new role needs a plan change that you approve.
+- **The lead coordinates, cheap helpers work.** In a plan with roles, the lead has no file-editing tools: it runs `onecrew` commands, and helpers write and test. Claude Code's built-in helpers read only, on a cheaper model. Limit: set up by `onecrew init --lead-agent`; the delegation and context-size nudges are reminders unless you switch blocking on.
+- **One self-run round in a Docker sandbox.** `onecrew auto run <PLAN>` lets one lead work on a plan you approved inside a Docker sandbox: one round, at most 8 hours and 50 USD. It brings back one local commit and checks the milestones in order, up to the first one that is yours. Limit: needs a Docker server over ssh and your Claude key; you start it from your own terminal; nothing is pushed; a plan whose `auto` block is unsafe is refused.
+- **Patches in the wrong form are put right.** A helper's patch that is wrong only in form is fixed before it is checked, and the helper is asked once more if it still cannot be used. Limit: changed lines are never rewritten, and a refusal for scope, path, binary, link or file mode is final.
+- **Your steps are rehearsed first.** A plan can list each step you will run; the machine rehearses it with the same tool before your turn. Limit: `plan lint` only warns about a missing or weak rehearsal, and a new plan is refused only if you switch that on.
+- **The advisor's agreement or disagreement is shown.** The approval card shows one short line when the advisor agrees, and starts with `BẤT ĐỒNG` (disagreement) when the advisor raises again a gap the lead declined. Limit: it shows the advisor's written review, not whether the advisor is right.
 
 ![Animation: the local page lists two tasks that need you, shows a question waiting for your answer, then the Claude sessions and their sub-agents](docs/images/tracking-page.gif)
 
@@ -88,10 +94,11 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 - Works with Claude Code only, and on Windows only.
 - Not a security boundary: the hook covers the operations it understands in connected Claude Code sessions, and a session that deliberately works around it can escape.
 - A check is only as good as the check you agreed on.
-- Lead sessions in Docker are experimental: an unfinished run can still write to your project, the OneCrew hook does not run inside the container, and Docker is not a security sandbox.
+- The self-run (`onecrew auto run`) is experimental: one round, started only from your own terminal, never pushes, and an unfinished or stopped round can still leave a local commit to check. The OneCrew hook does not run inside the container, and Docker is not a security sandbox.
+- Reminders to delegate or to hand over stay reminders unless you switch blocking on.
 - Read the [full list of limitations](docs/OVERVIEW.en.md#current-limitations).
 
-<!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line; its notes go to docs/CHANGELOG.en.md, not here. -->
+<!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line, and rewrites the "What you get" and "Limits" sections for what is new; its full notes go to docs/CHANGELOG.en.md. -->
 <!-- muc: more -->
 ## Read more
 
