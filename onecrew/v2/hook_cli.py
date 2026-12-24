@@ -2611,6 +2611,71 @@ def transcript_written(event):
         return None
 
 
+# ---- HOOKDUNG46 (#62): which sessions a plan's Stop hook may hold ----------------------------------------------------------
+# A session works on a plan once a call of it that the hook allowed wrote a file inside `owned`, or ran a onecrew work verb that names the plan. One file per
+# (plan, session) under .onecrew/ (which the AI may not write) remembers that.
+PLAN_VERBS = {'verdict': ('run',), 'plan': ('amend', 'advise', 'respond'), 'engine-role': ('run', 'next'), 'engine': ('step', 'verify')}
+
+
+def session_mark(root, name, session):
+    return Path(root) / '.onecrew' / 'plan-sessions' / hashlib.sha1(f'{name}\0{session}'.encode('utf-8', 'replace')).hexdigest()[:24]
+
+
+def names_plan(command, name, powershell=False):
+    """Does a segment of this command run a onecrew work verb (PLAN_VERBS) for the plan `name`? The program must be onecrew itself, a variable that
+    holds it, or python running it: the same words inside another program's argument are not a run."""
+    for segment in shell_segments(command, powershell):
+        words = (WORDS if powershell else BASH_WORDS).findall(segment)
+        if powershell and words and words[0] in ('&', '.'): words = words[1:]
+        head = [unquote(word) for word in command_head(list(words))[0] or []]
+        if not head: continue
+        program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold()
+        runs = program.startswith(('onecrew', '$')) or (re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program) is not None
+                                                        and any(word == 'onecrew' or word.endswith('onecrew_cli.py') for word in head[1:]))
+        if not runs: continue
+        for index in range(1, len(head) - 1):
+            if head[index + 1] in PLAN_VERBS.get(head[index], ()):
+                tail = head[index + 2:]
+                if name in tail or f'--plan={name}' in tail: return True
+    return False
+
+
+def works_on(event, root, plan):
+    """Does this call do the plan's own work? Any doubt is no: a session that is not known to work on the plan is never held at Stop."""
+    try:
+        data = event.get('tool_input') if isinstance(event.get('tool_input'), dict) else {}
+        tool = event.get('tool_name')
+        base = event.get('cwd') if isinstance(event.get('cwd'), str) and event.get('cwd') else str(root)
+
+        def owned(raw, here):
+            rel = relative(normalize(raw, here), Path(root).resolve())
+            return rel is not None and any(under(rel, pattern) for pattern in plan.get('owned', []))
+
+        if tool in EDIT_TOOLS:
+            raw = next((data[k] for k in PATH_KEYS if isinstance(data.get(k), str) and data[k]), None)
+            return raw is not None and owned(raw, base)
+        if tool in SHELL_TOOLS and isinstance(data.get('command'), str):
+            powershell = tool == 'PowerShell'
+            if names_plan(data['command'], str(plan.get('plan')), powershell): return True
+            for raw, here in shell_effects(data['command'], base, powershell)[0]:
+                if re.search(r'[$%`]', raw) or not_a_file(raw, powershell) or (here is None and not is_absolute_text(raw)): continue
+                if owned(raw, here or base): return True
+    except Exception:                                    # noqa: BLE001 - remembering a session never fails a call
+        pass
+    return False
+
+
+def bind_session(event, root, plan):
+    session = event.get('session_id')
+    if not isinstance(session, str) or not session or not works_on(event, root, plan): return
+    mark = session_mark(root, plan.get('plan'), session)
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        os.close(os.open(str(mark), os.O_CREAT | os.O_EXCL | os.O_WRONLY))       # never rewrites: the counts of the Stop hook stay
+    except OSError:
+        pass
+
+
 def check(args):
     """Exit 2 when ANY plan that applies to the call blocks it. The plans are the session's (its project: judges the whole call) and the plans of the other
     repositories the call reaches (the repository that holds a path it writes; for a shell command also the one that holds its cwd), which judge only what
@@ -2654,6 +2719,8 @@ def check(args):
                 return 2
             print(f'Blocked by OneCrew (protected): {written} is a Claude session transcript: only Claude Code writes it.', file=sys.stderr)
             return 2
+        for (plan, root, bad_plan, _), role in governed:          # HOOKDUNG46: only an allowed call (nothing refuses it after this), only the plan Stop looks at
+            if role == SESSION and plan is not None and not bad_plan: bind_session(event, root, plan)
         # a direct engine call (kiro-cli/codex) earns one notice: the project hook says it; the user hook says it only when the project is attached
         # to OneCrew and has no hook of its own running this call (the same guess note_call uses for quiet)
         def alone():
@@ -3238,6 +3305,7 @@ def stop(args):
     if plan.get('standing') and not bad: return 0           # GSDP-A (D6): a standing plan (a coordinator) is never held at Stop and writes no line per turn
     plan = refreshed(root, plan)
     session = event.get('session_id')
+    mark = session_mark(root, plan.get('plan'), session)          # exists once a call of this session did work of the plan (bind_session)
     pending = next((m for m in plan.get('milestones', []) if m.get('state') != 'passed'), None)
     if plan.get('status') != 'approved' or pending is None:
         session_state(root, session, {'stop_blocks': 0})
@@ -3258,6 +3326,7 @@ def stop(args):
     state = session_state(root, session)
     moves = engine_next(plan)
     why = 'the verified candidate was delivered and only the owner accepts it' if moves and moves['delivered'] else None if moves else owner_wait(pending)
+    if not why and plan.get('pending_revision'): why = f"revision {plan['pending_revision']} waits for the owner's approval"
     if why:
         # B6: the session cannot move this milestone. Say so once for each (plan, revision, milestone, number of runs), then let the session
         # stop: a new verdict or a new revision is a new reminder. The milestone stays unpassed, so "done" is still not true.
@@ -3267,6 +3336,7 @@ def stop(args):
         if plan.get('mode') != 'enforce':
             record(root, plan, 'logged', 'Stop', 'would block once: ' + reason, 'stop_owner_wait', session=session)
             return 0
+        if not mark.is_file(): return 0          # HOOKDUNG46 (#62): a session that never worked on this plan is never held
         if state.get('owner_wait') == key:
             record(root, plan, 'logged', 'Stop', 'waiting for the owner, the session is let go: ' + reason, 'stop_waiting_owner', session=session)
             return 0
@@ -3276,10 +3346,12 @@ def stop(args):
         return 0
     reason = (f"Plan {plan['plan']} is not delivered yet; run `{moves['command']}` (or `onecrew plan amend {plan['plan']}` to change the contract). Do not say it is done." if moves else
               f"Milestone {pending['id']} ({pending['title']}) has no passing verdict; run `onecrew verdict run --plan {plan['plan']} --milestone {pending['id']}` "
-              f"(or `onecrew plan amend {plan['plan']}` to change the contract). Do not say it is done.")
+              f"(or `onecrew plan amend {plan['plan']}` to change the contract). If the owner runs this milestone, or your work is not finished, do not run "
+              f"the verdict: each run costs a repair. Do not say it is done.")
     if plan.get('mode') != 'enforce':
         record(root, plan, 'logged', 'Stop', 'would block: ' + reason, 'stop_pending_milestone', session=session)
         return 0
+    if not mark.is_file(): return 0                      # HOOKDUNG46 (#62): the same, for the ordinary reminder
     if state.get('stop_blocks', 0) >= STOP_BLOCK_CAP:
         record(root, plan, 'logged', 'Stop', f'stop block cap ({STOP_BLOCK_CAP}) reached; the session is let go: ' + reason, 'stop_cap', session=session)
         session_state(root, session, {'stop_blocks': 0})

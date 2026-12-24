@@ -17,7 +17,7 @@ from onecrew import budget, solution_gate
 from onecrew.control import Control, migrate
 from onecrew.ledger import Ledger, LedgerError
 from onecrew.owned_intake import submit
-from onecrew.v2 import gate, plan as plans, verdict
+from onecrew.v2 import gate, hook_cli, plan as plans, verdict
 from onecrew.v2.verifiers import command
 
 import test_v2_l1 as l1
@@ -124,6 +124,8 @@ def owned_plan(**extra):
 class HookFixture(Fixture):
     """Runs `onecrew hook ...` as a real subprocess with the documented stdin JSON."""
 
+    STOP_BINDS = True       # HOOKDUNG46: the cases built on this fixture are about a session of the plan; test_hookdung46 turns this off
+
     def setUp(self):
         super().setUp()
         (self.root / 'src').mkdir(); (self.root / 'docs').mkdir()
@@ -139,6 +141,8 @@ class HookFixture(Fixture):
     def run_hook(self, verb, event=None, raw=None, extra=(), project=True, env=None):
         arguments = [PY, '-X', 'utf8', '-m', 'onecrew', *(['--project', str(self.root)] if project else []), '--state-root', str(self.state), 'hook', verb, *extra]
         data = raw if raw is not None else json.dumps(event or {}).encode('utf-8')
+        if verb == 'stop' and self.STOP_BINDS and (event or {}).get('session_id'):          # HOOKDUNG46: Stop holds only a session that worked on the plan
+            mark = hook_cli.session_mark(self.root, 'P1', event['session_id']); mark.parent.mkdir(parents=True, exist_ok=True); mark.touch()
         done = subprocess.run(arguments, input=data, capture_output=True, cwd=REPO, timeout=120, env=dict(dict({k: v for k, v in os.environ.items() if k not in ('CLAUDE_CODE_CHILD_SESSION', 'CLAUDECODE')}, PYTHONUTF8='1'), **(env or {})))
         return done.returncode, done.stdout.decode('utf-8'), done.stderr.decode('utf-8')
 

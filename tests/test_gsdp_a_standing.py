@@ -144,6 +144,7 @@ class TestGsdpStanding(StandingFixture):
         self.assertNotIn('standing', document)
         left = parse(document['expires']) - dt.datetime.now(dt.timezone.utc)
         self.assertGreater(left, dt.timedelta(hours=23, minutes=50)); self.assertLess(left, dt.timedelta(hours=24, minutes=1))
+        self.run_hook('check', dict(self.edit('a.txt'), session_id='s1'))            # HOOKDUNG46: Stop holds only a session that worked on the plan
         code, out, _ = self.stop()
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)['decision'], 'block')
