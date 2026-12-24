@@ -26,7 +26,7 @@ from wfkit import release_bundle, release_check
 class ReleaseBundleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # short_parent (tests/sothu.py:24-35): mkdtemp at the drive root; 3 cleanups restore tempdir, delete it, forget what it opened
+        # short_parent (tests/sothu.py:24-35): drive-root mkdtemp; 3 cleanups restore tempdir, delete it, forget what it opened
         short = sothu.short_parent(SimpleNamespace(addCleanup=cls.addClassCleanup))
         if short:
             env = patch.dict(os.environ, {'TEMP': str(short), 'TMP': str(short)}); env.start(); cls.addClassCleanup(env.stop)

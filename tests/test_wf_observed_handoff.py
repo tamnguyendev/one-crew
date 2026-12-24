@@ -63,7 +63,7 @@ class ObservedHandoffTests(Fixture):
         seen, real = [], command.artifact_sha
         with patch.object(command, 'artifact_sha', lambda *a, **k: seen.append(command.reading_only()) or real(*a, **k)):
             shown = tracking.detail(self.ledger.state_root, 'P1')
-        self.assertEqual(set(seen), {True})       # 4d745b021: a view hashes, writes nothing
+        self.assertEqual(set(seen), {True})     # 4d745b021
         self.assertTrue(shown['acceptance']['ready'], shown['acceptance'])
         self.assertEqual(shown['acceptance']['artifact'], result['artifact'])
         self.assertEqual([n['kind'] for n in shown['needs_user']], ['accept'])
