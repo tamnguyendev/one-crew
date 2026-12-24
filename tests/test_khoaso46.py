@@ -468,6 +468,39 @@ class TestStopOfAProcessTreeOnAHeldLedger(Base):
             self.assertIn('unconfirmed', waits[1])
 
 
+class TestRouterOnAHeldLedger(Base):
+    """The command prints the ledger_busy line where a lock at COMMIT would otherwise come out as a traceback."""
+    def test_a_lock_at_commit_is_printed_as_the_error_of_the_command(self):
+        from onecrew.v2 import cli, findings
+
+        def commit(args):
+            with self.ledger.transaction(write=True) as conn:
+                self.ledger._event(conn, self.state()['task_id'], 'test.ping', {})
+
+        out = io.StringIO()
+        with patch.object(findings, 'main', commit), self.held('BEGIN'), contextlib.redirect_stdout(out):
+            code = self.outcome_code(cli.route, ['findings', 'list'], 0)
+        self.assertEqual(code, 2, out.getvalue())
+        said = json.loads(out.getvalue())
+        self.assertEqual((said['type'], self.count('test.ping')), ('LedgerBusy', 0))
+        self.assertIn('ledger_busy', said['error'])
+
+    def test_a_hook_event_keeps_its_own_exit(self):
+        from onecrew.v2 import cli, hook_cli
+
+        def busy(args):
+            raise ledgers.LedgerBusy('ledger_busy')
+
+        with patch.object(hook_cli, 'main', busy), self.assertRaises(ledgers.LedgerBusy):
+            cli.route(['hook', 'check'], 0)
+
+    def outcome_code(self, call, *args):
+        try:
+            return call(*args)
+        except Exception as error:
+            return f'{type(error).__name__}: {error}'
+
+
 class TestJudgedWrite(Base):
 
     def drive(self, changes):

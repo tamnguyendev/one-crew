@@ -52,8 +52,26 @@ def help_lines():
 HELP_LINES = help_lines()       # the full v1 router (onecrew/cli.py) imports this
 
 
+# Verbs Claude Code calls as hooks: their exit 2 means "block", so a busy ledger is not turned into it here.
+HOOK_EVENTS = ('check', 'prompt', 'stop', 'session', 'background', 'remind', 'schedule', 'box', 'observe')
+
+
 def route(args, index):
     """Run the v2 group named by args[index]; `args` still holds the global options (--project, --state-root) before it."""
+    if args[index] == 'support':                     # 2.4-S1: before anything imports ledger, which a broken install may not have
+        from .support_spool import entry
+        return entry(args, index)
+    from ..ledger import LedgerBusy
+    try:
+        return _route(args, index)
+    except LedgerBusy as error:                      # KHOASO46: a held ledger reads as the command's own error, never as a traceback
+        if args[index] == 'hook' and args[index + 1:index + 2] and args[index + 1] in HOOK_EVENTS: raise
+        import json
+        print(json.dumps({'error': str(error), 'type': type(error).__name__}, ensure_ascii=False))
+        return 2
+
+
+def _route(args, index):
     if args[index] == 'support':                     # 2.4-S1: the spool path first, so a report survives a broken runtime or ledger
         from .support_spool import entry
         return entry(args, index)
