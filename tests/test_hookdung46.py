@@ -97,7 +97,7 @@ class BindingTests(SessionFixture):
         bash = ('cat <<EOF\n%s\nEOF' % verb, 'cat <<EOF\n' + verb, '# ' + verb, 'ls # x; ' + verb, 'echo "a\n%s\nb"' % verb, "echo $'a\\'; %s'" % verb,
                 'f() {\n %s\n}' % verb, 'function f { :; %s; }' % verb, "alias v='%s'" % verb, 'command -v ' + verb, 'which ' + verb, 'man ' + verb, 'ssh host ' + verb,
                 'bash -c ' + verb, 'bash -c "%s"' % verb, 'bash -n ' + verb, 'echo P1 | xargs ' + verb, 'sudo -l ' + verb, 'echo ' + verb, 'printf %%s "%s"' % verb,
-                verb + ' --dry-run', 'python -h onecrew_cli.py verdict run --plan P1', 'if false; then\n %s\nfi' % verb, 'true || ' + verb, 'false && ' + verb)
+                verb + ' --dry-run', 'python -h onecrew_cli.py verdict run --plan P1', 'if false; then\n %s\nfi' % verb, 'true || ' + verb, 'false && ' + verb, 'exit 1; ' + verb)
         for line in bash:
             self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
         for line in ("$x = @'\n%s\n'@" % verb, '@"\n%s\n"@ | Write-Output' % verb, 'powershell -Command "%s"' % verb, '<# %s #>' % verb, '$b = {\n %s\n}' % verb,
@@ -112,7 +112,7 @@ class BindingTests(SessionFixture):
         for line in ('echo "x > src/a"', 'echo rm src/a', "printf 'rm src/a'", 'ls # > src/a', 'grep "rm src/a" f', 'which rm src/a', 'man rm src/a', 'command -v rm src/a',
                      'f() {\n rm src/a\n}', 'f() { rm src/a; }', "alias x='rm src/a'", 'ssh h rm src/a', 'bash -c "cat src/a"', 'cat <<EOF\nrm src/a\n> src/a\nEOF',
                      'git diff src/a', 'sed -n 1p src/a', 'echo sed -i s/a/b/ src/a', 'rm --help src/a', 'git rm --dry-run src/a', 'cp src/a /tmp/b', 'sudo -l rm src/a',
-                     'true || echo x > src/a', 'false && echo x > src/a'):
+                     'true || echo x > src/a', 'false && echo x > src/a', 'exit 1; echo x > src/a', 'rm --version src/a'):
             self.assertFalse(counts('Bash', line), line)
         for line in ("$x = @'\nSet-Content src/a 1\n'@", "$x = 'Set-Content src/a 1'", 'Write-Output "rm src/a"', '<# rm src/a #>', 'Remove-Item src/a -WhatIf',
                      'Get-Help Remove-Item src/a', '$b = { Remove-Item src/a }', 'function f {\n Remove-Item src/a\n}', 'Get-Content src/a'):
