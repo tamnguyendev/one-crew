@@ -3955,7 +3955,10 @@ def main(argv=None):
             from . import session_observe
             if not session_observe.accepted(args.install_key): return 0      # P2-1: not the handler `hook user install --observe` wrote: silent, nothing read
             event, bad = read_stdin()
-            if not bad: session_observe.observe(event, args.install_key)
+            if not bad:
+                from ..ledger import hook_waits
+                with hook_waits():          # KHOASO46: Stop flushes the outbox and has 10 seconds; a busy ledger leaves it for the next call
+                    session_observe.observe(event, args.install_key)
         except Exception as error:
             # Never echo the payload or an exception containing owner text.
             print(f'OneCrew observation unavailable ({type(error).__name__})', file=sys.stderr)

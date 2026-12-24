@@ -348,6 +348,37 @@ class TestStopOnABusyLedger(Base):
         self.assertEqual(self.stop(mode='log'), (False, ['stop_ledger_busy']))
 
 
+class TestObserverOnABusyLedger(Base):
+    """The observer's Stop has 10 seconds: its ledger waits share the hook's budget, and a busy ledger leaves the outbox."""
+    def test_the_waits_of_an_observer_call_are_cut_to_the_hook_budget(self):
+        from onecrew.v2 import session_observe
+        seen = []
+        with patch.object(session_observe, 'accepted', return_value=True), \
+                patch.object(hook_cli, 'read_stdin', return_value=({}, False)), \
+                patch.object(session_observe, 'observe', lambda event, key: seen.append(ledgers.hook_wait(30.0))):
+            self.assertEqual(hook_cli.main(['hook', 'observe', '--install-key', 'k']), 0)
+        self.assertEqual(len(seen), 1)
+        self.assertLessEqual(seen[0], ledgers.HOOK_WAIT)
+        self.assertEqual(ledgers.hook_wait(30.0), 30.0)
+
+    def test_a_busy_flush_leaves_the_outbox_for_the_next_call(self):
+        from onecrew.v2 import session_observe
+        folder = self.root.parent / 'outbox'
+        folder.mkdir()
+        line = b'{"kid":"x"}\n'
+        (folder / 'pending.jsonl').write_bytes(line)
+        with patch.object(session_observe, 'accepted', return_value='k'), \
+                patch.object(session_observe, 'registered_keys', return_value={}), \
+                patch.object(session_observe, '_outbox', return_value=folder):
+            with self.held('BEGIN IMMEDIATE'), ledgers.hook_waits(), self.assertRaises(sqlite3.OperationalError):
+                session_observe.flush(self.ledger, 'key')                   # no dedup index yet: nothing is moved
+            self.assertEqual((folder / 'pending.jsonl').read_bytes(), line)
+            self.assertTrue(session_observe._spool_index(self.ledger, time.monotonic() + 5))
+            with self.held('BEGIN IMMEDIATE'), ledgers.hook_waits(), self.assertRaises(sqlite3.OperationalError):
+                session_observe.flush(self.ledger, 'key')                   # the chunk's write is refused after the rename
+        self.assertEqual([p.read_bytes() for p in folder.glob('*.batch')], [line])
+
+
 class TestBusyIsNotAnAnswer(Base):
     """A handler of LedgerError must not read a busy ledger as an answer of the ledger."""
     BUSY = getattr(ledgers, 'LedgerBusy', sqlite3.OperationalError)
