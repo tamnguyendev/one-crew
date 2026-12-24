@@ -93,7 +93,8 @@ class NamespaceTests(Fixture):
         new_view = plans.show(self.ledger, 'alpha')
         for field in ('plan', 'status', 'revision', 'latest_revision', 'sha', 'contract'):
             self.assertEqual(new_view[field], old_view[field])
-        added = ('evidence_status', 'evidence_reason')        self.assertEqual([{k: v for k, v in m.items() if k not in added} for m in new_view['milestones']], old_view['milestones'])
+        added = ('evidence_status', 'evidence_reason')
+        self.assertEqual([{k: v for k, v in m.items() if k not in added} for m in new_view['milestones']], old_view['milestones'])
         self.assertEqual([(m['evidence_status'], m['evidence_reason']) for m in new_view['milestones']], [('missing', 'Chưa có biên nhận của mốc.')])
         self.assertEqual(new_view['anchor'], 'plan:alpha')
         code, old_report = self.old.run(self.root, self.ledger.state_root, 'plan', 'report', 'alpha')
