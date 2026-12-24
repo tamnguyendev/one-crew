@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .. import finding_core as core
 from ..ledger import Ledger, LedgerError, canonical, content_hash, text_field
-from ..snapshots import Snapshots, scope_list
+from ..snapshots import Snapshots, scope_list, scoped_path
 from . import contract as contracts, namespaces, plan as plans
 
 KIND = 'finding.registered'  # class B: an open finding changes the gate
@@ -278,12 +278,33 @@ def _proof(ledger, conn, root, name, revision, sha, contract, node, receipt, gen
             raise LedgerError('Finding evidence was superseded by a later verification; use the latest applicable receipt.')
     result = matching[-1]['result']
     from .verdict import _check_receipt
-    _check_receipt(ledger, name, revision, sha, milestone, result, milestone['verifier']['type'], artifact, receipt, issued)
+    # The result was recorded with the test-integrity record of its own verdict event (never a caller's): check the receipt against that
+    # same record. The record can only lower a pass (weakened -> fail, unproven -> inconclusive); an event without one reads as before.
+    _check_receipt(ledger, name, revision, sha, milestone, result, milestone['verifier']['type'], artifact, receipt, issued,
+                   integrity=matching[-1].get('test_integrity'))
     return body, result, matching[-1]['event_seq']
 
 
 def _scope(read, write):
     return {'read': scope_list(list(read)) if read else [], 'write': scope_list(list(write)) if write else []}
+
+
+def _owned_paths(owned):
+    """A contract's scope.owned may name folders ('src/') and globs ('docs/**'); the register keeps plain paths. A glob becomes the folder
+    before its first wildcard. What has no such folder, or is a control path, is left out: the finding still holds its own milestone."""
+    paths = {}
+    for pattern in owned:
+        parts = []
+        for part in pattern.rstrip('/').split('/'):
+            if '*' in part or '?' in part:
+                break
+            parts.append(part)
+        try:
+            path = scoped_path('/'.join(parts))
+        except LedgerError:
+            continue
+        paths.setdefault(path.casefold(), path)
+    return [path for key, path in paths.items() if not any(key.startswith(other + '/') for other in paths)]
 
 
 def _new(ledger, value, name, revision, sha, milestone, criterion, claim, receipt, artifact, generation, severity, read, write, verdict_seq,
@@ -468,6 +489,8 @@ def record_verification(ledger, name, node, receipt, *, generation=1, severity='
     root, revision, sha, contract = _context(ledger, conn, name, task_id, revision)
     _require_capability(root)
     body, result, verdict_seq = _proof(ledger, conn, root, name, revision, sha, contract, node, receipt, generation)
+    if list(write) == list(contract['scope']['owned']):
+        write = _owned_paths(write)                 # the contract's own grant (verdict.record); paths a caller names stay strict
     is_review = body.get('kind') == 'reviewer-receipt'
     if reviewer_only and not is_review:
         raise LedgerError('record_review needs a reviewer receipt.')
@@ -491,7 +514,10 @@ def record_verification(ledger, name, node, receipt, *, generation=1, severity='
     if is_command:
         # A nonzero command proves a failed check. Its cause is unknown;
         # timeouts, missing tools and snapshot errors remain inconclusive.
-        rows = [{'id': node, 'ok': False, 'problems': ['command exited with code ' + str(body.get('exit_code'))]}] if result == 'fail' else []
+        from .verifiers import command
+        why = ('the command passed but the approved test suite was weakened' if command.expected_result(body) == 'pass'
+               else 'command exited with code ' + str(body.get('exit_code')))
+        rows = [{'id': node, 'ok': False, 'problems': [why]}] if result == 'fail' else []
     for row in rows:
         failed = row.get('verdict') == 'fail' if is_review else row.get('ok') is False or bool(row.get('problems'))
         if not failed:

@@ -54,7 +54,8 @@ def _receipt(ledger, conn, state, selector, receipt, latest=False):
         if milestone is None:
             raise LedgerError('The attempt names no milestone of its recorded revision.')
         proof = verdict._check_receipt(ledger, state['name'], revision, sha, milestone, result,
-                                       milestone['verifier']['type'], body['artifact_sha'], receipt, state['issued'])
+                                       milestone['verifier']['type'], body['artifact_sha'], receipt, state['issued'],
+                                       integrity=matched[-1].get('test_integrity'))
     run = next((r for r in verdict.run_records(conn, state['task_id']) if r['receipt'] and r['receipt'].get('receipt') == receipt), None)
     if run is None:
         raise LedgerError('Attempt evidence needs an authentic verifier run id.')
