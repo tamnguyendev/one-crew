@@ -331,12 +331,12 @@ class HandoverDocumentsTests(BuildPackageBase):
 
 class RunBundlesKeepsRefusalTests(unittest.TestCase):
     def test_refused_release_is_indexed_with_its_reason(self):
-        sothu.short_parent(self)
+        sothu.short_parent(self)        # the drill's refs pass 260 characters under a long TEMP
         out = Path(tempfile.gettempdir()) / ('wf-r11-runbundles-' + hashlib.sha1(os.urandom(8)).hexdigest()[:8])
         self.addCleanup(shutil.rmtree, out, ignore_errors=True)
         r = subprocess.run([sys.executable, '-X', 'utf8', str(TOOLS / 'run_bundles.py'), str(out), '--only', 'RP'], cwd=str(ROOT),
                            capture_output=True, text=True, encoding='utf-8', env={**os.environ, 'PYTHONPATH': '.', 'TEMP': tempfile.gettempdir(), 'TMP': tempfile.gettempdir(),
-                                'ONECREW_TEST_SHARED_TEMP': '1'})
+                                'ONECREW_TEST_SHARED_TEMP': '1'})    # the child's OS temp is the one --out lies in
         self.assertEqual(r.returncode, 0, r.stderr)
         index = json.loads((out / 'bundles-index.json').read_text(encoding='utf-8'))
         self.assertEqual(list(index), ['RP'])

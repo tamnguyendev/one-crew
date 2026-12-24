@@ -259,6 +259,7 @@ class VerdictDoorLink(Fixture):
     """The verdict door keeps its own run records (W37a/W44); cycle 2 binds them to the same milestone request id."""
 
     def sequential(self):
+        """Only a root of the sequential engine binds a verdict run to the milestone request (5f345c42)."""
         plan.propose(self.ledger, 'P1', plan_json(), 'codex', workflow=True,
                      capabilities=['namespaced-storage', 'root-budget', 'internal-plan', 'sequential-engine'])
         plan.approve(self.ledger, 'P1', 'owner', 'fixture approval')

@@ -405,7 +405,7 @@ class Measure(ModeFixture):
         self.revise([worker('U', ['c.txt']), worker('X', ['a.txt']), worker('B', ['b.txt'], depends=['U']), integration(['U', 'X', 'B'])])
         self.step(self.slow_prep(0.2, 1000)); self.verify('U')
         engine.run_batch(self.ledger, 'P1', self.isolated(), slots=2)       # X and B overlap (a small measured handover)
-        self.assertEqual(self.step()['state'], 'verification_required')
+        self.assertEqual(self.step()['state'], 'verification_required')     # nothing ready: the wait is recorded, still open
         open_report = execution_mode.measure(self.ledger, 'P1')
         self.assertEqual(open_report['waits'][-1]['until'], 'unknown'); self.assertEqual(open_report['wait_seconds'], 'unknown')
         self.verify('X'); self.verify('B'); self.step()                      # I starts: the root wait ends

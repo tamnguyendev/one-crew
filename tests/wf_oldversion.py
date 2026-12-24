@@ -28,6 +28,7 @@ import uuid
 
 
 def _short_runs():
+    # not TEMP: the tools accept only this process's folder
     base = Path(tempfile.gettempdir()) / 'wfr00' / uuid.uuid4().hex[:6]
     base.mkdir(parents=True)
     return base
@@ -49,6 +50,7 @@ def archive(sha, repo, into):
 
 
 def as_today(old_text, *, blind_clock=False):
+    """Old `plan report` plus the lines of 62dcc267, 8a131b74, b95a17dc (blind_clock: events run backwards); new minutes read N."""
     out = []
     for line in old_text.splitlines():
         found = re.match(r'  đã chạy -?\d+ phút \((từ .*, giờ máy này)\) (/ ngân sách \d+ phút)$', line)
@@ -72,6 +74,7 @@ def as_today(old_text, *, blind_clock=False):
 
 
 def masked_minutes(new_text):
+    """Budget minutes as N."""
     return '\n'.join(re.sub(r'(Thời gian lịch|Chờ chủ|Phút tính ngân sách): [0-9.]+ phút', r'\1: N phút', line) for line in new_text.splitlines())
 
 

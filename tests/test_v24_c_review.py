@@ -418,7 +418,7 @@ class Measure(ModeFixture):
         b_wait = [w for w in report['waits'] if w['node'] == 'B']
         self.assertTrue(b_wait and isinstance(b_wait[0]['seconds'], float), report['waits'])
         self.assertEqual(self.step()['state'], 'produced')                                     # I
-        self.verify('I'); self.assertEqual(self.step()['state'], 'handoff_blocked')
+        self.verify('I'); self.assertEqual(self.step()['state'], 'handoff_blocked')            # nothing pending, no handoff grant: the final idle wait
         open_report = execution_mode.measure(self.ledger, 'P1')
         self.assertEqual(open_report['waits'][-1]['until'], 'unknown')                         # no later event yet: unknown, not 0
         with self.ledger.transaction(write=True) as conn:

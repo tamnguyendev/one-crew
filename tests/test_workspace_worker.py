@@ -83,7 +83,7 @@ class WorkspaceWorkerTests(unittest.TestCase):
 
     def test_absolute_rules_escape_patterns_and_are_independent_of_cwd(self):
         rules=edit_permissions(self.workspace,['app/lib/main.dart','app/test/[case].dart'])
-        self.assertIn('edit(//'+self.workspace.drive[0].lower()+'/',rules[0].lower())
+        self.assertIn('edit(//'+self.workspace.drive[0].lower()+'/',rules[0].lower())      # the workspace's own drive, not always C
         self.assertIn('/app/lib/main.dart)',rules[0])
         self.assertIn(r'\[case\]',rules[1])
         with self.assertRaises(LedgerError):edit_permissions(self.workspace,['../outside.dart'])
