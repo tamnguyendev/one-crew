@@ -2637,38 +2637,51 @@ def holds_onecrew(name, command):
     return bool(found) and all(match is not None and is_onecrew(match[1].strip('"\'')) for match in found)
 
 
-def runs_onecrew(head, command):
-    """Is the program of these words onecrew itself, a variable this command sets to it, or python running it (`-m onecrew`, onecrew_cli.py as its script)?"""
+def onecrew_args(head, command):
+    """The words given to onecrew when the program of these words is onecrew itself, a variable this command sets to it, or python running it (`-m onecrew`,
+    onecrew_cli.py as its script); else None."""
     variable = re.match(r'\$\{?(\w+)\}?$', head[0])
-    if variable: return holds_onecrew(variable[1], command)
-    if is_onecrew(head[0]): return True
+    if variable: return head[1:] if holds_onecrew(variable[1], command) else None
+    if is_onecrew(head[0]): return head[1:]
     program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold()
-    if not re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program): return False
-    words = iter(head[1:])
-    for word in words:
-        if word == '-m': return next(words, '') == 'onecrew'
+    if not re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program): return None
+    words = iter(enumerate(head[1:], 1))
+    for index, word in words:
+        if word == '-m': return head[index + 2:] if head[index + 1:index + 2] == ['onecrew'] else None
         if word in ('-X', '-W'): next(words, None)
-        elif not word.startswith('-'): return word.replace('\\', '/').rsplit('/', 1)[-1] == 'onecrew_cli.py'   # later words are the script's arguments
-    return False
+        elif not word.startswith('-'):                                  # the script: later words are its arguments
+            return head[index + 1:] if word.replace('\\', '/').rsplit('/', 1)[-1] == 'onecrew_cli.py' else None
+    return None
 
 
-def plan_argument(tail, name):
-    """Do the words after a work verb name this plan? `--plan` decides when it is there; else a word that is not the value of another option."""
-    given = [tail[i + 1] for i, word in enumerate(tail[:-1]) if word == '--plan'] + [word[len('--plan='):] for word in tail if word.startswith('--plan=')]
-    if given: return name in given
-    return any(word == name and not (i and tail[i - 1].startswith('-')) for i, word in enumerate(tail))
+def work_verb(args, name):
+    """Are these onecrew arguments a work verb (PLAN_VERBS) for the plan `name`? Group and verb are the first words after the global options of the top
+    parser (onecrew/cli.py), never words found further on. The plan is the last `--plan` of `verdict run`, else the word right after the verb. A call
+    that asks for help does nothing. Any doubt is no."""
+    if any(word == '-h' or (len(word) > 2 and '--help'.startswith(word)) for word in args): return False
+    index = 0
+    while index < len(args):
+        if args[index] in ('--project', '--state-root'): index += 2
+        elif args[index].startswith(('--project=', '--state-root=')): index += 1
+        else: break
+    words = args[index:]
+    if len(words) < 3 or words[1] not in PLAN_VERBS.get(words[0], ()): return False
+    tail = words[2:]
+    if words[0] != 'verdict': return tail[0] == name
+    given = [tail[i + 1] if word == '--plan' else word[len('--plan='):] for i, word in enumerate(tail)
+             if word.startswith('--plan=') or (word == '--plan' and i + 1 < len(tail))]
+    return given[-1:] == [name]
 
 
 def names_plan(command, name, powershell=False):
-    """Does a segment of this command run a onecrew work verb (PLAN_VERBS) for the plan `name`? The program must be onecrew (runs_onecrew): the same
+    """Does a segment of this command run a onecrew work verb for the plan `name` (work_verb)? The program must be onecrew (onecrew_args): the same
     words inside another program's argument are not a run."""
     for segment in shell_segments(command, powershell):
         words = (WORDS if powershell else BASH_WORDS).findall(segment)
         if powershell and words and words[0] in ('&', '.'): words = words[1:]
         head = [unquote(word) for word in command_head(list(words))[0] or []]
-        if not head or not runs_onecrew(head, command): continue
-        for index in range(1, len(head) - 1):
-            if head[index + 1] in PLAN_VERBS.get(head[index], ()) and plan_argument(head[index + 2:], name): return True
+        args = onecrew_args(head, command) if head else None
+        if args is not None and work_verb(args, name): return True
     return False
 
 

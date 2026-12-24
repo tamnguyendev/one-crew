@@ -81,6 +81,17 @@ class BindingTests(SessionFixture):
                      'python fake_onecrew_cli.py verdict run --plan P1', '$tool verdict run --plan P1', 'echo onecrew; $git verdict run --plan P1'):
             self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
 
+    def test_only_the_real_subcommand_and_the_real_plan_argument_count(self):
+        for line in ('onecrew --project . --state-root D:/s verdict run --plan P1 --milestone M1', 'onecrew --project=. --state-root=D:/s plan amend P1 --file c.json',
+                     'onecrew verdict run --milestone M1 --plan P1', 'python -m onecrew --project . plan advise P1'):
+            self.assertTrue(hook_cli.names_plan(line, 'P1'), line)
+        for line in ('onecrew --help verdict run --plan P1', 'onecrew verdict run --plan P1 -h', 'onecrew plan amend P1 --help', 'onecrew --version verdict run --plan P1',
+                     'onecrew question add verdict run --plan P1', 'onecrew plan show plan amend P1', 'onecrew unknown add --reason "verdict run" --plan P1',
+                     'onecrew plan amend P2 --reason P1', 'onecrew plan advise --note P1 P2', 'onecrew verdict run --plan P2 --note P1',
+                     'onecrew verdict run --plan P1 --plan P2', 'onecrew --project verdict run --plan P1', 'grep -r "onecrew verdict run --plan P1" .',
+                     'echo onecrew verdict run --plan P1'):
+            self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
+
     def test_a_variable_counts_only_when_it_is_set_to_the_onecrew_program(self):
         for line in ('OC=/x/onecrew; $OC verdict run --plan P1', 'OC="D:/a b/onecrew.exe"; "$OC" plan amend P1'):
             self.assertTrue(hook_cli.names_plan(line, 'P1'), line)
