@@ -26,7 +26,7 @@ def _own_folder(parent):
     for _ in range(1000):
         path = os.path.join(parent, 'o' + ''.join(random.SystemRandom().choices(string.ascii_lowercase + string.digits, k=3)))
         try:
-            os.mkdir(path, 0o700)       # atomic: two runs never get the same folder
+            os.mkdir(path, 0o700)       # atomic
             return path
         except FileExistsError:
             pass

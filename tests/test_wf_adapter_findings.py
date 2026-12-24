@@ -58,7 +58,7 @@ class AdapterFindings(Fixture):
         latest, _ = self.run_check()
         rows = findings.list_findings(self.ledger, 'P1')
         self.assertEqual([(f['status'], f['source']['receipt']) for f in rows], [('resolved', first), ('open', latest)])
-        self.assertEqual(rows[1]['recurrence_of'], rows[0]['id'])      # the same defect again is a linked recurrence, not a reopened row
+        self.assertEqual(rows[1]['recurrence_of'], rows[0]['id'])      # linked, not reopened
         result = findings.resolve(self.ledger, 'P1', rows[1]['id'], green, reason='stale pass counterexample', artifact_sha=passed['artifact_sha'])
         self.assertEqual(result['closed'], [])
         self.assertIn('superseded', result['refused'][0])

@@ -128,7 +128,7 @@ class Base(unittest.TestCase):
         return code, out.getvalue()
 
     def stopped_clock(self):
-        """Two renderings of one page show the same minutes: `plan report` reads "now" for a plan that is still open."""
+        """Same minutes in both renderings."""
         now = dt.datetime.now(dt.timezone.utc)
 
         class Stopped(dt.datetime):

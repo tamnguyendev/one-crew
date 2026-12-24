@@ -28,7 +28,7 @@ import uuid
 
 
 def _short_runs():
-    # gettempdir, not the TEMP variable: the tools under test accept only paths inside this process's folder (tests/__init__)
+    # not TEMP: the tools accept only this process's folder
     base = Path(tempfile.gettempdir()) / 'wfr00' / uuid.uuid4().hex[:6]
     base.mkdir(parents=True)
     return base
@@ -50,10 +50,7 @@ def archive(sha, repo, into):
 
 
 def as_today(old_text, *, blind_clock=False):
-    """An old `plan report` with exactly the three additions made since, so the comparison with today's page stays exact:
-    the delegation lines (LEADVAI0, 62dcc267), the reason behind a milestone with no verdict (8a131b74) and the working-budget clock
-    (b95a17dc; `blind_clock`: a ledger whose fixture events run backwards, where the old code printed negative or meaningless minutes).
-    Measured minutes of the new lines are written N: pass today's page through `masked_minutes`."""
+    """Old `plan report` plus the lines of 62dcc267, 8a131b74, b95a17dc (blind_clock: events run backwards); new minutes read N."""
     out = []
     for line in old_text.splitlines():
         found = re.match(r'  đã chạy -?\d+ phút \((từ .*, giờ máy này)\) (/ ngân sách \d+ phút)$', line)
@@ -77,7 +74,7 @@ def as_today(old_text, *, blind_clock=False):
 
 
 def masked_minutes(new_text):
-    """Today's page with the measured minutes of the working-budget lines written N."""
+    """Budget minutes as N."""
     return '\n'.join(re.sub(r'(Thời gian lịch|Chờ chủ|Phút tính ngân sách): [0-9.]+ phút', r'\1: N phút', line) for line in new_text.splitlines())
 
 
