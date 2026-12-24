@@ -2619,6 +2619,8 @@ PLAN_VERBS = {'verdict': ('run',), 'plan': ('amend', 'advise', 'respond'), 'engi
 
 
 def session_mark(root, name, session):
+    """The file that says a session did work of the plan; None without a session id (a non-empty string), so None is never read as a session "None"."""
+    if not isinstance(session, str) or not session: return None
     return Path(root) / '.onecrew' / 'plan-sessions' / hashlib.sha1(f'{name}\0{session}'.encode('utf-8', 'replace')).hexdigest()[:24]
 
 
@@ -2743,9 +2745,8 @@ def works_on(event, root, plan):
 
 def bind_session(event, root, plan):
     try:
-        session = event.get('session_id')
-        if not isinstance(session, str) or not session or not works_on(event, root, plan): return
-        mark = session_mark(root, plan.get('plan'), session)
+        mark = session_mark(root, plan.get('plan'), event.get('session_id'))
+        if not mark or not works_on(event, root, plan): return
         mark.parent.mkdir(parents=True, exist_ok=True)
         os.close(os.open(str(mark), os.O_CREAT | os.O_EXCL | os.O_WRONLY))       # never rewrites: the counts of the Stop hook stay
     except Exception:                                    # noqa: BLE001 - already noted, or no note: the call's answer is the same
@@ -3412,7 +3413,7 @@ def stop(args):
         if plan.get('mode') != 'enforce':
             record(root, plan, 'logged', 'Stop', 'would block once: ' + reason, 'stop_owner_wait', session=session)
             return 0
-        if not mark.is_file(): return 0          # HOOKDUNG46 (#62): a session that never worked on this plan is never held
+        if not (mark and mark.is_file()): return 0          # HOOKDUNG46 (#62): a session that never worked on this plan is never held
         if state.get('owner_wait') == key:
             record(root, plan, 'logged', 'Stop', 'waiting for the owner, the session is let go: ' + reason, 'stop_waiting_owner', session=session)
             return 0
@@ -3431,7 +3432,7 @@ def stop(args):
     if plan.get('mode') != 'enforce':
         record(root, plan, 'logged', 'Stop', 'would block: ' + reason, 'stop_pending_milestone', session=session)
         return 0
-    if not mark.is_file(): return 0                      # HOOKDUNG46 (#62): the same, for the ordinary reminder
+    if not (mark and mark.is_file()): return 0           # HOOKDUNG46 (#62): the same, for the ordinary reminder
     if state.get('stop_blocks', 0) >= STOP_BLOCK_CAP:
         record(root, plan, 'logged', 'Stop', f'stop block cap ({STOP_BLOCK_CAP}) reached; the session is let go: ' + reason, 'stop_cap', session=session)
         session_state(root, session, {'stop_blocks': 0})

@@ -56,6 +56,12 @@ class BindingTests(SessionFixture):
         self.assertEqual(self.turns('worker'), [True, True, False, True])          # F11, unchanged
         self.assertEqual(self.turns('doc'), [False] * 4)
 
+    def test_a_stop_without_a_session_id_is_never_taken_for_the_session_named_none(self):
+        self.enforce()
+        self.call('None', self.edit('src/new.py'))
+        self.assertEqual(self.turns(None, 3), [False] * 3)
+        self.assertEqual(self.turns('None', 3), [True, True, False])
+
     def test_a_subagent_edit_and_a_shell_write_count_for_the_session(self):
         self.enforce()
         self.call('lead', dict(self.edit('a.txt'), agent_id='agent-1', agent_type='back-end'))
