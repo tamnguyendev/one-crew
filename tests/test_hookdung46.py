@@ -81,8 +81,24 @@ class BindingTests(SessionFixture):
                      'python fake_onecrew_cli.py verdict run --plan P1', '$tool verdict run --plan P1', 'echo onecrew; $git verdict run --plan P1'):
             self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
 
+    def test_a_variable_counts_only_when_it_is_set_to_the_onecrew_program(self):
+        for line in ('OC=/x/onecrew; $OC verdict run --plan P1', 'OC="D:/a b/onecrew.exe"; "$OC" plan amend P1'):
+            self.assertTrue(hook_cli.names_plan(line, 'P1'), line)
+        for line in ('OC=not-onecrew; $OC verdict run --plan P1', 'OC=/onecrew/git; $OC verdict run --plan P1', 'OC="echo onecrew"; $OC verdict run --plan P1',
+                     'OC=onecrew; OC=git; $OC verdict run --plan P1', 'XOC=onecrew; $OC verdict run --plan P1'):
+            self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
+        self.assertFalse(hook_cli.names_plan('$oc = "onecrew" + "-not"; & $oc verdict run --plan P1', 'P1', True))
+
 
 class WordingTests(SessionFixture):
+    def test_a_revision_that_arrives_after_the_session_was_let_go_holds_it_once(self):
+        self.enforce()
+        self.call('worker', self.edit('a.txt'))
+        self.assertEqual(self.turns('worker', 3), [True, True, False])
+        plans.amend(self.ledger, 'P1', owned_plan(title='Second wording'), 'second wording', 'codex')
+        active_plan.export(self.ledger, 'P1')
+        self.assertEqual(self.turns('worker', 4), [True, False, False, False])          # without the revision it would hold twice again (F11)
+
     def test_a_session_due_to_be_let_go_is_not_held_again_by_a_pending_revision(self):
         self.enforce()
         self.call('worker', self.edit('a.txt'))

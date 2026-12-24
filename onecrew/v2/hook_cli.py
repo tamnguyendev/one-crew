@@ -2621,12 +2621,28 @@ def session_mark(root, name, session):
     return Path(root) / '.onecrew' / 'plan-sessions' / hashlib.sha1(f'{name}\0{session}'.encode('utf-8', 'replace')).hexdigest()[:24]
 
 
+ONECREW_PROGRAM = re.compile(r'onecrew(?:\.exe|\.cmd|\.bat|\.ps1)?$')          # matched against the casefolded file name of a program
+
+
+def is_onecrew(path):
+    return ONECREW_PROGRAM.match(path.replace('\\', '/').rsplit('/', 1)[-1].casefold()) is not None
+
+
+def holds_onecrew(name, command):
+    """Does this command set the variable `name` to the onecrew program: every assignment to it is one word or quoted path, that ends the statement and whose
+    file name is onecrew? Any doubt is no."""
+    starts = list(re.finditer(rf'(?<![\w$:.-])\$?\{{?{name}\}}?[ \t]*\+?=', command, re.I))
+    value = re.compile(r'[ \t]*("[^"]*"|\'[^\']*\'|[^\s;&|"\']+)[ \t]*(?=$|[;&|\r\n])')
+    found = [value.match(command, start.end()) for start in starts]
+    return bool(found) and all(match is not None and is_onecrew(match[1].strip('"\'')) for match in found)
+
+
 def runs_onecrew(head, command):
     """Is the program of these words onecrew itself, a variable this command sets to it, or python running it (`-m onecrew`, onecrew_cli.py as its script)?"""
     variable = re.match(r'\$\{?(\w+)\}?$', head[0])
-    if variable: return re.search(rf'(?<!\w)\$?\{{?{variable[1]}\}}?[ \t]*=[^;&|\n]*onecrew', command, re.I) is not None
+    if variable: return holds_onecrew(variable[1], command)
+    if is_onecrew(head[0]): return True
     program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold()
-    if re.match(r'onecrew(?:\.exe|\.cmd|\.bat|\.ps1)?$', program): return True
     if not re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program): return False
     words = iter(head[1:])
     for word in words:
