@@ -168,7 +168,7 @@ def _ai_entry(story, rnd, entry, names, blocked, index):
     return out
 
 
-TURN_WORDS = {'request': 'trả lời câu hỏi', 'owner_try': 'thử rồi nghiệm thu', 'accept': 'nghiệm thu', 'stopped': 'việc dừng, cần bạn xem'}
+TURN_WORDS = {'request': 'trả lời câu hỏi', 'owner_try': 'thử rồi nghiệm thu', 'accept': 'nghiệm thu', 'stopped': 'việc dừng, cần bạn xem', 'worker_silent': 'trợ lý im lặng giữa lượt, xem phiên đó'}
 
 
 def _int(value):

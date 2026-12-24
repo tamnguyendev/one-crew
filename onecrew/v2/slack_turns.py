@@ -16,7 +16,7 @@ from . import slack_config, slack_filter, slack_send
 from ..ledger import LedgerError
 
 TASK_NAME = 'OneCrew Slack bell'
-KINDS = frozenset({'request', 'approve', 'stopped', 'accept', 'owner_try'})
+KINDS = frozenset({'request', 'approve', 'stopped', 'accept', 'owner_try', 'worker_silent'})
 NO_WINDOW = 0x08000000      # CREATE_NO_WINDOW
 NOT_RUN = 'Không chạy được schtasks để xoá tác vụ hẹn giờ Slack'
 SENT_VERSION = 1
@@ -52,10 +52,12 @@ def needs(state_root, now=None):
                 if kind == 'approve' and need.get('held') is True: continue      # THONGNHAT: the last revision is not reviewed yet
                 revision, milestone = need.get('revision'), (need.get('milestone') if kind == 'owner_try' else None)
                 detail = need.get('source') if kind == 'stopped' else milestone or need.get('id') or need.get('request_id')
+                # A silence is keyed by who (session, sub-agent) and which turn (the time of its last line), never by the minutes it has lasted: one ring each.
+                if kind == 'worker_silent': detail = [need.get('session'), need.get('agent'), need.get('last_at')]
                 key = hashlib.sha256(json.dumps([root, task.get('id'), kind, revision, detail], ensure_ascii=False, default=str).encode('utf-8')).hexdigest()[:32]
                 if key in seen: continue
                 seen.add(key)
-                since = (need.get('asked_at') if kind == 'request' else None) or _at(task)
+                since = (need.get('asked_at') if kind in ('request', 'worker_silent') else None) or _at(task)
                 found.append({'key': key, 'kind': kind, 'task_id': task.get('id'), 'number': number, 'plan': task.get('plan'), 'title': task.get('headline') or task.get('title'),
                               'revision': revision, 'milestone': milestone, 'since': since})
     return sorted(found, key=lambda item: (str(item['task_id']), item['kind']))

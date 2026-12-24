@@ -7,7 +7,7 @@ import re
 import unicodedata
 
 CODE_PREFIX = re.compile(r'[A-Z][A-Z0-9_-]{1,15}:\s*')
-KINDS = ('approve', 'request', 'owner_try', 'accept', 'stopped')
+KINDS = ('approve', 'request', 'owner_try', 'accept', 'stopped', 'worker_silent')
 PUNCTUATION = frozenset('.,;-_()%+')                 # no question or exclamation mark: a title that asks is not sent
 DIGITS = frozenset('0123456789')
 LONG_DIGITS = re.compile(r'[0-9]{6}')
@@ -79,14 +79,16 @@ def clock(iso_text):
 
 
 def line(kind, name, revision=None, milestone=None, since=None):
-    """The one sentence of a message: 'Tới lượt bạn: <action> · <name>' and ' · chờ từ HH:MM' when the time is known. name already passed task_name."""
+    """The one sentence of a message: 'Tới lượt bạn: <action> · <name>' and ' · chờ từ HH:MM' when the time is known (a silent session or sub-agent has its
+    own sentence). name already passed task_name."""
     if kind not in KINDS: raise ValueError('Loại tin Slack không có')
+    since_at = clock(since)
+    if kind == 'worker_silent': return 'Trợ lý im lặng giữa lượt · ' + escape(name) + (f' · từ {since_at}' if since_at else '')     # an alarm, not a turn
     if kind == 'approve': action = f'duyệt bản {revision}' if isinstance(revision, int) and not isinstance(revision, bool) and revision >= 1 else 'duyệt bản'
     elif kind == 'request': action = 'trả lời câu hỏi'
     elif kind == 'owner_try': action = f'thử rồi ghi kết quả mốc {milestone}' if isinstance(milestone, str) and MILESTONE.fullmatch(milestone) else 'thử rồi ghi kết quả mốc'
     elif kind == 'accept': action = 'nghiệm thu'
     else: action = 'việc dừng cần bạn xem'
-    since_at = clock(since)
     return 'Tới lượt bạn: ' + action + ' · ' + escape(name) + (f' · chờ từ {since_at}' if since_at else '')
 
 

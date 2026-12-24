@@ -1117,6 +1117,13 @@ PY = {
     'bản {k}': 'version {k}',
     '{n} lần giao': '{n} hand-overs',
     # /TRANGE3 part 1
+    # IMLANG: a session or sub-agent silent in the middle of a turn
+    'Phiên##silent': 'Session',
+    'Trợ lý con': 'Sub-agent',
+    '{who} im lặng {gone} phút giữa lượt. Có thể chỉ là một lệnh chạy lâu, hoặc phiên đã bị tắt; xem phiên đó trước khi chờ tiếp.':
+        '{who} silent for {gone} minutes in the middle of a turn. It may only be a long command, or the session was shut down; look at that session before waiting longer.',
+    'Quan sát phiên: lượt chưa kết thúc mà không có tín hiệu mới': 'Session observation: a turn has not ended and no new signal arrives',
+    'Không có lệnh nào phải chạy: mở phiên đó xem còn làm không.': 'No command to run: open that session and see whether it is still working.',
 }
 
 PAGE = {
