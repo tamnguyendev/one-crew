@@ -3078,7 +3078,7 @@ def refreshed(root, plan):
             active_plan._write(namespaces.active_file(ledger, fresh['anchor']), fresh)
             return fresh
     except LedgerBusy as error:
-        print(f'OneCrew: the plan file is used as it is ({error})', file=sys.stderr)
+        print(f'OneCrew: the plan file is used as it is ({error})', file=sys.stderr)      # D4: the file decides, as for any unreadable ledger
     except Exception:                                    # noqa: BLE001 - a stale file is better than no answer
         pass
     return plan
@@ -3093,7 +3093,7 @@ def running_checks(plan):
             return review_dispatch.active_checks(Ledger(Path(plan['project']), Path(plan['state_root'])), plan.get('anchor', plan['plan']))
     except LedgerBusy as error:
         print(f'OneCrew: running checks not read ({error})', file=sys.stderr)
-        return []
+        return []                       # no check seen: nothing here releases the Stop
     except Exception:                                    # noqa: BLE001 - a hook must not lock the session
         return []
 
@@ -3114,7 +3114,8 @@ def engine_next(plan):
         return {'delivered': False, 'command': f"onecrew engine verify {plan['plan']} {produced[0]}" if produced else f"onecrew engine step {plan['plan']}"}
     except LedgerBusy as error:
         print(f'OneCrew: engine state not read ({error})', file=sys.stderr)
-        return None
+        # not delivered: a busy ledger never turns a workflow root's block into "waits for the owner"
+        return {'delivered': False, 'command': f"onecrew engine step {plan['plan']}"}
     except Exception:                                    # noqa: BLE001 - a hook must not lock the session
         return None
 

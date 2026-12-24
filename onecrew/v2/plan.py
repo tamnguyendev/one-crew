@@ -986,12 +986,12 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
                     or state.get('goal_pin') != goal_pin
                     or step0.latest_proposal_check(conn, state['task_id'], revision) != proposal_check):     # W47: step 0 read it too
                 raise LedgerError('The plan changed while step 0 was being checked; run approve again.')
+            if state['status'] == 'closed': raise LedgerError('The root was closed while step 0 was being checked.')
             if (state['advice'].get(revision), _advised(state, revision)) != (advice, advised):
                 advice, advised = state['advice'].get(revision), _advised(state, revision)
                 continue
             from . import policy_epoch
             policy_epoch.ensure(ledger, state['task_id'], conn)       # dev22 (A-lite): a write of this OneCrew marks the plan's policy epoch
-            if state['status'] == 'closed': raise LedgerError('The root was closed while step 0 was being checked.')
             root_writer.check_approval(ledger, conn, state, contract)     # a writer that went live meanwhile; nothing is recorded
             late = [r for r in step0.contract_rules(ledger, contract) if r not in verdict['reasons']]
             if late:            # dev12 (review K4): owner rules created while step 0 ran: judged again here, in the write that would record
