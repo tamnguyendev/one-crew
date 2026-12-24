@@ -3,6 +3,7 @@
 
 OneCrew has no model here. It compares what the owner agreed (the revision) with what was observed (verdicts, receipts).
 """
+from contextlib import contextmanager
 import json
 import os
 import subprocess
@@ -921,9 +922,31 @@ def _refuse_hard_links(ledger):
         pass                                                # not a Git repository, or no commit yet: there is no base tree to make
 
 
-def _advised(state, revision):
-    """How many plan.advised events this revision has: advice that repeats the last word for word is still new advice."""
-    return sum(entry[0] == revision for entry in state['advised_all'])
+def _unadvised(state):
+    """Every field derive() gave but the advice. None of them moves by itself (clock, event count): a difference is a real change."""
+    return {key: value for key, value in state.items() if key not in ('advice', 'advised_all')}
+
+
+@contextmanager
+def _approval_write(ledger, name, revision, first, proposal_check, verdict, judge):
+    """KHOASO46 (D5): approve's write transaction, only while nothing but advice differs from `first`, the state step 0 judged. New advice:
+    judged again with no transaction open, then compared again."""
+    from . import step0
+    said = (first['advice'].get(revision), first['advised_all'])      # advised_all: advice repeated word for word is still new
+    for attempt in range(JUDGE_ATTEMPTS):
+        if attempt: verdict = judge(said[0])
+        with ledger.transaction(write=True) as conn:
+            state = anchor_events(ledger, conn, name)
+            if state['status'] == 'closed': raise LedgerError('The root was closed while step 0 was being checked.')
+            if _unadvised(state) != _unadvised(first) or step0.latest_proposal_check(conn, state['task_id'], revision) != proposal_check:
+                raise LedgerError('The plan changed while step 0 was being checked; run approve again.')
+            now = (state['advice'].get(revision), state['advised_all'])
+            if now == said:
+                yield conn, state, verdict
+                return
+            said = now
+    raise LedgerError(f'The plan changed while step 0 was being checked: new advice arrived {JUDGE_ATTEMPTS} times in a row; '
+                      'nothing was recorded. Run approve again.')
 
 
 def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, estimate=None):
@@ -940,14 +963,14 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
         revision = state['latest'] if revision is None else revision        # dev12 (review F2): 0 is a revision number, never 'the latest'
         if revision != state['latest']: raise LedgerError(f'Only the latest revision ({state["latest"]}) can be approved.')
         contract, sha = load(ledger, state, revision)
-        approved, was, closed = state['approved'], state['status'], step0.closed_events(conn, state['task_id'])
+        approved, closed = state['approved'], step0.closed_events(conn, state['task_id'])
         unsupported = _inputs_unsupported(state, contract)
         if unsupported: raise LedgerError(unsupported)
         from . import solution_link
         solution_link.validate_root(ledger, conn, state, contract, sha, revision)
         written_by = state['revisions'][revision].get('content_author') or state['revisions'][revision].get('author')
-        advice, advised = state['advice'].get(revision), _advised(state, revision)
-        goal_pin = state.get('goal_pin')
+        advice = state['advice'].get(revision)
+        first = state
         proposal_check = step0.latest_proposal_check(conn, state['task_id'], revision)      # W47
     # approving a recorded revision is a real approval, not a repeat
     if approved and not approved.get('recorded') and approved['revision'] == revision and approved['sha'] == sha:   # a repeat is a no-op, but the choice is made once
@@ -972,47 +995,30 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
     if set(ticked) - should: raise LedgerError('Only should items can be ticked: ' + ','.join(sorted(set(ticked) - should)))
     # dev12 (review F1): step 0 judges the owner part too (lint.owner_view), on this contract, for every caller; the write below records only
     # this revision at this sha, so an amendment written while step 0 runs is never approved unchecked.
-    verdict = step0.evaluate(ledger, name, revision, sha, contract, closed, choose, author=written_by, advice=advice, proposal_check=proposal_check)
+    def judge(advice): return step0.evaluate(ledger, name, revision, sha, contract, closed, choose, author=written_by, advice=advice, proposal_check=proposal_check)
+    verdict = judge(advice)
     base_artifact, base_tracked = (None if inputs_only else _base_artifact(ledger)), _base_tracked(ledger, walk=not inputs_only)
-    for attempt in range(JUDGE_ATTEMPTS):
-        if attempt:      # KHOASO46 (D5): only the advice moved: judge step 0 again with it; the captured trees are kept
-            verdict = step0.evaluate(ledger, name, revision, sha, contract, closed, choose, author=written_by, advice=advice, proposal_check=proposal_check)
-        with ledger.transaction(write=True) as conn:
-            state = anchor_events(ledger, conn, name)
-            if (state['latest'] != revision or state['revisions'][revision]['sha'] != sha
-                    or state.get('goal_pin') != goal_pin
-                    or step0.latest_proposal_check(conn, state['task_id'], revision) != proposal_check):     # W47: step 0 read it too
-                raise LedgerError('The plan changed while step 0 was being checked; run approve again.')
-            if state['status'] == 'closed': raise LedgerError('The root was closed while step 0 was being checked.')
-            if (state['advice'].get(revision), _advised(state, revision)) != (advice, advised):
-                if (state['approved'], state['status']) != (approved, was):     # not the advice alone
-                    raise LedgerError('The plan changed while step 0 was being checked; run approve again.')
-                advice, advised = state['advice'].get(revision), _advised(state, revision)
-                continue
-            from . import policy_epoch
-            policy_epoch.ensure(ledger, state['task_id'], conn)       # dev22 (A-lite): a write of this OneCrew marks the plan's policy epoch
-            root_writer.check_approval(ledger, conn, state, contract)     # a writer that went live meanwhile; nothing is recorded
-            late = [r for r in step0.contract_rules(ledger, contract) if r not in verdict['reasons']]
-            if late:            # dev12 (review K4): owner rules created while step 0 ran: judged again here, in the write that would record
-                verdict = dict(verdict, ok=False, reasons=verdict['reasons'] + late)
-            if verdict['results']: step0.record_run(ledger, conn, state['task_id'], name, revision, sha, verdict, 'approve')
-            if verdict['ok']:
-                solution_link.validate_root(ledger, conn, state, contract, sha, revision)
-                from .retention import pin_trees
-                bases = [tree for tree in (base_artifact, base_tracked) if tree is not None]
-                if bases: pin_trees(ledger, name, *bases)
-                emit(ledger, conn, state['task_id'], 'plan.approved', {'plan': name, 'revision': revision, 'sha': sha, 'by': by, 'reference': reference,
-                                                                        'ticked': ticked, 'chosen': choose, 'base_artifact': base_artifact,
-                                                                        **({'base_tracked': base_tracked} if base_tracked else {}), **session_info()})
-                from ..budget_core import ensure_plan_group
-                ensure_plan_group(ledger, conn, state['selector'])
-                _supersede_holds(ledger, conn, state, revision)
-                estimates.ensure_baseline(ledger, conn, state['selector'], estimate)
-                step0.record_closed(ledger, conn, state['task_id'], name, revision, sha, verdict, choose)
-        break
-    else:
-        raise LedgerError(f'The plan changed while step 0 was being checked: new advice arrived {JUDGE_ATTEMPTS} times in a row; '
-                          'nothing was recorded. Run approve again.')
+    with _approval_write(ledger, name, revision, first, proposal_check, verdict, judge) as (conn, state, verdict):
+        from . import policy_epoch
+        policy_epoch.ensure(ledger, state['task_id'], conn)       # dev22 (A-lite): a write of this OneCrew marks the plan's policy epoch
+        root_writer.check_approval(ledger, conn, state, contract)     # a writer that went live meanwhile; nothing is recorded
+        late = [r for r in step0.contract_rules(ledger, contract) if r not in verdict['reasons']]
+        if late:            # dev12 (review K4): owner rules created while step 0 ran: judged again here, in the write that would record
+            verdict = dict(verdict, ok=False, reasons=verdict['reasons'] + late)
+        if verdict['results']: step0.record_run(ledger, conn, state['task_id'], name, revision, sha, verdict, 'approve')
+        if verdict['ok']:
+            solution_link.validate_root(ledger, conn, state, contract, sha, revision)
+            from .retention import pin_trees
+            bases = [tree for tree in (base_artifact, base_tracked) if tree is not None]
+            if bases: pin_trees(ledger, name, *bases)
+            emit(ledger, conn, state['task_id'], 'plan.approved', {'plan': name, 'revision': revision, 'sha': sha, 'by': by, 'reference': reference,
+                                                                    'ticked': ticked, 'chosen': choose, 'base_artifact': base_artifact,
+                                                                    **({'base_tracked': base_tracked} if base_tracked else {}), **session_info()})
+            from ..budget_core import ensure_plan_group
+            ensure_plan_group(ledger, conn, state['selector'])
+            _supersede_holds(ledger, conn, state, revision)
+            estimates.ensure_baseline(ledger, conn, state['selector'], estimate)
+            step0.record_closed(ledger, conn, state['task_id'], name, revision, sha, verdict, choose)
     if not verdict['ok']: raise LedgerError(step0.refusal_text(verdict))   # after the commit, so the precondition run stays recorded
     with after_record(f'the approval of plan {name}'):
         from . import active_plan; active_plan.export(ledger, name, take_over=True)  # L2; dev25: the owner's approval makes it the governing plan

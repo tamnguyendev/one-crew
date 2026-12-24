@@ -176,7 +176,7 @@ def hook(document, project, event, output=None):
             return
         with hook_waits():               # KHOASO46 (D4): a hook has 15 seconds
             _opportunity(ledger, scope, event, output)
-    except LedgerBusy as exc:            # the cursor has not moved: the notice goes out with a later call
+    except LedgerBusy as exc:            # raised by the read, before the cursor is saved: a later call sends the notice (tested)
         import sys
         print(f'OneCrew owner result deferred: {exc}', file=sys.stderr)
     except (LedgerError, OSError, ValueError, KeyError, TypeError) as exc:

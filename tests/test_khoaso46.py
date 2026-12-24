@@ -137,6 +137,11 @@ class Base(unittest.TestCase):
                 patch.object(hook_cli, 'read_stdin', lambda: ({'session_id': 'session-k', 'hook_event_name': 'Stop'}, None)):
             yield
 
+    def other(self):
+        state = self.state()
+        with self.ledger.transaction(write=True) as conn:
+            plans.emit(self.ledger, conn, state['task_id'], 'attention.exceeded', {'plan': 'P1'})
+
     def revision_file(self, revision, name='P1'):
         return contracts.revision_path(self.ledger, self.state(name)['selector'], revision)
 
@@ -274,7 +279,7 @@ class TestBusyLedger(Base):
             self.assertFalse(released)
             self.assertIn('ledger_busy', err.getvalue())
             self.assertLess(time.monotonic() - started, 8)
-        self.assertEqual(store.read_bytes(), was)
+        self.assertEqual(store.read_bytes(), was)      # the notice is still due: cursor and batches unchanged
 
 
     def test_one_stop_call_spends_one_waiting_budget(self):
@@ -357,6 +362,32 @@ class TestJudgedWrite(Base):
 
         said = self.outcome(plans.judged_write, self.ledger, 'P1', 'Recording', judge, write)
         return said, len(seen), written
+
+    def approval(self, change, times):
+        """The write transaction of approve itself (no owner verb). `change` runs during the first `times` judgements."""
+        self.assertTrue(hasattr(plans, '_approval_write'), 'approve cannot tell advice from other changes')
+        first, runs = self.state(), []
+
+        def judge(advice):
+            runs.append(1)
+            if len(runs) <= times: change()
+
+        def write():
+            with plans._approval_write(self.ledger, 'P1', 1, first, None, judge(None), judge):
+                pass
+
+        return self.outcome(write), len(runs)
+
+    def test_approve_judges_again_for_advice_alone(self):
+        self.assertEqual(self.approval(self.advise, 1), ('', 2))
+        said, runs = self.approval(self.advise, 99)
+        self.assertIn('new advice', said)
+        self.assertEqual(runs, 3)
+
+    def test_approve_refuses_advice_that_comes_with_another_change(self):
+        said, runs = self.approval(lambda: (self.advise(), self.other()), 1)
+        self.assertIn('plan changed', said)
+        self.assertEqual(runs, 1)
 
     def test_quiet_plan_is_judged_once(self):
         self.assertEqual(self.drive(0), ('', 1, [1]))
@@ -444,6 +475,9 @@ class TestOwnerVerbs(Base):
         said, runs, approvals = racing(1, lambda: self.amend(5))
         self.assertIn('changed', said)
         self.assertEqual(approvals, 0)
+        said, runs, approvals = racing(1, lambda: (self.advise(), self.other()))
+        self.assertIn('changed', said)
+        self.assertEqual((runs, approvals), (1, 0))
         said, runs, approvals = racing(99, self.advise)
         self.assertIn('changed', said)
         self.assertEqual((runs, approvals), (3, 0))
