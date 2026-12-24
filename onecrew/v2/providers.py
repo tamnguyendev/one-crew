@@ -34,6 +34,7 @@ PROGRAM = {'claude': 'claude', 'codex': 'codex', 'kiro': 'kiro-cli'}
 QUOTA = 'quota_exhausted'                 # the provider_error kind, and the prefix of the error text, of a call that ended on a usage limit
 TRUNCATED = 'truncated'                   # MOHINH45B: the prefix of the error text of a kiro answer the CLI says it cut ("truncated: ... after N lines")
 MAX_ANSWER = 200_000
+KIRO_LIMIT_ERRORS = ('UsageLimitReachedError', 'OverageLimitReachedError')     # errorType of kiro-cli's runError for an account limit (read in its code, not seen live)
 KIRO_ARG_CAP = 16_000                     # characters the v1 adapter verified on a Windows command line; a longer prompt goes on stdin (NOT verified)
 VERSION_SECONDS = 15
 QUOTA_CODES = ('usage_limit_exceeded', 'quota_exhausted', 'insufficient_quota')
@@ -64,11 +65,19 @@ def _same_model(a, b):
     return norm(a) == norm(b)
 
 
+def _wrote_it(author, author_model, model):
+    """Is `model` the author's own model? Judged by the id alone, so it holds for a model that names no vendor. The author name is a model id too
+    (`--author grok-4.7`), with or without the `kiro-` of the gateway it went through."""
+    name = str(author)
+    return any(value and _same_model(value, model) for value in (author_model, name, re.sub(r'(?i)^kiro[^a-z0-9]+', '', name)))
+
+
 def independence(author, author_model, provider, model):
     """How independent a codex/kiro reviewer is from one author (the claude path is onecrew.independence, unchanged). Judged by vendor: another vendor
     is independent; the same vendor needs a known author model that differs from the reviewer's, and the same vendor with the same model is refused.
     Raises LedgerError, so a refusal costs no call."""
     if provider not in PROVIDERS: raise LedgerError('Reviewer provider ' + str(provider) + ' is not one of ' + ', '.join(PROVIDERS) + '.')
+    if _wrote_it(author, author_model, model): raise LedgerError('The reviewer would be the author (same model); choose another reviewer model.')
     vendor, theirs = reviewer_vendor(provider, model), author_vendor(author, None) or model_vendor(author_model or '')
     base = {'author_vendor': theirs, 'author_model': author_model, 'reviewer_provider': provider, 'reviewer_model': model, 'reviewer_vendor': vendor}
     if theirs is None:
@@ -239,10 +248,18 @@ def parse_codex(text):
     return answer, usage, None
 
 
+def _run_error(data):
+    """The error text of a kiro `runError`: its errorType and its own message; quota_exhausted when it is an account limit."""
+    kind, why = str(data.get('errorType') or 'no error type'), str(_message(data.get('message')) or 'no message')
+    if kind in KIRO_LIMIT_ERRORS or is_quota(why): return quota_error('kiro', f'{kind}: {why}')
+    return f'kiro run failed ({kind}): {why}'[:300]
+
+
 def parse_kiro(text):
     """(answer, usage, error) from `kiro-cli chat --output-format stream-json`: the agent_message_chunk texts, ended by a successful runFinished.
+    A runError is never an answer, whatever else the stream holds; an account limit is quota_exhausted, any other keeps kiro's words.
     Output with no JSON events at all is taken as plain text (still parsed strictly by the caller)."""
-    chunks, usage, finished, seen = [], {}, None, False
+    chunks, usage, finished, failed, seen = [], {}, None, None, False
     for event in _events(text):
         seen = True
         data = event.get('data') if isinstance(event.get('data'), dict) else {}
@@ -251,9 +268,11 @@ def parse_kiro(text):
             chunks.append(update['content'].get('text') or '')
         if event.get('type') == 'metadata' and 'meteringUsage' in data: usage = {'metering': data['meteringUsage']}
         if event.get('type') == 'runFinished': finished = data
+        if event.get('type') == 'runError': failed = data
     if not seen:
         plain = ANSI.sub('', text).strip()
         return (plain, usage, None) if plain else ('', usage, 'kiro sent no output')
+    if failed is not None: return '', usage, _run_error(failed)
     if finished is None: return '', usage, 'kiro stream has no runFinished event'
     if finished.get('status') != 'success':
         why = str(_message(finished.get('error')) or finished.get('status'))[:300]

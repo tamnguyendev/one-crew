@@ -334,6 +334,35 @@ def read_review(ledger, conn, state, approved, new, sha, call):
             'evidence': read, 'checks': said.get('checks'), 'call': call}
 
 
+def _touched(text):
+    """The paths a diff names (in the lines outside its hunks)."""
+    found = set()
+    for line in _headers(text.split('\n')):
+        named = re.match(r'(--- |\+\+\+ |rename (?:from|to) |copy (?:from|to) )([^\t\r]+)', line)
+        if not named: continue
+        path = named.group(2).strip().strip('"')
+        if path == '/dev/null': continue
+        found.add(re.sub(r'^[abiwco]/', '', path) if named.group(1) in ('--- ', '+++ ') else path)
+    return found
+
+
+def _refuse_own_work(ledger, plan, task_id, model, asked):
+    """KIROLOI46: a read role does not review what its own model wrote: LedgerError when a patch this plan kept from `model` touches a path of `asked`.
+    A kept patch that cannot be read is counted as touching it."""
+    if not asked: return
+    with ledger.transaction() as conn:
+        rows = _rows(conn, {'task_id': task_id, 'name': plan})
+    for _, row in rows:
+        if row.get('direction') != 'return' or not (row.get('host') or {}).get('patch') or not providers._same_model(row.get('model'), model): continue
+        try:
+            wrote = _touched((Path(ledger.state_root) / 'engine-role' / plan / f'{_call(row)}.patch').read_bytes().decode('utf-8', 'replace'))
+        except OSError:
+            wrote = asked
+        if wrote & asked:
+            raise LedgerError(f'The reviewer would be the author: {model} wrote a patch of this plan that touches {", ".join(sorted(wrote & asked))[:200]}; '
+                              'review with another model (--fallback N) or another read role.')
+
+
 def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minutes=MINUTES, fallback=None, review_of=None):
     """Hand `ask` to the role's engine once and record the two rows. LedgerError before any row when it may not or cannot be asked."""
     if not 0 < minutes <= MAX_MINUTES: raise LedgerError(f'--minutes: above 0 and at most {MAX_MINUTES}.')
@@ -357,7 +386,10 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
     if mode == 'write' and folder.is_relative_to(Path(root).resolve()):
         raise LedgerError('--state-root: a patch is kept outside the repository, and this state root leads into the project.')
     diff, raw, commit = _diff(root, base, diff_file)
-    prompt = _prompt(mode, ask, [_file(root, f) for f in files], diff)
+    given = [_file(root, f) for f in files]
+    # without the NULs a diff saved as UTF-16 (a PowerShell redirect) still names its files
+    if mode == 'read': _refuse_own_work(ledger, plan, task_id, model, _touched(diff.replace('\0', '')) | {path for path, _ in given})
+    prompt = _prompt(mode, ask, given, diff)
     reviewed = hashlib.sha256(raw).hexdigest() if mode == 'read' and raw is not None else None
     skill = None
     if role.get('skill') and mode == 'read':
