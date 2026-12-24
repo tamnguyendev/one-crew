@@ -59,6 +59,8 @@ class AdapterFindings(Fixture):
         rows = findings.list_findings(self.ledger, 'P1')
         self.assertEqual([(f['status'], f['source']['receipt']) for f in rows], [('resolved', first), ('open', latest)])
         self.assertEqual(rows[1]['recurrence_of'], rows[0]['id'])      # linked, not reopened
+        # the resolved row keeps its last observation; the regression is the new row's source, not yet observed again
+        self.assertEqual([f.get('last_observed', {}).get('receipt') for f in rows], [second, None])
         result = findings.resolve(self.ledger, 'P1', rows[1]['id'], green, reason='stale pass counterexample', artifact_sha=passed['artifact_sha'])
         self.assertEqual(result['closed'], [])
         self.assertIn('superseded', result['refused'][0])

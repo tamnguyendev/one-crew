@@ -105,7 +105,8 @@ ADDED_MILESTONE_KEYS = ('evidence_status', 'evidence_reason')
 def projection_changed(old_read, new_read):
     """True when an old observable of `plan show` differs. New fields are additive: top level, and in a milestone only the two evidence fields."""
     for key, value in old_read.items():
-        now = new_read.get(key)
+        if key not in new_read: return True     # a dropped key differs even when the old value was None
+        now = new_read[key]
         if key == 'milestones' and isinstance(now, list) and len(now) == len(value):
             now = [{k: v for k, v in row.items() if k in was or k not in ADDED_MILESTONE_KEYS} for row, was in zip(now, value)]
         if now != value: return True
