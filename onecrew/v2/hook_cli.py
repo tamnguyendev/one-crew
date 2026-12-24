@@ -2721,10 +2721,12 @@ def runs_in_plan(command, root, plan, base, project, state_root):
 
 def names_plan(command, name, powershell=False, place=None):
     """Does a segment of this command run a onecrew work verb for the plan `name` (work_verb)? The program must be onecrew (onecrew_args): the same
-    words inside another program's argument are not a run. A variable counts only in PowerShell, after an earlier segment that sets it to a quoted path
-    of the onecrew program and nothing that sets it again."""
-    held = set()
-    for segment in shell_segments(read_text(command, powershell), powershell):
+    words inside another program's argument are not a run. A variable counts only in PowerShell, called with `&` or `.`, after an earlier segment that
+    sets it to a quoted path of the onecrew program and nothing that sets it again."""
+    held, ampersand = set(), False
+    for segment, operator, _ in shell_segments(read_text(command, powershell), powershell, detail=True):
+        called = ampersand or segment.split()[:1] == ['.']
+        ampersand = operator == '&' and not segment.strip()          # a `&` that starts a statement is the cut before the next piece
         assigned = re.match(r'\s*\$(\w+)\s*([-+*/%]?)=\s*(.*?)\s*$', segment, re.S) if powershell else None
         if assigned:
             held.discard(assigned[1].casefold())
@@ -2732,7 +2734,7 @@ def names_plan(command, name, powershell=False, place=None):
             if value and not assigned[2] and is_onecrew(value[1] or value[2] or ''): held.add(assigned[1].casefold())
             continue
         head = program_words(segment, powershell)
-        args = onecrew_args(head, held) if head else None
+        args = onecrew_args(head, held if called else ()) if head else None          # `$oc plan ...` alone is not a call
         if args is not None and work_verb(args, name, place): return True
     return False
 

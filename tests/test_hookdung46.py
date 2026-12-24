@@ -145,7 +145,8 @@ class BindingTests(SessionFixture):
         for line in ('OC=/x/onecrew; $OC verdict run --plan P1', 'OC="D:/a b/onecrew.exe"; "$OC" plan amend P1'):
             self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
         self.assertTrue(hook_cli.names_plan('$oc = "D:/a b/onecrew.exe"; & $oc plan amend P1', 'P1', True))
-        for line in ('& $oc verdict run --plan P1; $oc = "onecrew"', '$oc = "onecrew"; $oc = "git"; & $oc verdict run --plan P1'):
+        self.assertTrue(hook_cli.names_plan('$oc = "onecrew"; . $oc plan amend P1', 'P1', True))
+        for line in ('$oc = "onecrew"; $oc plan amend P1', '& $oc verdict run --plan P1; $oc = "onecrew"','$oc = "onecrew"; $oc = "git"; & $oc verdict run --plan P1'):
             self.assertFalse(hook_cli.names_plan(line, 'P1', True), line)
         for line in ('OC=not-onecrew; $OC verdict run --plan P1', 'OC=/onecrew/git; $OC verdict run --plan P1', 'OC="echo onecrew"; $OC verdict run --plan P1',
                      'OC=onecrew; OC=git; $OC verdict run --plan P1', 'XOC=onecrew; $OC verdict run --plan P1'):
