@@ -101,7 +101,8 @@ class BindingTests(SessionFixture):
         for line in ('"onecrew" plan amend P1', '. onecrew plan amend P1', '$oc = "onecrew"; $oc plan amend P1', 'Get-Help ' + verb,
                      "$oc='onecrew'; Set-Variable -Name oc -Value Write-Output; & $oc plan amend P1", '$oc = "git"; & $oc plan amend P1',
                      '$null = "onecrew"; & $null plan amend P1', '$oc = "onecrew"; & $other plan amend P1', '& $oc plan amend P1; $oc = "onecrew"',
-                     '$oc = "not-onecrew"; & $oc plan amend P1', '<# %s #>' % verb, '$b = { %s }' % verb, "@'\n%s\n'@" % verb):
+                     '$oc = "not-onecrew"; & $oc plan amend P1',
+                     '$PSCulture = "onecrew"; & $PSCulture plan amend P1', 'onecrew plan amend P1 @opts','<# %s #>' % verb, '$b = { %s }' % verb, "@'\n%s\n'@" % verb):
             self.assertFalse(hook_cli.names_plan(line, 'P1', True), line)
 
     def test_a_shell_write_counts_only_as_one_plain_command(self):

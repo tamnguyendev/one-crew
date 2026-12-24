@@ -2632,11 +2632,11 @@ def is_onecrew(path):
 # A shell command counts only when it is ONE plain command, matched from end to end; every other form does not count (intended: any doubt is no, and an edit
 # tool inside `owned` still does). So there is no ; | & < > ( ) { } $ ` or line end anywhere, quoted or not, nor `%` or a leading `~` in a quoted string.
 QUOTED_PLAIN = r'"(?!~)[^"\'`;|&<>(){}$%\r\n]*"|\'(?!~)[^"\'`;|&<>(){}$%\r\n]*\''
-PLAIN = {False: rf'(?:[\w./:=,@+-]|{QUOTED_PLAIN})+', True: rf'(?:[\w./\\:=,@+-]|{QUOTED_PLAIN})+'}       # a word, by "is it PowerShell"
+PLAIN = {False: rf'(?:[\w./:=,@+-]|{QUOTED_PLAIN})+', True: rf'(?:[\w./\\:=,+-]|{QUOTED_PLAIN})+'}        # a word, by "is it PowerShell" (there `@x` splats)
 ONE_COMMAND = {shell: re.compile(rf'(?P<amp>&[ \t]*)?(?P<words>{word}(?:[ \t]+{word})*)(?:[ \t]*>>?[ \t]*(?P<to>{word}))?') for shell, word in PLAIN.items()}
-# The one form of two statements: `$x = "<onecrew>"; & $x ...` (never a variable PowerShell keeps for itself, which does not take the value)
-VARIABLE_FORM = re.compile(r'\$(?!(?:null|true|false|pid|home|host|pshome|psedition|psversiontable|shellid|executioncontext|error|args|input|matches|this|_)\b)'
-                           rf'(?P<name>\w+)[ \t]*=[ \t]*(?P<value>{QUOTED_PLAIN})[ \t]*(?:;|\r?\n)[ \t]*&[ \t]*\$(?P=name)(?P<rest>(?:[ \t]+{PLAIN[True]})*)', re.I)
+# The one form of two statements: `$oc = "<onecrew>"; & $oc ...`. The name starts with oc or onecrew, so it is never one PowerShell keeps for itself.
+VARIABLE_FORM = re.compile(rf'\$(?P<name>(?:oc|onecrew)\w*)[ \t]*=[ \t]*(?P<value>{QUOTED_PLAIN})[ \t]*(?:;|\r?\n)[ \t]*&[ \t]*\$(?P=name)'
+                           rf'(?P<rest>(?:[ \t]+{PLAIN[True]})*)', re.I)
 INERT_FLAGS = ('--help', '--version', '--dry-run', '-whatif')      # a writer called with one of them only tells; a shortened one does too
 
 
