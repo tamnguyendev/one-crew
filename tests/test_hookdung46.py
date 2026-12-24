@@ -114,7 +114,8 @@ class BindingTests(SessionFixture):
                      'git diff src/a', 'sed -n 1p src/a', 'rm --help src/a', 'rm --version src/a', 'cp src/a /tmp/b', 'true || echo x > src/a',
                      'false && rm src/a', 'ls | tee src/a', 'cat <<EOF\nrm src/a\nEOF', 'f() { rm src/a; }'):
             self.assertFalse(counts('Bash', line), line)
-        for line in ("$x = 'Set-Content src/a 1'", 'Write-Output "rm src/a"', 'Remove-Item src/a -WhatIf', 'Get-Help Remove-Item src/a',
+        for line in ("$x = 'Set-Content src/a 1'", 'Write-Output "rm src/a"', 'Remove-Item src/a -WhatIf', 'Remove-Item src/a -WhatI', 'Remove-Item src/a -wi',
+                     'Get-Help Remove-Item src/a',
                      '$b = { Remove-Item src/a }', 'Get-Content src/a'):
             self.assertFalse(counts('PowerShell', line), line)
 

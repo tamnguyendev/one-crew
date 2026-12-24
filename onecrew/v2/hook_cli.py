@@ -2637,7 +2637,12 @@ ONE_COMMAND = {shell: re.compile(rf'(?P<amp>&[ \t]*)?(?P<words>{word}(?:[ \t]+{w
 # The one form of two statements: `$x = "<onecrew>"; & $x ...` (never a variable PowerShell keeps for itself, which does not take the value)
 VARIABLE_FORM = re.compile(r'\$(?!(?:null|true|false|pid|home|host|pshome|psedition|psversiontable|shellid|executioncontext|error|args|input|matches|this|_)\b)'
                            rf'(?P<name>\w+)[ \t]*=[ \t]*(?P<value>{QUOTED_PLAIN})[ \t]*(?:;|\r?\n)[ \t]*&[ \t]*\$(?P=name)(?P<rest>(?:[ \t]+{PLAIN[True]})*)', re.I)
-INERT_FLAGS = ('-h', '--help', '--version', '--dry-run', '-whatif')        # a writer called with one of them only tells
+INERT_FLAGS = ('--help', '--version', '--dry-run', '-whatif')      # a writer called with one of them only tells; a shortened one does too
+
+
+def is_inert(word):
+    word = word.casefold().split(':')[0]
+    return word in ('-h', '-wi') or (len(word) > 2 and any(flag.startswith(word) for flag in INERT_FLAGS))
 
 
 def one_command(command, powershell):
@@ -2707,7 +2712,7 @@ def shell_writes(command, base, powershell):
     if not one: return []
     program, args, target = one
     writer = program.replace('\\', '/').rsplit('/', 1)[-1].casefold().removesuffix('.exe') in EVERY + FIRST + COPY + ('sed',)
-    if writer and not any(word.casefold().split(':')[0] in INERT_FLAGS for word in args): return shell_effects(command, base, powershell)[0]
+    if writer and not any(map(is_inert, args)): return shell_effects(command, base, powershell)[0]
     return [(target, base)] if target else []
 
 
