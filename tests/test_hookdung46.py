@@ -82,7 +82,7 @@ class BindingTests(SessionFixture):
             self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
 
 
-class PendingRevisionCountTests(SessionFixture):
+class WordingTests(SessionFixture):
     def test_a_session_due_to_be_let_go_is_not_held_again_by_a_pending_revision(self):
         self.enforce()
         self.call('worker', self.edit('a.txt'))
@@ -91,8 +91,6 @@ class PendingRevisionCountTests(SessionFixture):
         active_plan.export(self.ledger, 'P1')
         self.assertEqual(self.turns('worker', 3), [False] * 3)
 
-
-class WordingTests(SessionFixture):
     def reason(self):
         self.call('worker', self.edit('a.txt'))
         reply = self.stop('worker')
