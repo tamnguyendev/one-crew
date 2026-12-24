@@ -1,6 +1,7 @@
 """KHOASO46, on a throw-away ledger. Owner verbs are skipped in an AI session."""
 import contextlib
 import io
+import json
 import os
 import sqlite3
 import subprocess
@@ -10,9 +11,10 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from onecrew import ledger as ledgers
+from onecrew import ledger as ledgers, process_core
 from onecrew.ledger import Ledger, LedgerError
 from onecrew.v2 import active_plan, contract as contracts, hook_cli, owner_results, ownership, plan as plans, report, verdict
 from onecrew.v2.verifiers import command
@@ -151,7 +153,7 @@ class Base(unittest.TestCase):
 
 
 class TestBusyLedger(Base):
-    def test_busy_errors_are_both_kinds_and_leave_nothing(self):
+    def test_only_a_lock_at_begin_is_a_ledger_error_and_nothing_is_left(self):
         task = self.state()['task_id']
 
         def write():
@@ -162,17 +164,18 @@ class TestBusyLedger(Base):
             with self.ledger.transaction() as conn:
                 conn.execute('SELECT COUNT(*) FROM events').fetchone()
 
-        for how, calls in (('BEGIN', (write,)), ('BEGIN EXCLUSIVE', (write, read))):
-            for call in calls:
-                with self.held(how):
-                    try:
-                        call(); error = None
-                    except Exception as caught:
-                        error = caught
-                self.assertIsInstance(error, LedgerError)
-                self.assertIsInstance(error, sqlite3.OperationalError)
-                self.assertIn('ledger_busy', str(error))
-                self.assertIn('nothing was written', str(error))
+        # held by a reader: the write fails at COMMIT. Another writer: at BEGIN. Held alone: at the first statement, before BEGIN
+        for how, call, at_begin in (('BEGIN', write, False), ('BEGIN IMMEDIATE', write, True), ('BEGIN EXCLUSIVE', write, False),
+                                    ('BEGIN EXCLUSIVE', read, False)):
+            with self.held(how):
+                try:
+                    call(); error = None
+                except Exception as caught:
+                    error = caught
+            self.assertIsInstance(error, sqlite3.OperationalError)
+            self.assertEqual(isinstance(error, LedgerError), at_begin, (how, call.__name__, error))
+            self.assertIn('ledger_busy', str(error))
+            self.assertIn('nothing was written', str(error))
         self.assertEqual(self.count('test.ping'), 0)
 
     def test_amend_twice_on_a_held_ledger_then_the_third_succeeds(self):
@@ -367,6 +370,71 @@ class TestBusyIsNotAnAnswer(Base):
             with self.assertRaises(self.BUSY):
                 verdict._reuse_candidate_pass(self.ledger, {'task_id': 'none', 'selector': 'sample'}, 1, 'sha', {}, milestone,
                                               self.root, ('request', 'tree'), None, None)
+
+
+class TestStopOfAProcessTreeOnAHeldLedger(Base):
+    """A lock at COMMIT is waited for once and records nothing more; a lock at BEGIN goes the way it always went."""
+    def supervisor(self):
+        """A Supervisor whose attempt writes are real writes of the throw-away ledger; `waits` holds the reason of each."""
+        ledger, waits, task = self.ledger, [], self.state()['task_id']
+        token = json.dumps({'worker': {}, 'supervisor': {}, 'job_name': 'j', 'job_contained': True, 'session': 1})
+
+        class Control:
+            def attempt(self, _):
+                return {'status': 'running', 'identity': token, 'generation': 1, 'result': None}
+
+            def unknown(self, _, reason):
+                waits.append(reason)
+                with ledger.transaction(write=True) as conn:
+                    ledger._event(conn, task, 'test.unknown', {})
+
+        class Job:
+            closed = stopped = False
+
+            def counts(self):
+                return SimpleNamespace(active=1, total=1)
+
+            def contains(self, _):
+                return True
+
+            def members(self):
+                return []
+
+            def stop(self, _):
+                self.stopped = True
+
+            def close(self):
+                self.closed = True
+
+        Control.ledger = ledger
+        return process_core.Supervisor(Control()), Job(), waits
+
+    def stopped(self, path, how):
+        supervisor, job, waits = self.supervisor()
+        row = supervisor.control.attempt('a1')
+        due = {'due': True, 'trigger': 'stop_requested', 'since': 'then', 'grace_seconds': 1}
+        with patch.object(supervisor, 'escalation', return_value=due), patch.object(process_core.Job, 'open', return_value=job), \
+                patch.object(process_core, 'probe', return_value='dead'), patch.object(process_core, 'owns_job', return_value=True), \
+                self.held(how), self.assertRaises(sqlite3.OperationalError):
+            if path == 'terminate':
+                supervisor.terminate('a1')
+            else:
+                supervisor._reconcile_job('a1', row, json.loads(row['identity']), 'dead')
+        self.assertEqual((job.stopped, job.closed), (False, True))
+        self.assertEqual(self.count('test.unknown'), 0)
+        return waits
+
+    def test_a_lock_at_commit_is_one_wait_and_no_unconfirmed_line(self):
+        for path in ('terminate', 'reconcile'):
+            waits = self.stopped(path, 'BEGIN')
+            self.assertEqual(len(waits), 1, (path, waits))
+            self.assertNotIn('unconfirmed', waits[0])
+
+    def test_a_lock_at_begin_is_handled_as_before(self):
+        for path in ('terminate', 'reconcile'):
+            waits = self.stopped(path, 'BEGIN IMMEDIATE')
+            self.assertEqual(len(waits), 2, (path, waits))
+            self.assertIn('unconfirmed', waits[1])
 
 
 class TestJudgedWrite(Base):

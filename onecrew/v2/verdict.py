@@ -8,7 +8,7 @@ import os
 import re
 from pathlib import Path
 
-from ..ledger import LedgerBusy, LedgerError, after_record, canonical, key_field, text_field, utcnow
+from ..ledger import LedgerError, after_record, canonical, key_field, text_field, utcnow
 from ..snapshots import Snapshots
 from . import contract as contracts, namespaces, plan as plans
 from .verifiers import command, reviewer, port, artifact as artifacts
@@ -555,7 +555,7 @@ def _reuse_candidate_pass(ledger, state, revision, sha, contract, milestone, dir
             body['new_calls'] = 0
         body.pop('snapshot', None)  # original timings remain in the linked source proof, not charged twice
         return store.blob(canonical(body).encode()), body
-    except (command.SnapshotFailed, LedgerBusy):    # a busy ledger is no reason to pay for the verifier again
+    except command.SnapshotFailed:
         raise
     except (OSError, ValueError, KeyError, TypeError, LedgerError):
         return None
@@ -812,8 +812,6 @@ def release_run(ledger, name, run_id, reason):
     if waiting is not None:           # the guidance names this run before anything recorded its hold: record it the one way there is, so the release answers a hold on record
         try:
             reconcile(ledger, name, waiting.get('revision'), waiting.get('milestone'))
-        except LedgerBusy:
-            raise                     # not "that run is not held": the ledger could not be asked
         except LedgerError:
             pass
     with ledger.transaction(write=True) as conn:

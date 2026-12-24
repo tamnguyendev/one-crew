@@ -45,8 +45,13 @@ class LedgerError(ValueError):
     pass
 
 
-class LedgerBusy(LedgerError, sqlite3.OperationalError):
-    """The ledger is held. Also an OperationalError, for callers that treat a lock as transient."""
+class LedgerBusy(sqlite3.OperationalError):
+    """The ledger is held: at open, read, write or commit. An OperationalError and no LedgerError, as SQLite's own error was: an
+    `except LedgerError` never takes a held ledger for an answer of the ledger."""
+
+
+class LedgerBusyAtStart(LedgerBusy, LedgerError):
+    """Held at BEGIN, where it has always been a LedgerError too."""
 
 
 # One waiting budget per hook call (limit 15s; SQLite on Windows overruns: 4s takes 6). Waits asked add up to at most HOOK_WAIT plus
@@ -75,11 +80,11 @@ def hook_wait(wait):
     return wait if deadline is None else min(wait, max(HOOK_FLOOR, deadline - time.monotonic()))
 
 
-def busy_error(error, wait):
-    """The LedgerBusy for a lock error of SQLite, or None for any other error. The transaction it came from is rolled back by the caller."""
+def busy_error(error, wait, kind=LedgerBusy):
+    """The `kind` of busy error for a lock error of SQLite, or None for any other error. The transaction is rolled back by the caller."""
     text = str(error).lower()
     if isinstance(error, LedgerBusy) or not ('locked' in text or 'busy' in text): return None
-    return LedgerBusy(f'ledger_busy: the ledger is held by another process for more than {round(wait, 1):g} seconds ({error}); '
+    return kind(f'ledger_busy: the ledger is held by another process for more than {round(wait, 1):g} seconds ({error}); '
                       'nothing was written by this step. Run the command again.')
 
 
@@ -89,7 +94,7 @@ def after_record(what):
     try:
         yield
     except LedgerBusy as error:
-        raise LedgerBusy(f'ledger_busy: {what} IS recorded; only the step after it found the ledger held by another process. '
+        raise type(error)(f'ledger_busy: {what} IS recorded; only the step after it found the ledger held by another process. '
                          'Read plan show before running anything again.') from error
 
 
@@ -218,14 +223,16 @@ class Ledger:
         except ValueError:
             wait = 30.0
         wait = hook_wait(wait)
-        conn = None
+        conn, kind = None, LedgerBusy
         try:
             conn = sqlite3.connect(uri, uri=True, timeout=wait, isolation_level=None)
             conn.row_factory = sqlite3.Row
             conn.execute('PRAGMA foreign_keys=ON')
             if write:
                 conn.execute('PRAGMA synchronous=FULL')
+            kind = LedgerBusyAtStart
             conn.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
+            kind = LedgerBusy
             version = conn.execute('PRAGMA user_version').fetchone()[0]
             app_id = conn.execute('PRAGMA application_id').fetchone()[0]
             if version == 0 and app_id == 0:
@@ -248,7 +255,7 @@ class Ledger:
             if conn is not None:
                 with contextlib.suppress(sqlite3.Error): conn.rollback()      # close() rolls back too
             # A lock at any step (open, pragma, begin, a read or write of the body, commit) is one error, raised after the rollback.
-            busy = busy_error(error, wait) if isinstance(error, sqlite3.OperationalError) else None
+            busy = busy_error(error, wait, kind) if isinstance(error, sqlite3.OperationalError) else None
             if busy is not None: raise busy from None
             raise
         finally:
