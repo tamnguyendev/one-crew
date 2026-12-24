@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -27,7 +28,8 @@ import uuid
 
 
 def _short_runs():
-    base = Path(os.environ.get('TEMP') or tempfile.gettempdir()) / 'wfr00' / uuid.uuid4().hex[:6]
+    # gettempdir, not the TEMP variable: the tools under test accept only paths inside this process's folder (tests/__init__)
+    base = Path(tempfile.gettempdir()) / 'wfr00' / uuid.uuid4().hex[:6]
     base.mkdir(parents=True)
     return base
 
@@ -45,6 +47,38 @@ def archive(sha, repo, into):
         t.extractall(tree)                      # trusted: our own repo archive
     tar.unlink()
     return tree
+
+
+def as_today(old_text, *, blind_clock=False):
+    """An old `plan report` with exactly the three additions made since, so the comparison with today's page stays exact:
+    the delegation lines (LEADVAI0, 62dcc267), the reason behind a milestone with no verdict (8a131b74) and the working-budget clock
+    (b95a17dc; `blind_clock`: a ledger whose fixture events run backwards, where the old code printed negative or meaningless minutes).
+    Measured minutes of the new lines are written N: pass today's page through `masked_minutes`."""
+    out = []
+    for line in old_text.splitlines():
+        found = re.match(r'  đã chạy -?\d+ phút \((từ .*, giờ máy này)\) (/ ngân sách \d+ phút)$', line)
+        if found:
+            out.append(('  chưa đo được phút tính ngân sách ' if blind_clock else '  đã chạy 0 phút tính ngân sách ') + found[2])
+            span = found[1]
+            continue
+        if line.startswith('  M1 chưa có verdict'):
+            line += ' · Chưa có biên nhận của mốc.'
+        out.append(line)
+        if line.startswith('Dự án: '):
+            out += ['Giao vai / delegation: blind (không quan sát được / not observed); sửa tệp / edits: 0; giao vai / delegations:',
+                    '  0; lượt sandbox / sandbox runs: 0; lời gọi vai / role calls: 0; dòng quan sát / observed rows: 0. Chưa xác',
+                    '  thực / unauthenticated.']
+        if line == '  Lệnh: chưa đếm được':
+            out += (['  Thời gian lịch: chưa đo · Chờ chủ: chưa đo', '  Phút tính ngân sách: chưa đo · Tổng thời gian lệnh đã đo: chưa đo',
+                     '  Không đọc được thời gian ngân sách (ValueError): Incomplete clock'] if blind_clock else
+                    ['  Thời gian lịch: N phút · Chờ chủ: N phút', '  Phút tính ngân sách: N phút · Tổng thời gian lệnh đã đo: chưa đo',
+                     '  ' + span])
+    return '\n'.join(out)
+
+
+def masked_minutes(new_text):
+    """Today's page with the measured minutes of the working-budget lines written N."""
+    return '\n'.join(re.sub(r'(Thời gian lịch|Chờ chủ|Phút tính ngân sách): [0-9.]+ phút', r'\1: N phút', line) for line in new_text.splitlines())
 
 
 class OldVersion:

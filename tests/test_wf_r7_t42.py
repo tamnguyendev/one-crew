@@ -83,7 +83,7 @@ class ReportUnchangedByW23aTests(unittest.TestCase):
         for name in ('ok', 'amd', 'acc'):
             before, after = self.old.run(self.proj, self.state, 'plan', 'report', name), self.new_report(name)
             if before[0] != 0 or after[0] != 0: bad.append(f'{name}: exit {before[0]} / {after[0]}')
-            elif (epoch_mapped(before[1]) if name == 'ok' else before[1]) != after[1]: bad.append(f'{name}: plan report differs from the pre-W23a code')
+            elif ov.as_today(epoch_mapped(before[1]) if name == 'ok' else before[1], blind_clock=True) != after[1]: bad.append(f'{name}: plan report differs from the pre-W23a code')
         return bad
 
     def test_e6_plan_report_is_the_same_before_and_after_w23a(self):

@@ -136,7 +136,8 @@ class EndedWaits(P2Fixture):
         self.verify('A'); self.step(); self.verify('I')
         d = self.detail()
         self.assertEqual(d['level']['kind'], 'verified')
-        self.assertEqual(d['status']['kind'], 'waiting', d['status'])
+        self.assertEqual(d['status']['kind'], 'blocked', d['status'])        # apply_to_project is not granted: only an owner amendment moves it
+        self.assertIn('apply_to_project is not granted', d['status']['reason'])
         self.assertFalse(d['acceptance']['ready'])
         self.assertEqual([w for w in d['waits'] if w['open']], [])
         closed = [w for w in d['waits'] if not w['open']]

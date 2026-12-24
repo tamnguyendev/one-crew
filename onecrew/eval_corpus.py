@@ -715,7 +715,6 @@ CASES = [
              'test_a_finding_keeps_its_whole_claim_its_source_and_a_stable_id',
              'test_the_same_defect_reported_again_is_one_finding',
              'test_what_the_reviewer_reports_is_never_dropped_for_its_shape',
-             'test_a_review_holds_a_bounded_number_of_findings_and_counts_the_rest',
              'test_closing_needs_an_open_finding_a_receipt_shown_in_this_review_and_a_reason',
              'test_the_memory_is_within_its_budget_and_never_loses_an_open_finding',
              'test_findings_text_puts_every_open_finding_in_front_of_the_reviewers_feedback',

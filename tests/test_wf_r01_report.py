@@ -13,6 +13,7 @@ Fixture state root S (built once):
   and, in its own state root, OLD: a plan made by the real v2.1.0 code (the 2.1 format).
 """
 import contextlib
+import datetime as dt
 import io
 import json
 import os
@@ -24,6 +25,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from onecrew.ledger import Ledger, LedgerError
@@ -124,6 +126,16 @@ class Base(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = plan_cli.main(['--project', str(project or self.root), '--state-root', str(state or self.state), *argv])
         return code, out.getvalue()
+
+    def stopped_clock(self):
+        """Two renderings of one page show the same minutes: `plan report` reads "now" for a plan that is still open."""
+        now = dt.datetime.now(dt.timezone.utc)
+
+        class Stopped(dt.datetime):
+            @classmethod
+            def now(cls, tz=None): return now if tz else now.astimezone().replace(tzinfo=None)
+
+        return patch.object(report, 'dt', SimpleNamespace(datetime=Stopped, timezone=dt.timezone, timedelta=dt.timedelta))
 
     def present(self, name, **kw):
         code, text = self.run_cli('plan', 'present', name, *sum((['--' + k, str(v)] for k, v in kw.items()), []))
@@ -248,6 +260,7 @@ class HandoverByAcceptanceTests(Base):
         self.assertIn('Finding còn mở', report.render_handover(self.state, 'acc'))
 
     def test_cli_report_handover_flag_and_default_report_unchanged(self):
+        clock = self.stopped_clock(); clock.start(); self.addCleanup(clock.stop)
         code, text = self.run_cli('plan', 'report', 'hand', '--handover')
         self.assertEqual((code, text), (0, report.render_handover(self.state, 'hand') + '\n'))
         code, plain = self.run_cli('plan', 'report', 'hand')
@@ -372,6 +385,7 @@ class PlanPresentTests(Base):
         self.assertEqual(code, 2); self.assertIn('nope', text); self.assertNotIn('Traceback', text)
 
     def test_e6_plan_report_is_the_full_page_and_present_does_not_change_it(self):
+        clock = self.stopped_clock(); clock.start(); self.addCleanup(clock.stop)
         before = {n: self.run_cli('plan', 'report', n) for n in self.NAMES}
         for n in self.NAMES: self.present(n)
         self.assertEqual({n: self.run_cli('plan', 'report', n) for n in self.NAMES}, before)

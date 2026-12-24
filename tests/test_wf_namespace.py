@@ -91,12 +91,15 @@ class NamespaceTests(Fixture):
         old_dir = Path(self.ledger.state_root) / 'plans' / 'alpha'
         before = self.files(old_dir)
         new_view = plans.show(self.ledger, 'alpha')
-        for field in ('plan', 'status', 'revision', 'latest_revision', 'sha', 'contract', 'milestones'):
+        for field in ('plan', 'status', 'revision', 'latest_revision', 'sha', 'contract'):
             self.assertEqual(new_view[field], old_view[field])
+        added = ('evidence_status', 'evidence_reason')         # the only new milestone fields; every old one stays exact
+        self.assertEqual([{k: v for k, v in m.items() if k not in added} for m in new_view['milestones']], old_view['milestones'])
+        self.assertEqual([(m['evidence_status'], m['evidence_reason']) for m in new_view['milestones']], [('missing', 'Chưa có biên nhận của mốc.')])
         self.assertEqual(new_view['anchor'], 'plan:alpha')
         code, old_report = self.old.run(self.root, self.ledger.state_root, 'plan', 'report', 'alpha')
         self.assertEqual(code, 0, old_report)
-        self.assertEqual(report.render_report(self.ledger.state_root, 'alpha').strip(), old_report)
+        self.assertEqual(ov.masked_minutes(report.render_report(self.ledger.state_root, 'alpha').strip()), ov.as_today(old_report))
         self.assertEqual(contracts.plan_dir(self.ledger, 'alpha'), old_dir)
         self.assertEqual(self.files(old_dir), before)
         self.assertFalse((Path(self.ledger.state_root) / 'plans' / self.ledger.project_id / 'alpha').exists())

@@ -1190,12 +1190,8 @@ bad_contract.write_text(json.dumps(raw), encoding='utf-8')
 refused = cli('plan', 'lint', '--file', str(bad_contract), expect=1)
 check('RX2 data: a path outside the project is refused at lint (fail closed, before any run)', 'schema' in refused, refused)
 tree = json.loads(cli('verdict', 'artifact', '--plan', 'P1'))['artifact_sha']
-blocked = cli('plan', 'accept', 'P1', '--by', 'owner', '--reference', 'data root accepted on a temporary ledger', '--artifact-sha', tree, expect=2)
-check('RX2 data: a green check never closes the adapter findings by itself: acceptance is refused while they are open', 'unresolved findings' in blocked, blocked)
-final_receipt = row['last_verdict']['receipt']
-open_ids = [f['id'] for f in json.loads(cli('findings', 'list', 'P1', '--open-only'))]
-closed = [json.loads(cli('findings', 'resolve', 'P1', ident, '--receipt', final_receipt, '--reason', 'the repaired file passes this check', '--artifact-sha', tree))['closed'] for ident in open_ids]
-check('RX2 data: only an explicit receipt-based resolution closes each finding', open_ids and all(len(c) == 1 for c in closed) and json.loads(cli('findings', 'list', 'P1', '--open-only')) == [], (open_ids, closed))
+closed = json.loads(cli('findings', 'list', 'P1'))
+check('RX2 data: the later pass closes every adapter finding by itself (fd0dd6a2)', closed and {f['status'] for f in closed} == {'resolved'}, closed)
 accepted = json.loads(cli('plan', 'accept', 'P1', '--by', 'owner', '--reference', 'data root accepted on a temporary ledger', '--artifact-sha', tree))
 ks = root_kinds()
 check('RX2 data: the owner then accepts with the same verb; the lifecycle is the common one (failed x5, passed, accepted)', accepted['status'] == 'accepted' and ks.count('milestone.failed') == 5 and 'milestone.passed' in ks and 'adapter.violation' not in ks, ks)

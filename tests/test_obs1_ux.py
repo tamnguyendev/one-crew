@@ -42,8 +42,8 @@ class OutcomeWords(EngineFixture):
     def test_verified_nodes_do_not_imply_root_acceptance(self):
         self.two(); self.step(); self.verify('A'); self.step(); self.verify('I')
         t = first_task(tracking.overview(self.ledger.state_root))
-        self.assertEqual((t['status']['kind'], t['status']['outcome']), ('waiting', None))
-        self.assertIn('M1', t['current_step'])
+        self.assertEqual((t['status']['kind'], t['status']['outcome']), ('blocked', None))      # apply_to_project is not granted
+        self.assertIn('apply_to_project is not granted', t['current_step'])
         self.assertFalse(t['acceptance']['ready'])
         with self.ledger.transaction(write=True) as conn:
             plans.emit(self.ledger, conn, self.root_view['anchor_task'], 'plan.accepted', {'plan': 'P1', 'revision': 1, 'by': 'owner', 'artifact_sha': 'x'})
