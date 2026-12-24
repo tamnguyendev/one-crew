@@ -267,6 +267,28 @@ class TestBusyLedger(Base):
         self.assertEqual(store.read_bytes(), was)
 
 
+    def test_one_stop_call_spends_one_waiting_budget(self):
+        """Three reads of a held ledger in one Stop (the plan, the running checks, the engine) must not add up past the hook's 15 seconds."""
+        plan = {'plan': 'P1', 'anchor': 'P1', 'revision': 1, 'project': str(self.root), 'state_root': str(self.ledger.state_root),
+                'status': 'approved', 'mode': 'enforce', 'capabilities': ['sequential-engine'], 'waiting': {},
+                'milestones': [{'id': 'M1', 'title': 'Milestone M1', 'state': 'pending', 'runs': 0}]}
+        os.environ['ONECREW_LEDGER_BUSY_SECONDS'] = '30'            # the default: what the owner's machine runs with
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(hook_cli, 'governing', lambda *a: (dict(plan), self.root, None, None)), \
+                patch.object(hook_cli, 'read_stdin', lambda: ({'session_id': 'session-k', 'hook_event_name': 'Stop'}, None)), \
+                self.held('BEGIN EXCLUSIVE'):
+            started = time.monotonic()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = hook_cli.main(['--project', str(self.root), '--state-root', str(self.ledger.state_root), 'hook', 'stop'])
+            took = time.monotonic() - started
+        for said in ('the plan file is used as it is', 'running checks not read', 'engine state not read'):
+            self.assertIn(said, err.getvalue())
+        self.assertIn('"block"', out.getvalue())                    # the unfinished plan is still held
+        self.assertEqual(code, 0)
+        self.assertLess(took, 10, f'one Stop waited {took:.1f}s')
+        print(f'[measured] one Stop on an exclusively held ledger: {took:.1f}s', file=sys.stderr)
+
+
 class TestJudgedWrite(Base):
     """The one path of verdict run/record and plan accept; it needs no owner verb."""
 

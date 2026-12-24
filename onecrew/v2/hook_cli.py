@@ -3952,8 +3952,12 @@ def main(argv=None):
         print(json.dumps(session_observe.bindings(), ensure_ascii=False))
         return 0
     if args.verb in ('check', 'prompt', 'stop', 'session', 'background', 'remind', 'schedule', 'box'):
-        return {'check': check, 'prompt': prompt, 'stop': stop, 'session': session, 'background': background_hook, 'remind': remind,
-                'schedule': schedule, 'box': box}[args.verb](args)
+        handler = {'check': check, 'prompt': prompt, 'stop': stop, 'session': session, 'background': background_hook, 'remind': remind,
+                   'schedule': schedule, 'box': box}[args.verb]
+        if args.verb == 'box': return handler(args)     # it records an approval: its ledger waits are not cut
+        from ..ledger import hook_waits
+        with hook_waits():                              # KHOASO46: one waiting budget for the whole call, not one per transaction
+            return handler(args)
     if args.verb == 'user':                  # #25: no ledger, no project: a file of the user's own
         from . import install
         return install.user_hook(args.action, args.settings_file, args.program, observe=args.observe)

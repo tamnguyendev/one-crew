@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import time
 import uuid
 
 from .specs import Project, SpecError, clean_text, digest
@@ -47,25 +48,37 @@ class LedgerBusy(LedgerError, sqlite3.OperationalError):
     """Another process holds the ledger. Also an OperationalError, so callers that treat a lock as transient still do."""
 
 
-HOOK_WAIT = 4.0                      # seconds a hook waits for the ledger: its own limit is 15, and SQLite on Windows overruns the figure given
-_hook_ceiling = contextvars.ContextVar('onecrew_hook_ceiling', default=None)
+# One budget of ledger waiting for a whole hook call: its own limit is 15 seconds, and SQLite on Windows overruns the figure given (measured: a
+# 4 second wait takes 6, one of 0.3 takes 0.8). HOOK_FLOOR is what a transaction still gets when the budget is spent.
+HOOK_WAIT, HOOK_FLOOR = 4.0, 0.3
+_hook_deadline = contextvars.ContextVar('onecrew_hook_deadline', default=None)
 
 
 @contextmanager
 def hook_waits():
-    """Transactions opened inside (the reads of a hook, and the one write of reaping a lost run) wait at most HOOK_WAIT seconds."""
-    token = _hook_ceiling.set(HOOK_WAIT)
+    """All transactions opened inside share one deadline, HOOK_WAIT seconds from here: each waits at most what is left of it, at least
+    HOOK_FLOOR. A nested use keeps the outer deadline."""
+    if _hook_deadline.get() is not None:
+        yield
+        return
+    token = _hook_deadline.set(time.monotonic() + HOOK_WAIT)
     try:
         yield
     finally:
-        _hook_ceiling.reset(token)
+        _hook_deadline.reset(token)
+
+
+def hook_wait(wait):
+    """`wait`, cut to what is left of the hook's budget; unchanged outside a hook."""
+    deadline = _hook_deadline.get()
+    return wait if deadline is None else min(wait, max(HOOK_FLOOR, deadline - time.monotonic()))
 
 
 def busy_error(error, wait):
     """The LedgerBusy for a lock error of SQLite, or None for any other error. The transaction it came from is rolled back by the caller."""
     text = str(error).lower()
     if isinstance(error, LedgerBusy) or not ('locked' in text or 'busy' in text): return None
-    return LedgerBusy(f'ledger_busy: the ledger is held by another process for more than {wait:g} seconds ({error}); '
+    return LedgerBusy(f'ledger_busy: the ledger is held by another process for more than {round(wait, 1):g} seconds ({error}); '
                       'nothing was written by this step. Run the command again.')
 
 
@@ -203,8 +216,7 @@ class Ledger:
             if not wait > 0 or wait == float('inf'): wait = 30.0
         except ValueError:
             wait = 30.0
-        if _hook_ceiling.get() is not None:
-            wait = min(wait, _hook_ceiling.get())
+        wait = hook_wait(wait)
         conn = None
         try:
             conn = sqlite3.connect(uri, uri=True, timeout=wait, isolation_level=None)
