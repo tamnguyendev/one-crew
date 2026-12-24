@@ -23,7 +23,9 @@ class SessionFixture(HookFixture):
     def stop(self, session):
         code, out, err = self.run_hook('stop', {'session_id': session, 'cwd': str(self.root), 'hook_event_name': 'Stop', 'stop_hook_active': False})
         self.assertEqual((code, err), (0, ''))
-        return json.loads(out) if out.strip() else None
+        reply = json.loads(out) if out.strip() else None
+        if reply is not None: self.assertEqual(reply['decision'], 'block')
+        return reply
 
     def turns(self, session, count=4):
         return [self.stop(session) is not None for _ in range(count)]
@@ -74,7 +76,8 @@ class BindingTests(SessionFixture):
         for line in ('onecrew engine-role run P1 --role reviewer', 'onecrew engine-role next P1', 'onecrew engine step P1', 'onecrew engine verify P1 n1',
                      'onecrew plan advise P1', 'onecrew plan respond P1 --file r.json', 'python -X utf8 onecrew_cli.py verdict run --plan P1'):
             self.assertTrue(hook_cli.names_plan(line, 'P1'), line)
-        for line in ('onecrew plan propose --name P1', 'onecrew verdict show P1', 'git commit -m "onecrew verdict run P1"', 'python other.py verdict run P1'):
+        for line in ('onecrew plan propose --name P1', 'onecrew verdict show P1', 'git commit -m "onecrew verdict run P1"', 'python other.py verdict run P1',
+                     'python other.py onecrew verdict run --plan P1', 'onecrew-helper verdict run --plan P1', 'onecrew verdict run --plan P2 --milestone P1'):
             self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
 
 

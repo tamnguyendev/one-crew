@@ -2621,22 +2621,36 @@ def session_mark(root, name, session):
     return Path(root) / '.onecrew' / 'plan-sessions' / hashlib.sha1(f'{name}\0{session}'.encode('utf-8', 'replace')).hexdigest()[:24]
 
 
+def runs_onecrew(head):
+    """Is the program of these words onecrew itself, a variable that holds it, or python running it (`-m onecrew`, onecrew_cli.py as its script)?"""
+    program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold()
+    if program.startswith('$') or re.match(r'onecrew(?:\.exe|\.cmd|\.bat|\.ps1)?$', program): return True
+    if not re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program): return False
+    words = iter(head[1:])
+    for word in words:
+        if word == '-m': return next(words, '') == 'onecrew'
+        if word in ('-X', '-W'): next(words, None)
+        elif not word.startswith('-'): return word.endswith('onecrew_cli.py')          # the script: later words are its arguments, not a run of onecrew
+    return False
+
+
+def plan_argument(tail, name):
+    """Do the words after a work verb name this plan? `--plan` decides when it is there; else a word that is not the value of another option."""
+    given = [tail[i + 1] for i, word in enumerate(tail[:-1]) if word == '--plan'] + [word[len('--plan='):] for word in tail if word.startswith('--plan=')]
+    if given: return name in given
+    return any(word == name and not (i and tail[i - 1].startswith('-')) for i, word in enumerate(tail))
+
+
 def names_plan(command, name, powershell=False):
-    """Does a segment of this command run a onecrew work verb (PLAN_VERBS) for the plan `name`? The program must be onecrew itself, a variable that
-    holds it, or python running it: the same words inside another program's argument are not a run."""
+    """Does a segment of this command run a onecrew work verb (PLAN_VERBS) for the plan `name`? The program must be onecrew (runs_onecrew): the same
+    words inside another program's argument are not a run."""
     for segment in shell_segments(command, powershell):
         words = (WORDS if powershell else BASH_WORDS).findall(segment)
         if powershell and words and words[0] in ('&', '.'): words = words[1:]
         head = [unquote(word) for word in command_head(list(words))[0] or []]
-        if not head: continue
-        program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold()
-        runs = program.startswith(('onecrew', '$')) or (re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program) is not None
-                                                        and any(word == 'onecrew' or word.endswith('onecrew_cli.py') for word in head[1:]))
-        if not runs: continue
+        if not head or not runs_onecrew(head): continue
         for index in range(1, len(head) - 1):
-            if head[index + 1] in PLAN_VERBS.get(head[index], ()):
-                tail = head[index + 2:]
-                if name in tail or f'--plan={name}' in tail: return True
+            if head[index + 1] in PLAN_VERBS.get(head[index], ()) and plan_argument(head[index + 2:], name): return True
     return False
 
 
@@ -2666,13 +2680,13 @@ def works_on(event, root, plan):
 
 
 def bind_session(event, root, plan):
-    session = event.get('session_id')
-    if not isinstance(session, str) or not session or not works_on(event, root, plan): return
-    mark = session_mark(root, plan.get('plan'), session)
     try:
+        session = event.get('session_id')
+        if not isinstance(session, str) or not session or not works_on(event, root, plan): return
+        mark = session_mark(root, plan.get('plan'), session)
         mark.parent.mkdir(parents=True, exist_ok=True)
         os.close(os.open(str(mark), os.O_CREAT | os.O_EXCL | os.O_WRONLY))       # never rewrites: the counts of the Stop hook stay
-    except OSError:
+    except Exception:                                    # noqa: BLE001 - already noted, or no note: the call's answer is the same
         pass
 
 
