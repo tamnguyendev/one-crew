@@ -50,7 +50,9 @@ def archive(sha, repo, into):
 
 
 def as_today(old_text, *, blind_clock=False):
-    """Old `plan report` plus the lines of 62dcc267, 8a131b74, b95a17dc (blind_clock: events run backwards); new minutes read N."""
+    """Old `plan report` plus the lines of 62dcc267, 8a131b74, b95a17dc; new minutes read N. Since b95a17dc 'đã chạy' counts budget minutes,
+    without the owner's wait: 0 for these never-run plans, unmeasured when events run backwards (blind_clock). The old calendar figure is
+    now 'Thời gian lịch'; test_wf_namespace compares the two."""
     out = []
     for line in old_text.splitlines():
         found = re.match(r'  đã chạy -?\d+ phút \((từ .*, giờ máy này)\) (/ ngân sách \d+ phút)$', line)
