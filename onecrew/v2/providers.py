@@ -34,6 +34,7 @@ PROGRAM = {'claude': 'claude', 'codex': 'codex', 'kiro': 'kiro-cli'}
 QUOTA = 'quota_exhausted'                 # the provider_error kind, and the prefix of the error text, of a call that ended on a usage limit
 TRUNCATED = 'truncated'                   # MOHINH45B: the prefix of the error text of a kiro answer the CLI says it cut ("truncated: ... after N lines")
 MAX_ANSWER = 200_000
+KIRO_MESSAGE_CAP = 4_000                  # characters of a runError kept: kiro's own message whole, only a runaway one is cut
 KIRO_LIMIT_ERRORS = ('UsageLimitReachedError', 'OverageLimitReachedError')     # errorType of kiro-cli's runError for an account limit (read in its code, not seen live)
 KIRO_ARG_CAP = 16_000                     # characters the v1 adapter verified on a Windows command line; a longer prompt goes on stdin (NOT verified)
 VERSION_SECONDS = 15
@@ -194,8 +195,8 @@ def is_quota(value):
     return isinstance(value, str) and any(marker in value.lower() for marker in QUOTA_TEXT)
 
 
-def quota_error(provider, text):
-    return f'{QUOTA}: {provider} reported a usage limit: {str(text)[:200]}'
+def quota_error(provider, text, keep=200):
+    return f'{QUOTA}: {provider} reported a usage limit: {str(text)[:keep]}'
 
 
 CREDENTIAL_MISSING = 'credential_missing'    # the provider_error kind, and the prefix of the error text, of an api call refused before any process: no key
@@ -251,8 +252,8 @@ def parse_codex(text):
 def _run_error(data):
     """The error text of a kiro `runError`: its errorType and its own message; quota_exhausted when it is an account limit."""
     kind, why = str(data.get('errorType') or 'no error type'), str(_message(data.get('message')) or 'no message')
-    if kind in KIRO_LIMIT_ERRORS or is_quota(why): return quota_error('kiro', f'{kind}: {why}')
-    return f'kiro run failed ({kind}): {why}'[:300]
+    if kind in KIRO_LIMIT_ERRORS or is_quota(why): return quota_error('kiro', f'{kind}: {why}', KIRO_MESSAGE_CAP)
+    return f'kiro run failed ({kind}): {why}'[:KIRO_MESSAGE_CAP]
 
 
 def parse_kiro(text):

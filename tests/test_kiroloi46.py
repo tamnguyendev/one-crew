@@ -5,6 +5,7 @@ a model of no known vendor is never called another vendor.
 The user's path: the real CLI (`engine-role run|next`, `plan advise`) in a child process and `verdict.run`, with a fake kiro reached only through
 ONECREW_KIRO_CLI. The InvalidModelError event is the shape kiro-cli 3.13.0 really sent; the two usage-limit error types were read in its code, not seen live."""
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -44,6 +45,7 @@ class EngineRoleTests(unittest.TestCase):
         self.lab = mh.Lab()
         self.addCleanup(self.lab.close)
         (self.lab.fakes / 'fake_cli.py').write_text(FAKE, encoding='utf-8')
+        self.assertIn('fake_cli.py', self.lab.env['ONECREW_KIRO_CLI'])        # every child process reaches the fake only, never a real model
 
     def says(self, *events, code=1):
         (self.lab.fakes / 'spec.json').write_text(json.dumps({'events': list(events), 'code': code}), encoding='utf-8')
@@ -133,6 +135,7 @@ class ReadRoleTests(unittest.TestCase):
         self.lab = mh.Lab()
         self.addCleanup(self.lab.close)
         (self.lab.fakes / 'fake_cli.py').write_text(FAKE, encoding='utf-8')
+        self.assertIn('fake_cli.py', self.lab.env['ONECREW_KIRO_CLI'])        # every child process reaches the fake only, never a real model
         (self.lab.fakes / 'spec.json').write_text(json.dumps({'events': [CHUNK, DONE], 'code': 0}), encoding='utf-8')
 
     def write(self, *tail):
@@ -163,6 +166,18 @@ class ReadRoleTests(unittest.TestCase):
         for tail in (('--diff-file', kept, '--fallback', '1'), ('--files', 'b.py'), ()):
             rc, out, said, _ = self.read(*tail)
             self.assertEqual(rc, 0, said)
+
+    def test_a_diff_of_another_shape_is_refused_to_the_writer_and_read_by_another_model(self):
+        self.write()
+        given = self.lab.base / 'given.diff'
+        for text in ('diff --git a/a.txt b/a.txt\nold mode 100644\nnew mode 100755\n', 'Binary files a/a.txt and b/a.txt differ\n', '@@ -1 +1 @@\n-one\n+two\n'):
+            given.write_bytes(text.encode('utf-8'))
+            self.refused('--diff-file', str(given))
+            rc, out, said, _ = self.read('--diff-file', str(given), '--fallback', '1')
+            self.assertEqual(rc, 0, said)
+        given.write_bytes(b'diff --git a/b.py b/b.py\nold mode 100644\nnew mode 100755\n')
+        rc, out, said, _ = self.read('--diff-file', str(given))
+        self.assertEqual(rc, 0, said)
 
     def test_the_model_counted_is_the_one_that_wrote(self):
         kept = self.write('--fallback', '2')                                  # glm-5 wrote
@@ -206,6 +221,8 @@ class ParseAndIndependenceTests(unittest.TestCase):
         self.assertEqual(self.parse(CHUNK, run_error('InvalidModelError', BAD_MODEL), DONE)[::2], ('', 'kiro run failed (InvalidModelError): ' + BAD_MODEL))
         self.assertEqual(self.parse({'type': 'runError'})[::2], ('', 'kiro run failed (no error type): no message'))
         self.assertEqual(self.parse({'type': 'runError', 'data': 'x'}, DONE)[0], '')
+        self.assertTrue(self.parse(run_error('Other', 'x' * 900 + ' END'))[2].endswith(' END'))
+        self.assertTrue(self.parse(run_error('UsageLimitReachedError', 'x' * 900 + ' END'))[2].endswith(' END'))
 
     def test_only_an_account_limit_is_quota(self):
         for event in (run_error('UsageLimitReachedError', 'a'), run_error('OverageLimitReachedError', 'b'), run_error('Other', 'You are out of credits.')):
@@ -260,10 +277,107 @@ class KeptPatchTests(unittest.TestCase):
 
     def test_the_paths_a_diff_names(self):
         renamed = 'diff --git a/x b/y\nrename from x\nrename to y\n'
-        self.assertEqual(engine_role._touched(renamed + mh.DIFF), {'x', 'y', 'a.txt'})
-        self.assertEqual(engine_role._touched('--- /dev/null\n+++ b/new.py\t2026\n@@ -0,0 +1 @@\n+--- a/no\n'), {'new.py'})
+        self.assertEqual(engine_role._touched(renamed + mh.DIFF)[0] - {'a/a.txt', 'b/a.txt'}, {'x', 'y', 'a.txt'})
+        self.assertEqual(engine_role._touched('--- /dev/null\n+++ b/new.py\t2026\n@@ -0,0 +1 @@\n+--- a/no\n')[0] - {'b/new.py'}, {'new.py'})
         utf16 = ('diff --git a/a.txt b/a.txt\r\n' + mh.DIFF).encode('utf-16').decode('utf-8', 'replace')
-        self.assertEqual(engine_role._touched(utf16.replace('\0', '')), {'a.txt'})
+        self.assertEqual((engine_role._touched(utf16)[0] - {'a/a.txt', 'b/a.txt'}, engine_role._touched(utf16)[1]), ({'a.txt'}, False))
+
+    def test_a_diff_whose_paths_cannot_be_read_is_refused_to_the_writer_only(self):
+        with self.assertRaisesRegex(LedgerError, 'would be the author.*cannot|would be the author.*can be read'):
+            engine_role._refuse_own_work(self.ledger, 'P1', self.task, 'grok-4.7', set(), True)
+        engine_role._refuse_own_work(self.ledger, 'P1', self.task, 'glm-5', {'a.txt'}, True)
+        with self.assertRaisesRegex(LedgerError, 'would be the author'):
+            self.check('grok-4.7', {'A.TXT'})
+
+
+class DiffShapeTests(unittest.TestCase):
+    """Every shape of diff names its files, or is told apart as unreadable. Pure text, and diffs real git writes."""
+
+    def test_header_shapes(self):
+        g = 'diff --git a/a.txt b/a.txt\n'
+        cases = {
+            'mode only': g + 'old mode 100644\nnew mode 100755\n',
+            'empty file added': g + 'new file mode 100644\nindex 0000000..e69de29\n',
+            'empty file deleted': g + 'deleted file mode 100644\nindex e69de29..0000000\n',
+            'binary patch': g + 'index 1..2 100644\nGIT binary patch\nliteral 3\nKcmZ\n\n',
+            'binary differ': 'Binary files a/a.txt and b/a.txt differ\n',
+            'binary new': 'Binary files /dev/null and b/a.txt differ\n',
+            'crlf': (g + 'old mode 100644\nnew mode 100755\n').replace('\n', '\r\n'),
+            'no prefix': 'diff --git a.txt a.txt\nold mode 100644\nnew mode 100755\n',
+            'mnemonic prefix': 'diff --git c/a.txt w/a.txt\nold mode 100644\nnew mode 100755\n',
+            'long prefix': 'diff --git old/a.txt new/a.txt\nold mode 100644\nnew mode 100755\n',
+            'plain diff -u': '--- a.txt 2026-01-01 10:00:00\n+++ a.txt 2026-01-02 10:00:00\n@@ -1 +1 @@\n-one\n+two\n',
+            'merge': 'diff --cc a.txt\nindex 1,2..3\n--- a/a.txt\n+++ b/a.txt\n@@@ -1,1 -1,1 +1,1 @@@\n--- a/no\n++b\n',
+            'hunk lookalikes': g + '--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n--- a/no\n+++ b/no\n x\n',
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                found, blind = engine_role._touched(text)
+                self.assertEqual((found & {'a.txt', 'no', 'a/no', 'b/no'}, blind), ({'a.txt'}, False), found)
+
+    def test_renames_copies_spaces_quotes_and_several_commits(self):
+        quoted = '"a/t\\303\\240i li\\341\\273\\207u.txt"'
+        both = 'diff --git ' + quoted + ' ' + quoted.replace('"a/', '"b/') + '\nold mode 100644\nnew mode 100755\n'
+        self.assertEqual(engine_role._touched(both), ({'tài liệu.txt'}, False))
+        self.assertIn('my file.txt', engine_role._touched('diff --git a/my file.txt b/my file.txt\nold mode 100644\n')[0])
+        for verb in ('rename', 'copy'):
+            found, blind = engine_role._touched(f'diff --git a/old name b/new name\nsimilarity index 100%\n{verb} from old name\n{verb} to new name\n')
+            self.assertEqual((found >= {'old name', 'new name'}, blind), (True, False), found)
+        mails = ''.join(f'From 0 Mon\nSubject: [PATCH] {n}\n\n@@ -1,9 +1,9 @@ said in words\n---\n 1 file changed\n\ndiff --git a/{n} b/{n}\n--- a/{n}\n+++ b/{n}\n'
+                        '@@ -1 +1 @@\n-one\n+two\n-- \n2.43.0\n' for n in ('a.txt', 'b.py'))
+        self.assertEqual(engine_role._touched(mails)[0] & {'a.txt', 'b.py'}, {'a.txt', 'b.py'})
+        long_count = '--- a/x\n+++ b/x\n@@ -1,9 +1,9 @@\n-one\n+two\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n'
+        self.assertTrue(engine_role._touched(long_count)[1])
+        self.assertTrue(engine_role._touched(long_count.replace('1,9', '1,2'))[1])
+        glued = '--- a/x\n+++ b/x\n@@@ -1,1 -1,1 +1,1 @@@\n++b\n' + mh.DIFF
+        self.assertTrue(engine_role._touched(glued)[1])
+        self.assertIn('a.txt', engine_role._touched(mh.DIFF + '\ufeffdiff --git a/a.txt b/a.txt\nold mode 100644\n')[0])
+
+    def test_content_without_a_readable_path_is_not_taken_as_touching_nothing(self):
+        for text in ('@@ -1 +1 @@\n-one\n+two\n', ' a.txt | 2 +-\n', '\x1b[1mdiff --git a/a.txt b/a.txt\x1b[m\n', 'diff --git a/x b/y\n',
+                     mh.DIFF + 'diff --git a/x b/y\n', 'diff --git "a/x b/x\n'):
+            with self.subTest(text[:40]):
+                self.assertTrue(engine_role._touched(text)[1], text)
+        for text in ('', '\n', '  \r\n'):
+            self.assertEqual(engine_role._touched(text), (set(), False))
+
+    def test_the_diffs_git_writes(self):
+        temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+
+        def git(*args):
+            return subprocess.run(['git', '-C', str(root), '-c', 'user.name=T', '-c', 'user.email=t@l', '-c', 'core.autocrlf=false', *args], check=True, capture_output=True).stdout
+
+        def save(name, data):
+            (root / name).write_bytes(data)
+            git('add', '--', name)
+
+        names = ['my file.txt', 'tài liệu.txt', 'bin.dat', 'mode.sh', 'gone.txt', 'moved.txt']
+        git('init', '-q')
+        for name in names: save(name, b'\0one' if name == 'bin.dat' else f'{name}\n'.encode())
+        git('commit', '-qm', 'base')
+        for name in names[:2]: save(name, b'two\n')
+        save('bin.dat', b'\0two')
+        save('empty.txt', b'')
+        git('update-index', '--chmod=+x', 'mode.sh')
+        git('rm', '-qf', 'gone.txt')
+        git('mv', 'moved.txt', 'new place.txt')
+        want = {*names, 'empty.txt', 'new place.txt'}
+        for options in ((), ('--no-prefix',), ('--binary',), ('--src-prefix=old/', '--dst-prefix=new/')):
+            with self.subTest(options):
+                found, blind = engine_role._touched(git('diff', '--cached', '-M', *options).decode('utf-8'))
+                self.assertEqual((want - found, blind), (set(), False), found)
+        for name in ('mode.sh', 'bin.dat', 'empty.txt', 'tài liệu.txt'):
+            with self.subTest(name):
+                found, blind = engine_role._touched(git('diff', '--cached', '--', name).decode('utf-8'))
+                self.assertEqual((name in found, blind), (True, False), found)
+        git('commit', '-qm', 'one')
+        save('my file.txt', b'three\n')
+        git('commit', '-qm', 'two')
+        for args in (('format-patch', '--stdout', '-2'), ('log', '-p', '-2')):
+            found, blind = engine_role._touched(git(*args).decode('utf-8'))
+            self.assertEqual((want - found, blind), (set(), False), found)
 
 
 if __name__ == '__main__':
