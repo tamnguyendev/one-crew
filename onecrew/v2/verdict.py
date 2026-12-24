@@ -241,8 +241,8 @@ def _resume_closure(ledger, name, milestone_id):
 
     receipt = plans.judged_write(ledger, name, 'Verdict run', judge, lambda conn, state, judged: judged)
     if receipt is None: return None
-    # A closure is written in close_from_recheck's own transaction, not in the one above. That transaction reads the contract, the receipt
-    # and the still open finding again, but NOT the plan's status (nor whether the milestone is still passed): as before this change.
+    # This function records nothing itself. A closure is written in close_from_recheck's own transaction, which reads the contract, the
+    # receipt and the still open finding again. It does not check the plan's status again, nor the tree: as before this change.
     body = json.loads(_blob(ledger, receipt))
     closures, actions = _finish_findings(ledger, name, milestone_id, receipt, body)
     from . import active_plan

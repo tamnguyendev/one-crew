@@ -3079,7 +3079,7 @@ def refreshed(root, plan):
             return fresh
     except LedgerBusy as error:
         print(f'OneCrew: the plan file is used as it is ({error})', file=sys.stderr)
-        # The file may be older than the ledger: a pass the tree has since left is still 'passed' in it (no ledger write re-exports that).
+        return dict(plan, ledger_busy=True)              # the file may still say 'passed' of a pass the tree has left: stop() holds
     except Exception:                                    # noqa: BLE001 - a stale file is better than no answer
         pass
     return plan
@@ -3246,6 +3246,24 @@ def remind(args):
     return 0
 
 
+def hold_unchecked(root, plan, session):
+    """KHOASO46: an approved plan whose file shows nothing pending, on a ledger too busy to say whether those passes still hold. Held like
+    any unfinished plan: logged in log mode, and at most STOP_BLOCK_CAP times in a row, so a ledger that stays busy never traps the session."""
+    reason = (f"Plan {plan['plan']}: the ledger is busy, so it is not known whether its passed milestones still hold for the current tree. "
+              "Wait a moment, then end the turn again. Do not say it is done.")
+    state = session_state(root, session)
+    if plan.get('mode') != 'enforce':
+        record(root, plan, 'logged', 'Stop', 'would block: ' + reason, 'stop_ledger_busy', session=session)
+    elif state.get('stop_blocks', 0) >= STOP_BLOCK_CAP:
+        record(root, plan, 'logged', 'Stop', f'stop block cap ({STOP_BLOCK_CAP}) reached; the session is let go: ' + reason, 'stop_cap', session=session)
+        session_state(root, session, {'stop_blocks': 0})
+    else:
+        session_state(root, session, {'stop_blocks': state.get('stop_blocks', 0) + 1})
+        record(root, plan, 'stop_blocked', 'Stop', reason, 'stop_ledger_busy', session=session)
+        print(json.dumps({'decision': 'block', 'reason': reason}, ensure_ascii=False))
+    return 0
+
+
 def stop(args):
     event, _ = read_stdin()
     note_call(event)
@@ -3256,6 +3274,7 @@ def stop(args):
     plan = refreshed(root, plan)
     session = event.get('session_id')
     pending = next((m for m in plan.get('milestones', []) if m.get('state') != 'passed'), None)
+    if pending is None and plan.get('status') == 'approved' and plan.get('ledger_busy'): return hold_unchecked(root, plan, session)
     if plan.get('status') != 'approved' or pending is None:
         session_state(root, session, {'stop_blocks': 0})
         return 0

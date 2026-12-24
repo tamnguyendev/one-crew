@@ -303,6 +303,40 @@ class TestBusyLedger(Base):
         self.assertGreater(took, 9, f'the reader gave up after {took:.1f}s')
 
 
+class TestStopOnABusyLedger(Base):
+    """The exported file says every milestone passed; the ledger is held, so nothing can confirm it."""
+
+    def stop(self, status='approved', mode='enforce', held=True, counts=None):
+        """-> (the Stop blocked, the rules of the lines it recorded). `counts` keeps the hook's count of blocks between calls."""
+        plan = {'plan': 'P1', 'anchor': 'P1', 'revision': 1, 'project': str(self.root), 'state_root': str(self.ledger.state_root),
+                'status': status, 'mode': mode, 'milestones': [{'id': 'M1', 'title': 'Milestone M1', 'state': 'passed'}]}
+        out, rules, counts = io.StringIO(), [], {} if counts is None else counts
+
+        def session_state(project, session, update=None):
+            counts.update(update or {})
+            return counts
+
+        with patch.object(hook_cli, 'governing', lambda *a: (dict(plan), self.root, None, None)), \
+                patch.object(hook_cli, 'read_stdin', lambda: ({'session_id': 'session-k', 'hook_event_name': 'Stop'}, None)), \
+                patch.object(hook_cli, 'record', lambda root, plan, kind, tool, detail, rule, **more: rules.append(rule)), \
+                patch.object(hook_cli, 'session_state', session_state), \
+                (self.held('BEGIN EXCLUSIVE') if held else contextlib.nullcontext()):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                hook_cli.main(['hook', 'stop'])
+        return '"block"' in out.getvalue(), rules
+
+    def test_enforce_holds_up_to_the_cap_then_lets_go(self):
+        counts = {}
+        blocked = [self.stop(counts=counts)[0] for _ in range(hook_cli.STOP_BLOCK_CAP + 1)]
+        self.assertEqual(blocked, [True] * hook_cli.STOP_BLOCK_CAP + [False])
+
+    def test_accepted_closed_log_mode_and_a_readable_ledger_are_let_go(self):
+        self.assertEqual(self.stop(status='accepted'), (False, []))
+        self.assertEqual(self.stop(status='closed'), (False, []))
+        self.assertEqual(self.stop(held=False), (False, []))
+        self.assertEqual(self.stop(mode='log'), (False, ['stop_ledger_busy']))
+
+
 class TestJudgedWrite(Base):
     """The one path of verdict run/record and plan accept; it needs no owner verb."""
 
