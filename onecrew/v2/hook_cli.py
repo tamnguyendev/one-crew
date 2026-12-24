@@ -19,6 +19,7 @@ import bisect
 import contextlib
 import datetime as dt
 import fnmatch
+import functools
 import glob
 import hashlib
 import json
@@ -2677,26 +2678,47 @@ def onecrew_args(head, held):
     return None
 
 
-def work_verb(args, name):
+def work_verb(args, name, place=None):
     """Are these onecrew arguments a work verb (PLAN_VERBS) for the plan `name`? Group and verb are the first words after the global options of the top
     parser (onecrew/cli.py), never words found further on. The plan is the last `--plan` of `verdict run`, else the word right after the verb. A call
-    that asks for help does nothing. Any doubt is no."""
+    that asks for help does nothing. `place(project, state_root)` says whether the global options (None when left out) run it on the plan's own project.
+    Any doubt is no."""
     if any(word == '-h' or (len(word) > 2 and ('--help'.startswith(word) or '--dry-run'.startswith(word))) for word in args): return False
-    index = 0
+    options, index = {}, 0
     while index < len(args):
-        if args[index] in ('--project', '--state-root'): index += 2
-        elif args[index].startswith(('--project=', '--state-root=')): index += 1
-        else: break
+        key, equals, value = args[index].partition('=')
+        if key not in ('--project', '--state-root'): break
+        options[key] = value if equals else ''.join(args[index + 1:index + 2])          # the last one wins
+        index += 1 if equals else 2
     words = args[index:]
     if len(words) < 3 or words[1] not in PLAN_VERBS.get(words[0], ()): return False
     tail = words[2:]
-    if words[0] != 'verdict': return tail[0] == name
-    given = [tail[i + 1] if word == '--plan' else word[len('--plan='):] for i, word in enumerate(tail)
-             if word.startswith('--plan=') or (word == '--plan' and i + 1 < len(tail))]
-    return given[-1:] == [name]
+    if any(word.startswith(('--pro', '--state')) for word in tail): return False
+    if words[0] != 'verdict':
+        named = tail[0] == name
+    else:
+        given = [tail[i + 1] if word == '--plan' else word[len('--plan='):] for i, word in enumerate(tail)
+                 if word.startswith('--plan=') or (word == '--plan' and i + 1 < len(tail))]
+        named = given[-1:] == [name]
+    return named and (place is None or place(options.get('--project'), options.get('--state-root')))
 
 
-def names_plan(command, name, powershell=False):
+def runs_in_plan(command, root, plan, base, project, state_root):
+    """Does a onecrew call of this command, with these global options, work on the plan's project and ledger? `--project` must name the project; without
+    it the call's folder must be in the project's repository. After a change of folder only absolute paths are read; a path with a variable never is."""
+    given = [path for path in (project, state_root) if path is not None]
+    moved = LOCATION_WORD.search(command) is not None
+    if any(re.search(r'[$%`*?]|^~', path) or (moved and not is_absolute_text(path)) for path in given): return False
+
+    def same(path, folder):
+        return bool(folder) and os.path.normcase(str(normalize(path, base))) == os.path.normcase(str(Path(folder).resolve()))
+
+    if state_root is not None and not same(state_root, plan.get('state_root')): return False
+    if project is not None: return same(project, root) or same(project, plan.get('project'))
+    return not moved and inside_repo(Path(root).resolve(), Path(base).resolve() / '_')
+
+
+def names_plan(command, name, powershell=False, place=None):
     """Does a segment of this command run a onecrew work verb for the plan `name` (work_verb)? The program must be onecrew (onecrew_args): the same
     words inside another program's argument are not a run. A variable counts only in PowerShell, after an earlier segment that sets it to a quoted path
     of the onecrew program and nothing that sets it again."""
@@ -2710,7 +2732,7 @@ def names_plan(command, name, powershell=False):
             continue
         head = program_words(segment, powershell)
         args = onecrew_args(head, held) if head else None
-        if args is not None and work_verb(args, name): return True
+        if args is not None and work_verb(args, name, place): return True
     return False
 
 
@@ -2744,7 +2766,8 @@ def works_on(event, root, plan):
             return raw is not None and owned(raw, base)
         if tool in SHELL_TOOLS and isinstance(data.get('command'), str):
             powershell = tool == 'PowerShell'
-            if names_plan(data['command'], str(plan.get('plan')), powershell): return True
+            place = functools.partial(runs_in_plan, data['command'], root, plan, base)
+            if names_plan(data['command'], str(plan.get('plan')), powershell, place): return True
             for raw, here in shell_effects(writing_part(data['command'], powershell), base, powershell)[0]:
                 if re.search(r'[$%`]', raw) or not_a_file(raw, powershell) or (here is None and not is_absolute_text(raw)): continue
                 if owned(raw, here or base): return True

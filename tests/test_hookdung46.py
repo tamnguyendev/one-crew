@@ -120,6 +120,25 @@ class BindingTests(SessionFixture):
                            ('PowerShell', "@'\n{x}\n'@ | Set-Content src/a"), ('PowerShell', 'Set-Content -Path src/a -Value 1')):
             self.assertTrue(counts(tool, line), line)
 
+    def test_a_work_verb_counts_only_on_the_project_and_ledger_of_the_plan(self):
+        root, books = self.root.as_posix(), (self.root.parent / 'so').as_posix()
+        other = (self.root.parent / 'khac').as_posix()
+
+        def counts(command, tool='Bash', cwd=root):
+            plan = {'plan': 'P1', 'owned': [], 'state_root': books}
+            return hook_cli.works_on({'tool_name': tool, 'tool_input': {'command': command}, 'cwd': cwd}, self.root, plan)
+        for line in ('onecrew plan amend P1', 'onecrew --project . verdict run --plan P1', 'onecrew --project "%s" plan amend P1' % root,
+                     'onecrew --project="%s" --state-root "%s" verdict run --plan P1' % (root, books), 'cd /tmp && onecrew --project "%s" plan amend P1' % root):
+            self.assertTrue(counts(line), line)
+        for line in ('onecrew --project ../khac verdict run --plan P1', 'cd ../khac && onecrew plan amend P1', 'pushd ../khac; onecrew plan amend P1',
+                     'cd ../khac && onecrew --project . verdict run --plan P1', 'onecrew --project $P verdict run --plan P1',
+                     'onecrew --project . --project ../khac verdict run --plan P1', 'onecrew --state-root "%s" plan amend P1' % other,
+                     'onecrew plan amend P1 --project ../khac'):
+            self.assertFalse(counts(line), line)
+        for line in ('Set-Location ../khac; onecrew plan amend P1', 'Push-Location ../khac; onecrew plan amend P1'):
+            self.assertFalse(counts(line, 'PowerShell'), line)
+        self.assertFalse(counts('onecrew plan amend P1', cwd=other))
+
     def test_a_variable_counts_only_when_it_is_set_to_the_onecrew_program(self):
         # A bash variable is not followed: any doubt is no. A session that works on the plan is still known by its edits inside `owned`.
         for line in ('OC=/x/onecrew; $OC verdict run --plan P1', 'OC="D:/a b/onecrew.exe"; "$OC" plan amend P1'):
