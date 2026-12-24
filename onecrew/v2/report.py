@@ -22,11 +22,11 @@ import sqlite3
 import subprocess
 import sys
 import textwrap
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from functools import wraps
 from pathlib import Path
 
-from ..ledger import APP_ID, HOOK_WAIT, VERSION, Ledger, LedgerError, busy_error
+from ..ledger import APP_ID, VERSION, Ledger, LedgerError, busy_error, hook_wait, hook_waits
 from ..snapshots import Snapshots
 from . import contract as contracts, plan as plans, namespaces, step0
 from .diagnostics import redact_line
@@ -52,6 +52,9 @@ class _Reader(Ledger):
         self.path = self.state_root / 'ledger.sqlite3'
         self.project_id, self.project_path = project_id, project_path
         self.project = Path(project_path) if project_path else None
+        # KHOASO46: active_plan.finished is read by the hook only (an expired export), also when called on its own: it takes the hook's
+        # budget. Every other reader (plan report, digest, tracking) waits as before unless it runs inside a hook call.
+        self.for_hook = sys._getframe(1).f_globals.get('__name__') == f'{__package__}.active_plan'
 
     @contextmanager
     def transaction(self, write=False):
@@ -60,10 +63,12 @@ class _Reader(Ledger):
         if not self.path.exists():
             yield None
             return
-        # KHOASO46: HOOK_WAIT, because the hook reads through this door too (an expired export, active_plan.finished) and has 15 seconds
+        with hook_waits() if self.for_hook else nullcontext():
+            wait = hook_wait(10.0)
+        in_hook = wait < 10.0
         conn = None
         try:
-            conn = sqlite3.connect(self.path.as_uri() + '?mode=ro', uri=True, timeout=HOOK_WAIT, isolation_level=None)
+            conn = sqlite3.connect(self.path.as_uri() + '?mode=ro', uri=True, timeout=wait, isolation_level=None)
             conn.row_factory = sqlite3.Row
             conn.execute('PRAGMA query_only=ON')
             conn.execute('BEGIN')
@@ -72,7 +77,7 @@ class _Reader(Ledger):
             yield conn
             conn.commit()
         except sqlite3.OperationalError as error:
-            busy = busy_error(error, HOOK_WAIT)
+            busy = busy_error(error, wait) if in_hook else None
             if busy is None: raise
             print(f'OneCrew: {busy}', file=sys.stderr)      # a caller may swallow it and keep blocking: still say why
             raise busy from None

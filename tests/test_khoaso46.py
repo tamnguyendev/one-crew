@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from onecrew.ledger import Ledger, LedgerError
-from onecrew.v2 import active_plan, contract as contracts, hook_cli, owner_results, ownership, plan as plans, verdict
+from onecrew.v2 import active_plan, contract as contracts, hook_cli, owner_results, ownership, plan as plans, report, verdict
 from onecrew.v2.verifiers import command
 
 AUTHOR = 'claude-opus-5-6'
@@ -287,6 +287,20 @@ class TestBusyLedger(Base):
         self.assertEqual(code, 0)
         self.assertLess(took, 10, f'one Stop waited {took:.1f}s')
         print(f'[measured] one Stop on an exclusively held ledger: {took:.1f}s', file=sys.stderr)
+
+
+    def test_a_reader_outside_a_hook_waits_as_before(self):
+        """plan report and digest: ten seconds, sqlite's own error, nothing printed."""
+        err = io.StringIO()
+        with self.held('BEGIN EXCLUSIVE'):
+            started = time.monotonic()
+            with contextlib.redirect_stderr(err), self.assertRaises(sqlite3.OperationalError) as caught:
+                with report._Reader(self.ledger.state_root).transaction() as conn:
+                    conn.execute('SELECT COUNT(*) FROM events').fetchone()
+            took = time.monotonic() - started
+        self.assertNotIsInstance(caught.exception, LedgerError)
+        self.assertEqual(err.getvalue(), '')
+        self.assertGreater(took, 9, f'the reader gave up after {took:.1f}s')
 
 
 class TestJudgedWrite(Base):
