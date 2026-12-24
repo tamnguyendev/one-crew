@@ -72,86 +72,67 @@ class BindingTests(SessionFixture):
             self.call(session, self.tool(tool, command=line))
             self.assertEqual(self.turns(session, 3), [True, True, False], session)
 
-    def test_every_work_verb_counts_and_other_programs_and_verbs_do_not(self):
+    def test_every_work_verb_counts_written_whole(self):
         for line in ('onecrew engine-role run P1 --role reviewer', 'onecrew engine-role next P1', 'onecrew engine step P1', 'onecrew engine verify P1 n1',
-                     'onecrew plan advise P1', 'onecrew plan respond P1 --file r.json', 'python -X utf8 onecrew_cli.py verdict run --plan P1'):
+                     'onecrew plan advise P1', 'onecrew plan respond P1 --file r.json', 'python -m onecrew --project . plan advise P1',
+                     'D:/x/Scripts/onecrew.exe verdict run --milestone M1 --plan P1', 'onecrew --project . --state-root D:/s verdict run --plan P1',
+                     'onecrew --project=. --state-root="D:/a b/s" plan amend P1 --file c.json'):
             self.assertTrue(hook_cli.names_plan(line, 'P1'), line)
-        for line in ('onecrew plan propose --name P1', 'onecrew verdict show P1', 'git commit -m "onecrew verdict run P1"', 'python other.py verdict run P1',
-                     'python other.py onecrew verdict run --plan P1', 'onecrew-helper verdict run --plan P1', 'onecrew verdict run --plan P2 --milestone P1',
-                     'python fake_onecrew_cli.py verdict run --plan P1', '$tool verdict run --plan P1', 'echo onecrew; $git verdict run --plan P1'):
-            self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
+        for line in ('& "D:\\a b\\onecrew.exe" plan amend P1', '$oc = "D:/a b/onecrew.exe"; & $oc plan amend P1', '$oc = "onecrew"\n& $OC plan amend P1'):
+            self.assertTrue(hook_cli.names_plan(line, 'P1', True), line)
 
     def test_only_the_real_subcommand_and_the_real_plan_argument_count(self):
-        for line in ('onecrew --project . --state-root D:/s verdict run --plan P1 --milestone M1', 'onecrew --project=. --state-root=D:/s plan amend P1 --file c.json',
-                     'onecrew verdict run --milestone M1 --plan P1', 'python -m onecrew --project . plan advise P1'):
-            self.assertTrue(hook_cli.names_plan(line, 'P1'), line)
-        for line in ('onecrew --help verdict run --plan P1', 'onecrew verdict run --plan P1 -h', 'onecrew plan amend P1 --help', 'onecrew --version verdict run --plan P1',
+        for line in ('onecrew plan propose --name P1', 'onecrew verdict show P1', 'onecrew --help verdict run --plan P1', 'onecrew verdict run --plan P1 -h',
+                     'onecrew plan amend P1 --help', 'onecrew plan amend P1 --dry-run', 'onecrew --version verdict run --plan P1',
                      'onecrew question add verdict run --plan P1', 'onecrew plan show plan amend P1', 'onecrew unknown add --reason "verdict run" --plan P1',
-                     'onecrew plan amend P2 --reason P1', 'onecrew plan advise --note P1 P2', 'onecrew verdict run --plan P2 --note P1',
-                     'onecrew verdict run --plan P1 --plan P2', 'onecrew --project verdict run --plan P1', 'grep -r "onecrew verdict run --plan P1" .',
-                     'echo onecrew verdict run --plan P1'):
+                     'onecrew plan amend P2 --reason P1', 'onecrew plan advise --note P1 P2', 'onecrew verdict run --plan P2 --milestone P1',
+                     'onecrew verdict run --plan P1 --plan P2', 'onecrew --project verdict run --plan P1', 'onecrew-helper verdict run --plan P1'):
             self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
 
-    def test_a_command_that_only_reads_or_prints_does_not_count(self):
+    def test_every_other_form_of_command_does_not_count(self):
         verb = 'onecrew verdict run --plan P1'
-        bash = ('cat <<EOF\n%s\nEOF' % verb, 'cat <<EOF\n' + verb, '# ' + verb, 'ls # x; ' + verb, 'echo "a\n%s\nb"' % verb, "echo $'a\\'; %s'" % verb,
-                'f() {\n %s\n}' % verb, 'function f { :; %s; }' % verb, "alias v='%s'" % verb, 'command -v ' + verb, 'which ' + verb, 'man ' + verb, 'ssh host ' + verb,
-                'bash -c ' + verb, 'bash -c "%s"' % verb, 'bash -n ' + verb, 'echo P1 | xargs ' + verb, 'sudo -l ' + verb, 'echo ' + verb, 'printf %%s "%s"' % verb,
-                verb + ' --dry-run', 'python -h onecrew_cli.py verdict run --plan P1', 'if false; then\n %s\nfi' % verb, 'true || ' + verb, 'false && ' + verb, 'exit 1; ' + verb)
-        for line in bash:
+        for line in (verb + ' ; ls', verb + ' | cat', verb + ' > out.txt', verb + ' 2>&1', 'cd /tmp && ' + verb, 'true || ' + verb, 'exit 1; ' + verb,
+                     '# ' + verb, 'cat <<EOF\n%s\nEOF' % verb, 'echo "a\n%s\nb"' % verb, 'f() { %s; }' % verb, "alias v='%s'" % verb, 'command -v ' + verb,
+                     'which ' + verb, 'echo ' + verb, 'ssh host ' + verb, 'bash -c "%s"' % verb, 'sudo -l ' + verb, 'echo P1 | xargs ' + verb,
+                     'X=y ' + verb, "'X=y' " + verb, 'X=/a/onecrew plan amend P1', 'python other.py ' + verb, 'python -c x -m onecrew plan amend P1',
+                     'D:\\x\\onecrew.exe plan amend P1', 'OC=onecrew; $OC plan amend P1', '& ' + verb, 'onecrew plan amend P1 --reason "a; b"',
+                     'onecrew --project $P verdict run --plan P1'):
             self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
-        for line in ("$x = @'\n%s\n'@" % verb, '@"\n%s\n"@ | Write-Output' % verb, 'powershell -Command "%s"' % verb, '<# %s #>' % verb, '$b = {\n %s\n}' % verb,
-                     'function f {\n %s\n}' % verb, 'Get-Help ' + verb, 'Write-Output ' + verb, "Set-Alias v '%s'" % verb):
+        for line in ('"onecrew" plan amend P1', '. onecrew plan amend P1', '$oc = "onecrew"; $oc plan amend P1', 'Get-Help ' + verb,
+                     "$oc='onecrew'; Set-Variable -Name oc -Value Write-Output; & $oc plan amend P1", '$oc = "git"; & $oc plan amend P1',
+                     '$null = "onecrew"; & $null plan amend P1', '$oc = "onecrew"; & $other plan amend P1', '& $oc plan amend P1; $oc = "onecrew"',
+                     '$oc = "not-onecrew"; & $oc plan amend P1', '<# %s #>' % verb, '$b = { %s }' % verb, "@'\n%s\n'@" % verb):
             self.assertFalse(hook_cli.names_plan(line, 'P1', True), line)
-        for line in ('cat <<EOF\ntext\nEOF\n' + verb, 'PYTHONUTF8=1 timeout 600 ' + verb, 'python -X utf8 -u onecrew_cli.py verdict run --plan P1'):
-            self.assertTrue(hook_cli.names_plan(line, 'P1'), line)
 
-    def test_a_shell_command_that_only_names_a_write_does_not_count(self):
+    def test_a_shell_write_counts_only_as_one_plain_command(self):
         def counts(tool, command):
             return hook_cli.works_on({'tool_name': tool, 'tool_input': {'command': command}, 'cwd': str(self.root)}, self.root, {'plan': 'P1', 'owned': ['src']})
-        for line in ('echo "x > src/a"', 'echo rm src/a', "printf 'rm src/a'", 'ls # > src/a', 'grep "rm src/a" f', 'which rm src/a', 'man rm src/a', 'command -v rm src/a',
-                     'f() {\n rm src/a\n}', 'f() { rm src/a; }', "alias x='rm src/a'", 'ssh h rm src/a', 'bash -c "cat src/a"', 'cat <<EOF\nrm src/a\n> src/a\nEOF',
-                     'git diff src/a', 'sed -n 1p src/a', 'echo sed -i s/a/b/ src/a', 'rm --help src/a', 'git rm --dry-run src/a', 'cp src/a /tmp/b', 'sudo -l rm src/a',
-                     'true || echo x > src/a', 'false && echo x > src/a', 'exit 1; echo x > src/a', 'rm --version src/a'):
-            self.assertFalse(counts('Bash', line), line)
-        for line in ("$x = @'\nSet-Content src/a 1\n'@", "$x = 'Set-Content src/a 1'", 'Write-Output "rm src/a"', '<# rm src/a #>', 'Remove-Item src/a -WhatIf',
-                     'Get-Help Remove-Item src/a', '$b = { Remove-Item src/a }', 'function f {\n Remove-Item src/a\n}', 'Get-Content src/a'):
-            self.assertFalse(counts('PowerShell', line), line)
-        for tool, line in (('Bash', 'echo x > src/a'), ('Bash', 'echo x > src/a || true'), ('Bash', 'rm src/a'), ('Bash', 'ls | tee src/a'), ('Bash', 'cat > src/a <<EOF\n{"x": 1}\nEOF'),
-                           ('PowerShell', "@'\n{x}\n'@ | Set-Content src/a"), ('PowerShell', 'Set-Content -Path src/a -Value 1')):
+        for tool, line in (('Bash', 'echo x > src/a'), ('Bash', 'echo x >> src/a'), ('Bash', 'rm src/a'), ('Bash', 'sed -i s/a/b/ src/a'),
+                           ('PowerShell', 'Set-Content -Path src/a -Value 1'), ('PowerShell', 'Remove-Item src/a')):
             self.assertTrue(counts(tool, line), line)
+        for line in ('echo "x > src/a"', 'echo rm src/a', 'ls # > src/a', 'which rm src/a', 'man rm src/a', 'ssh h rm src/a', 'echo rm src/a > /tmp/x',
+                     'git diff src/a', 'sed -n 1p src/a', 'rm --help src/a', 'rm --version src/a', 'cp src/a /tmp/b', 'true || echo x > src/a',
+                     'false && rm src/a', 'ls | tee src/a', 'cat <<EOF\nrm src/a\nEOF', 'f() { rm src/a; }'):
+            self.assertFalse(counts('Bash', line), line)
+        for line in ("$x = 'Set-Content src/a 1'", 'Write-Output "rm src/a"', 'Remove-Item src/a -WhatIf', 'Get-Help Remove-Item src/a',
+                     '$b = { Remove-Item src/a }', 'Get-Content src/a'):
+            self.assertFalse(counts('PowerShell', line), line)
 
     def test_a_work_verb_counts_only_on_the_project_and_ledger_of_the_plan(self):
         root, books = self.root.as_posix(), (self.root.parent / 'so').as_posix()
         other = (self.root.parent / 'khac').as_posix()
 
-        def counts(command, tool='Bash', cwd=root):
+        def counts(command, cwd=root):
             plan = {'plan': 'P1', 'owned': [], 'state_root': books}
-            return hook_cli.works_on({'tool_name': tool, 'tool_input': {'command': command}, 'cwd': cwd}, self.root, plan)
+            return hook_cli.works_on({'tool_name': 'Bash', 'tool_input': {'command': command}, 'cwd': cwd}, self.root, plan)
         for line in ('onecrew plan amend P1', 'onecrew --project . verdict run --plan P1', 'onecrew --project "%s" plan amend P1' % root,
-                     'onecrew --project="%s" --state-root "%s" verdict run --plan P1' % (root, books), 'cd /tmp && onecrew --project "%s" plan amend P1' % root):
+                     'onecrew --project="%s" --state-root "%s" verdict run --plan P1' % (root, books)):
             self.assertTrue(counts(line), line)
-        for line in ('onecrew --project ../khac verdict run --plan P1', 'cd ../khac && onecrew plan amend P1', 'pushd ../khac; onecrew plan amend P1',
-                     'cd ../khac && onecrew --project . verdict run --plan P1', 'onecrew --project $P verdict run --plan P1',
+        for line in ('onecrew --project ../khac verdict run --plan P1', 'cd ../khac && onecrew plan amend P1',
                      'onecrew --project . --project ../khac verdict run --plan P1', 'onecrew --state-root "%s" plan amend P1' % other,
                      'onecrew plan amend P1 --project ../khac'):
             self.assertFalse(counts(line), line)
-        for line in ('Set-Location ../khac; onecrew plan amend P1', 'Push-Location ../khac; onecrew plan amend P1'):
-            self.assertFalse(counts(line, 'PowerShell'), line)
         self.assertFalse(counts('onecrew plan amend P1', cwd=other))
-
-    def test_a_variable_counts_only_when_it_is_set_to_the_onecrew_program(self):
-        # A bash variable is not followed: any doubt is no. A session that works on the plan is still known by its edits inside `owned`.
-        for line in ('OC=/x/onecrew; $OC verdict run --plan P1', 'OC="D:/a b/onecrew.exe"; "$OC" plan amend P1'):
-            self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
-        self.assertTrue(hook_cli.names_plan('$oc = "D:/a b/onecrew.exe"; & $oc plan amend P1', 'P1', True))
-        self.assertTrue(hook_cli.names_plan('$oc = "onecrew"; . $oc plan amend P1', 'P1', True))
-        for line in ('$oc = "onecrew"; $oc plan amend P1', '& $oc verdict run --plan P1; $oc = "onecrew"','$oc = "onecrew"; $oc = "git"; & $oc verdict run --plan P1'):
-            self.assertFalse(hook_cli.names_plan(line, 'P1', True), line)
-        for line in ('OC=not-onecrew; $OC verdict run --plan P1', 'OC=/onecrew/git; $OC verdict run --plan P1', 'OC="echo onecrew"; $OC verdict run --plan P1',
-                     'OC=onecrew; OC=git; $OC verdict run --plan P1', 'XOC=onecrew; $OC verdict run --plan P1'):
-            self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
-        self.assertFalse(hook_cli.names_plan('$oc = "onecrew" + "-not"; & $oc verdict run --plan P1', 'P1', True))
 
 
 class WordingTests(SessionFixture):

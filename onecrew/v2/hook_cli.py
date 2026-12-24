@@ -2629,54 +2629,27 @@ def is_onecrew(path):
     return ONECREW_PROGRAM.match(path.replace('\\', '/').rsplit('/', 1)[-1].casefold()) is not None
 
 
-# Shapes whose parts may never run: a function or script block, a bash `if` / loop / `case`, an unclosed PowerShell here-string, bash ANSI quoting. With one
-# of them nothing in a shell command counts for a session (any doubt is no; an edit tool inside `owned` still does).
-UNREAD_SHAPES = re.compile(r'(?<!\$)\{|\(\s*\)|@["\']|\$\'|(?<![\w.-])false[ \t]*&&|(?:^|[;&|\n])[ \t]*(?:if|for|while|until|case)[ \t]')
-INERT_FLAGS = ('-h', '--help', '--version', '--dry-run', '-whatif')        # a call with one of them only tells
-NEVER_AFTER = re.compile(r'\|\||(?:^|[;&\n])[ \t]*exit(?![\w-])')           # what follows may never run
+# A shell command counts only when it is ONE plain command, matched from end to end; every other form does not count (intended: any doubt is no, and an edit
+# tool inside `owned` still does). So there is no ; | & < > ( ) { } $ ` or line end anywhere, quoted or not, nor `%` or a leading `~` in a quoted string.
+QUOTED_PLAIN = r'"(?!~)[^"\'`;|&<>(){}$%\r\n]*"|\'(?!~)[^"\'`;|&<>(){}$%\r\n]*\''
+PLAIN = {False: rf'(?:[\w./:=,@+-]|{QUOTED_PLAIN})+', True: rf'(?:[\w./\\:=,@+-]|{QUOTED_PLAIN})+'}       # a word, by "is it PowerShell"
+ONE_COMMAND = {shell: re.compile(rf'(?P<amp>&[ \t]*)?(?P<words>{word}(?:[ \t]+{word})*)(?:[ \t]*>>?[ \t]*(?P<to>{word}))?') for shell, word in PLAIN.items()}
+# The one form of two statements: `$x = "<onecrew>"; & $x ...` (never a variable PowerShell keeps for itself, which does not take the value)
+VARIABLE_FORM = re.compile(r'\$(?!(?:null|true|false|pid|home|host|pshome|psedition|psversiontable|shellid|executioncontext|error|args|input|matches|this|_)\b)'
+                           rf'(?P<name>\w+)[ \t]*=[ \t]*(?P<value>{QUOTED_PLAIN})[ \t]*(?:;|\r?\n)[ \t]*&[ \t]*\$(?P=name)(?P<rest>(?:[ \t]+{PLAIN[True]})*)', re.I)
+INERT_FLAGS = ('-h', '--help', '--version', '--dry-run', '-whatif')        # a writer called with one of them only tells
 
 
-def read_text(command, powershell):
-    """The command without the bodies of its here-documents and here-strings, up to its first `||` or `exit` (NEVER_AFTER); '' when it has a shape that
-    is not read (UNREAD_SHAPES) or a here-document that is not closed."""
-    if powershell:
-        command = HERE_STRING.sub("''", command)
-    elif '<<' in command:
-        text = without_heredocs(command)[0]
-        if text == command: return ''
-        command = text
-    return '' if UNREAD_SHAPES.search(command) else NEVER_AFTER.split(command, maxsplit=1)[0]
-
-
-def program_words(segment, powershell):
-    """The words of a segment from its program: only `&` / `.` (PowerShell), assignments, `nohup` and `timeout N` may stand before it. `command -v`,
-    `sudo -l`, `bash -c`, `xargs`, `ssh`, `then` and the like are the program themselves, so what follows them does not count."""
-    words = (WORDS if powershell else BASH_WORDS).findall(segment)
-    if powershell and words and words[0] in ('&', '.'): words = words[1:]
-    words = [unquote(word) for word in words]
-    while words:
-        if re.match(r'\w+=', words[0]) or words[0] == 'nohup': words = words[1:]
-        elif words[0] == 'timeout' and len(words) > 1 and words[1][:1].isdigit(): words = words[2:]
-        else: break
-    return words
-
-
-def onecrew_args(head, held):
-    """The words given to onecrew when the program of these words is onecrew itself, a variable in `held`, or python running it (`-m onecrew`,
-    onecrew_cli.py as its script); else None."""
-    variable = re.match(r'\$(\w+)$', head[0])
-    if variable: return head[1:] if variable[1].casefold() in held else None
-    if is_onecrew(head[0]): return head[1:]
-    program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold()
-    if not re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program): return None
-    words = iter(enumerate(head[1:], 1))
-    for index, word in words:
-        if word == '-m': return head[index + 2:] if head[index + 1:index + 2] == ['onecrew'] else None
-        if word in ('-X', '-W'): next(words, None)
-        elif not word.startswith('-'):                                  # the script: later words are its arguments
-            return head[index + 1:] if word.replace('\\', '/').rsplit('/', 1)[-1] == 'onecrew_cli.py' else None
-        elif not re.match(r'-(?:[uBIEO]|3(?:\.\d+)?)$', word): return None      # `-h`, `-c`, `-V`: the script is not run
-    return None
+def one_command(command, powershell):
+    """(program, its words, the redirect target or None) of a command that is one plain command; else None. The program is '' when the first word calls
+    nothing: an assignment, or in PowerShell a quoted string without `&`."""
+    found = ONE_COMMAND[powershell].fullmatch(command.strip())
+    if not found or (found['amp'] and not powershell): return None
+    words = re.findall(PLAIN[powershell], found['words'])
+    calls = '=' not in words[0] and not (powershell and words[0][0] in '"\'' and not found['amp'])
+    words = [word.replace('"', '').replace("'", '') for word in words]          # a quoted part holds no quote, so this is the value the shell passes on
+    target = found['to'] and found['to'].replace('"', '').replace("'", '')
+    return words[0] if calls else '', words[1:], target
 
 
 def work_verb(args, name, place=None):
@@ -2704,53 +2677,38 @@ def work_verb(args, name, place=None):
     return named and (place is None or place(options.get('--project'), options.get('--state-root')))
 
 
-def runs_in_plan(command, root, plan, base, project, state_root):
-    """Does a onecrew call of this command, with these global options, work on the plan's project and ledger? `--project` must name the project; without
-    it the call's folder must be in the project's repository. After a change of folder only absolute paths are read; a path with a variable never is."""
-    given = [path for path in (project, state_root) if path is not None]
-    moved = LOCATION_WORD.search(command) is not None
-    if any(re.search(r'[$%`*?]|^~', path) or (moved and not is_absolute_text(path)) for path in given): return False
-
+def runs_in_plan(root, plan, base, project, state_root):
+    """Does a onecrew call with these global options work on the plan's project and ledger? `--project` must name the project; without it the call's
+    folder must be in the project's repository."""
     def same(path, folder):
         return bool(folder) and os.path.normcase(str(normalize(path, base))) == os.path.normcase(str(Path(folder).resolve()))
 
     if state_root is not None and not same(state_root, plan.get('state_root')): return False
     if project is not None: return same(project, root) or same(project, plan.get('project'))
-    return not moved and inside_repo(Path(root).resolve(), Path(base).resolve() / '_')
+    return inside_repo(Path(root).resolve(), Path(base).resolve() / '_')
 
 
 def names_plan(command, name, powershell=False, place=None):
-    """Does a segment of this command run a onecrew work verb for the plan `name` (work_verb)? The program must be onecrew (onecrew_args): the same
-    words inside another program's argument are not a run. A variable counts only in PowerShell, called with `&` or `.`, after an earlier segment that
-    sets it to a quoted path of the onecrew program and nothing that sets it again."""
-    held, ampersand = set(), False
-    for segment, operator, _ in shell_segments(read_text(command, powershell), powershell, detail=True):
-        called = ampersand or segment.split()[:1] == ['.']
-        ampersand = operator == '&' and not segment.strip()          # a `&` that starts a statement is the cut before the next piece
-        assigned = re.match(r'\s*\$(\w+)\s*([-+*/%]?)=\s*(.*?)\s*$', segment, re.S) if powershell else None
-        if assigned:
-            held.discard(assigned[1].casefold())
-            value = re.fullmatch(r'"([^"]*)"|\'([^\']*)\'', assigned[3])
-            if value and not assigned[2] and is_onecrew(value[1] or value[2] or ''): held.add(assigned[1].casefold())
-            continue
-        head = program_words(segment, powershell)
-        args = onecrew_args(head, held if called else ()) if head else None          # `$oc plan ...` alone is not a call
-        if args is not None and work_verb(args, name, place): return True
-    return False
+    """Is this command one onecrew work verb for the plan `name` (work_verb)? Only one plain command (`onecrew ...`, `python -m onecrew ...`) or
+    VARIABLE_FORM is read."""
+    found = VARIABLE_FORM.fullmatch(command.strip()) if powershell else None
+    if found and is_onecrew(found['value'][1:-1]): command = '& onecrew' + found['rest']
+    one = one_command(command, powershell)
+    if not one or one[2] is not None: return False
+    program, args, _ = one
+    if re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program.replace('\\', '/').rsplit('/', 1)[-1].casefold()) and args[:2] == ['-m', 'onecrew']: args = args[2:]
+    elif not is_onecrew(program): return False
+    return work_verb(args, name, place)
 
 
-def writing_part(command, powershell):
-    """The segments of a shell command whose writes count for a session: not one that asks for help or a dry run, and not one that only mentions a
-    writer word (`echo rm x`, `which rm x`, `ssh h rm x`, `Get-Help Remove-Item x`) while its program is something else."""
-    kept = []
-    for segment in shell_segments(read_text(command, powershell), powershell):
-        head = program_words(segment, powershell)
-        if not head or any(word.casefold().split(':')[0] in INERT_FLAGS for word in head[1:]): continue
-        program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold().removesuffix('.exe')
-        if program not in EVERY + FIRST + COPY and WRITERS.search(segment): continue
-        if program != 'sed' and SED_WORDS.search(segment): continue
-        kept.append(segment)
-    return '\n'.join(kept)
+def shell_writes(command, base, powershell):
+    """[(path, folder)] that one plain command writes: by a writer program, or by its redirect. [] for every other command."""
+    one = one_command(command, powershell)
+    if not one: return []
+    program, args, target = one
+    writer = program.replace('\\', '/').rsplit('/', 1)[-1].casefold().removesuffix('.exe') in EVERY + FIRST + COPY + ('sed',)
+    if writer and not any(word.casefold().split(':')[0] in INERT_FLAGS for word in args): return shell_effects(command, base, powershell)[0]
+    return [(target, base)] if target else []
 
 
 def works_on(event, root, plan):
@@ -2769,11 +2727,10 @@ def works_on(event, root, plan):
             return raw is not None and owned(raw, base)
         if tool in SHELL_TOOLS and isinstance(data.get('command'), str):
             powershell = tool == 'PowerShell'
-            place = functools.partial(runs_in_plan, data['command'], root, plan, base)
+            place = functools.partial(runs_in_plan, root, plan, base)
             if names_plan(data['command'], str(plan.get('plan')), powershell, place): return True
-            for raw, here in shell_effects(writing_part(data['command'], powershell), base, powershell)[0]:
-                if re.search(r'[$%`]', raw) or not_a_file(raw, powershell) or (here is None and not is_absolute_text(raw)): continue
-                if owned(raw, here or base): return True
+            for raw, here in shell_writes(data['command'], base, powershell):
+                if here is not None and not not_a_file(raw, powershell) and owned(raw, here): return True
     except Exception:                                    # noqa: BLE001 - remembering a session never fails a call
         pass
     return False
