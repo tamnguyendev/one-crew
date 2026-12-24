@@ -128,7 +128,6 @@ class Base(unittest.TestCase):
         return code, out.getvalue()
 
     def stopped_clock(self):
-        """Same minutes in both renderings."""
         now = dt.datetime.now(dt.timezone.utc)
 
         class Stopped(dt.datetime):

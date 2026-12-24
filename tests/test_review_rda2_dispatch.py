@@ -69,7 +69,7 @@ class DispatchWiring(engine_fixtures.EngineFixture):
     def test_unusable_advice_arguments_never_stop_the_dispatcher(self):
         checker = Mock(return_value={'result': 'pass', 'artifact': self.artifact()})
         advice = review_advice.advise_optional(self.ledger, 'P1', 'C', 'extra', facts='not a mapping', key=KEY, opener=Provider())
-        self.assertEqual((advice['status'], advice['reason']), ('fallback', 'facts_not_current'))       # anything but the node's current facts spends nothing
+        self.assertEqual((advice['status'], advice['reason']), ('fallback', 'facts_not_current'))
         facts = review_dispatch._context(self.ledger, 'P1', 'C')[3]
         broken = review_advice.advise_optional(self.ledger, 'P1', 'C', 'extra', options='not a list', facts=facts, key=KEY, opener=Provider())
         self.assertEqual((broken['status'], broken['reason']), ('fallback', 'advice_error'))

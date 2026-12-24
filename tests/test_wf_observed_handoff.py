@@ -72,7 +72,7 @@ class ObservedHandoffTests(Fixture):
 
     def test_edit_after_observed_delivery_is_still_blocked(self):
         result = handoff(self.ledger, 'P1')
-        self.assertEqual(engine.next_action(self.ledger, 'P1')['kind'], 'verify_milestone')     # delivered: no grant is asked for any more
+        self.assertEqual(engine.next_action(self.ledger, 'P1')['kind'], 'verify_milestone')
         (self.root / 'a.txt').write_text('edited after delivery\n')
         need = engine.next_action(self.ledger, 'P1')
         self.assertEqual((need['kind'], need['state']), ('inspect', 'blocked'))

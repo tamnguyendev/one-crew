@@ -648,7 +648,7 @@ class ReadsAndStates(Chain):
             page = tracking.detail(self.ledger.state_root, 'P1')
             tracking.overview(self.ledger.state_root)
             text = report.render_digest(self.ledger.state_root)
-        self.assertTrue(rows)      # 4d745b021: the view compares the trees, so it does hash; it still writes nothing
+        self.assertTrue(rows)      # 4d745b021
         self.assertEqual(self.objects(), before)
         self.assertEqual((need['kind'], need['recorded_only']), ('owner_accept', True))
         self.assertEqual(page['next_action']['kind'], 'owner_accept')

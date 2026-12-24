@@ -65,7 +65,7 @@ class Surface(AdviceRoot):
         self.assertIn('--facts-file', out['error'])
 
     def test_review_advise_request_for_review_stage_reads_facts_file(self):
-        engine_root = wiring.DispatchWiring('test_unusable_advice_arguments_never_stop_the_dispatcher')       # a review-stage advice needs a real node
+        engine_root = wiring.DispatchWiring('test_unusable_advice_arguments_never_stop_the_dispatcher')
         engine_root.setUp(); self.addCleanup(engine_root.doCleanups)
         base = ['--project', str(engine_root.root), '--state-root', str(engine_root.ledger.state_root)]
         facts = engine_root.root.parent / 'facts.json'

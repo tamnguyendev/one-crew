@@ -37,7 +37,7 @@ class AdapterFindings(Fixture):
         with self.assertRaisesRegex(LedgerError, 'no passing verdict for milestone M1'):
             plan.accept(self.ledger, 'P1', 'owner', 'fixture acceptance', self.tree())
         self.repair()
-        green, passed = self.run_check()      # the adapter's pass closes its finding
+        green, passed = self.run_check()
         self.assertEqual(findings.list_findings(self.ledger, 'P1', open_only=True), [])
         closed = findings.list_findings(self.ledger, 'P1')
         self.assertEqual([(f['id'], f['status']) for f in closed], [(rows[0]['id'], 'resolved')])
@@ -58,7 +58,7 @@ class AdapterFindings(Fixture):
         latest, _ = self.run_check()
         rows = findings.list_findings(self.ledger, 'P1')
         self.assertEqual([(f['status'], f['source']['receipt']) for f in rows], [('resolved', first), ('open', latest)])
-        self.assertEqual(rows[1]['recurrence_of'], rows[0]['id'])      # linked, not reopened
+        self.assertEqual(rows[1]['recurrence_of'], rows[0]['id'])
         result = findings.resolve(self.ledger, 'P1', rows[1]['id'], green, reason='stale pass counterexample', artifact_sha=passed['artifact_sha'])
         self.assertEqual(result['closed'], [])
         self.assertIn('superseded', result['refused'][0])

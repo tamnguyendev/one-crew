@@ -85,7 +85,7 @@ class Headline(fixtures.Fixture):
     def row_source(self):
         page = tracking_web.PAGE
         body = page[page.index('function row(t){'):page.index('function render(force){')]
-        body = page[page.index('function soOf(t){'):].split('\n', 1)[0] + '\n' + body     # row() calls soOf
+        body = page[page.index('function soOf(t){'):].split('\n', 1)[0] + '\n' + body
         return '\nvar selected=null,lastViewed=null;function sameSel(){return false}function rel(x){return x}function short(x){return x}\n' + body
 
 

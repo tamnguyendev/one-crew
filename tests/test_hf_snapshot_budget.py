@@ -348,7 +348,6 @@ class Case(RunFixture):
             began = time.monotonic()
             views = plans.milestone_views(contract, state, revision, self.ledger)
         self.assertLess(time.monotonic() - began, 10, 'a view honors the configured finite snapshot budget')
-        # delivery milestone: no pass without the whole tree compared
         self.assertEqual((views[0]['state'], views[0]['stale']), ('pending', True))
         self.assertEqual(views[0]['stale_reasons'], ['chưa xác minh được toàn cây của mốc giao cuối'])
 

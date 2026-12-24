@@ -331,7 +331,7 @@ class HungControllerTests(TakeoverFixture):
         self.stopped_by_escalation(a1, pids)
         self.assertEqual(probe(who), 'alive', 'recovery terminates the attempt Job only, never a process by executable name')
         hung.kill(); hung.wait(timeout=20)
-        self.assertEqual(self.engine.step(self.ledger, 'P1', self.adapter)['state'], 'held')     # the stopped node is held
+        self.assertEqual(self.engine.step(self.ledger, 'P1', self.adapter)['state'], 'held')
         self.assertEqual(self.held('C', 0)[0]['classification'], 'executor_stopped')
         self.assertEqual(probe(who), 'alive')
         self.assertIsNone(outsider.poll())
@@ -420,7 +420,7 @@ class IndependentNodeTests(TakeoverFixture):
         self.assertEqual(code, 0, err)
         self.assertEqual((result['node'], result['state']), ('B', 'produced'), result)
         stopped = self.engine.step(self.ledger, 'P1', self.adapter, slots=2, _target='A')
-        self.assertEqual(stopped['state'], 'held', stopped)                # the stopped A is held, nothing replayed
+        self.assertEqual(stopped['state'], 'held', stopped)
         view = self.engine.state(self.ledger, 'P1')
         self.assertEqual((view['nodes']['A']['phase'], view['nodes']['A']['classification'], view['nodes']['B']['state']),
                          ('held', 'executor_stopped', 'produced'))

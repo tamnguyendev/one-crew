@@ -5,11 +5,10 @@ time (two worktrees, a check next to a manual run) emptied each other's folder a
 opened in it are still temporary ones for onecrew.v2.ownership. Set ONECREW_TEST_SHARED_TEMP to keep TEMP itself."""
 import atexit
 import os
-import random
 import shutil
 import stat
-import string
 import tempfile
+import uuid
 
 def _remove(path):
     def writable(function, target, _):          # a git object file is read-only
@@ -22,11 +21,10 @@ def _remove(path):
 
 
 def _own_folder(parent):
-    """New folder 'o' + 3 characters (Windows' 260-character path limit)."""
     for _ in range(1000):
-        path = os.path.join(parent, 'o' + ''.join(random.SystemRandom().choices(string.ascii_lowercase + string.digits, k=3)))
+        path = os.path.join(parent, 'o' + uuid.uuid4().hex[:3])
         try:
-            os.mkdir(path, 0o700)       # atomic
+            os.mkdir(path, 0o700)
             return path
         except FileExistsError:
             pass
