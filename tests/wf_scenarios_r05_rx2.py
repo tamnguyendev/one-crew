@@ -1184,7 +1184,7 @@ for label, text, expected in variants:
 opened = json.loads(cli('findings', 'list', 'P1', '--open-only'))
 tree = json.loads(cli('verdict', 'artifact', '--plan', 'P1'))['artifact_sha']
 blocked = cli('plan', 'accept', 'P1', '--by', 'owner', '--reference', 'x', '--artifact-sha', tree, expect=2)
-check('RX2 data: refused', opened and 'Cannot accept: no passing verdict for milestone M1.' in blocked and opened == json.loads(cli('findings', 'list', 'P1', '--open-only')), blocked)
+check('RX2: refused', opened and 'Cannot accept: no passing verdict for milestone M1.' in blocked and opened == json.loads(cli('findings', 'list', 'P1', '--open-only')), blocked)
 (root / 'output.csv').write_text(TABLE, encoding='utf-8', newline=NL); commit('repair the data')
 row, receipt = run_milestone()
 check('RX2 data: the repaired file passes again through the same core', row['state'] == 'passed' and not failing(receipt))
@@ -1195,7 +1195,7 @@ refused = cli('plan', 'lint', '--file', str(bad_contract), expect=1)
 check('RX2 data: a path outside the project is refused at lint (fail closed, before any run)', 'schema' in refused, refused)
 tree = json.loads(cli('verdict', 'artifact', '--plan', 'P1'))['artifact_sha']
 closed = json.loads(cli('findings', 'list', 'P1'))
-check('RX2 data: all resolved (fd0dd6a2)', [(f['id'], f['status'], f['resolution']['receipt']) for f in closed] == [(f['id'], 'resolved', row['last_verdict']['receipt']) for f in opened], closed)
+check('RX2: resolved (fd0dd6a2)', [(f['id'], f['status'], f['resolution']['receipt']) for f in closed] == [(f['id'], 'resolved', row['last_verdict']['receipt']) for f in opened], closed)
 accepted = json.loads(cli('plan', 'accept', 'P1', '--by', 'owner', '--reference', 'data root accepted on a temporary ledger', '--artifact-sha', tree))
 ks = root_kinds()
 check('RX2 data: the owner then accepts with the same verb; the lifecycle is the common one (failed x5, passed, accepted)', accepted['status'] == 'accepted' and ks.count('milestone.failed') == 5 and 'milestone.passed' in ks and 'adapter.violation' not in ks, ks)
