@@ -52,8 +52,7 @@ class _Reader(Ledger):
         self.path = self.state_root / 'ledger.sqlite3'
         self.project_id, self.project_path = project_id, project_path
         self.project = Path(project_path) if project_path else None
-        # KHOASO46: active_plan.finished is read by the hook only (an expired export), also when called on its own: it takes the hook's
-        # budget. Every other reader (plan report, digest, tracking) waits as before unless it runs inside a hook call.
+        # KHOASO46: only the hook calls active_plan.finished, so its reader takes the hook's budget; the others wait as before.
         self.for_hook = sys._getframe(1).f_globals.get('__name__') == f'{__package__}.active_plan'
 
     @contextmanager

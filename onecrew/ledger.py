@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import contextlib
 import contextvars
 import datetime as dt
 import getpass
@@ -48,8 +49,7 @@ class LedgerBusy(LedgerError, sqlite3.OperationalError):
     """Another process holds the ledger. Also an OperationalError, so callers that treat a lock as transient still do."""
 
 
-# One budget of ledger waiting for a whole hook call: its own limit is 15 seconds, and SQLite on Windows overruns the figure given (measured: a
-# 4 second wait takes 6, one of 0.3 takes 0.8). HOOK_FLOOR is what a transaction still gets when the budget is spent.
+# One waiting budget per hook call (limit 15s; SQLite on Windows overruns: 4s takes 6). HOOK_FLOOR: what a later transaction still gets.
 HOOK_WAIT, HOOK_FLOOR = 4.0, 0.3
 _hook_deadline = contextvars.ContextVar('onecrew_hook_deadline', default=None)
 
@@ -244,7 +244,8 @@ class Ledger:
             yield conn
             conn.commit()
         except BaseException as error:
-            if conn is not None: conn.rollback()
+            if conn is not None:
+                with contextlib.suppress(sqlite3.Error): conn.rollback()      # close() rolls back too: the first error is the one to report
             # A lock at any step (open, pragma, begin, a read or write of the body, commit) is one error, raised after the rollback.
             busy = busy_error(error, wait) if isinstance(error, sqlite3.OperationalError) else None
             if busy is not None: raise busy from None

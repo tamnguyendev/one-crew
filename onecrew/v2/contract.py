@@ -594,9 +594,7 @@ def require_unknown_scope(contract, previous=None):
 
 def write_revision(ledger, name, revision, contract, *, absent_from_ledger=False):
     """Write-once: an existing revision is never replaced. A revision of a plan-ns root must scope its open unknowns (require_unknown_scope).
-    absent_from_ledger: the caller holds the ledger write lock and has read there that this revision does not exist. A file already at its
-    place is then what a failed commit left (KHOASO46): it is kept under another name and the revision is written. The ledger, not a file,
-    decides whether a revision exists. When the file cannot be renamed, nothing is written."""
+    absent_from_ledger: read under the ledger write lock. A file already there is a failed commit's leftover: renamed, never deleted."""
     from . import namespaces
     if str(name).startswith(namespaces.NAMESPACED):
         previous = read_revision(ledger, name, revision - 1)[0] if revision > 1 and revision_path(ledger, name, revision - 1).exists() else None

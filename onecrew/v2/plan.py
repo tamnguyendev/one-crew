@@ -541,8 +541,7 @@ def anchor_events(ledger, conn, name):
 
 
 # ---- judge outside the write lock (KHOASO46) -------------------------------------------------------------------------------------
-# Judging milestones hashes the tree, for seconds. No transaction stays open meanwhile: read the plan, judge, then record only in a write
-# transaction that reads the very same plan again. The ledger lock never held the working tree, so the tree may move in between, as before.
+# Judging hashes the tree for seconds, so no transaction is open meanwhile. The lock never held the working tree: it may move, as before.
 
 JUDGE_ATTEMPTS = 3
 # Events a judgement reads besides what derive() does: the workflow handoff of an engine root and the recorded evidence reuse.
@@ -565,10 +564,8 @@ def _judged_state(ledger, conn, name):
 
 
 def judged_write(ledger, name, what, judge, write):
-    """judge(state) runs with no transaction open; write(conn, state, judged) runs in a write transaction, only when the plan there is
-    exactly the one judged. A plan that changed is judged again, at most JUDGE_ATTEMPTS times, then refused with nothing written by `write`.
-    Every refusal that depends on the state belongs in `write` (or is made again by it). The body of a transaction is never re-run after
-    a ledger error: a busy ledger raises ledger_busy out of here."""
+    """judge(state) with no transaction open, then write(conn, state, judged) in a write transaction, only on the very plan judged; else
+    judged again, at most JUDGE_ATTEMPTS times, then refused. `write` makes every refusal that depends on the state."""
     for _ in range(JUDGE_ATTEMPTS):
         with ledger.transaction() as conn:
             seen = _judged_state(ledger, conn, name)
@@ -742,7 +739,7 @@ def propose(ledger, name, raw, author, workflow=False, capabilities=None, reuse_
         from . import policy_epoch
         policy_epoch.ensure(ledger, task_id, conn)                   # review of dev22 (P2): propose is the plan's first write
         solution_link.record(ledger, conn, task_id, selector, 1, sha, contract)
-        if contracts.write_revision(ledger, selector, 1, contract, absent_from_ledger=True) != sha:
+        if contracts.write_revision(ledger, selector, 1, contract, absent_from_ledger=True) != sha:     # absent: derived above, under this lock
             raise LedgerError(f'Plan {name}: the written revision does not hash to the proposed contract.')
 
     _anchor(ledger, name, contract['title'], then=first_revision)

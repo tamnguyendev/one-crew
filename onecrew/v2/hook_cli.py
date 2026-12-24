@@ -3247,8 +3247,7 @@ def remind(args):
 
 
 def hold_unchecked(root, plan, session):
-    """KHOASO46: an approved plan whose file shows nothing pending, on a ledger too busy to say whether those passes still hold. Held like
-    any unfinished plan: logged in log mode, and at most STOP_BLOCK_CAP times in a row, so a ledger that stays busy never traps the session."""
+    """KHOASO46: nothing pending in the file, but a busy ledger cannot confirm it. Held like an unfinished plan, up to STOP_BLOCK_CAP."""
     reason = (f"Plan {plan['plan']}: the ledger is busy, so it is not known whether its passed milestones still hold for the current tree. "
               "Wait a moment, then end the turn again. Do not say it is done.")
     state = session_state(root, session)

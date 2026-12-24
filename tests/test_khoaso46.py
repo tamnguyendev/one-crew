@@ -1,8 +1,4 @@
-"""KHOASO46: a busy ledger says ledger_busy and leaves nothing half done; the tree is judged while no lock is held, and the result is
-recorded only for the very plan that was judged.
-
-Everything runs on a throw-away repository and ledger. Nothing here touches the AI-session markers: the cases that need the owner's verbs
-(plan approve, plan accept) are skipped in an AI session and run in a verdict."""
+"""KHOASO46, on a throw-away ledger. The owner's verbs (approve, accept) are skipped in an AI session and run in a verdict."""
 import contextlib
 import io
 import json
@@ -286,7 +282,6 @@ class TestBusyLedger(Base):
         self.assertIn('"block"', out.getvalue())                    # the unfinished plan is still held
         self.assertEqual(code, 0)
         self.assertLess(took, 10, f'one Stop waited {took:.1f}s')
-        print(f'[measured] one Stop on an exclusively held ledger: {took:.1f}s', file=sys.stderr)
 
 
     def test_a_reader_outside_a_hook_waits_as_before(self):
