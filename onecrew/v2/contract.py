@@ -594,7 +594,8 @@ def require_unknown_scope(contract, previous=None):
 
 def write_revision(ledger, name, revision, contract, *, conn=None):
     """Write-once: an existing revision is never replaced. A revision of a plan-ns root must scope its open unknowns (require_unknown_scope).
-    conn: the caller's open write transaction. A revision the ledger holds is refused; a file without one is a leftover: renamed."""
+    conn: the caller's open write transaction. A revision the ledger holds is refused; a file without one is a leftover: renamed.
+    Both commands (propose, amend) pass conn. Without it: write-once by file as before; load() refuses content the ledger did not record."""
     from . import namespaces
     if str(name).startswith(namespaces.NAMESPACED):
         previous = read_revision(ledger, name, revision - 1)[0] if revision > 1 and revision_path(ledger, name, revision - 1).exists() else None

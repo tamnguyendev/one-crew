@@ -49,8 +49,8 @@ class LedgerBusy(LedgerError, sqlite3.OperationalError):
     """The ledger is held. Also an OperationalError, for callers that treat a lock as transient."""
 
 
-# One waiting budget per hook call (limit 15s; SQLite on Windows overruns: 4s takes 6). It is not a hard cap: each later busy
-# transaction still waits HOOK_FLOOR. A Stop opens three: 4 + 2 x 0.3s asked, 7.9s measured.
+# One waiting budget per hook call (limit 15s; SQLite on Windows overruns: 4s takes 6). Waits asked add up to at most HOOK_WAIT plus
+# HOOK_FLOOR per further busy transaction; their number is not capped. A Stop on a held ledger makes three: 4.6s asked, 7.9s measured.
 HOOK_WAIT, HOOK_FLOOR = 4.0, 0.3
 _hook_deadline = contextvars.ContextVar('onecrew_hook_deadline', default=None)
 

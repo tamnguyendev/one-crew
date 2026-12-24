@@ -3261,6 +3261,7 @@ def stop(args):
         reason = (f"Plan {plan['plan']}: the ledger is busy, so it is not known whether its passed milestones still hold for the current tree. "
                   "Wait a moment, then end the turn again. Do not say it is done.")
         return block_or_cap(root, plan, session, session_state(root, session), reason, 'stop_ledger_busy')
+    # Past here a busy ledger releases nothing: running_checks() gives [], engine_next() 'not delivered'; the rest is the file's.
     if plan.get('status') != 'approved' or pending is None:
         session_state(root, session, {'stop_blocks': 0})
         return 0

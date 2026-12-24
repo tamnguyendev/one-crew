@@ -930,7 +930,7 @@ def _unadvised(state):
 @contextmanager
 def _approval_write(ledger, name, revision, first, proposal_check, verdict, judge):
     """KHOASO46 (D5): approve's write transaction, only while nothing but advice differs from `first`, the state step 0 judged. New advice:
-    judged again with no transaction open, then compared again."""
+    judged again with no transaction open, then compared again. approve already refused a `revision` that is not `first`'s latest."""
     from . import step0
     said = (first['advice'].get(revision), first['advised_all'])      # advised_all: advice repeated word for word is still new
     for attempt in range(JUDGE_ATTEMPTS):
@@ -1146,6 +1146,7 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
             if missing: raise LedgerError('Cannot accept: no passing verdict for milestone ' + ', '.join(missing) + '.')
             if namespaces.has_capability(state, 'finding-register'):
                 from .findings import list_findings
+                # KHOASO46: missing-milestone, open-finding and delegation refusals are unchanged, inside this write transaction.
                 open_findings = list_findings(ledger, name, task_id=state['task_id'], open_only=True)
                 if open_findings:
                     raise LedgerError('Cannot accept: unresolved findings ' + ', '.join(f['id'] for f in open_findings) + '.')
