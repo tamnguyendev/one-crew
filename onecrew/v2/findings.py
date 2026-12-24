@@ -276,13 +276,14 @@ def _proof(ledger, conn, root, name, revision, sha, contract, node, receipt, gen
         if (matching[-1]['event_seq'] != max(v['event_seq'] for v in applicable)
                 or not issued_here or max(issued_here, key=lambda v: v['event_seq'])['receipt'] != receipt):
             raise LedgerError('Finding evidence was superseded by a later verification; use the latest applicable receipt.')
-    result = matching[-1]['result']
+    recorded = matching[-1]                     # one recorded verdict event gives both the result and its test-integrity record
+    result = recorded['result']
     from .verdict import _check_receipt
     # The result was recorded with the test-integrity record of its own verdict event (never a caller's): check the receipt against that
     # same record. The record can only lower a pass (weakened -> fail, unproven -> inconclusive); an event without one reads as before.
     _check_receipt(ledger, name, revision, sha, milestone, result, milestone['verifier']['type'], artifact, receipt, issued,
-                   integrity=matching[-1].get('test_integrity'))
-    return body, result, matching[-1]['event_seq']
+                   integrity=recorded.get('test_integrity'))
+    return body, result, recorded['event_seq']
 
 
 def _scope(read, write):
