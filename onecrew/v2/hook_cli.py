@@ -2621,10 +2621,12 @@ def session_mark(root, name, session):
     return Path(root) / '.onecrew' / 'plan-sessions' / hashlib.sha1(f'{name}\0{session}'.encode('utf-8', 'replace')).hexdigest()[:24]
 
 
-def runs_onecrew(head):
-    """Is the program of these words onecrew itself, a variable that holds it, or python running it (`-m onecrew`, onecrew_cli.py as its script)?"""
+def runs_onecrew(head, command):
+    """Is the program of these words onecrew itself, a variable this command sets to it, or python running it (`-m onecrew`, onecrew_cli.py as its script)?"""
+    variable = re.match(r'\$\{?(\w+)\}?$', head[0])
+    if variable: return re.search(rf'(?<!\w)\$?\{{?{variable[1]}\}}?[ \t]*=[^;&|\n]*onecrew', command, re.I) is not None
     program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold()
-    if program.startswith('$') or re.match(r'onecrew(?:\.exe|\.cmd|\.bat|\.ps1)?$', program): return True          # `$x`: names_plan also asks for the word
+    if re.match(r'onecrew(?:\.exe|\.cmd|\.bat|\.ps1)?$', program): return True
     if not re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program): return False
     words = iter(head[1:])
     for word in words:
@@ -2644,12 +2646,11 @@ def plan_argument(tail, name):
 def names_plan(command, name, powershell=False):
     """Does a segment of this command run a onecrew work verb (PLAN_VERBS) for the plan `name`? The program must be onecrew (runs_onecrew): the same
     words inside another program's argument are not a run."""
-    if 'onecrew' not in command.casefold(): return False          # `& $git ...`: a variable is taken for onecrew only in a command that names it
     for segment in shell_segments(command, powershell):
         words = (WORDS if powershell else BASH_WORDS).findall(segment)
         if powershell and words and words[0] in ('&', '.'): words = words[1:]
         head = [unquote(word) for word in command_head(list(words))[0] or []]
-        if not head or not runs_onecrew(head): continue
+        if not head or not runs_onecrew(head, command): continue
         for index in range(1, len(head) - 1):
             if head[index + 1] in PLAN_VERBS.get(head[index], ()) and plan_argument(head[index + 2:], name): return True
     return False

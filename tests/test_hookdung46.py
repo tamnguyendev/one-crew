@@ -78,7 +78,7 @@ class BindingTests(SessionFixture):
             self.assertTrue(hook_cli.names_plan(line, 'P1'), line)
         for line in ('onecrew plan propose --name P1', 'onecrew verdict show P1', 'git commit -m "onecrew verdict run P1"', 'python other.py verdict run P1',
                      'python other.py onecrew verdict run --plan P1', 'onecrew-helper verdict run --plan P1', 'onecrew verdict run --plan P2 --milestone P1',
-                     'python fake_onecrew_cli.py verdict run --plan P1', '$tool verdict run --plan P1'):
+                     'python fake_onecrew_cli.py verdict run --plan P1', '$tool verdict run --plan P1', 'echo onecrew; $git verdict run --plan P1'):
             self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
 
 
