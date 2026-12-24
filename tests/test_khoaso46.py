@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from onecrew import ledger as ledgers
 from onecrew.ledger import Ledger, LedgerError
 from onecrew.v2 import active_plan, contract as contracts, hook_cli, owner_results, ownership, plan as plans, report, verdict
 from onecrew.v2.verifiers import command
@@ -342,6 +343,30 @@ class TestStopOnABusyLedger(Base):
         self.assertEqual(self.stop(status='closed'), (False, []))
         self.assertEqual(self.stop(held=False), (False, []))
         self.assertEqual(self.stop(mode='log'), (False, ['stop_ledger_busy']))
+
+
+class TestBusyIsNotAnAnswer(Base):
+    """A handler of LedgerError must not read a busy ledger as an answer of the ledger."""
+    BUSY = getattr(ledgers, 'LedgerBusy', sqlite3.OperationalError)
+
+    def test_a_release_says_busy_not_that_the_run_is_not_held(self):
+        waiting = [{'run_id': 'r1', 'revision': 1, 'milestone': 'M1'}]
+        with patch.object(verdict.plans, 'anchor_events', return_value={'task_id': 'none'}), \
+                patch.object(verdict, 'runs_to_hold', return_value=waiting), \
+                patch.object(verdict, 'reconcile', side_effect=self.BUSY('ledger_busy')):
+            with self.assertRaises(self.BUSY):
+                verdict.release_run(self.ledger, 'sample', 'r1', 'checked')
+
+    def test_a_reused_pass_is_not_dropped_when_the_ledger_is_busy(self):
+        from onecrew.v2 import engine, review_dispatch
+        milestone = {'id': 'M1', 'verifier': {'type': 'command', 'config': {}}}
+        with patch.object(review_dispatch, 'prior_pass', return_value={'door': 'candidate', 'proof': 'p'}), \
+                patch.object(engine, 'root_ready', return_value=True), \
+                patch.object(engine, 'handoff_evidence', side_effect=self.BUSY('ledger_busy')), \
+                patch.object(verdict.Snapshots, 'read_blob', return_value=b'{}'):
+            with self.assertRaises(self.BUSY):
+                verdict._reuse_candidate_pass(self.ledger, {'task_id': 'none', 'selector': 'sample'}, 1, 'sha', {}, milestone,
+                                              self.root, ('request', 'tree'), None, None)
 
 
 class TestJudgedWrite(Base):
