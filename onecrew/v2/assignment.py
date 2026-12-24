@@ -15,7 +15,8 @@ from .claude_cli import DEFAULT_MODEL
 from .providers import PROVIDERS
 
 KEYS = ('guide', 'roles', 'models', 'max_usd', 'max_tokens', 'tiers', 'lead')
-ROLE_KEYS = ('name', 'description', 'tools', 'engine', 'model', 'prompt', 'skill', 'skill_revision')
+ROLE_KEYS = ('name', 'description', 'tools', 'engine', 'model', 'fallback_models', 'prompt', 'skill', 'skill_revision')
+MAX_FALLBACKS = 4
 ROLES_FILE = 'assignment-roles.json'     # the user's own role set, under the state root: offered, never applied
 ROLE_NAME = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?')
 TOOL = re.compile(r'[A-Z][A-Za-z0-9]{1,39}')
@@ -86,6 +87,16 @@ def _role(value, index, names, models):
         if models is not None and not outside(role) and model not in models:      # the list is of claude models
             raise LedgerError(f'{where}.model: {model} is not in the model list ({", ".join(models)}).')
         role['model'] = model
+    if 'fallback_models' in value:      # VAICODINH46: the models this SAME role changes to when one runs out; the role, its tools and its engine stay
+        listed = value['fallback_models']
+        if not isinstance(listed, list) or not 1 <= len(listed) <= MAX_FALLBACKS or len(set(map(str, listed))) != len(listed):
+            raise LedgerError(f'{where}.fallback_models: a list of 1 to {MAX_FALLBACKS} different model ids of this role, in the order to try.')
+        for item in listed:
+            if not isinstance(item, str) or not MODEL.fullmatch(item):
+                raise LedgerError(f'{where}.fallback_models: only model ids (strings); a fallback cannot carry tools or an engine, so it cannot turn a read role into a write role or the reverse.')
+            if models is not None and not outside(role) and item not in models: raise LedgerError(f'{where}.fallback_models: {item} is not in the model list ({", ".join(models)}).')
+        if 'model' not in value or role['model'] in listed: raise LedgerError(f'{where}.fallback_models: needs the role\'s own model, which is not one of them.')
+        role['fallback_models'] = list(listed)
     role['prompt'] = text_field(value['prompt'], where + '.prompt', MAX_PROMPT)
     if 'skill' in value or 'skill_revision' in value:
         if role.get('engine') != 'kiro': raise LedgerError(f'{where}.skill: only a kiro role takes a skill.')
@@ -214,7 +225,9 @@ def normalize(value, contract_models=None):
 
 def allowed_models(block):
     """The models a run lets a helper use: the block's list, else the models its claude roles name. Never empty when any is named."""
-    return list(block['models']) if block.get('models') else sorted({r['model'] for r in block['roles'] if r.get('model') and not outside(r)})
+    if block.get('models'): return list(block['models'])
+    # VAICODINH46: the approved fallback models of a claude role are models the run may use too (else the sandbox stops the very change of model the owner approved)
+    return sorted({m for r in block['roles'] if r.get('model') and not outside(r) for m in [r['model'], *(r.get('fallback_models') or [])]})
 
 
 def name_looks_like_role(name):
@@ -247,6 +260,9 @@ def lint_warnings(raw):
         if isinstance(name, str) and not name_looks_like_role(name):
             out.append(('assignment_role_name', f'assignment.roles[{name}]: «{name}» không phải tên vai; đặt tên theo người phụ trách '
                                                 'như front-end, back-end, researcher, tester.'))
+    for role in block.get('roles') or []:     # VAICODINH46: a write role must have a model to change to when its own runs out, so the role never has to change
+        if isinstance(role, dict) and (role.get('tools') is None or {'Edit', 'Write'} & set(role['tools'] if isinstance(role['tools'], list) else [])) and not role.get('fallback_models'):
+            out.append(('role_fallback_missing', f'assignment.roles[{role.get("name")}]: vai viết chưa có fallback_models; khi model hết hạn mức, vai không được đổi, chỉ đổi model.'))
     for name in delegating_roles(block): out.append(('role_delegates', f'assignment.roles[{name}]: vai khai cong cu giao viec tiep hay nhan tin.'))
     roles = block.get('roles')
     if isinstance(block.get('lead'), dict):      # MOHINH45A: with a lead file every Claude role must say its model (its file is written from it)
@@ -303,7 +319,8 @@ def list_file(block):
     if not block['roles']: lines += ['(không có vai)', '']
     for role in block['roles']:
         lines += [f'## {role["name"]}', '', f'- description: {role["description"]}', f'- tools: {", ".join(role["tools"]) if role.get("tools") else "(mọi công cụ)"}',
-                  f'- model: {role.get("model") or "(như lead)"}' + (f' (engine {outside(role)})' if outside(role) else '') + (f', skill {role["skill"]}@{role["skill_revision"]}' if role.get('skill') else ''), '', role['prompt'].rstrip('\n'), '']
+                  f'- model: {role.get("model") or "(như lead)"}' + (f' (engine {outside(role)})' if outside(role) else '') + (f', skill {role["skill"]}@{role["skill_revision"]}' if role.get('skill') else '')
+                  + (f'; model dự phòng cùng vai: {", ".join(role["fallback_models"])}' if role.get('fallback_models') else ''), '', role['prompt'].rstrip('\n'), '']
     lines += tier_lines(block)
     lines += engine_lines('<PLAN>', block)
     return '\n'.join(lines)

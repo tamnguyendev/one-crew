@@ -110,6 +110,16 @@ def _plan(ledger, name):
     return state, contract, contract['assignment']
 
 
+def _added_roles(ledger, state, block):
+    """VAICODINH46: names of the roles of `block` that the owner's approved revision does not have (added since by an amendment). Counted per plan."""
+    from . import plan as plans
+    owner = state.get('owner_approved') or state.get('approved')
+    if not owner: return []
+    before = plans.load(ledger, state, owner['revision'])[0].get('assignment') or {}      # a revision that cannot be read stops `next`, never a count of 0
+    known = {r.get('name') for r in before.get('roles') or []}
+    return [r['name'] for r in block.get('roles') or [] if r.get('name') not in known]
+
+
 def _file(root, name):
     from ..ledger import LedgerError
     from . import engine_role
@@ -132,6 +142,10 @@ def _frame(ledger, parsed):
     tag = parsed.task if parsed.task is not None else hashlib.sha256((goal + '\n' + '\n'.join(files)).encode('utf-8')).hexdigest()[:12]
     if not TAG.fullmatch(tag): raise LedgerError('--task: 1 to 40 characters a-z, 0-9 and -, not starting with -.')
     engine, model = assignment.outside(role) or 'claude', role.get('model')
+    if parsed.fallback is not None:       # VAICODINH46: the limit of the model `run --fallback N` would use, of the same role
+        listed = role.get('fallback_models') or []
+        if not 1 <= parsed.fallback <= len(listed): raise LedgerError(f'--fallback {parsed.fallback}: role {parsed.role} has {len(listed)} fallback_models.')
+        model = listed[parsed.fallback - 1]
     mode = 'write' if 'tools' not in role or {'Edit', 'Write'} & set(role['tools']) else 'read'
     limit = model_profile.profile_of(ledger, engine, model)['limit']
     sigs = [s for rel, text in texts for s in signatures(rel, text)]
@@ -172,7 +186,7 @@ def _next(ledger, parsed):
     for line in whole(delegates[0]).split('\n'):
         if line.startswith('## '): section = line
         elif section == '## Tệp' and line.startswith('- ') and line != '- (không có)': files.append(line[2:])
-    got = ladder.next_step(attempts, files, ladder.candidates(block, attempts[-1]['role']))
+    got = ladder.next_step(attempts, files, ladder.candidates(block, attempts[-1]['role']), _added_roles(ledger, state, block))
     return {'plan': state['name'], 'task': parsed.task, 'calls': len(attempts), 'last_code': attempts[-1]['code'], **got}
 
 
@@ -222,6 +236,7 @@ def dispatch(args):
     one.add_argument('--goal', required=True)
     one.add_argument('--files', default='')
     one.add_argument('--task')
+    one.add_argument('--fallback', type=int, default=None)
     one = verbs.add_parser('next', allow_abbrev=False)
     one.add_argument('plan')
     one.add_argument('--task', required=True)

@@ -737,7 +737,7 @@ def check_assignment_view(ledger, name, revision):
         assignment.check_view(ledger.state_root, ledger.project_id, state['name'], revision, contract['assignment'])
 
 
-def amend(ledger, name, raw, reason, author, events=None, keep_content_author=False, check_form=False, goal_sources=()):
+def amend(ledger, name, raw, reason, author, events=None, keep_content_author=False, check_form=False, goal_sources=(), role_review=None):
     """A new revision, never an edit. Approval and verdicts belong to a revision, so an amendment needs a new approval.
     `events(revision)` -> [(kind, payload)] are written in the same transaction (step 0: unknown.closed, poc.answered).
     `content_author` is who wrote the text of the revision (step 0 judges evidence by it, C12): the author, except when closing an unknown only
@@ -771,14 +771,18 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
                  (state['revisions'][latest].get('presentation_stale') or contract['items'] != latest_contract['items']
                   or contract['scope'] != latest_contract['scope']))
         diff = acceptance_diff.classify_contract(previous_contract, contract)        # W05/T21: recorded with the amendment; the owner still approves it
-        gate_view = _amend_gate(ledger, state, previous_contract, contract)
+        review = None
+        if role_review is not None and state.get('owner_approved'):      # VAICODINH46: a call id; what the reviewer said is read from the ledger
+            from . import engine_role
+            review = engine_role.read_review(ledger, conn, state, previous_contract, contract, sha_now, role_review)
+        gate_view = _amend_gate(ledger, state, previous_contract, contract, review)
         sha = contracts.write_revision(ledger, state['selector'], revision, contract)
         emit(ledger, conn, state['task_id'], 'plan.amended', {'plan': state['name'], 'revision': revision, 'from_revision': latest, 'sha': sha,
                                                                'parent_sha': state['revisions'][latest]['sha'], 'reason': reason,
                                                                'goal_sources': sources, 'presentation_stale': bool(stale),
                                                                'acceptance_diff': {'classification': diff['classification'], 'summary': diff['summary'], 'compared_with': base,
                                                                                    'changes': [{k: c[k] for k in ('path', 'kind', 'acceptance')} for c in diff['changes'][:20]]},
-                                                               'author': author, 'title': contract['title'],
+                                                               'author': author, 'title': contract['title'], **({'role_review': review, 'role_review_call': review['call']} if review else {}),
                                                                'content_author': (state['revisions'][latest].get('content_author') or state['revisions'][latest].get('author')) if keep_content_author else author,
                                                                **({'gate': {k: gate_view[k] for k in ('gate', 'kinds', 'categories', 'behind') if k in gate_view}}
                                                                   if gate_view else {})})
@@ -788,7 +792,8 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
             owner = state['owner_approved']
             emit(ledger, conn, state['task_id'], RECORD_KIND, {'plan': state['name'], 'revision': revision, 'sha': sha, 'owner_revision': owner['revision'],
                                                                 'owner_approval_seq': state['owner_approval_seq'], 'kinds': gate_view['kinds'],
-                                                                'reasons': [], 'by': 'machine'})
+                                                                'reasons': [], 'by': 'machine',
+                                                                **({'roles': gate_view['roles'], 'role_review': review} if gate_view.get('roles') else {})})
     from . import active_plan; active_plan.export(ledger, name)  # L2: one line (hooks read the exported file, not the ledger)
     shown = _show(ledger, name)
     if gate_view: shown = dict(shown, amend_gate=gate_view)
@@ -798,14 +803,15 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
 CATEGORY_ORDER = ('pham-vi', 'quyen', 'chi-phi', 'phuong-an')
 
 
-def _amend_gate(ledger, state, approved_contract, contract):
+def _amend_gate(ledger, state, approved_contract, contract, role_review=None):
     """Record or wait? None when neither contract has owner_gate: as before."""
     owner = state.get('owner_approved')
     old_gate = (approved_contract.get('owner_gate') or {}) if owner else {}
     new_gate = contract.get('owner_gate') or {}
     if not old_gate and not new_gate: return None
     from . import amend_gate, step0
-    judged = amend_gate.classify(approved_contract, contract) if owner else {'gate': 'approve', 'kinds': [], 'reasons': []}
+    used = sum(1 for r in state['recorded'] if {'them-vai', 'doi-model'} & set(r.get('kinds') or ()))      # VAICODINH46: counted per plan
+    judged = amend_gate.classify(approved_contract, contract, role_review, used) if owner else {'gate': 'approve', 'kinds': [], 'reasons': []}
     blocked = []
     if not owner or state['revisions'].get(owner['revision'], {}).get('sha') != owner.get('sha'): blocked.append('no revision of this plan is approved by the owner')
     if old_gate.get('amendments') != 'record-minor' or new_gate.get('amendments') != 'record-minor':
@@ -822,6 +828,7 @@ def _amend_gate(ledger, state, approved_contract, contract):
     categories = [c for c in CATEGORY_ORDER if any(r['category'] == c for r in judged['reasons'])]
     record = judged['gate'] == 'record' and not blocked
     return {'gate': 'record' if record else 'approve', 'kinds': judged['kinds'], 'categories': categories, 'reasons': judged['reasons'],
+            **({'roles': judged['roles']} if record and judged.get('roles') else {}),
             **({'behind': behind} if behind else {}),
             **({'not_recorded_because': blocked} if blocked else {}),
             'text': (f'Recorded, not approved: the plan runs on under the owner\'s approval of revision {owner["revision"]}; the owner sees it on '

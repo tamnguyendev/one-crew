@@ -56,6 +56,7 @@ def _parser():
                    help='Sequence number of a pinned goal, approved choice or eligible session input on this plan (repeatable).')
     p.add_argument('name'); p.add_argument('--file', required=True, type=Path)
     p.add_argument('--reason', required=True, help='At most 200 characters (Unicode characters, not UTF-8 bytes).'); p.add_argument('--author', required=True)
+    p.add_argument('--role-review', metavar='CALL_ID', help='The call id of `engine-role role-review` of this very file, run by a model of another vendor.')
     p = plan.add_parser('precheck', help='Run the preconditions and the target check (0 AI calls) without approving.'); p.add_argument('name')
     p = plan.add_parser('review-decision', help='Evaluate approved review depth by rules; never completes a milestone or calls a model.')
     p.add_argument('name'); p.add_argument('--node', required=True); p.add_argument('--artifact-sha', required=True)
@@ -211,7 +212,7 @@ def _dispatch(ledger, args):
         if args.command == 'close': return plans.close(ledger, args.name, args.by, args.reference, dry_run=args.dry_run)
         if args.command == 'accept': return plans.accept(ledger, args.name, args.by, args.reference, args.artifact_sha, expected_revision=args.revision)
         if args.command == 'amend': return plans.amend(ledger, args.name, read_json(args.file), args.reason, args.author,
-                                                       check_form=True, goal_sources=args.goal_source)
+                                                       check_form=True, goal_sources=args.goal_source, role_review=args.role_review)
         plans.require_owner(args.by, 'Changing enforcement')
         return gate.set_enforced(ledger, args.state == 'on', args.by, args.reference)
     if args.command == 'run': return verdict.run(ledger, args.plan, args.milestone, args.cwd)

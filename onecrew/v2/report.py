@@ -38,7 +38,7 @@ WIDTH = 110
 SCOPE_WORDS = ('scope', 'owned', 'outside', 'refused')
 NOTHING = 'không gì'
 WAIT_BATCH = 'xem gộp lúc phát hành'           # BAMTHAT
-KIND_WORDS = {'cau-soat': 'chỉ câu soát', 'luot-soat': 'lượt soát', 'su-viec': 'sự việc'}
+KIND_WORDS = {'cau-soat': 'chỉ câu soát', 'luot-soat': 'lượt soát', 'su-viec': 'sự việc', 'them-vai': 'thêm vai', 'doi-model': 'đổi mô hình trong vai'}
 CATEGORY_WORDS = {'pham-vi': 'phạm vi', 'quyen': 'quyền', 'chi-phi': 'chi phí', 'phuong-an': 'phương án'}
 GIT_TIMEOUT = 30
 
@@ -801,8 +801,10 @@ def batch_items(state_root, project_id):
             except LedgerError as error:
                 changes = [f'{NO_DATA} (không đọc được bản: {error})']
             kinds = ', '.join(KIND_WORDS.get(k, k) for k in record['kinds']) or 'trở về đúng chữ bạn đã duyệt'
+            seen = record.get('role_review') or {}      # VAICODINH46: which role, and what the reviewing model of another vendor said
+            roles = ', '.join(n for names in (record.get('roles') or {}).values() for n in names)
             line = (f'- ghi sổ · {name} · bản {previous} → {revision} · loại: {kinds} · lý do: «{state["revisions"][revision].get("reason")}»'
-                    + ''.join(' · ' + c for c in changes))
+                    + (f' · vai: {roles} · người soát: {seen.get("model")} ý kiến: «{seen.get("reason")}»' if roles else '') + ''.join(' · ' + c for c in changes))
             items.append({'type': 'recorded', 'plan': name, 'anchor': row['request_key'], 'revision': revision, 'sha': record['sha'], 'line': _one_line(line)})
         if not (_internal(f['contract']) and state['status'] == 'approved'): continue
         f['views'] = plans.views_for(reader, f['contract'], state, f['revision'])
@@ -1047,6 +1049,18 @@ def _record_of(f):
     return next((r for r in state.get('recorded', ()) if r['revision'] == f['revision'] and r['revision'] > owner), None)
 
 
+def _role_records(f):
+    """VAICODINH46: every role change the machine recorded in this plan, on the page the owner reads before accepting: which role, why, what the reviewer said."""
+    found = [r for r in f['state'].get('recorded', ()) if r.get('roles')]
+    if not found: return []
+    lines = ['', f'VAI MÁY TỰ GHI ({len(found)} lần, bạn chưa duyệt từng lần)']
+    for r in found:
+        seen, why = r.get('role_review') or {}, (f['state']['revisions'].get(r['revision']) or {}).get('reason')
+        names = '; '.join(f'{KIND_WORDS.get(k, k)}: {", ".join(v)}' for k, v in r['roles'].items() if v)
+        lines += _wrap(f'- bản {r["revision"]} · {names} · vì sao: «{why}» · người soát {seen.get("model")} nói: «{seen.get("reason")}»', '  ', '    ')
+    return lines
+
+
 def _gate_lines(f):
     """Recorded, or waiting and why."""
     record = _record_of(f)
@@ -1207,7 +1221,7 @@ def render_present(state_root, name, revision=None, project_id=None):
     state = f['state']
     approved = state['owner_approved']['revision'] if state.get('owner_approved') else 'chưa có'  # never a record
     lines = _heading(f, 'TRÌNH') + [f'Bản đã duyệt: {approved}', f'Sha bản: {state["revisions"][f["revision"]]["sha"]}', f'Mã việc: {state["task_id"]}']
-    lines += _wrap(f'Cần bạn làm: {_needs(f)}', '', '  ') + _standing_flag(f) + _delegation_lines(f) + _gate_lines(f) + _amend_block(f)
+    lines += _wrap(f'Cần bạn làm: {_needs(f)}', '', '  ') + _standing_flag(f) + _delegation_lines(f) + _gate_lines(f) + _role_records(f) + _amend_block(f)
     lines += _forecast_lines(f)
     lines += _reviewer_lines(f)
     for unknown in f.get('runtime_unknowns', []):
