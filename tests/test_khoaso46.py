@@ -1,0 +1,446 @@
+"""KHOASO46: a busy ledger says ledger_busy and leaves nothing half done; the tree is judged while no lock is held, and the result is
+recorded only for the very plan that was judged.
+
+Everything runs on a throw-away repository and ledger. Nothing here touches the AI-session markers: the cases that need the owner's verbs
+(plan approve, plan accept) are skipped in an AI session and run in a verdict."""
+import contextlib
+import io
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from onecrew.ledger import Ledger, LedgerError
+from onecrew.v2 import active_plan, contract as contracts, hook_cli, owner_results, ownership, plan as plans, verdict
+from onecrew.v2.verifiers import command
+
+AUTHOR = 'claude-opus-5-6'
+SAID = 'throw-away ledger of tests/test_khoaso46'
+HOLDS = ('BEGIN', 'BEGIN EXCLUSIVE')          # a reader's open transaction (only COMMIT fails); the exclusive lock (everything fails)
+
+
+def contract(number=0):
+    def milestone(mid, **extra):
+        config = dict({'argv': [sys.executable, '-c', 'print(1)']}, **extra)
+        return {'id': mid, 'title': 'Milestone ' + mid, 'covers': ['O1'], 'verifier': {'type': 'command', 'config': config}}
+    return {'schema_version': 2, 'title': f'Sample {number}', 'size': 'S',
+            'understanding': {'restated_goal': 'Do the sample and prove it.', 'target': {'repo': '.', 'ref': 'HEAD', 'paths': ['a.txt']},
+                              'assumptions': [], 'confidence': 'high', 'unknowns': []},
+            'preconditions': [{'id': 'P1', 'check': 'path_exists', 'args': {'path': 'a.txt'}, 'why': 'the file to work on is there'}],
+            'output': ['The sample exists'], 'scope': {'owned': ['a.txt']}, 'non_goals': ['Nothing else'],
+            'items': [{'id': 'I1', 'title': 'Do it', 'tier': 'must', 'milestone': 'M1'}],
+            'milestones': [milestone('M1', inputs=['a.txt']), milestone('M2')], 'budget': {'max_calls': 100, 'time': 120},
+            'attention': {'questions': 1}, 'profile_version': None}
+
+
+class Faults:
+    """sqlite says "database is locked" at one point of a transaction: BEGIN, a read, the INSERT of one event kind, or COMMIT."""
+
+    def __init__(self):
+        self.point, self.kind = None, None
+
+    @contextlib.contextmanager
+    def at(self, point, kind):
+        faults, real = self, sqlite3.connect
+
+        def locked():
+            raise sqlite3.OperationalError('database is locked')
+
+        class Faulty(sqlite3.Connection):
+            dirty = False
+
+            def execute(self, sql, params=()):
+                word = sql.split(None, 1)[0].upper()
+                mine = word == 'INSERT' and not isinstance(params, dict) and faults.kind in [p for p in params if isinstance(p, str)]
+                if ((faults.point == 'begin' and word == 'BEGIN') or (faults.point == 'read' and word == 'SELECT')
+                        or (faults.point == 'write' and mine) or (faults.point == 'commit' and word == 'COMMIT' and self.dirty)):
+                    locked()
+                self.dirty = self.dirty or mine
+                return super().execute(sql, params)
+
+            def commit(self):
+                if faults.point == 'commit' and self.dirty: locked()
+                super().commit()
+
+        self.point, self.kind = point, kind
+        try:
+            with patch.object(sqlite3, 'connect', lambda *a, **k: real(*a, factory=Faulty, **k)):
+                yield
+        finally:
+            self.point = None
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.root = self.base / 'project'; self.root.mkdir()
+        self.git('init', '-q'); self.git('config', 'user.name', 'T'); self.git('config', 'user.email', 't@localhost')
+        (self.root / 'a.txt').write_text('one\n'); self.git('add', '.'); self.git('commit', '-q', '-m', 'base')
+        env = patch.dict(os.environ, {'ONECREW_LEDGER_BUSY_SECONDS': '1'}); env.start(); self.addCleanup(env.stop)
+        self.ledger = Ledger(self.root, self.base / 'state')
+        self.quiet(plans.propose, self.ledger, 'P1', contract(), AUTHOR)
+
+    def git(self, *args):
+        subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
+
+    def quiet(self, call, *args, **kwargs):
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            return call(*args, **kwargs)
+
+    def outcome(self, call, *args, **kwargs):
+        """'' when the call succeeded, else the error as text: every expectation below is then an assertion, never an unexpected error."""
+        try:
+            self.quiet(call, *args, **kwargs)
+            return ''
+        except Exception as error:                                  # noqa: BLE001
+            return f'{type(error).__name__}: {error}'
+
+    def state(self, name='P1'):
+        with self.ledger.transaction() as conn:
+            return plans.anchor_events(self.ledger, conn, name)
+
+    def count(self, kind=None):
+        conn = sqlite3.connect(self.ledger.path)
+        try:
+            return conn.execute('SELECT COUNT(*) FROM events' + (' WHERE kind=?' if kind else ''), (kind,) if kind else ()).fetchone()[0]
+        finally:
+            conn.close()
+
+    @contextlib.contextmanager
+    def held(self, how):
+        other = sqlite3.connect(self.ledger.path, timeout=0, isolation_level=None)
+        try:
+            other.execute(how)
+            other.execute('SELECT COUNT(*) FROM events').fetchone()
+            yield
+        finally:
+            other.close()
+
+    def amend(self, number, name='P1'):
+        return plans.amend(self.ledger, name, contract(number), 'reworded', AUTHOR)
+
+    def advise(self):
+        """Another writer changes the plan: a plan.advised event of the latest revision."""
+        state = self.state()
+        with self.ledger.transaction(write=True) as conn:
+            plans.emit(self.ledger, conn, state['task_id'], 'plan.advised',
+                       {'plan': 'P1', 'revision': state['latest'], 'sha': state['revisions'][state['latest']]['sha'],
+                        'usable': True, 'answers': [], 'gaps': [], 'receipt': None})
+
+    def revision_file(self, revision, name='P1'):
+        return contracts.revision_path(self.ledger, self.state(name)['selector'], revision)
+
+    def title(self, revision, name='P1'):
+        return contracts.read_revision(self.ledger, self.state(name)['selector'], revision)[0]['title']
+
+
+class TestBusyLedger(Base):
+    def test_busy_errors_are_both_kinds_and_leave_nothing(self):
+        task = self.state()['task_id']
+
+        def write():
+            with self.ledger.transaction(write=True) as conn:
+                self.ledger._event(conn, task, 'test.ping', {})
+
+        def read():
+            with self.ledger.transaction() as conn:
+                conn.execute('SELECT COUNT(*) FROM events').fetchone()
+
+        for how, calls in (('BEGIN', (write,)), ('BEGIN EXCLUSIVE', (write, read))):
+            for call in calls:
+                with self.held(how):
+                    try:
+                        call(); error = None
+                    except Exception as caught:                     # noqa: BLE001
+                        error = caught
+                self.assertIsInstance(error, LedgerError)
+                self.assertIsInstance(error, sqlite3.OperationalError)
+                self.assertIn('ledger_busy', str(error))
+                self.assertIn('nothing was written', str(error))
+        self.assertEqual(self.count('test.ping'), 0)
+
+    def test_amend_twice_on_a_held_ledger_then_the_third_succeeds(self):
+        """24/12 13:18: the COMMIT failed, v2.json stayed, and every later amend said "File exists"."""
+        path, leftovers = self.revision_file(2), []
+        for number, how in enumerate(HOLDS, 1):
+            with self.held(how):
+                said = self.outcome(self.amend, number)
+            self.assertIn('ledger_busy', said)
+            if path.exists(): leftovers.append(path.read_bytes())
+        self.assertEqual(self.count('plan.amended'), 0)
+        self.assertEqual(self.outcome(self.amend, 3), '')
+        self.assertEqual((self.state()['latest'], self.title(2)), (2, 'Sample 3'))
+        kept = [p.read_bytes() for p in path.parent.iterdir() if '.bo-' in p.name]
+        self.assertTrue(leftovers)
+        self.assertTrue(all(body in kept for body in leftovers), 'a leftover file was lost')
+
+    def test_a_recorded_revision_is_never_replaced(self):
+        first = self.revision_file(1); was = first.read_bytes()
+        self.assertEqual(self.outcome(self.amend, 1), '')
+        self.assertIn('already exists', self.outcome(plans.propose, self.ledger, 'P1', contract(9), AUTHOR))
+        with self.assertRaises(FileExistsError):
+            contracts.write_revision(self.ledger, self.state()['selector'], 1, contracts.validate(contract(9)))
+        self.assertEqual(first.read_bytes(), was)
+
+    def test_fault_matrix_of_amend_and_propose(self):
+        faults, number = Faults(), 10
+        for verb, kind in (('amend', 'plan.amended'), ('propose', 'plan.proposed')):
+            for point in ('begin', 'read', 'write', 'commit'):
+                number += 1
+                name = 'P1' if verb == 'amend' else f'N{number}'
+                go = ((lambda: self.amend(number)) if verb == 'amend'
+                      else (lambda: plans.propose(self.ledger, name, contract(number), AUTHOR)))
+                before = self.count(kind)
+                with faults.at(point, kind):
+                    said = self.outcome(go)
+                self.assertIn('ledger_busy', said, (verb, point))
+                self.assertEqual(self.count(kind), before, (verb, point))
+                number += 1                                         # other content than what the failed try may have left
+                self.assertEqual(self.outcome(go), '', (verb, point))
+                self.assertEqual(self.count(kind), before + 1, (verb, point))
+
+    def test_a_leftover_that_cannot_be_renamed_writes_nothing(self):
+        with Faults().at('commit', 'plan.amended'):
+            self.assertIn('ledger_busy', self.outcome(self.amend, 1))
+
+        def held(*args, **kwargs):
+            raise PermissionError(13, 'the file is held')
+
+        with patch.object(os, 'rename', held):
+            said = self.outcome(self.amend, 2)
+        self.assertIn('nothing was written', said)
+        self.assertEqual(self.count('plan.amended'), 0)
+        self.assertEqual(self.outcome(self.amend, 3), '')
+        self.assertEqual(self.title(2), 'Sample 3')
+
+    def test_verdict_run_and_record_say_ledger_busy(self):
+        tree = command.artifact_sha(self.root)
+        calls = (lambda: verdict.run(self.ledger, 'P1', 'M1'),
+                 lambda: verdict.record(self.ledger, 'P1', 'M1', 'fail', 'claude', 'a' * 64, tree))
+        for call in calls:
+            for how in HOLDS:
+                before = self.count()
+                with self.held(how):
+                    said = self.outcome(call)
+                if said and 'ledger_busy' not in said and how == 'BEGIN':
+                    self.assertIn('proposed', said)                 # nothing to write yet: the plan's refusal, as before
+                else:
+                    self.assertIn('ledger_busy', said, how)
+                self.assertEqual(self.count(), before)
+
+    def test_hook_owner_results_and_expired_export(self):
+        os.environ['ONECREW_LEDGER_BUSY_SECONDS'] = '9'             # a longer user setting does not reach the hook path
+        task = self.state()['task_id']
+        owner_results.follow(self.ledger, 'P1', 1, 'claude', 'session-k')
+        document = {'anchor': 'plan-ns:x', 'anchor_task': task, 'revision': 1, 'project': str(self.root),
+                    'state_root': str(self.ledger.state_root), 'plan_sha': '0' * 64}
+        event = {'session_id': 'session-k', 'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', 'tool_use_id': 't1',
+                 'tool_input': {'command': 'ls'}}
+        store = next((self.ledger.state_root / 'notifications' / 'owner-results').rglob('*.json'))
+        was, err = store.read_bytes(), io.StringIO()
+        with patch.object(hook_cli, 'state_copy', lambda *a, **k: self.base / 'x.json'), \
+                patch.object(hook_cli, 'load_plan', lambda *a, **k: (dict(document), None)), self.held('BEGIN EXCLUSIVE'):
+            started = time.monotonic()
+            try:
+                with contextlib.redirect_stderr(err):
+                    owner_results.hook(document, self.root, event, lambda text: None)
+                raised = ''
+            except Exception as error:                              # noqa: BLE001 - a hook never raises
+                raised = f'{type(error).__name__}: {error}'
+            self.assertEqual(raised, '')
+            self.assertIn('ledger_busy', err.getvalue())
+            self.assertLess(time.monotonic() - started, 8)
+            err, started = io.StringIO(), time.monotonic()
+            with contextlib.redirect_stderr(err):
+                released = active_plan.finished(document, self.root, self.ledger.state_root)
+            self.assertFalse(released)                              # an unreadable ledger never releases an expired plan
+            self.assertIn('ledger_busy', err.getvalue())
+            self.assertLess(time.monotonic() - started, 8)
+        self.assertEqual(store.read_bytes(), was)
+
+
+class TestJudgedWrite(Base):
+    """The one path of verdict run/record and plan accept; it needs no owner verb."""
+
+    def drive(self, changes):
+        self.assertTrue(hasattr(plans, 'judged_write'), 'the tree is still judged while the ledger is locked')
+        seen, written = [], []
+
+        def judge(state):
+            seen.append(state['latest'])
+            other = threading.Thread(target=lambda: (self.advise() if len(seen) <= changes else None))
+            other.start(); other.join()                              # another connection writes: no lock is held while judging
+            return len(seen)
+
+        def write(conn, state, judged):
+            written.append(judged)
+            return judged
+
+        said = self.outcome(plans.judged_write, self.ledger, 'P1', 'Recording', judge, write)
+        return said, len(seen), written
+
+    def test_quiet_plan_is_judged_once(self):
+        self.assertEqual(self.drive(0), ('', 1, [1]))
+
+    def test_one_change_is_judged_again_and_written_once(self):
+        self.assertEqual(self.drive(1), ('', 2, [2]))
+
+    def test_a_plan_that_keeps_changing_is_refused_after_three(self):
+        said, judged, written = self.drive(99)
+        self.assertIn('nothing was recorded', said)
+        self.assertEqual((judged, written), (3, []))
+
+
+class TestOwnerVerbs(Base):
+    """plan approve and accept, on the throw-away ledger. Not in an AI session."""
+
+    def setUp(self):
+        super().setUp()
+        if ownership.in_ai_session():
+            self.skipTest("the owner's verbs are refused in an AI session: a verdict runs these cases")
+
+    def approve(self):
+        return plans.approve(self.ledger, 'P1', 'owner', SAID)
+
+    def run_both(self):
+        self.quiet(self.approve)
+        self.quiet(verdict.run, self.ledger, 'P1', 'M1')
+        self.quiet(verdict.run, self.ledger, 'P1', 'M2')
+
+    def tree(self):
+        return verdict.artifact(self.ledger, 'P1')['artifact_sha']
+
+    def accept(self, tree=None):
+        return plans.accept(self.ledger, 'P1', 'owner', SAID, tree or self.tree())
+
+    def race(self, kind, changes, change, call):
+        """`change` runs right after a judgement of the tree, `changes` times. -> (error, events of `kind` added, judgements).
+        For a verdict only the judgements of verdict.record count, not the check verdict run makes before the verifier."""
+        real_views, real_emit, real_record = plans.milestone_views, plans.emit, verdict.record
+        seen = {'views': 0, 'armed': kind != 'verdict.recorded'}
+
+        def record(*args, **kwargs):
+            seen['armed'] = True
+            try:
+                return real_record(*args, **kwargs)
+            finally:
+                seen['armed'] = False
+
+        def views(contract_, state, revision, ledger=None, *args, **kwargs):
+            out = real_views(contract_, state, revision, ledger, *args, **kwargs)
+            if seen['armed'] and ledger is not None:
+                seen['views'] += 1
+                if seen['views'] <= changes:
+                    seen['armed'] = False
+                    try:
+                        self.quiet(change)
+                    finally:
+                        seen['armed'] = True
+            return out
+
+        def emit(ledger, conn, task, what, payload, *args, **kwargs):
+            if what == kind: seen['armed'] = False
+            return real_emit(ledger, conn, task, what, payload, *args, **kwargs)
+
+        before = self.count(kind)
+        with patch.object(plans, 'milestone_views', views), patch.object(plans, 'emit', emit), patch.object(verdict, 'record', record):
+            said = self.outcome(call)
+        return said, self.count(kind) - before, seen['views']
+
+    def test_approve_with_advice_in_between(self):
+        from onecrew.v2 import step0
+        real = step0.evaluate
+
+        def racing(times, change):
+            runs = []
+
+            def evaluate(*args, **kwargs):
+                out = real(*args, **kwargs)
+                runs.append(1)
+                if len(runs) <= times: self.quiet(change)
+                return out
+
+            with patch.object(step0, 'evaluate', evaluate):
+                said = self.outcome(self.approve)
+            return said, len(runs), self.count('plan.approved')
+
+        said, runs, approvals = racing(1, lambda: self.amend(5))
+        self.assertIn('changed', said)
+        self.assertEqual(approvals, 0)
+        said, runs, approvals = racing(99, self.advise)
+        self.assertIn('changed', said)
+        self.assertEqual((runs, approvals), (3, 0))
+        said, runs, approvals = racing(1, self.advise)
+        self.assertEqual((said, runs, approvals), ('', 2, 1))
+
+    def test_verdict_run_when_the_plan_changes_while_judged(self):
+        self.quiet(self.approve)
+        said, added, judged = self.race('verdict.recorded', 1, self.advise, lambda: verdict.run(self.ledger, 'P1', 'M1'))
+        self.assertEqual((said, added, judged), ('', 1, 2))
+        said, added, judged = self.race('verdict.recorded', 99, self.advise, lambda: verdict.run(self.ledger, 'P1', 'M2'))
+        self.assertIn('nothing was recorded', said)
+        self.assertEqual((added, judged), (0, 3))
+
+    def test_accept_when_the_plan_changes_while_judged(self):
+        self.run_both()
+        tree = self.tree()
+        accept = lambda: self.accept(tree)
+        said, added, judged = self.race('plan.accepted', 99, self.advise, accept)
+        self.assertIn('nothing was recorded', said)
+        self.assertEqual((added, judged), (0, 3))
+        said, added, judged = self.race('plan.accepted', 1, self.advise, accept)
+        self.assertEqual((said, added, judged), ('', 1, 2))
+
+    def test_accept_when_the_contract_is_amended_while_judged(self):
+        self.run_both()
+        tree = self.tree()
+        said, added, _ = self.race('plan.accepted', 1, lambda: self.amend(6), lambda: self.accept(tree))
+        self.assertIn('Cannot accept', said)
+        self.assertEqual((added, self.state()['latest']), (0, 2))
+
+    def test_approve_and_accept_on_a_held_ledger(self):
+        for how in HOLDS:
+            with self.held(how):
+                self.assertIn('ledger_busy', self.outcome(self.approve))
+        self.assertEqual(self.count('plan.approved'), 0)
+        self.run_both()
+        for how in HOLDS:
+            with self.held(how):
+                self.assertIn('ledger_busy', self.outcome(self.accept))
+        self.assertEqual(self.count('plan.accepted'), 0)
+        self.assertEqual(self.outcome(self.accept), '')
+
+    def test_another_write_finishes_while_the_tree_is_hashed(self):
+        self.quiet(plans.propose, self.ledger, 'P2', contract(1), AUTHOR)
+        inside, waits = [], []
+        real = command.artifact_sha
+
+        def slow(*args, **kwargs):
+            if not inside and len(waits) < 3:
+                inside.append(1)
+                try:
+                    started = time.monotonic()
+                    other = threading.Thread(target=lambda: waits.append(self.outcome(self.amend, 2 + len(waits), 'P2')))
+                    other.start(); other.join(30)
+                    self.assertLess(time.monotonic() - started, 20)
+                finally:
+                    inside.pop()
+            return real(*args, **kwargs)
+
+        with patch.object(command, 'artifact_sha', slow):
+            self.run_both()
+            self.quiet(self.accept)
+        self.assertTrue(waits)
+        self.assertEqual(set(waits), {''})
+
+
+if __name__ == '__main__':
+    unittest.main()
