@@ -4,6 +4,7 @@ The file holds only what the owner agrees to. It has no status field: approved/a
 written by the commands in plan.py, so editing or forging a file cannot approve anything (the hash in the approval event
 must match the file).
 """
+import datetime as dt
 import json
 import os
 import re
@@ -591,8 +592,11 @@ def require_unknown_scope(contract, previous=None):
                               f'({", ".join(UNKNOWN_REQUIRED_BY)} or milestone:<id>).')
 
 
-def write_revision(ledger, name, revision, contract):
-    """Write-once: an existing revision is never replaced. A revision of a plan-ns root must scope its open unknowns (require_unknown_scope)."""
+def write_revision(ledger, name, revision, contract, *, absent_from_ledger=False):
+    """Write-once: an existing revision is never replaced. A revision of a plan-ns root must scope its open unknowns (require_unknown_scope).
+    absent_from_ledger: the caller holds the ledger write lock and has read there that this revision does not exist. A file already at its
+    place is then what a failed commit left (KHOASO46): it is kept under another name and the revision is written. The ledger, not a file,
+    decides whether a revision exists. When the file cannot be renamed, nothing is written."""
     from . import namespaces
     if str(name).startswith(namespaces.NAMESPACED):
         previous = read_revision(ledger, name, revision - 1)[0] if revision > 1 and revision_path(ledger, name, revision - 1).exists() else None
@@ -600,6 +604,13 @@ def write_revision(ledger, name, revision, contract):
     path = revision_path(ledger, name, revision)
     path.parent.mkdir(parents=True, exist_ok=True)
     document = {'plan': namespaces.parse(name)[0], 'revision': revision, 'content_sha': content_hash(contract), 'contract': contract}
+    if absent_from_ledger and path.exists():
+        aside = path.with_name(f'{path.name}.bo-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S%f}')
+        try:
+            os.rename(path, aside)
+        except OSError as error:
+            raise LedgerError(f'Plan {name}: {path} is left over from a write that failed and cannot be renamed ({error}); nothing was written. '
+                              'Close what holds the file and run the command again.') from error
     with path.open('xb') as stream:
         stream.write(json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True).encode('utf-8'))
     return document['content_sha']
