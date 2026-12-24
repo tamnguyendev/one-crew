@@ -10,6 +10,7 @@ The interaction layer (clicks, keyboard, polls, viewports) is tests/test_obs1_br
 """
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -293,6 +294,17 @@ def _closed_url():
     import socket
     s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
     return f'http://127.0.0.1:{port}/'
+
+
+class NotAServer(unittest.TestCase):
+    def test_a_port_that_answers_with_the_request_itself_is_not_a_server(self):
+        # a closed port can connect to itself (measured on Windows) and then reads back its own request line, which is not HTTP
+        s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(1); s.settimeout(10); self.addCleanup(s.close)
+        def echo():
+            c, _ = s.accept()
+            with c: c.sendall(c.recv(65536))
+        threading.Thread(target=echo, daemon=True).start()
+        self.assertIsNone(tracking_web.identity(f'http://127.0.0.1:{s.getsockname()[1]}/', timeout=10))
 
 
 class ServerIdentity(Fixture):

@@ -66,6 +66,7 @@ evidence, and an output whose blob is gone stays listed as such without an open 
 import contextvars
 import copy
 import html
+import http.client
 import json
 import os
 import re
@@ -706,7 +707,7 @@ def identity(url, timeout=1.5):
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url + 'api/health', timeout=timeout) as r:
             value = json.loads(r.read().decode('utf-8'))
             return value if isinstance(value, dict) and value.get('ok') is True else None
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):      # not HTTP at all, e.g. a closed port connected to itself
         return None
 
 
