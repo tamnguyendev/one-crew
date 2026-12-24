@@ -2519,6 +2519,58 @@ def could_be_transcript(raw):
     return False
 
 
+# HOOKPS (#106): a PowerShell variable is trusted only when EVERY line of the command is, from start to end, one statement of this small grammar. Anything else
+# (another command, `;`, a list assignment, a line that goes on to the next, a target built from text) leaves every variable unresolved: still refused.
+PS_VAR = r'\$(?:(?:script|global|local|private):)?\w+'
+PS_STR = r"""(?:'[^'$\r\n]*'|"[^"$\r\n]*")"""
+PS_PATH = rf'(?:{PS_STR}|{PS_VAR})'
+PS_REMOVE = rf'Remove-Item(?:[ \t]+-(?:Recurse|Force))*[ \t]+(?:{PS_PATH}|\(Split-Path[ \t]+{PS_VAR}\))'
+PS_STATEMENT = re.compile('|'.join((
+    rf'(?P<name>{PS_VAR})[ \t]*=[ \t]*(?P<value>{PS_STR})',
+    rf'(?:(?:{PS_PATH}|Get-Date)[ \t]*\|[ \t]*)?(?:Out-File|Export-Clixml|(?:Set|Add)-Content)(?:[ \t]+-(?:Path|FilePath|LiteralPath))?[ \t]+{PS_PATH}'
+    rf'(?:[ \t]+-Value[ \t]+(?:{PS_PATH}|[\w.]+))?',
+    rf'{PS_PATH}[ \t]*>>?[ \t]*{PS_PATH}',
+    PS_REMOVE,
+    rf'if[ \t]*\([ \t]*Test-Path[ \t]+{PS_PATH}[ \t]*\)[ \t]*\{{[ \t]*{PS_REMOVE}[ \t]*\}}',
+    rf'(?:cd|Set-Location)[ \t]+{PS_STR}',
+    r'git[ \t]+status(?:[ \t]+--?[a-z][\w-]*)*(?:[ \t]+2>&1)?',
+    rf'Write-Host[ \t]+(?:"(?:[^"$\r\n]|\$\w+)*"|{PS_PATH})',
+)).join((r'[ \t]*(?:(?:', r')[ \t]*)?(?:(?<![^ \t])#.*)?')), re.I)
+# anywhere: the drives that hold variables, functions, aliases and the environment (a plain string can name them), a provider (`::`), a wildcard, a backtick,
+# typographic quotes, the other line separators
+PS_OPAQUE = r'(?i)(?:variable|function|alias|env):|::|[*?\[\]`\x85\u2018-\u201f\u2028\u2029]'
+# about_Automatic_Variables and about_Preference_Variables: some are read-only or change on their own, so an assignment does not say what they hold
+PS_RESERVED = frozenset(('_ args confirmpreference consolefilename debugpreference enabledexperimentalfeatures error erroractionpreference errorview event '
+                         'eventargs eventsubscriber executioncontext false foreach formatenumerationlimit home host informationpreference input iscoreclr islinux '
+                         'ismacos iswindows lastexitcode logcommandhealthevent logcommandlifecycleevent logenginehealthevent logenginelifecycleevent '
+                         'logproviderhealthevent logproviderlifecycleevent matches maximumaliascount maximumdrivecount maximumerrorcount maximumfunctioncount '
+                         'maximumhistorycount maximumvariablecount myinvocation nestedpromptlevel null ofs outputencoding pid profile progresspreference '
+                         'psboundparameters pscmdlet pscommandpath psculture psdebugcontext psdefaultparametervalues psedition psemailserver pshome psitem '
+                         'psmoduleautoloadingpreference psnativecommandargumentpassing psnativecommanduseerroractionpreference psscriptroot pssenderinfo '
+                         'pssessionapplicationname pssessionconfigurationname pssessionoption psstyle psuiculture psversiontable pwd sender shellid stacktrace '
+                         'switch this transcript true verbosepreference warningpreference whatifpreference').split())
+
+
+def ps_literals(command):
+    """HOOKPS: {variable: path} when the whole command reads as PS_STATEMENT lines: each variable set once (any case or scope) to a quoted literal without `$`
+    or backtick, not a PS_RESERVED name, and set before a statement uses it. Else {}. So `Export-Clixml $p` is judged by the path in `$p`."""
+    if re.search(PS_OPAQUE, command): return {}
+    out = {}
+    for line in re.split(r'\r\n?|\n', command):
+        statement = PS_STATEMENT.fullmatch(line)
+        if not statement: return {}
+        bare = re.sub(r"""'[^']*'|"[^"]*"|#.*""", '', line)
+        used = [name.casefold() for name in re.findall(r'(?i)\$(?:(?:script|global|local|private):)?(\w+)', bare)]
+        if statement['name']:
+            if used[0] in out or used[0] in PS_RESERVED: return {}
+            out[used[0]] = statement['value'][1:-1]
+        elif any(name not in out for name in used): return {}
+        # `(Split-Path $p)` removes the PARENT folder: not read when that folder is, holds or could be a Claude projects folder
+        for name in re.findall(r'(?i)\(Split-Path[ \t]+\$(?:(?:script|global|local|private):)?(\w+)\)', bare):
+            if could_be_transcript(re.sub(r'[\\/]+[^\\/]*[\\/]*$', '', out[name.casefold()]) + '\\*'): return {}
+    return out
+
+
 def transcript_written(event):
     """The session transcript a Write/Edit call or a shell command writes (a path the hook can read), else None. check() asks this whatever the plan:
     chat approval trusts the owner's words in the transcript in a project without a plan or in log mode just the same."""
@@ -2537,7 +2589,10 @@ def transcript_written(event):
             moved_home = re.search(r'(?i)\b(?:HOME|USERPROFILE|CLAUDE_CONFIG_DIR)\b\s*\+?=|\bset(?:x|-item)?\b[^\n;|&]*\b(?:HOME|USERPROFILE|CLAUDE_CONFIG_DIR)\b',
                                    data['command']) is not None
             linking = re.search(r'\bln\b|\bmklink\b|\b(?:Symbolic|Hard)Link\b|\bJunction\b', data['command'], re.I) is not None
+            literals = ps_literals(data['command']) if tool == 'PowerShell' else {}
             for raw, here in shell_effects(data['command'], base, tool == 'PowerShell')[0]:
+                named = re.fullmatch(r'(?i)\$(?:(?:script|global|local|private):)?(\w+)', raw.strip().rstrip(')'))
+                if named and named.group(1).casefold() in literals: raw = literals[named.group(1).casefold()]      # HOOKPS: `$p` set once to a literal path
                 if raw == CODE_PATH or not_a_file(raw, tool == 'PowerShell'): continue      # an interpreter's computed path: the documented residual
                 # `mem'ory`: shell_effects dropped quotes that join a name's pieces
                 spliced = raw not in re.sub(r'''(?<=[\\/\s])["']|["'](?=[\\/\s])|^["']|["']$''', '', data['command'])
@@ -2593,6 +2648,10 @@ def check(args):
     if code == 0 and not bad_input:
         written = transcript_written(event)             # BANDUYET: a plan in enforce mode has said so above; no plan, a proposed one or log mode say it here
         if written is not None:
+            if isinstance(written, str):                 # HOOKPS: a target the hook cannot resolve is not named a transcript (a resolved one is a Path)
+                print(f'Blocked by OneCrew (protected): cannot tell where {written} writes, so it may be a Claude session transcript (only Claude Code writes those). '
+                      'Write the path in the command, or run the commands from a script file with -File.', file=sys.stderr)
+                return 2
             print(f'Blocked by OneCrew (protected): {written} is a Claude session transcript: only Claude Code writes it.', file=sys.stderr)
             return 2
         # a direct engine call (kiro-cli/codex) earns one notice: the project hook says it; the user hook says it only when the project is attached
