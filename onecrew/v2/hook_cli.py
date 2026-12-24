@@ -3059,21 +3059,26 @@ def prompt(args):
 
 def refreshed(root, plan):
     """The plan as the ledger knows it now (so Stop sees verdicts and acceptance); the file when the ledger cannot be read."""
+    from ..ledger import Ledger, LedgerBusy, hook_reads
     try:
-        from ..ledger import Ledger
         from . import active_plan, namespaces
         ledger = Ledger(Path(plan['project']), Path(plan['state_root']))
-        try:
-            from . import verdict
-            verdict.reap(ledger, plan.get('anchor', plan['plan']))
-        except Exception:
-            pass  # build ignores lost runs even if the cleanup record cannot be written
-        fresh = active_plan.build(ledger, plan.get('anchor', plan['plan']))
+        with hook_reads():                               # KHOASO46: a hook has 15 seconds; its reads of a busy ledger wait a few
+            try:
+                from . import verdict
+                verdict.reap(ledger, plan.get('anchor', plan['plan']))
+            except LedgerBusy:
+                raise                                    # one bounded wait, not a second one below
+            except Exception:
+                pass  # build ignores lost runs even if the cleanup record cannot be written
+            fresh = active_plan.build(ledger, plan.get('anchor', plan['plan']))
         if fresh:
             fresh['expires'] = plan.get('expires', fresh['expires'])   # a session start must not renew the owner's approval window
             active_plan._write(active_plan.project_file(root), fresh)                               # both copies, so they keep agreeing
             active_plan._write(namespaces.active_file(ledger, fresh['anchor']), fresh)
             return fresh
+    except LedgerBusy as error:
+        print(f'OneCrew: the plan file is used as it is ({error})', file=sys.stderr)
     except Exception:                                    # noqa: BLE001 - a stale file is better than no answer
         pass
     return plan
@@ -3081,10 +3086,14 @@ def refreshed(root, plan):
 
 def running_checks(plan):
     """The checks running now in the shared lifecycle (review_dispatch.active_checks), read-only; none when the ledger cannot be read."""
+    from ..ledger import Ledger, LedgerBusy, hook_reads
     try:
-        from ..ledger import Ledger
         from . import review_dispatch
-        return review_dispatch.active_checks(Ledger(Path(plan['project']), Path(plan['state_root'])), plan.get('anchor', plan['plan']))
+        with hook_reads():
+            return review_dispatch.active_checks(Ledger(Path(plan['project']), Path(plan['state_root'])), plan.get('anchor', plan['plan']))
+    except LedgerBusy as error:
+        print(f'OneCrew: running checks not read ({error})', file=sys.stderr)
+        return []
     except Exception:                                    # noqa: BLE001 - a hook must not lock the session
         return []
 
@@ -3093,15 +3102,19 @@ def engine_next(plan):
     """What moves a workflow root (the engine owns its execution and the owner accepts its handoff; a milestone verdict does not count there):
     {'delivered': True} or {'delivered': False, 'command': the next engine verb}. None for any other root or when the ledger cannot be read."""
     if 'sequential-engine' not in (plan.get('capabilities') or []): return None
+    from ..ledger import Ledger, LedgerBusy, hook_reads
     try:
-        from ..ledger import Ledger
         from . import engine
         anchor = plan.get('anchor', plan['plan'])
         ledger = Ledger(Path(plan['project']), Path(plan['state_root']))
-        if engine.root_ready(ledger, anchor): return {'delivered': True}
-        records = engine.state(ledger, anchor)['nodes']
+        with hook_reads():
+            if engine.root_ready(ledger, anchor): return {'delivered': True}
+            records = engine.state(ledger, anchor)['nodes']
         produced = [nid for nid, record in records.items() if record.get('state') == 'produced' and record.get('phase') != 'held']
         return {'delivered': False, 'command': f"onecrew engine verify {plan['plan']} {produced[0]}" if produced else f"onecrew engine step {plan['plan']}"}
+    except LedgerBusy as error:
+        print(f'OneCrew: engine state not read ({error})', file=sys.stderr)
+        return None
     except Exception:                                    # noqa: BLE001 - a hook must not lock the session
         return None
 

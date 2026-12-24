@@ -20,12 +20,13 @@ import json
 import os
 import sqlite3
 import subprocess
+import sys
 import textwrap
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
-from ..ledger import APP_ID, VERSION, Ledger, LedgerError
+from ..ledger import APP_ID, HOOK_WAIT, VERSION, Ledger, LedgerError, busy_error
 from ..snapshots import Snapshots
 from . import contract as contracts, plan as plans, namespaces, step0
 from .diagnostics import redact_line
@@ -59,7 +60,8 @@ class _Reader(Ledger):
         if not self.path.exists():
             yield None
             return
-        conn = sqlite3.connect(self.path.as_uri() + '?mode=ro', uri=True, timeout=10, isolation_level=None)
+        # KHOASO46: HOOK_WAIT, because the hook reads through this door too (an expired export, active_plan.finished) and has 15 seconds
+        conn = sqlite3.connect(self.path.as_uri() + '?mode=ro', uri=True, timeout=HOOK_WAIT, isolation_level=None)
         conn.row_factory = sqlite3.Row
         try:
             conn.execute('PRAGMA query_only=ON')
@@ -68,6 +70,11 @@ class _Reader(Ledger):
                 raise LedgerError('Unrecognized or unsupported ledger schema; nothing was read.')
             yield conn
             conn.commit()
+        except sqlite3.OperationalError as error:
+            busy = busy_error(error, HOOK_WAIT)
+            if busy is None: raise
+            print(f'OneCrew: {busy}', file=sys.stderr)      # a caller may swallow it and keep blocking: still say why
+            raise busy from None
         finally:
             conn.close()
 
