@@ -3078,7 +3078,8 @@ def refreshed(root, plan):
             active_plan._write(namespaces.active_file(ledger, fresh['anchor']), fresh)
             return fresh
     except LedgerBusy as error:
-        print(f'OneCrew: the plan file is used as it is ({error})', file=sys.stderr)      # D4: the file decides, as for any unreadable ledger
+        print(f'OneCrew: the plan file is used as it is ({error})', file=sys.stderr)
+        # The file may be older than the ledger: a pass the tree has since left is still 'passed' in it (no ledger write re-exports that).
     except Exception:                                    # noqa: BLE001 - a stale file is better than no answer
         pass
     return plan
