@@ -1,7 +1,6 @@
-"""KHOASO46, on a throw-away ledger. The owner's verbs (approve, accept) are skipped in an AI session and run in a verdict."""
+"""KHOASO46, on a throw-away ledger. Owner verbs are skipped in an AI session."""
 import contextlib
 import io
-import json
 import os
 import sqlite3
 import subprocess
@@ -18,8 +17,8 @@ from onecrew.v2 import active_plan, contract as contracts, hook_cli, owner_resul
 from onecrew.v2.verifiers import command
 
 AUTHOR = 'claude-opus-5-6'
-SAID = 'throw-away ledger of tests/test_khoaso46'
-HOLDS = ('BEGIN', 'BEGIN EXCLUSIVE')          # a reader's open transaction (only COMMIT fails); the exclusive lock (everything fails)
+SAID = 'throw-away ledger'
+HOLDS = ('BEGIN', 'BEGIN EXCLUSIVE')
 
 
 def contract(number=0):
@@ -37,7 +36,6 @@ def contract(number=0):
 
 
 class Faults:
-    """sqlite says "database is locked" at one point of a transaction: BEGIN, a read, the INSERT of one event kind, or COMMIT."""
 
     def __init__(self):
         self.point, self.kind = None, None
@@ -92,11 +90,10 @@ class Base(unittest.TestCase):
             return call(*args, **kwargs)
 
     def outcome(self, call, *args, **kwargs):
-        """'' when the call succeeded, else the error as text: every expectation below is then an assertion, never an unexpected error."""
         try:
             self.quiet(call, *args, **kwargs)
             return ''
-        except Exception as error:                                  # noqa: BLE001
+        except Exception as error:
             return f'{type(error).__name__}: {error}'
 
     def state(self, name='P1'):
@@ -124,12 +121,21 @@ class Base(unittest.TestCase):
         return plans.amend(self.ledger, name, contract(number), 'reworded', AUTHOR)
 
     def advise(self):
-        """Another writer changes the plan: a plan.advised event of the latest revision."""
         state = self.state()
         with self.ledger.transaction(write=True) as conn:
             plans.emit(self.ledger, conn, state['task_id'], 'plan.advised',
                        {'plan': 'P1', 'revision': state['latest'], 'sha': state['revisions'][state['latest']]['sha'],
                         'usable': True, 'answers': [], 'gaps': [], 'receipt': None})
+
+    def hook_plan(self, **fields):
+        return {'plan': 'P1', 'anchor': 'P1', 'revision': 1, 'project': str(self.root), 'state_root': str(self.ledger.state_root),
+                'status': 'approved', 'mode': 'enforce', **fields}
+
+    @contextlib.contextmanager
+    def stopping(self, plan):
+        with patch.object(hook_cli, 'governing', lambda *a: (dict(plan), self.root, None, None)), \
+                patch.object(hook_cli, 'read_stdin', lambda: ({'session_id': 'session-k', 'hook_event_name': 'Stop'}, None)):
+            yield
 
     def revision_file(self, revision, name='P1'):
         return contracts.revision_path(self.ledger, self.state(name)['selector'], revision)
@@ -155,7 +161,7 @@ class TestBusyLedger(Base):
                 with self.held(how):
                     try:
                         call(); error = None
-                    except Exception as caught:                     # noqa: BLE001
+                    except Exception as caught:
                         error = caught
                 self.assertIsInstance(error, LedgerError)
                 self.assertIsInstance(error, sqlite3.OperationalError)
@@ -164,7 +170,7 @@ class TestBusyLedger(Base):
         self.assertEqual(self.count('test.ping'), 0)
 
     def test_amend_twice_on_a_held_ledger_then_the_third_succeeds(self):
-        """24/12 13:18: the COMMIT failed, v2.json stayed, and every later amend said "File exists"."""
+        """24/12 13:18: a failed COMMIT left v2.json and blocked every later amend."""
         path, leftovers = self.revision_file(2), []
         for number, how in enumerate(HOLDS, 1):
             with self.held(how):
@@ -176,14 +182,22 @@ class TestBusyLedger(Base):
         self.assertEqual((self.state()['latest'], self.title(2)), (2, 'Sample 3'))
         kept = [p.read_bytes() for p in path.parent.iterdir() if '.bo-' in p.name]
         self.assertTrue(leftovers)
-        self.assertTrue(all(body in kept for body in leftovers), 'a leftover file was lost')
+        self.assertTrue(all(body in kept for body in leftovers))
 
     def test_a_recorded_revision_is_never_replaced(self):
         first = self.revision_file(1); was = first.read_bytes()
         self.assertEqual(self.outcome(self.amend, 1), '')
         self.assertIn('already exists', self.outcome(plans.propose, self.ledger, 'P1', contract(9), AUTHOR))
+        selector, other = self.state()['selector'], contracts.validate(contract(9))
         with self.assertRaises(FileExistsError):
-            contracts.write_revision(self.ledger, self.state()['selector'], 1, contracts.validate(contract(9)))
+            contracts.write_revision(self.ledger, selector, 1, other)
+
+        def with_the_ledger():
+            with self.ledger.transaction(write=True) as conn:
+                contracts.write_revision(self.ledger, selector, 1, other, conn=conn)
+
+        self.assertIn('already recorded', self.outcome(with_the_ledger))
+        self.assertEqual([p.name for p in first.parent.iterdir() if '.bo-' in p.name], [])
         self.assertEqual(first.read_bytes(), was)
 
     def test_fault_matrix_of_amend_and_propose(self):
@@ -199,7 +213,7 @@ class TestBusyLedger(Base):
                     said = self.outcome(go)
                 self.assertIn('ledger_busy', said, (verb, point))
                 self.assertEqual(self.count(kind), before, (verb, point))
-                number += 1                                         # other content than what the failed try may have left
+                number += 1
                 self.assertEqual(self.outcome(go), '', (verb, point))
                 self.assertEqual(self.count(kind), before + 1, (verb, point))
 
@@ -233,7 +247,7 @@ class TestBusyLedger(Base):
                 self.assertEqual(self.count(), before)
 
     def test_hook_owner_results_and_expired_export(self):
-        os.environ['ONECREW_LEDGER_BUSY_SECONDS'] = '9'             # a longer user setting does not reach the hook path
+        os.environ['ONECREW_LEDGER_BUSY_SECONDS'] = '9'
         task = self.state()['task_id']
         owner_results.follow(self.ledger, 'P1', 1, 'claude', 'session-k')
         document = {'anchor': 'plan-ns:x', 'anchor_task': task, 'revision': 1, 'project': str(self.root),
@@ -249,7 +263,7 @@ class TestBusyLedger(Base):
                 with contextlib.redirect_stderr(err):
                     owner_results.hook(document, self.root, event, lambda text: None)
                 raised = ''
-            except Exception as error:                              # noqa: BLE001 - a hook never raises
+            except Exception as error:
                 raised = f'{type(error).__name__}: {error}'
             self.assertEqual(raised, '')
             self.assertIn('ledger_busy', err.getvalue())
@@ -257,35 +271,30 @@ class TestBusyLedger(Base):
             err, started = io.StringIO(), time.monotonic()
             with contextlib.redirect_stderr(err):
                 released = active_plan.finished(document, self.root, self.ledger.state_root)
-            self.assertFalse(released)                              # an unreadable ledger never releases an expired plan
+            self.assertFalse(released)
             self.assertIn('ledger_busy', err.getvalue())
             self.assertLess(time.monotonic() - started, 8)
         self.assertEqual(store.read_bytes(), was)
 
 
     def test_one_stop_call_spends_one_waiting_budget(self):
-        """Three reads of a held ledger in one Stop (the plan, the running checks, the engine) must not add up past the hook's 15 seconds."""
-        plan = {'plan': 'P1', 'anchor': 'P1', 'revision': 1, 'project': str(self.root), 'state_root': str(self.ledger.state_root),
-                'status': 'approved', 'mode': 'enforce', 'capabilities': ['sequential-engine'], 'waiting': {},
-                'milestones': [{'id': 'M1', 'title': 'Milestone M1', 'state': 'pending', 'runs': 0}]}
-        os.environ['ONECREW_LEDGER_BUSY_SECONDS'] = '30'            # the default: what the owner's machine runs with
+        plan = self.hook_plan(capabilities=['sequential-engine'], waiting={},
+                              milestones=[{'id': 'M1', 'title': 'Milestone M1', 'state': 'pending', 'runs': 0}])
+        os.environ['ONECREW_LEDGER_BUSY_SECONDS'] = '30'
         out, err = io.StringIO(), io.StringIO()
-        with patch.object(hook_cli, 'governing', lambda *a: (dict(plan), self.root, None, None)), \
-                patch.object(hook_cli, 'read_stdin', lambda: ({'session_id': 'session-k', 'hook_event_name': 'Stop'}, None)), \
-                self.held('BEGIN EXCLUSIVE'):
+        with self.stopping(plan), self.held('BEGIN EXCLUSIVE'):
             started = time.monotonic()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = hook_cli.main(['--project', str(self.root), '--state-root', str(self.ledger.state_root), 'hook', 'stop'])
             took = time.monotonic() - started
         for said in ('the plan file is used as it is', 'running checks not read', 'engine state not read'):
             self.assertIn(said, err.getvalue())
-        self.assertIn('"block"', out.getvalue())                    # the unfinished plan is still held
+        self.assertIn('"block"', out.getvalue())
         self.assertEqual(code, 0)
-        self.assertLess(took, 10, f'one Stop waited {took:.1f}s')
+        self.assertLess(took, 10)
 
 
     def test_a_reader_outside_a_hook_waits_as_before(self):
-        """plan report and digest: ten seconds, sqlite's own error, nothing printed."""
         err = io.StringIO()
         with self.held('BEGIN EXCLUSIVE'):
             started = time.monotonic()
@@ -295,24 +304,21 @@ class TestBusyLedger(Base):
             took = time.monotonic() - started
         self.assertNotIsInstance(caught.exception, LedgerError)
         self.assertEqual(err.getvalue(), '')
-        self.assertGreater(took, 9, f'the reader gave up after {took:.1f}s')
+        self.assertGreater(took, 9)
 
 
 class TestStopOnABusyLedger(Base):
-    """The exported file says every milestone passed; the ledger is held, so nothing can confirm it."""
 
-    def stop(self, status='approved', mode='enforce', held=True, counts=None):
-        """-> (the Stop blocked, the rules of the lines it recorded). `counts` keeps the hook's count of blocks between calls."""
-        plan = {'plan': 'P1', 'anchor': 'P1', 'revision': 1, 'project': str(self.root), 'state_root': str(self.ledger.state_root),
-                'status': status, 'mode': mode, 'milestones': [{'id': 'M1', 'title': 'Milestone M1', 'state': 'passed'}]}
+    def stop(self, status='approved', mode='enforce', held=True, counts=None, milestone='passed'):
+        """-> (blocked, rules recorded)."""
+        plan = self.hook_plan(status=status, mode=mode, milestones=[{'id': 'M1', 'title': 'Milestone M1', 'state': milestone}])
         out, rules, counts = io.StringIO(), [], {} if counts is None else counts
 
         def session_state(project, session, update=None):
             counts.update(update or {})
             return counts
 
-        with patch.object(hook_cli, 'governing', lambda *a: (dict(plan), self.root, None, None)), \
-                patch.object(hook_cli, 'read_stdin', lambda: ({'session_id': 'session-k', 'hook_event_name': 'Stop'}, None)), \
+        with self.stopping(plan), \
                 patch.object(hook_cli, 'record', lambda root, plan, kind, tool, detail, rule, **more: rules.append(rule)), \
                 patch.object(hook_cli, 'session_state', session_state), \
                 (self.held('BEGIN EXCLUSIVE') if held else contextlib.nullcontext()):
@@ -320,10 +326,11 @@ class TestStopOnABusyLedger(Base):
                 hook_cli.main(['hook', 'stop'])
         return '"block"' in out.getvalue(), rules
 
-    def test_enforce_holds_up_to_the_cap_then_lets_go(self):
-        counts = {}
-        blocked = [self.stop(counts=counts)[0] for _ in range(hook_cli.STOP_BLOCK_CAP + 1)]
-        self.assertEqual(blocked, [True] * hook_cli.STOP_BLOCK_CAP + [False])
+    def test_a_busy_ledger_holds_as_many_times_as_a_pending_milestone(self):
+        usual = [True] * hook_cli.STOP_BLOCK_CAP + [False]
+        for how in ({}, {'held': False, 'milestone': 'pending'}):
+            counts = {}
+            self.assertEqual([self.stop(counts=counts, **how)[0] for _ in usual], usual, how)
 
     def test_accepted_closed_log_mode_and_a_readable_ledger_are_let_go(self):
         self.assertEqual(self.stop(status='accepted'), (False, []))
@@ -333,7 +340,6 @@ class TestStopOnABusyLedger(Base):
 
 
 class TestJudgedWrite(Base):
-    """The one path of verdict run/record and plan accept; it needs no owner verb."""
 
     def drive(self, changes):
         self.assertTrue(hasattr(plans, 'judged_write'), 'the tree is still judged while the ledger is locked')
@@ -342,7 +348,7 @@ class TestJudgedWrite(Base):
         def judge(state):
             seen.append(state['latest'])
             other = threading.Thread(target=lambda: (self.advise() if len(seen) <= changes else None))
-            other.start(); other.join()                              # another connection writes: no lock is held while judging
+            other.start(); other.join()
             return len(seen)
 
         def write(conn, state, judged):
@@ -365,12 +371,11 @@ class TestJudgedWrite(Base):
 
 
 class TestOwnerVerbs(Base):
-    """plan approve and accept, on the throw-away ledger. Not in an AI session."""
 
     def setUp(self):
         super().setUp()
         if ownership.in_ai_session():
-            self.skipTest("the owner's verbs are refused in an AI session: a verdict runs these cases")
+            self.skipTest('owner verbs: verdict only')
 
     def approve(self):
         return plans.approve(self.ledger, 'P1', 'owner', SAID)
@@ -387,8 +392,7 @@ class TestOwnerVerbs(Base):
         return plans.accept(self.ledger, 'P1', 'owner', SAID, tree or self.tree())
 
     def race(self, kind, changes, change, call):
-        """`change` runs right after a judgement of the tree, `changes` times. -> (error, events of `kind` added, judgements).
-        For a verdict only the judgements of verdict.record count, not the check verdict run makes before the verifier."""
+        """`change` runs after a judgement (of verdict.record for a verdict), `changes` times. -> (error, events added, judgements)."""
         real_views, real_emit, real_record = plans.milestone_views, plans.emit, verdict.record
         seen = {'views': 0, 'armed': kind != 'verdict.recorded'}
 

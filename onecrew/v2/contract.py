@@ -592,9 +592,9 @@ def require_unknown_scope(contract, previous=None):
                               f'({", ".join(UNKNOWN_REQUIRED_BY)} or milestone:<id>).')
 
 
-def write_revision(ledger, name, revision, contract, *, absent_from_ledger=False):
+def write_revision(ledger, name, revision, contract, *, conn=None):
     """Write-once: an existing revision is never replaced. A revision of a plan-ns root must scope its open unknowns (require_unknown_scope).
-    absent_from_ledger: read under the ledger write lock. A file already there is a failed commit's leftover: renamed, never deleted."""
+    conn: the caller's open write transaction. A revision the ledger holds is refused; a file without one is a leftover: renamed."""
     from . import namespaces
     if str(name).startswith(namespaces.NAMESPACED):
         previous = read_revision(ledger, name, revision - 1)[0] if revision > 1 and revision_path(ledger, name, revision - 1).exists() else None
@@ -602,7 +602,14 @@ def write_revision(ledger, name, revision, contract, *, absent_from_ledger=False
     path = revision_path(ledger, name, revision)
     path.parent.mkdir(parents=True, exist_ok=True)
     document = {'plan': namespaces.parse(name)[0], 'revision': revision, 'content_sha': content_hash(contract), 'contract': contract}
-    if absent_from_ledger and path.exists():
+    if conn is not None:
+        from . import plan as plans
+        if not conn.in_transaction: raise LedgerError('write_revision needs an open write transaction; nothing was written.')
+        conn.execute('UPDATE events SET seq=seq WHERE 0')        # changes nothing; takes the write lock if the transaction has not yet
+        state = plans.derive(ledger, conn, name)
+        if state and revision in state['revisions']:
+            raise LedgerError(f'Plan {name}: revision {revision} is already recorded; nothing was written.')
+    if conn is not None and path.exists():
         aside = path.with_name(f'{path.name}.bo-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S%f}')
         try:
             os.rename(path, aside)

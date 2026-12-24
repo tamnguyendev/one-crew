@@ -3081,6 +3081,7 @@ def refreshed(root, plan):
         print(f'OneCrew: the plan file is used as it is ({error})', file=sys.stderr)
         return dict(plan, ledger_busy=True)              # the file may still say 'passed' of a pass the tree has left: stop() holds
     except Exception:                                    # noqa: BLE001 - a stale file is better than no answer
+        # Not busy: the plan file decides, as before (D4).
         pass
     return plan
 
@@ -3094,8 +3095,7 @@ def running_checks(plan):
             return review_dispatch.active_checks(Ledger(Path(plan['project']), Path(plan['state_root'])), plan.get('anchor', plan['plan']))
     except LedgerBusy as error:
         print(f'OneCrew: running checks not read ({error})', file=sys.stderr)
-        # [] cannot turn a block into an allow: the only caller is stop(), where `if waiting.get(...) or checks:` lets the session go when
-        # `checks` is NOT empty. An empty list releases nothing; stop() goes on to block the pending milestone as if no check ran.
+        # [] releases nothing: stop(), the only caller, lets a session go when the list is NOT empty.
         return []
     except Exception:                                    # noqa: BLE001 - a hook must not lock the session
         return []
@@ -3246,23 +3246,6 @@ def remind(args):
     return 0
 
 
-def hold_unchecked(root, plan, session):
-    """KHOASO46: nothing pending in the file, but a busy ledger cannot confirm it. Held like an unfinished plan, up to STOP_BLOCK_CAP."""
-    reason = (f"Plan {plan['plan']}: the ledger is busy, so it is not known whether its passed milestones still hold for the current tree. "
-              "Wait a moment, then end the turn again. Do not say it is done.")
-    state = session_state(root, session)
-    if plan.get('mode') != 'enforce':
-        record(root, plan, 'logged', 'Stop', 'would block: ' + reason, 'stop_ledger_busy', session=session)
-    elif state.get('stop_blocks', 0) >= STOP_BLOCK_CAP:
-        record(root, plan, 'logged', 'Stop', f'stop block cap ({STOP_BLOCK_CAP}) reached; the session is let go: ' + reason, 'stop_cap', session=session)
-        session_state(root, session, {'stop_blocks': 0})
-    else:
-        session_state(root, session, {'stop_blocks': state.get('stop_blocks', 0) + 1})
-        record(root, plan, 'stop_blocked', 'Stop', reason, 'stop_ledger_busy', session=session)
-        print(json.dumps({'decision': 'block', 'reason': reason}, ensure_ascii=False))
-    return 0
-
-
 def stop(args):
     event, _ = read_stdin()
     note_call(event)
@@ -3273,7 +3256,11 @@ def stop(args):
     plan = refreshed(root, plan)
     session = event.get('session_id')
     pending = next((m for m in plan.get('milestones', []) if m.get('state') != 'passed'), None)
-    if pending is None and plan.get('status') == 'approved' and plan.get('ledger_busy'): return hold_unchecked(root, plan, session)
+    if pending is None and plan.get('status') == 'approved' and plan.get('ledger_busy'):
+        # KHOASO46: nothing pending in the file, unconfirmed: the same block, count and cap as any unfinished plan.
+        reason = (f"Plan {plan['plan']}: the ledger is busy, so it is not known whether its passed milestones still hold for the current tree. "
+                  "Wait a moment, then end the turn again. Do not say it is done.")
+        return block_or_cap(root, plan, session, session_state(root, session), reason, 'stop_ledger_busy')
     if plan.get('status') != 'approved' or pending is None:
         session_state(root, session, {'stop_blocks': 0})
         return 0
@@ -3312,15 +3299,19 @@ def stop(args):
     reason = (f"Plan {plan['plan']} is not delivered yet; run `{moves['command']}` (or `onecrew plan amend {plan['plan']}` to change the contract). Do not say it is done." if moves else
               f"Milestone {pending['id']} ({pending['title']}) has no passing verdict; run `onecrew verdict run --plan {plan['plan']} --milestone {pending['id']}` "
               f"(or `onecrew plan amend {plan['plan']}` to change the contract). Do not say it is done.")
+    return block_or_cap(root, plan, session, state, reason, 'stop_pending_milestone')
+
+
+def block_or_cap(root, plan, session, state, reason, rule):
     if plan.get('mode') != 'enforce':
-        record(root, plan, 'logged', 'Stop', 'would block: ' + reason, 'stop_pending_milestone', session=session)
+        record(root, plan, 'logged', 'Stop', 'would block: ' + reason, rule, session=session)
         return 0
     if state.get('stop_blocks', 0) >= STOP_BLOCK_CAP:
         record(root, plan, 'logged', 'Stop', f'stop block cap ({STOP_BLOCK_CAP}) reached; the session is let go: ' + reason, 'stop_cap', session=session)
         session_state(root, session, {'stop_blocks': 0})
         return 0
     session_state(root, session, {'stop_blocks': state.get('stop_blocks', 0) + 1})
-    record(root, plan, 'stop_blocked', 'Stop', reason, 'stop_pending_milestone', session=session)
+    record(root, plan, 'stop_blocked', 'Stop', reason, rule, session=session)
     print(json.dumps({'decision': 'block', 'reason': reason}, ensure_ascii=False))
     return 0
 

@@ -46,7 +46,7 @@ class LedgerError(ValueError):
 
 
 class LedgerBusy(LedgerError, sqlite3.OperationalError):
-    """Another process holds the ledger. Also an OperationalError, so callers that treat a lock as transient still do."""
+    """The ledger is held. Also an OperationalError, for callers that treat a lock as transient."""
 
 
 # One waiting budget per hook call (limit 15s; SQLite on Windows overruns: 4s takes 6). HOOK_FLOOR: what a later transaction still gets.
@@ -245,7 +245,7 @@ class Ledger:
             conn.commit()
         except BaseException as error:
             if conn is not None:
-                with contextlib.suppress(sqlite3.Error): conn.rollback()      # close() rolls back too: the first error is the one to report
+                with contextlib.suppress(sqlite3.Error): conn.rollback()      # close() rolls back too
             # A lock at any step (open, pragma, begin, a read or write of the body, commit) is one error, raised after the rollback.
             busy = busy_error(error, wait) if isinstance(error, sqlite3.OperationalError) else None
             if busy is not None: raise busy from None

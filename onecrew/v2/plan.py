@@ -540,7 +540,7 @@ def anchor_events(ledger, conn, name):
     return state
 
 
-# ---- judge outside the write lock (KHOASO46) -------------------------------------------------------------------------------------
+# ---- judge outside the write lock (KHOASO46) ----
 # Judging hashes the tree for seconds, so no transaction is open meanwhile. The lock never held the working tree: it may move, as before.
 
 JUDGE_ATTEMPTS = 3
@@ -725,22 +725,22 @@ def propose(ledger, name, raw, author, workflow=False, capabilities=None, reuse_
     # approve applies (the owner part, "fail if": dev12 K3, dev14 L3); the rest of lint's form rules stay the command's and approve's.
     if check_form: refuse_form(ledger, raw, author)
     else: refuse_owner_part(ledger, contract)
-    # The ledger, not a v1.json a failed commit left behind, says whether the plan exists (checked again under the write lock below).
+    # The ledger, not a leftover v1.json, says whether the plan exists (rechecked under the write lock).
     with ledger.transaction() as conn:
         found = derive(ledger, conn, selector)
     if found and found['latest']: raise LedgerError(f'Plan {name} already exists; change it with plan amend.')
     sha = content_hash(contract)                # what write_revision records as content_sha
 
     def first_revision(conn, task_id):
-        # One write transaction with the anchor row (task_intake.submit `_then`): a refusal here rolls the anchor back. The file is
-        # written last, so a refused event write leaves no file either.
+        # One write transaction with the anchor row (task_intake.submit `_then`): a refusal here rolls the anchor back. A file it then
+        # leaves is a leftover the next propose renames.
         if derive(ledger, conn, selector)['latest']: raise LedgerError(f'Plan {name} already exists; change it with plan amend.')
+        if contracts.write_revision(ledger, selector, 1, contract, conn=conn) != sha:    # before the event: it asks the ledger what exists
+            raise LedgerError(f'Plan {name}: the written revision does not hash to the proposed contract.')
         emit(ledger, conn, task_id, 'plan.proposed', {'plan': name, 'revision': 1, 'sha': sha, 'author': author, 'content_author': author, 'title': contract['title'], **metadata})
         from . import policy_epoch
         policy_epoch.ensure(ledger, task_id, conn)                   # review of dev22 (P2): propose is the plan's first write
         solution_link.record(ledger, conn, task_id, selector, 1, sha, contract)
-        if contracts.write_revision(ledger, selector, 1, contract, absent_from_ledger=True) != sha:     # absent: derived above, under this lock
-            raise LedgerError(f'Plan {name}: the written revision does not hash to the proposed contract.')
 
     _anchor(ledger, name, contract['title'], then=first_revision)
     with after_record(f'the proposal of plan {name}'):
@@ -819,7 +819,7 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
             from . import engine_role
             review = engine_role.read_review(ledger, conn, state, previous_contract, contract, sha_now, role_review)
         gate_view = _amend_gate(ledger, state, previous_contract, contract, review)
-        sha = contracts.write_revision(ledger, state['selector'], revision, contract, absent_from_ledger=revision not in state['revisions'])
+        sha = contracts.write_revision(ledger, state['selector'], revision, contract, conn=conn)
         emit(ledger, conn, state['task_id'], 'plan.amended', {'plan': state['name'], 'revision': revision, 'from_revision': latest, 'sha': sha,
                                                                'parent_sha': state['revisions'][latest]['sha'], 'reason': reason,
                                                                'goal_sources': sources, 'presentation_stale': bool(stale),
@@ -940,7 +940,7 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
         revision = state['latest'] if revision is None else revision        # dev12 (review F2): 0 is a revision number, never 'the latest'
         if revision != state['latest']: raise LedgerError(f'Only the latest revision ({state["latest"]}) can be approved.')
         contract, sha = load(ledger, state, revision)
-        approved, closed = state['approved'], step0.closed_events(conn, state['task_id'])
+        approved, was, closed = state['approved'], state['status'], step0.closed_events(conn, state['task_id'])
         unsupported = _inputs_unsupported(state, contract)
         if unsupported: raise LedgerError(unsupported)
         from . import solution_link
@@ -985,6 +985,8 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
                 raise LedgerError('The plan changed while step 0 was being checked; run approve again.')
             if state['status'] == 'closed': raise LedgerError('The root was closed while step 0 was being checked.')
             if (state['advice'].get(revision), _advised(state, revision)) != (advice, advised):
+                if (state['approved'], state['status']) != (approved, was):     # not the advice alone
+                    raise LedgerError('The plan changed while step 0 was being checked; run approve again.')
                 advice, advised = state['advice'].get(revision), _advised(state, revision)
                 continue
             from . import policy_epoch
