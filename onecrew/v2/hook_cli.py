@@ -3093,7 +3093,9 @@ def running_checks(plan):
             return review_dispatch.active_checks(Ledger(Path(plan['project']), Path(plan['state_root'])), plan.get('anchor', plan['plan']))
     except LedgerBusy as error:
         print(f'OneCrew: running checks not read ({error})', file=sys.stderr)
-        return []                       # no check seen: nothing here releases the Stop
+        # [] cannot turn a block into an allow: the only caller is stop(), where `if waiting.get(...) or checks:` lets the session go when
+        # `checks` is NOT empty. An empty list releases nothing; stop() goes on to block the pending milestone as if no check ran.
+        return []
     except Exception:                                    # noqa: BLE001 - a hook must not lock the session
         return []
 
