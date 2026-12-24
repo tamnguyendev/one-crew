@@ -61,9 +61,10 @@ class _Reader(Ledger):
             yield None
             return
         # KHOASO46: HOOK_WAIT, because the hook reads through this door too (an expired export, active_plan.finished) and has 15 seconds
-        conn = sqlite3.connect(self.path.as_uri() + '?mode=ro', uri=True, timeout=HOOK_WAIT, isolation_level=None)
-        conn.row_factory = sqlite3.Row
+        conn = None
         try:
+            conn = sqlite3.connect(self.path.as_uri() + '?mode=ro', uri=True, timeout=HOOK_WAIT, isolation_level=None)
+            conn.row_factory = sqlite3.Row
             conn.execute('PRAGMA query_only=ON')
             conn.execute('BEGIN')
             if conn.execute('PRAGMA application_id').fetchone()[0] != APP_ID or conn.execute('PRAGMA user_version').fetchone()[0] not in (VERSION, 2, 3):
@@ -76,7 +77,7 @@ class _Reader(Ledger):
             print(f'OneCrew: {busy}', file=sys.stderr)      # a caller may swallow it and keep blocking: still say why
             raise busy from None
         finally:
-            conn.close()
+            if conn is not None: conn.close()
 
 
 def _wrap(text, indent='  ', hang=None):

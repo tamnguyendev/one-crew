@@ -47,18 +47,18 @@ class LedgerBusy(LedgerError, sqlite3.OperationalError):
     """Another process holds the ledger. Also an OperationalError, so callers that treat a lock as transient still do."""
 
 
-HOOK_WAIT = 4.0                      # seconds a hook waits for a read: its own limit is 15, and SQLite on Windows overruns the figure given
-_read_ceiling = contextvars.ContextVar('onecrew_read_ceiling', default=None)
+HOOK_WAIT = 4.0                      # seconds a hook waits for the ledger: its own limit is 15, and SQLite on Windows overruns the figure given
+_hook_ceiling = contextvars.ContextVar('onecrew_hook_ceiling', default=None)
 
 
 @contextmanager
-def hook_reads():
-    """Read transactions opened inside wait at most HOOK_WAIT seconds. Writes keep the full wait."""
-    token = _read_ceiling.set(HOOK_WAIT)
+def hook_waits():
+    """Transactions opened inside (the reads of a hook, and the one write of reaping a lost run) wait at most HOOK_WAIT seconds."""
+    token = _hook_ceiling.set(HOOK_WAIT)
     try:
         yield
     finally:
-        _read_ceiling.reset(token)
+        _hook_ceiling.reset(token)
 
 
 def busy_error(error, wait):
@@ -203,8 +203,8 @@ class Ledger:
             if not wait > 0 or wait == float('inf'): wait = 30.0
         except ValueError:
             wait = 30.0
-        if not write and _read_ceiling.get() is not None:
-            wait = min(wait, _read_ceiling.get())
+        if _hook_ceiling.get() is not None:
+            wait = min(wait, _hook_ceiling.get())
         conn = None
         try:
             conn = sqlite3.connect(uri, uri=True, timeout=wait, isolation_level=None)

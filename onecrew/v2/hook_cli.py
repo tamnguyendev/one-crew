@@ -3059,11 +3059,11 @@ def prompt(args):
 
 def refreshed(root, plan):
     """The plan as the ledger knows it now (so Stop sees verdicts and acceptance); the file when the ledger cannot be read."""
-    from ..ledger import Ledger, LedgerBusy, hook_reads
+    from ..ledger import Ledger, LedgerBusy, hook_waits
     try:
         from . import active_plan, namespaces
         ledger = Ledger(Path(plan['project']), Path(plan['state_root']))
-        with hook_reads():                               # KHOASO46: a hook has 15 seconds; its reads of a busy ledger wait a few
+        with hook_waits():                               # KHOASO46: a hook has 15 seconds; a busy ledger costs it a few
             try:
                 from . import verdict
                 verdict.reap(ledger, plan.get('anchor', plan['plan']))
@@ -3086,10 +3086,10 @@ def refreshed(root, plan):
 
 def running_checks(plan):
     """The checks running now in the shared lifecycle (review_dispatch.active_checks), read-only; none when the ledger cannot be read."""
-    from ..ledger import Ledger, LedgerBusy, hook_reads
+    from ..ledger import Ledger, LedgerBusy, hook_waits
     try:
         from . import review_dispatch
-        with hook_reads():
+        with hook_waits():
             return review_dispatch.active_checks(Ledger(Path(plan['project']), Path(plan['state_root'])), plan.get('anchor', plan['plan']))
     except LedgerBusy as error:
         print(f'OneCrew: running checks not read ({error})', file=sys.stderr)
@@ -3102,12 +3102,12 @@ def engine_next(plan):
     """What moves a workflow root (the engine owns its execution and the owner accepts its handoff; a milestone verdict does not count there):
     {'delivered': True} or {'delivered': False, 'command': the next engine verb}. None for any other root or when the ledger cannot be read."""
     if 'sequential-engine' not in (plan.get('capabilities') or []): return None
-    from ..ledger import Ledger, LedgerBusy, hook_reads
+    from ..ledger import Ledger, LedgerBusy, hook_waits
     try:
         from . import engine
         anchor = plan.get('anchor', plan['plan'])
         ledger = Ledger(Path(plan['project']), Path(plan['state_root']))
-        with hook_reads():
+        with hook_waits():
             if engine.root_ready(ledger, anchor): return {'delivered': True}
             records = engine.state(ledger, anchor)['nodes']
         produced = [nid for nid, record in records.items() if record.get('state') == 'produced' and record.get('phase') != 'held']

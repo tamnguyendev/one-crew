@@ -983,7 +983,8 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
         with ledger.transaction(write=True) as conn:
             state = anchor_events(ledger, conn, name)
             if (state['latest'] != revision or state['revisions'][revision]['sha'] != sha
-                    or state.get('goal_pin') != goal_pin):
+                    or state.get('goal_pin') != goal_pin
+                    or step0.latest_proposal_check(conn, state['task_id'], revision) != proposal_check):     # W47: step 0 read it too
                 raise LedgerError('The plan changed while step 0 was being checked; run approve again.')
             if (state['advice'].get(revision), _advised(state, revision)) != (advice, advised):
                 advice, advised = state['advice'].get(revision), _advised(state, revision)

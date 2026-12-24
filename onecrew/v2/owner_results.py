@@ -4,7 +4,7 @@ import os
 import re
 import secrets
 
-from ..ledger import Ledger, LedgerBusy, LedgerError, canonical, content_hash, hook_reads, text_field, utcnow
+from ..ledger import Ledger, LedgerBusy, LedgerError, canonical, content_hash, hook_waits, text_field, utcnow
 from ..locking_core import task_lock
 from ..notification_core import read_state
 from ..snapshots import durable_write
@@ -174,7 +174,7 @@ def hook(document, project, event, output=None):
         if error or any(document.get(key) != active.get(key) for key in keys) or any(
                 os.path.normcase(document[key]) != os.path.normcase(active[key]) for key in ('project','state_root')):
             return
-        with hook_reads():               # KHOASO46 (D4): a hook has 15 seconds
+        with hook_waits():               # KHOASO46 (D4): a hook has 15 seconds
             _opportunity(ledger, scope, event, output)
     except LedgerBusy as exc:            # the cursor has not moved: the notice goes out with a later call
         import sys
