@@ -8,6 +8,7 @@ from onecrew.common_verification import CandidateChecker
 from onecrew.ledger import LedgerError, canonical
 from onecrew.snapshots import Snapshots
 from onecrew.v2 import engine, internal_plan, plan, verdict, tracking
+from onecrew.v2.verifiers import command
 from unittest.mock import patch
 from tests.test_v2_l1 import Fixture, plan_json
 from tests.test_wf_engine import node
@@ -59,8 +60,10 @@ class ObservedHandoffTests(Fixture):
             actions = [json.loads(r['payload'])['kind'] for r in conn.execute('SELECT payload FROM actions')]
         self.assertEqual(actions, ['observe_verified_tree'])
         verdict.run(self.ledger, 'P1', 'M1')
-        with patch('onecrew.v2.verifiers.command.artifact_sha', side_effect=AssertionError('viewer must not hash project')):
+        seen, real = [], command.artifact_sha
+        with patch.object(command, 'artifact_sha', lambda *a, **k: seen.append(command.reading_only()) or real(*a, **k)):
             shown = tracking.detail(self.ledger.state_root, 'P1')
+        self.assertEqual(set(seen), {True})       # 4d745b021: a view hashes, writes nothing
         self.assertTrue(shown['acceptance']['ready'], shown['acceptance'])
         self.assertEqual(shown['acceptance']['artifact'], result['artifact'])
         self.assertEqual([n['kind'] for n in shown['needs_user']], ['accept'])

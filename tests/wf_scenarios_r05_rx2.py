@@ -91,7 +91,7 @@ shown = verdict.run(ledger, 'P1', 'M1')
 check('the repaired a.txt passes the real check', shown['milestones'][0]['state'] == 'passed', shown['milestones'][0])
 receipt = shown['milestones'][0]['last_verdict']['receipt']
 closed = findings.resolve(ledger, 'P1', rows[0]['id'], receipt, reason='Original failing assertion now passes', artifact_sha=vcommand.artifact_sha(root))
-check('only the receipt-based transition closes the finding', closed['closed'] == [rows[0]['id']], closed)
+check('that pass already closed it (fd0dd6a2)', closed['closed'] == [] and [(f['id'], f['status'], f['resolution']['receipt']) for f in findings.list_findings(ledger, 'P1')] == [(rows[0]['id'], 'resolved', receipt)], closed)
 check('the holds are gone and the review is skippable again', engine.state(ledger, 'P1')['finding_blockers'] == {} and
       engine.review_optional(ledger, 'P1', 'Nw', 'OptionalReview', forbidden, produced['artifact'])['decision']['action'] == 'SKIP')
 released = engine.step(ledger, 'P1', late, control=control)
