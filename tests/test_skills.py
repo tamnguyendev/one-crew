@@ -11,7 +11,7 @@ from onecrew.learning import outcomes
 
 class SkillTests(unittest.TestCase):
     def setUp(self):
-        sothu.short_parent(self)    # a skill file path passes 260 characters under a long TEMP (the per-process folder of tests/__init__ included)
+        sothu.short_parent(self)    # skill paths pass 260 characters under a long TEMP
         self.f=fixtures.OwnedTests(); self.f.setUp(); self.addCleanup(self.f.doCleanups)
         self.goal='Inspect calculation implementation and report subtraction evidence'
         self.counter=0

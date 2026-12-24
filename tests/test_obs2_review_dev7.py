@@ -52,7 +52,7 @@ class MilestoneProgressFromProjection(fixtures.Fixture):
         self.assertTrue(item['has_started'])
         self.assertEqual((stage, card), ('fix', 'Cần sửa'))
         self.assertNotEqual(card, 'Chưa bắt đầu')
-        self.assertIn('M1', item['situation']['reason']); self.assertIn('không đạt', item['situation']['reason'])     # the badge is short; the reason names it
+        self.assertIn('M1', item['situation']['reason']); self.assertIn('không đạt', item['situation']['reason'])     # the reason names it
         self.assertIn('M1', item['status']['reason']); self.assertIn('chưa đạt', item['status']['reason'])
         self.assertNotIn('chờ verdict của mốc M1', item['status']['reason'])
         self.assertIn('chờ verdict của mốc M2', item['status']['reason'])

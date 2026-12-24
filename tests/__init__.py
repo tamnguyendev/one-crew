@@ -22,7 +22,7 @@ def _remove(path):
 
 
 def _own_folder(parent):
-    """A new folder 'o' + 3 characters: every character here counts against Windows' 260-character path limit."""
+    """New folder 'o' + 3 characters (Windows' 260-character path limit)."""
     for _ in range(1000):
         path = os.path.join(parent, 'o' + ''.join(random.SystemRandom().choices(string.ascii_lowercase + string.digits, k=3)))
         try:

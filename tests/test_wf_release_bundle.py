@@ -26,7 +26,7 @@ from wfkit import release_bundle, release_check
 class ReleaseBundleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # the drill's refs under its projects pass 260 characters under a long TEMP: a short folder of this class, TEMP of its child processes too
+        # short_parent (tests/sothu.py:24-35): mkdtemp at the drive root; 3 cleanups restore tempdir, delete it, forget what it opened
         short = sothu.short_parent(SimpleNamespace(addCleanup=cls.addClassCleanup))
         if short:
             env = patch.dict(os.environ, {'TEMP': str(short), 'TMP': str(short)}); env.start(); cls.addClassCleanup(env.stop)

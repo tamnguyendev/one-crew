@@ -128,7 +128,7 @@ class InstalledTracking(unittest.TestCase):
                 dom = dump_dom(browser, started['url'], self.runs / 'browser profile')
                 cls, text = badge(dom)
                 self.assertEqual(cls, 'ok', text); self.assertIn('P1', dom)
-                # 025c8ca9: the one-line row says the task waits for its check (the old "st waiting / đang chờ" chip)
+                # 025c8ca9: one-line row, waiting for its check
                 row = re.search(r'<li class="task[^"]*"[^>]*data-plan="(?:plan-ns:)?P1"[^>]*>.*?</li>', dom, re.S)
                 self.assertIsNotNone(row, dom[-800:])
                 self.assertIn('data-stage="check" data-group="check"', row.group(0))

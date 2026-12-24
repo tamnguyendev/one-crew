@@ -34,10 +34,10 @@ class AdapterFindings(Fixture):
         self.assertEqual(rows[0]['criterion'], 'links')
         self.assertEqual(rows[0]['source']['receipt'], old)
         self.assertEqual(rows[0]['scope']['write'], ['guide.md'])
-        with self.assertRaisesRegex(LedgerError, 'passing verdict'):
+        with self.assertRaisesRegex(LedgerError, 'no passing verdict for milestone M1'):
             plan.accept(self.ledger, 'P1', 'owner', 'fixture acceptance', self.tree())
         self.repair()
-        green, passed = self.run_check()      # a deterministic adapter's pass is the recheck: it closes its own finding with that receipt
+        green, passed = self.run_check()      # the adapter's pass closes its finding
         self.assertEqual(findings.list_findings(self.ledger, 'P1', open_only=True), [])
         closed = findings.list_findings(self.ledger, 'P1')
         self.assertEqual([(f['id'], f['status']) for f in closed], [(rows[0]['id'], 'resolved')])
