@@ -3,11 +3,19 @@
 An allow-list; every other difference needs the owner:
   cau-soat   a review question reworded (same id, order, keys; still "fail if")
   luot-soat  1-2 more review repair rounds, an added criterion, one review milestone appended (never a change in `stop`)
-  su-viec    an appended risk, a renamed review milestone (not a decision: R7)"""
+  su-viec    an appended risk, a renamed review milestone (not a decision: R7)
+  them-vai   VAICODINH46: a role added to `assignment` no wider than ONE approved role (engine, mode, tools, skill), on models approved for that engine, when a model
+             of ANOTHER vendor than the lead and than every model of the new role read the evidence and agreed (`review`); never without that review
+  doi-model  VAICODINH46: the `model` or `fallback_models` of an approved role changed to models approved for its engine, the same way
+Everything else in `assignment` (an approved role's tools, prompt, description, engine or mode; a removed role; the lead; the budget; the model list) needs
+the owner, and so does the third machine record of a plan, a missing review, a "no", or a reviewer of the vendor of the lead or of the role."""
 from . import contract as contracts
+from . import providers
 
-KINDS = ('cau-soat', 'luot-soat', 'su-viec')
+KINDS = ('cau-soat', 'luot-soat', 'su-viec', 'them-vai', 'doi-model')
 MAX_EXTRA_REPAIRS = 2
+MAX_AUTO = 2          # machine records of a role change per plan; the third asks the owner (a loop of added roles stops here)
+ROLE_CHECKS = ('mode', 'tools', 'models', 'budget', 'evidence')      # the fixed list the reviewing model answers, each true or false
 # top-level fields that are never a record
 FIELD_CATEGORY = {
     'authority': 'quyen', 'owner_gate': 'quyen', 'review_policy': 'quyen', 'standing': 'quyen', 'auto': 'quyen',
@@ -19,17 +27,20 @@ _MISSING = object()
 
 class _Result:
     def __init__(self):
-        self.kinds, self.reasons = set(), []
+        self.kinds, self.reasons, self.roles = set(), [], {}
 
     def need(self, category, path, why):
         self.reasons.append({'category': category, 'path': path, 'why': why})
 
     def done(self):
-        return {'gate': 'approve' if self.reasons else 'record', 'kinds': [k for k in KINDS if k in self.kinds], 'reasons': self.reasons}
+        value = {'gate': 'approve' if self.reasons else 'record', 'kinds': [k for k in KINDS if k in self.kinds], 'reasons': self.reasons}
+        if self.roles and not self.reasons: value['roles'] = self.roles
+        return value
 
 
-def classify(before, after):
-    """Both as contracts.validate returns them."""
+def classify(before, after, review=None, used=0):
+    """Both as contracts.validate returns them. `review`: what the reviewing model said of THIS amendment ({verdict 'ok'|'no', provider, model, reason, evidence,
+    checks}), or None; `used`: how many role changes the machine recorded in this plan already. `before` is the owner's approved contract, never an earlier amendment."""
     out = _Result()
     _milestones(out, before, after)
     for field in sorted(set(before) | set(after)):
@@ -38,9 +49,82 @@ def classify(before, after):
         if field == 'presentation': _presentation(out, old, new)
         elif field == 'stop': _stop(out, before, after)
         elif field == 'scope': _scope(out, old, new)
+        elif field == 'assignment': _assignment(out, old, new, review, used)
         elif field in FIELD_CATEGORY: out.need(FIELD_CATEGORY[field], field, f'{field} changed')
         else: out.need('phuong-an', field, f'{field}: a field this classifier does not know changed')
     return out.done()
+
+
+def mode_of(role):
+    tools = role.get('tools')
+    return 'write' if tools is None or {'Edit', 'Write'} & set(tools) else 'read'
+
+
+def _models(role):
+    return [role.get('model'), *(role.get('fallback_models') or [])]
+
+
+def _within(role, base):
+    """One approved role covers the new one: the tools of two roles are never added up (Edit of one with Bash of another is a right nobody approved)."""
+    return (role.get('engine') == base.get('engine') and mode_of(role) == mode_of(base)
+            and (base.get('tools') is None or role.get('tools') is not None and set(role['tools']) <= set(base['tools']))
+            and ('skill' not in role or (role['skill'], role.get('skill_revision')) == (base.get('skill'), base.get('skill_revision'))))
+
+
+def _assignment(out, old, new, review, used):
+    """VAICODINH46: an added role of an approved kind, or a model change inside an approved role, is recorded only when another vendor's model agreed."""
+    pair = _objects(out, 'phuong-an', 'assignment', old, new)
+    if pair is None: return
+    old, new = pair
+    if not old or not new: return out.need('phuong-an', 'assignment', 'an assignment block was added or removed')
+    start = len(out.reasons)
+    for key in sorted((set(old) | set(new)) - {'roles'}):
+        if _differs(old, new, key):
+            out.need('chi-phi' if key in ('max_usd', 'max_tokens') else 'quyen' if key == 'lead' else 'phuong-an', 'assignment.' + key, f'assignment.{key} changed')
+    olds = {r.get('name'): r for r in old.get('roles') or [] if isinstance(r, dict)}
+    news = {r.get('name'): r for r in new.get('roles') or [] if isinstance(r, dict)}
+    added, changed = [n for n in news if n not in olds], []
+    for name, role in olds.items():
+        if name not in news: out.need('quyen', f'assignment.roles.{name}', 'an approved role was removed')
+        elif news[name] != role:
+            other = sorted({k for k in set(role) | set(news[name]) if role.get(k, _MISSING) != news[name].get(k, _MISSING)} - {'model', 'fallback_models'})
+            if other: out.need('phuong-an', f'assignment.roles.{name}', 'an approved role changed (' + ', '.join(other) + '): only its model may')
+            else: changed.append(name)
+    if len(out.reasons) == start and not (added or changed): return out.need('phuong-an', 'assignment', 'assignment changed in a way this gate does not know')
+    approved = list(olds.values())
+    for name in added + changed:
+        role = news[name]
+        path, engine = f'assignment.roles.{name}', role.get('engine')
+        if name in added and not any(_within(role, base) for base in approved):
+            out.need('quyen', path, 'wider than every approved role (engine, mode, tools or skill)')
+        listed = {m for r in approved if r.get('engine') == engine for m in _models(r) if m}      # approved per engine
+        if engine in (None, 'claude'): listed |= set(old.get('models') or [])                     # the block's list is of claude models
+        for model in _models(role):
+            if model not in listed: out.need('chi-phi', path, f'the model {model} is not one the owner approved for this engine')
+    if used >= MAX_AUTO: out.need('chi-phi', 'assignment', f'the machine recorded {used} role changes of this plan already: the owner decides the next')
+    lead = (new.get('lead') or {}).get('model')
+    lead_vendor = providers.model_vendor(lead) or 'claude' if lead else 'claude'
+    touched = [news[n] for n in added + changed]
+    if not isinstance(review, dict): out.need('phuong-an', 'assignment', 'no model of another vendor reviewed this role change')
+    elif review.get('problem'): out.need('phuong-an', 'assignment', 'the role review does not count: ' + str(review['problem'])[:200])
+    else:
+        provider, model = review.get('provider'), review.get('model')
+        # pure function, so judged again here: a provider OneCrew does not run, no model id, or a model of another vendor than the provider claims is no review
+        known = provider in providers.PROVIDERS and isinstance(model, str) and bool(model.strip())
+        theirs = providers.reviewer_vendor(provider, model) if known else None
+        if theirs and (providers.model_vendor(model) or theirs) != theirs: theirs = None
+        checks = review.get('checks') if isinstance(review.get('checks'), dict) else {}
+        if review.get('verdict') != 'ok': out.need('phuong-an', 'assignment', 'the reviewing model does not agree: ' + str(review.get('reason') or 'no reason')[:200])
+        if review.get('evidence') is not True: out.need('phuong-an', 'assignment', 'the reviewing model did not read the evidence of the ledger')
+        if [c for c in ROLE_CHECKS if checks.get(c) is not True]: out.need('phuong-an', 'assignment', 'the reviewing model did not confirm every check: ' + ', '.join(c for c in ROLE_CHECKS if checks.get(c) is not True))
+        if not str(review.get('reason') or '').strip(): out.need('phuong-an', 'assignment', 'the reviewing model gave no reason')
+        reviewed = {providers.reviewer_vendor(r.get('engine') or 'claude', m) for r in touched for m in _models(r)}
+        if not theirs or theirs == lead_vendor or theirs in reviewed:
+            out.need('phuong-an', 'assignment', 'the reviewing model is of the vendor of the lead or of the role it reviews')
+    if len(out.reasons) == start:
+        if added: out.kinds.add('them-vai')
+        if changed: out.kinds.add('doi-model')
+        out.roles = {'them-vai': added, 'doi-model': changed}
 
 
 def _differs(old, new, key):

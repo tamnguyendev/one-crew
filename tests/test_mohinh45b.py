@@ -82,7 +82,7 @@ class TestThuan(unittest.TestCase):
         self.assertEqual(pv.TRUNCATED, 'truncated')
         self.assertEqual((mp.START, mp.FLOOR, mp.CEILING, mp.STREAK), (150, 40, 300, 3))
         self.assertEqual(ld.MAX_CALLS, 6)
-        self.assertEqual(tuple(ld.STEPS), ('done', 'smaller', 'split-files', 'split-lines', 'switch', 'report'))
+        self.assertEqual(tuple(ld.STEPS), ('done', 'smaller', 'split-files', 'split-lines', 'switch', 'add-role', 'ask-owner', 'report'))
         self.assertEqual(tuple(tf.CODES), ('truncated', 'empty', 'no_result', 'too_long', 'no_block', 'many_blocks', 'empty_block', 'bad_hunk', 'bad_patch', 'out_of_scope', 'not_parsed'))
 
     def test_parse_kiro_cut_gives_the_line_count_and_the_rest_is_unchanged(self):
@@ -219,11 +219,11 @@ class TestThuan(unittest.TestCase):
                  ([at(T, limit=150)], ['f'], CA, {'step': 'smaller', 'limit': 75}), ([at(T, limit=90)], ['f'], CA, {'step': 'smaller', 'limit': 45}),
                  ([at(T, limit=60)], ['f'], CA, {'step': 'smaller', 'limit': 40}), ([at(T, limit=None)], ['f'], CA, {'step': 'smaller', 'limit': 75}),
                  ([at('error')], ['f'], CA, {'step': 'report'}), ([at('out_of_scope')], ['f'], CA, {'step': 'report'}), ([at(T), at('error')], ['f'], CA, {'step': 'report'}),
-                 ([at('quota')], ['f'], CA, B), ([at('quota')], ['f'], CA[:1], {'step': 'report'}), ([at('quota')], ['f'], [], {'step': 'report'}),
-                 ([at('quota', 'm1'), at('quota', 'm2')], ['f'], CA, {'step': 'report'}), ([at(T), at(T), at('quota')], ['f'], CA, B),
+                 ([at('quota')], ['f'], CA, B), ([at('quota')], ['f'], CA[:1], {'step': 'add-role'}), ([at('quota')], ['f'], [], {'step': 'add-role'}),
+                 ([at('quota', 'm1'), at('quota', 'm2')], ['f'], CA, {'step': 'add-role'}), ([at(T), at(T), at('quota')], ['f'], CA, B),
                  ([at(T), at(T)], ['a', 'b'], CA, {'step': 'split-files'}), ([at(T), at(T)], ['a'], CA, {'step': 'split-lines'}), ([at(T), at(T)], [], CA, {'step': 'split-lines'}),
-                 ([at('timeout'), at('no_result')], ['a', 'b', 'c'], CA, {'step': 'split-files'}), ([at(T)] * 3, ['f'], CA, B), ([at(T)] * 3, ['f'], CA[:1], {'step': 'report'}),
-                 ([at(T, 'm1'), at(T, 'm2'), at(T, 'm1')], ['f'], CA, {'step': 'report'}), ([at(T)] * 4, ['f'], CA, {'step': 'report'}),
+                 ([at('timeout'), at('no_result')], ['a', 'b', 'c'], CA, {'step': 'split-files'}), ([at(T)] * 3, ['f'], CA, B), ([at(T)] * 3, ['f'], CA[:1], {'step': 'add-role'}),
+                 ([at(T, 'm1'), at(T, 'm2'), at(T, 'm1')], ['f'], CA, {'step': 'add-role'}), ([at(T)] * 4, ['f'], CA, {'step': 'report'}),
                  ([at(T), at(None), at(T)], ['f'], CA, {'step': 'smaller', 'limit': 75}), ([at('timeout')], ['f'], CA, {'step': 'smaller', 'limit': 75})]
         for att, files, cands, want in cases:
             got = dict(ld.next_step(copy.deepcopy(att), list(files), copy.deepcopy(cands)))
@@ -232,7 +232,7 @@ class TestThuan(unittest.TestCase):
         OTHER = [{'role': 'a', 'model': 'm2'}, {'role': 'b', 'model': 'm3'}]
         for att in ([at('quota')], [at(T)] * 3):
             got = ld.next_step(copy.deepcopy(att), ['f'], copy.deepcopy(OTHER))
-            self.assertEqual(got['step'], 'report', 'a candidate of another role is dropped')
+            self.assertEqual(got['step'], 'add-role', 'a candidate of another role is dropped: no model of this role is left, a role is added')
             self.assertIn('không giao sang vai khác', got['why'].lower())
         for att in ([at('quota')], [at(T)] * 3, [at(T)] * 6, [at(T)] * 4, [at('error')]):
             self.assertIn('không giao sang vai khác', ld.next_step(copy.deepcopy(att), ['f'], [])['why'].lower(), [a['code'] for a in att])
@@ -554,13 +554,13 @@ class TestDienTap(unittest.TestCase):
              ('s-cut1', 'P1', [cut(G)], {'step': 'smaller', 'limit': 75}), ('s-cut1-60', 'P1', [cut(G, 60)], {'step': 'smaller', 'limit': 40}),
              ('s-cut2', 'P1', [cut(G), cut(G, 75)], {'step': 'split-files'}),
              ('s-cut2-one', 'P1', [cut(G, files=('a.txt',)), cut(G, 75, files=('a.txt',))], {'step': 'split-lines'}),
-             ('s-cut3', 'P1', [cut(G), cut(G, 75), cut(G, 40)], {'step': 'report'}),
+             ('s-cut3', 'P1', [cut(G), cut(G, 75), cut(G, 40)], {'step': 'add-role'}),
              ('s-cut4', 'P1', [cut(G), cut(G, 75), cut(G, 40), cut(CWR)], {'step': 'report'}),
              ('s-cut3-done', 'P1', [cut(G), cut(G, 75), cut(G, 40), ok(CWR, good, DIFF)], {'step': 'done'}),
-             ('s-quota1', 'P1', [quota(G)], {'step': 'report'}),
-             ('s-quota2', 'P1', [quota(G), quota(CWR)], {'step': 'report'}),
-             ('s-quota-tiers', 'P2', [quota(G)], {'step': 'report'}),
-             ('s-quota-tiers2', 'P2', [quota(G), quota(CWR)], {'step': 'report'}), ('s-quota6', 'P1', [quota(G)] * 6, {'step': 'report'}),
+             ('s-quota1', 'P1', [quota(G)], {'step': 'add-role'}),
+             ('s-quota2', 'P1', [quota(G), quota(CWR)], {'step': 'add-role'}),
+             ('s-quota-tiers', 'P2', [quota(G)], {'step': 'add-role'}),
+             ('s-quota-tiers2', 'P2', [quota(G), quota(CWR)], {'step': 'add-role'}), ('s-quota6', 'P1', [quota(G)] * 6, {'step': 'report'}),
              ('s-error', 'P1', [err(G, 'error')], {'step': 'report'}), ('s-oos', 'P1', [err(G, 'out_of_scope')], {'step': 'report'}),
              ('s-noreturn', 'P1', [dict(r=G, status=None)], {'step': 'report'}),
              ('s-no-result', 'P1', [ok(G, 'Xong\n```diff\n' + DIFF + '```\n', DIFF)], {'step': 'smaller', 'limit': 75}),
@@ -584,6 +584,7 @@ class TestDienTap(unittest.TestCase):
                 self.assertEqual((j.get('calls'), j.get('task'), j.get('plan')), (len(hs), tag, plan), tag)
                 self.assertTrue(isinstance(j.get('why'), str) and j['why'].strip(), tag)
                 if want['step'] == 'report': self.assertIn('điều phối', j['why'])
+                if want['step'] in ('add-role', 'ask-owner'): self.assertIn('không giao sang vai khác', j['why'].lower())
             for args in (('P1', '--task', 'khong-co'), ('PX', '--task', 's-done'), ('P1', '--task', 'Bad Tag')):
                 rc, j, _ = lab.run('engine-role', 'next', *args)
                 self.assertEqual(rc, 2, args); self.assertTrue(j.get('error') and 'step' not in j)
