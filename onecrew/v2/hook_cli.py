@@ -2631,20 +2631,20 @@ def is_onecrew(path):
 
 # Shapes whose parts may never run: a function or script block, a bash `if` / loop / `case`, an unclosed PowerShell here-string, bash ANSI quoting. With one
 # of them nothing in a shell command counts for a session (any doubt is no; an edit tool inside `owned` still does).
-UNREAD_SHAPES = re.compile(r'(?<!\$)\{|\(\s*\)|@["\']|\$\'|(?:^|[;&|\n])[ \t]*(?:if|for|while|until|case)[ \t]')
+UNREAD_SHAPES = re.compile(r'(?<!\$)\{|\(\s*\)|@["\']|\$\'|(?<![\w.-])false[ \t]*&&|(?:^|[;&|\n])[ \t]*(?:if|for|while|until|case)[ \t]')
 INERT_FLAGS = ('-h', '--help', '--dry-run', '-whatif')        # a call with one of them only tells
 
 
 def read_text(command, powershell):
-    """The command without the bodies of its here-documents and here-strings; '' when what is left has a shape that is not read (UNREAD_SHAPES) or a
-    here-document that is not closed."""
+    """The command without the bodies of its here-documents and here-strings, up to its first `||` (what follows may never run); '' when it has a shape that
+    is not read (UNREAD_SHAPES) or a here-document that is not closed."""
     if powershell:
         command = HERE_STRING.sub("''", command)
     elif '<<' in command:
         text = without_heredocs(command)[0]
         if text == command: return ''
         command = text
-    return '' if UNREAD_SHAPES.search(command) else command
+    return '' if UNREAD_SHAPES.search(command) else command.split('||')[0]
 
 
 def program_words(segment, powershell):
