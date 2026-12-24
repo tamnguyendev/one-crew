@@ -254,6 +254,7 @@ git('add', '.'); git('commit', '-qm', 'interface')
 raw = contract()
 raw['scope'] = {'owned': ['a.txt'], 'neutral': ['docs/**']}
 raw['understanding']['target']['paths'] = ['a.txt', 'interface.txt']
+raw['milestones'].append(dict(raw['milestones'][0], id='M2'))     # 4d745b02: the last check needs the whole tree; M1 may carry over neutral paths
 file = Path(state).parent / 'reuse-contract.json'; file.write_text(json.dumps(raw))
 cli('plan', 'propose', 'P1', '--file', str(file), '--author', 'fixture', '--workflow',
     *[x for cap in ('namespaced-storage', 'finding-register', 'root-budget', 'internal-plan', 'sequential-engine', 'parallel-engine') for x in ('--capability', cap)])
