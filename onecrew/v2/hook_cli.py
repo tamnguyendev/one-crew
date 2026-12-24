@@ -2628,20 +2628,42 @@ def is_onecrew(path):
     return ONECREW_PROGRAM.match(path.replace('\\', '/').rsplit('/', 1)[-1].casefold()) is not None
 
 
-def holds_onecrew(name, command):
-    """Does this command set the variable `name` to the onecrew program: every assignment to it is one word or quoted path, that ends the statement and whose
-    file name is onecrew? Any doubt is no."""
-    starts = list(re.finditer(rf'(?<![\w$:.-])\$?\{{?{name}\}}?[ \t]*\+?=', command, re.I))
-    value = re.compile(r'[ \t]*("[^"]*"|\'[^\']*\'|[^\s;&|"\']+)[ \t]*(?=$|[;&|\r\n])')
-    found = [value.match(command, start.end()) for start in starts]
-    return bool(found) and all(match is not None and is_onecrew(match[1].strip('"\'')) for match in found)
+# Shapes whose parts may never run: a function or script block, a bash `if` / loop / `case`, an unclosed PowerShell here-string, bash ANSI quoting. With one
+# of them nothing in a shell command counts for a session (any doubt is no; an edit tool inside `owned` still does).
+UNREAD_SHAPES = re.compile(r'(?<!\$)\{|\(\s*\)|@["\']|\$\'|(?:^|[;&|\n])[ \t]*(?:if|for|while|until|case)[ \t]')
+INERT_FLAGS = ('-h', '--help', '--dry-run', '-whatif')        # a call with one of them only tells
 
 
-def onecrew_args(head, command):
-    """The words given to onecrew when the program of these words is onecrew itself, a variable this command sets to it, or python running it (`-m onecrew`,
+def read_text(command, powershell):
+    """The command without the bodies of its here-documents and here-strings; '' when what is left has a shape that is not read (UNREAD_SHAPES) or a
+    here-document that is not closed."""
+    if powershell:
+        command = HERE_STRING.sub("''", command)
+    elif '<<' in command:
+        text = without_heredocs(command)[0]
+        if text == command: return ''
+        command = text
+    return '' if UNREAD_SHAPES.search(command) else command
+
+
+def program_words(segment, powershell):
+    """The words of a segment from its program: only `&` / `.` (PowerShell), assignments, `nohup` and `timeout N` may stand before it. `command -v`,
+    `sudo -l`, `bash -c`, `xargs`, `ssh`, `then` and the like are the program themselves, so what follows them does not count."""
+    words = (WORDS if powershell else BASH_WORDS).findall(segment)
+    if powershell and words and words[0] in ('&', '.'): words = words[1:]
+    words = [unquote(word) for word in words]
+    while words:
+        if re.match(r'\w+=', words[0]) or words[0] == 'nohup': words = words[1:]
+        elif words[0] == 'timeout' and len(words) > 1 and words[1][:1].isdigit(): words = words[2:]
+        else: break
+    return words
+
+
+def onecrew_args(head, held):
+    """The words given to onecrew when the program of these words is onecrew itself, a variable in `held`, or python running it (`-m onecrew`,
     onecrew_cli.py as its script); else None."""
-    variable = re.match(r'\$\{?(\w+)\}?$', head[0])
-    if variable: return head[1:] if holds_onecrew(variable[1], command) else None
+    variable = re.match(r'\$(\w+)$', head[0])
+    if variable: return head[1:] if variable[1].casefold() in held else None
     if is_onecrew(head[0]): return head[1:]
     program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold()
     if not re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program): return None
@@ -2651,6 +2673,7 @@ def onecrew_args(head, command):
         if word in ('-X', '-W'): next(words, None)
         elif not word.startswith('-'):                                  # the script: later words are its arguments
             return head[index + 1:] if word.replace('\\', '/').rsplit('/', 1)[-1] == 'onecrew_cli.py' else None
+        elif not re.match(r'-(?:[uBIEO]|3(?:\.\d+)?)$', word): return None      # `-h`, `-c`, `-V`: the script is not run
     return None
 
 
@@ -2658,7 +2681,7 @@ def work_verb(args, name):
     """Are these onecrew arguments a work verb (PLAN_VERBS) for the plan `name`? Group and verb are the first words after the global options of the top
     parser (onecrew/cli.py), never words found further on. The plan is the last `--plan` of `verdict run`, else the word right after the verb. A call
     that asks for help does nothing. Any doubt is no."""
-    if any(word == '-h' or (len(word) > 2 and '--help'.startswith(word)) for word in args): return False
+    if any(word == '-h' or (len(word) > 2 and ('--help'.startswith(word) or '--dry-run'.startswith(word))) for word in args): return False
     index = 0
     while index < len(args):
         if args[index] in ('--project', '--state-root'): index += 2
@@ -2675,14 +2698,34 @@ def work_verb(args, name):
 
 def names_plan(command, name, powershell=False):
     """Does a segment of this command run a onecrew work verb for the plan `name` (work_verb)? The program must be onecrew (onecrew_args): the same
-    words inside another program's argument are not a run."""
-    for segment in shell_segments(command, powershell):
-        words = (WORDS if powershell else BASH_WORDS).findall(segment)
-        if powershell and words and words[0] in ('&', '.'): words = words[1:]
-        head = [unquote(word) for word in command_head(list(words))[0] or []]
-        args = onecrew_args(head, command) if head else None
+    words inside another program's argument are not a run. A variable counts only in PowerShell, after an earlier segment that sets it to a quoted path
+    of the onecrew program and nothing that sets it again."""
+    held = set()
+    for segment in shell_segments(read_text(command, powershell), powershell):
+        assigned = re.match(r'\s*\$(\w+)\s*([-+*/%]?)=\s*(.*?)\s*$', segment, re.S) if powershell else None
+        if assigned:
+            held.discard(assigned[1].casefold())
+            value = re.fullmatch(r'"([^"]*)"|\'([^\']*)\'', assigned[3])
+            if value and not assigned[2] and is_onecrew(value[1] or value[2] or ''): held.add(assigned[1].casefold())
+            continue
+        head = program_words(segment, powershell)
+        args = onecrew_args(head, held) if head else None
         if args is not None and work_verb(args, name): return True
     return False
+
+
+def writing_part(command, powershell):
+    """The segments of a shell command whose writes count for a session: not one that asks for help or a dry run, and not one that only mentions a
+    writer word (`echo rm x`, `which rm x`, `ssh h rm x`, `Get-Help Remove-Item x`) while its program is something else."""
+    kept = []
+    for segment in shell_segments(read_text(command, powershell), powershell):
+        head = program_words(segment, powershell)
+        if not head or any(word.casefold().split(':')[0] in INERT_FLAGS for word in head[1:]): continue
+        program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold().removesuffix('.exe')
+        if program not in EVERY + FIRST + COPY and WRITERS.search(segment): continue
+        if program != 'sed' and SED_WORDS.search(segment): continue
+        kept.append(segment)
+    return '\n'.join(kept)
 
 
 def works_on(event, root, plan):
@@ -2702,7 +2745,7 @@ def works_on(event, root, plan):
         if tool in SHELL_TOOLS and isinstance(data.get('command'), str):
             powershell = tool == 'PowerShell'
             if names_plan(data['command'], str(plan.get('plan')), powershell): return True
-            for raw, here in shell_effects(data['command'], base, powershell)[0]:
+            for raw, here in shell_effects(writing_part(data['command'], powershell), base, powershell)[0]:
                 if re.search(r'[$%`]', raw) or not_a_file(raw, powershell) or (here is None and not is_absolute_text(raw)): continue
                 if owned(raw, here or base): return True
     except Exception:                                    # noqa: BLE001 - remembering a session never fails a call
