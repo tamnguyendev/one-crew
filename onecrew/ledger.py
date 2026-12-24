@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import contextvars
 import datetime as dt
 import getpass
 import hashlib
@@ -40,6 +41,42 @@ DDL = (
 
 class LedgerError(ValueError):
     pass
+
+
+class LedgerBusy(LedgerError, sqlite3.OperationalError):
+    """Another process holds the ledger. Also an OperationalError, so callers that treat a lock as transient still do."""
+
+
+HOOK_WAIT = 4.0                      # seconds a hook waits for a read: its own limit is 15, and SQLite on Windows overruns the figure given
+_read_ceiling = contextvars.ContextVar('onecrew_read_ceiling', default=None)
+
+
+@contextmanager
+def hook_reads():
+    """Read transactions opened inside wait at most HOOK_WAIT seconds. Writes keep the full wait."""
+    token = _read_ceiling.set(HOOK_WAIT)
+    try:
+        yield
+    finally:
+        _read_ceiling.reset(token)
+
+
+def busy_error(error, wait):
+    """The LedgerBusy for a lock error of SQLite, or None for any other error. The transaction it came from is rolled back by the caller."""
+    text = str(error).lower()
+    if isinstance(error, LedgerBusy) or not ('locked' in text or 'busy' in text): return None
+    return LedgerBusy(f'ledger_busy: the ledger is held by another process for more than {wait:g} seconds ({error}); '
+                      'nothing was written by this step. Run the command again.')
+
+
+@contextmanager
+def after_record(what):
+    """Around what follows a commit: a busy ledger there must not read as "nothing was written"."""
+    try:
+        yield
+    except LedgerBusy as error:
+        raise LedgerBusy(f'ledger_busy: {what} IS recorded; only the step after it found the ledger held by another process. '
+                         'Read plan show before running anything again.') from error
 
 
 def canonical(value):
@@ -166,18 +203,16 @@ class Ledger:
             if not wait > 0 or wait == float('inf'): wait = 30.0
         except ValueError:
             wait = 30.0
-        conn = sqlite3.connect(uri, uri=True, timeout=wait, isolation_level=None)
-        conn.row_factory = sqlite3.Row
+        if not write and _read_ceiling.get() is not None:
+            wait = min(wait, _read_ceiling.get())
+        conn = None
         try:
+            conn = sqlite3.connect(uri, uri=True, timeout=wait, isolation_level=None)
+            conn.row_factory = sqlite3.Row
             conn.execute('PRAGMA foreign_keys=ON')
             if write:
                 conn.execute('PRAGMA synchronous=FULL')
-            try:
-                conn.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
-            except sqlite3.OperationalError as error:
-                if 'locked' in str(error).lower() or 'busy' in str(error).lower():
-                    raise LedgerError(f'ledger_busy: the ledger is held by another process for more than {wait:g} seconds ({error}); try again later.') from None
-                raise
+            conn.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
             version = conn.execute('PRAGMA user_version').fetchone()[0]
             app_id = conn.execute('PRAGMA application_id').fetchone()[0]
             if version == 0 and app_id == 0:
@@ -196,11 +231,14 @@ class Ledger:
                 raise LedgerError('Unsupported ledger schema; use a compatible version or explicit migration.')
             yield conn
             conn.commit()
-        except BaseException:
-            conn.rollback()
+        except BaseException as error:
+            if conn is not None: conn.rollback()
+            # A lock at any step (open, pragma, begin, a read or write of the body, commit) is one error, raised after the rollback.
+            busy = busy_error(error, wait) if isinstance(error, sqlite3.OperationalError) else None
+            if busy is not None: raise busy from None
             raise
         finally:
-            conn.close()
+            if conn is not None: conn.close()
 
     def _task(self, conn, task_id):
         row = conn.execute('SELECT * FROM tasks WHERE id=? AND project_id=?',
