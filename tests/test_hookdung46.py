@@ -77,8 +77,19 @@ class BindingTests(SessionFixture):
                      'onecrew plan advise P1', 'onecrew plan respond P1 --file r.json', 'python -X utf8 onecrew_cli.py verdict run --plan P1'):
             self.assertTrue(hook_cli.names_plan(line, 'P1'), line)
         for line in ('onecrew plan propose --name P1', 'onecrew verdict show P1', 'git commit -m "onecrew verdict run P1"', 'python other.py verdict run P1',
-                     'python other.py onecrew verdict run --plan P1', 'onecrew-helper verdict run --plan P1', 'onecrew verdict run --plan P2 --milestone P1'):
+                     'python other.py onecrew verdict run --plan P1', 'onecrew-helper verdict run --plan P1', 'onecrew verdict run --plan P2 --milestone P1',
+                     'python fake_onecrew_cli.py verdict run --plan P1', '$tool verdict run --plan P1'):
             self.assertFalse(hook_cli.names_plan(line, 'P1'), line)
+
+
+class PendingRevisionCountTests(SessionFixture):
+    def test_a_session_due_to_be_let_go_is_not_held_again_by_a_pending_revision(self):
+        self.enforce()
+        self.call('worker', self.edit('a.txt'))
+        self.assertEqual(self.turns('worker', 2), [True, True])
+        plans.amend(self.ledger, 'P1', owned_plan(title='Second wording'), 'second wording', 'codex')
+        active_plan.export(self.ledger, 'P1')
+        self.assertEqual(self.turns('worker', 3), [False] * 3)
 
 
 class WordingTests(SessionFixture):

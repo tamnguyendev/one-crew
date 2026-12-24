@@ -2624,13 +2624,13 @@ def session_mark(root, name, session):
 def runs_onecrew(head):
     """Is the program of these words onecrew itself, a variable that holds it, or python running it (`-m onecrew`, onecrew_cli.py as its script)?"""
     program = head[0].replace('\\', '/').rsplit('/', 1)[-1].casefold()
-    if program.startswith('$') or re.match(r'onecrew(?:\.exe|\.cmd|\.bat|\.ps1)?$', program): return True
+    if program.startswith('$') or re.match(r'onecrew(?:\.exe|\.cmd|\.bat|\.ps1)?$', program): return True          # `$x`: names_plan also asks for the word
     if not re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program): return False
     words = iter(head[1:])
     for word in words:
         if word == '-m': return next(words, '') == 'onecrew'
         if word in ('-X', '-W'): next(words, None)
-        elif not word.startswith('-'): return word.endswith('onecrew_cli.py')          # the script: later words are its arguments, not a run of onecrew
+        elif not word.startswith('-'): return word.replace('\\', '/').rsplit('/', 1)[-1] == 'onecrew_cli.py'   # later words are the script's arguments
     return False
 
 
@@ -2644,6 +2644,7 @@ def plan_argument(tail, name):
 def names_plan(command, name, powershell=False):
     """Does a segment of this command run a onecrew work verb (PLAN_VERBS) for the plan `name`? The program must be onecrew (runs_onecrew): the same
     words inside another program's argument are not a run."""
+    if 'onecrew' not in command.casefold(): return False          # `& $git ...`: a variable is taken for onecrew only in a command that names it
     for segment in shell_segments(command, powershell):
         words = (WORDS if powershell else BASH_WORDS).findall(segment)
         if powershell and words and words[0] in ('&', '.'): words = words[1:]
@@ -3353,6 +3354,10 @@ def stop(args):
         if not mark.is_file(): return 0          # HOOKDUNG46 (#62): a session that never worked on this plan is never held
         if state.get('owner_wait') == key:
             record(root, plan, 'logged', 'Stop', 'waiting for the owner, the session is let go: ' + reason, 'stop_waiting_owner', session=session)
+            return 0
+        if plan.get('pending_revision') and state.get('stop_blocks', 0) >= STOP_BLOCK_CAP:     # HOOKDUNG46: due to be let go; a pending revision does not hold it again
+            session_state(root, session, {'owner_wait': key, 'stop_blocks': 0})
+            record(root, plan, 'logged', 'Stop', f'stop block cap ({STOP_BLOCK_CAP}) reached; the session is let go: ' + reason, 'stop_cap', session=session)
             return 0
         session_state(root, session, {'owner_wait': key, 'stop_blocks': 0})
         record(root, plan, 'stop_blocked', 'Stop', reason, 'stop_owner_wait', session=session)
