@@ -1,0 +1,25 @@
+"""SOTHU (#67): every process that imports a test module gets its own temporary folder under TEMP, removed when it ends.
+
+Several test modules write a fixed-name folder under tempfile.gettempdir() (tests/test_trange3.py: `onecrew-trange3-c01`, emptied first); two runs at the same
+time (two worktrees, a check next to a manual run) emptied each other's folder and read a false red. The folder stays inside TEMP, so the ledgers
+opened in it are still temporary ones for onecrew.v2.ownership. Set ONECREW_TEST_SHARED_TEMP to keep TEMP itself."""
+import atexit
+import os
+import shutil
+import stat
+import tempfile
+
+def _remove(path):
+    def writable(function, target, _):          # a git object file is read-only
+        try:
+            os.chmod(target, stat.S_IWRITE)
+            function(target)
+        except OSError:
+            pass
+    shutil.rmtree(path, onerror=writable)
+
+
+if 'ONECREW_TEST_SHARED_TEMP' not in os.environ:
+    _own = tempfile.mkdtemp(prefix='o', dir=tempfile.gettempdir())
+    tempfile.tempdir = _own
+    atexit.register(_remove, _own)
