@@ -8,7 +8,7 @@ import os
 import re
 from pathlib import Path
 
-from ..ledger import LedgerError, canonical, key_field, text_field, utcnow
+from ..ledger import LedgerError, after_record, canonical, key_field, text_field, utcnow
 from ..snapshots import Snapshots
 from . import contract as contracts, namespaces, plan as plans
 from .verifiers import command, reviewer, port, artifact as artifacts
@@ -89,19 +89,25 @@ def record(ledger, name, milestone_id, result, by, receipt, artifact_sha, receip
         plans.require_owner(by, 'An owner verdict')
         from .ownership import refuse_in_ai_session
         refuse_in_ai_session('An owner verdict')
-    stopped = None
-    with ledger.transaction(write=True) as conn:
-        state = plans.anchor_events(ledger, conn, name)
-        if state['status'] not in ('accepted', 'closed'):  # dev22 (A-lite): epoch before the verdict it may record
-            from . import policy_epoch
-            policy_epoch.ensure(ledger, state['task_id'], conn)
+    plans.mark_epoch(ledger, name)                                      # dev22 (A-lite): epoch before the verdict it may record
+
+    @artifacts.observed_view                                            # every attempt reads the tree again
+    def judge(state):
+        target = plans.resolve(ledger, state)
+        if target is None: return None
+        contract = plans.load(ledger, state, target['revision'])[0]
+        # a pass counts while it still covers the artifact (carried over a wording-only amendment or a neutral-only commit)
+        return plans.milestone_views(contract, state, target['revision'], ledger)
+
+    def write(conn, state, views):
+        nonlocal receipt
+        stopped = None
         target = plans.resolve(ledger, state)
         if target is None:
             raise LedgerError(f'No verdict can be recorded: plan {name} is {state["status"]}' + (
                 ' (the owner decides the next step; see the question on the plan)' if state['status'] == 'stopped_with_report' else '') + '.')
         revision = target['revision']                    # the latest, or the approved one while an amendment waits (unchanged milestones only)
         contract, sha = plans.load(ledger, state, revision)
-        views = plans.milestone_views(contract, state, revision, ledger)     # a pass counts while it still covers the artifact (carried over a wording-only amendment or a neutral-only commit)
         index = next((i for i, m in enumerate(contract['milestones']) if m['id'] == milestone_id), None)
         if index is None: raise LedgerError('Unknown milestone ' + milestone_id + '.')
         _refuse_frozen(name, target, milestone_id)
@@ -158,9 +164,16 @@ def record(ledger, name, milestone_id, result, by, receipt, artifact_sha, receip
             if reason:
                 stopped = dict(base, failures=failures, max_repairs=milestone['max_repairs'], reason=reason, mode=milestone['mode'])
                 plans.emit(ledger, conn, state['task_id'], 'milestone.stopped', stopped)
-        limit = contract['attention']['questions']
-        anchor = state['task_id']
-    escalation = _escalate(ledger, name, anchor, stopped, limit) if stopped else None
+        return state, revision, contract, body, stopped
+
+    state, revision, contract, body, stopped = plans.judged_write(ledger, name, 'Recording the verdict', judge, write)
+    with after_record(f'the verdict of milestone {milestone_id}'):
+        return _after_verdict(ledger, name, milestone_id, result, receipt, state, revision, contract, body, stopped)
+
+
+def _after_verdict(ledger, name, milestone_id, result, receipt, state, revision, contract, body, stopped):
+    """What follows a committed verdict: the question of a stop, learning, finding closure, the hooks' export and the view."""
+    escalation = _escalate(ledger, name, state['task_id'], stopped, contract['attention']['questions']) if stopped else None
     # Learning follows authentic committed evidence; failure must not rewrite
     # the verifier result. Replaying the hook can reconcile an interrupted write.
     try:
@@ -209,16 +222,25 @@ def _finish_findings(ledger, name, milestone_id, receipt, body):
 
 def _resume_closure(ledger, name, milestone_id):
     from . import findings
+    def reconcilable(state):
+        return state['status'] == 'approved' and namespaces.has_capability(state, 'finding-register')
+
     with ledger.transaction() as conn:
         state = plans.anchor_events(ledger, conn, name)
-        if state['status'] != 'approved' or not namespaces.has_capability(state, 'finding-register'): return None
+        if not reconcilable(state): return None
         # The common case first: with no open finding of this milestone there is nothing to reconcile, and no reason to hash the tree here.
         if not any(not f.get('internal') and f['node'] == milestone_id for f in findings.list_findings(ledger, name, open_only=True)): return None
+
+    def judge(state):
+        if not reconcilable(state): return None
         revision = state['approved']['revision']
         contract = plans.load(ledger, state, revision)[0]
         current = next((m for m in plans.milestone_views(contract, state, revision, ledger) if m['id'] == milestone_id), None)
         if not current or current['state'] != 'passed' or current.get('stale'): return None
-        receipt = current['last_verdict']['receipt']
+        return current['last_verdict']['receipt']
+
+    receipt = plans.judged_write(ledger, name, 'Verdict run', judge, lambda conn, state, judged: judged)
+    if receipt is None: return None
     body = json.loads(_blob(ledger, receipt))
     closures, actions = _finish_findings(ledger, name, milestone_id, receipt, body)
     from . import active_plan
@@ -360,28 +382,35 @@ def run(ledger, name, milestone_id, directory=None):
     announced in the ledger (verdict.receipt_issued) before it is recorded, and record() accepts no other receipt."""
     recovered_closure = _resume_closure(ledger, name, milestone_id)
     if recovered_closure is not None: return recovered_closure
-    with ledger.transaction(write=True) as conn:       # dev22 (A-lite): the first write under this checkout policy marks its epoch
-        state = plans.anchor_events(ledger, conn, name)
-        if state['status'] not in ('accepted', 'closed'):
-            from . import policy_epoch
-            policy_epoch.ensure(ledger, state['task_id'], conn)
-    with ledger.transaction() as conn:
-        state = plans.anchor_events(ledger, conn, name)
+    plans.mark_epoch(ledger, name)                     # dev22 (A-lite): the first write under this checkout policy marks its epoch
+
+    def position(contract):
+        return next((i for i, m in enumerate(contract['milestones']) if m['id'] == milestone_id), None)
+
+    def judge(state):
+        target = plans.resolve(ledger, state)
+        if target is None or (target['frozen'] and milestone_id in target['frozen']['frozen']): return None
+        contract = plans.load(ledger, state, target['revision'])[0]
+        return None if position(contract) is None else plans.milestone_views(contract, state, target['revision'], ledger)
+
+    def admit(conn, state, views):                     # nothing is written here: the refusals and the review base, on the state judged
         target = plans.resolve(ledger, state)
         if target is None: raise LedgerError(f'Plan {name} is {state["status"]}; nothing to verify.')
         revision = target['revision']                    # the approved revision, which is not the latest while an amendment waits
         contract, sha = plans.load(ledger, state, revision)
         _refuse_frozen(name, target, milestone_id)
         written = state['revisions'][revision]
-        index = next((i for i, m in enumerate(contract['milestones']) if m['id'] == milestone_id), None)
+        index = position(contract)
         if index is not None:       # refused before the verifier runs (a reviewer call costs money): the same two refusals record() makes afterwards
-            views = plans.milestone_views(contract, state, revision, ledger)
             earlier = [v['id'] for v in views[:index] if v['state'] != 'passed' and not v.get('stale')]    # a pass the artifact has since left still counts for the order; acceptance is what refuses it
             if earlier: raise LedgerError('Milestone ' + earlier[0] + ' has not passed yet; milestones go in order.')
             if views[index]['state'] == 'passed' and not views[index].get('neutral_diff'):
                 raise LedgerError(f'Milestone {milestone_id} already passed on revision {revision} for this artifact.')
-        picked = next((m for m in contract['milestones'] if m['id'] == milestone_id), None)
+        picked = None if index is None else contract['milestones'][index]
         approved, previous = _review_context(ledger, conn, state, milestone_id, picked['verifier']['config'] if picked else None)
+        return state, revision, contract, sha, written, approved, previous
+
+    state, revision, contract, sha, written, approved, previous = plans.judged_write(ledger, name, 'Verdict run', judge, admit)
     milestone = next((m for m in contract['milestones'] if m['id'] == milestone_id), None)
     if milestone is None: raise LedgerError('Unknown milestone ' + milestone_id + '.')
     kind, config = milestone['verifier']['type'], milestone['verifier']['config']

@@ -8,7 +8,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from ..ledger import LedgerError, canonical, content_hash, key_field, text_field, utcnow
+from ..ledger import LedgerBusy, LedgerError, after_record, canonical, content_hash, key_field, text_field, utcnow
 from . import contract as contracts, namespaces
 from .ownership import session_info
 
@@ -540,6 +540,46 @@ def anchor_events(ledger, conn, name):
     return state
 
 
+# ---- judge outside the write lock (KHOASO46) -------------------------------------------------------------------------------------
+# Judging milestones hashes the tree, for seconds. No transaction stays open meanwhile: read the plan, judge, then record only in a write
+# transaction that reads the very same plan again. The ledger lock never held the working tree, so the tree may move in between, as before.
+
+JUDGE_ATTEMPTS = 3
+# Events a judgement reads besides what derive() does: the workflow handoff of an engine root and the recorded evidence reuse.
+_JUDGED_EVENTS = "kind LIKE 'node.%' OR kind LIKE 'workflow.%' OR kind IN ('plan.revised', 'evidence.reuse')"
+
+
+def mark_epoch(ledger, name):
+    """dev22 (A-lite): the first write under this checkout policy marks the plan's epoch, in its own short write, before anything is judged."""
+    from . import policy_epoch
+    with ledger.transaction(write=True) as conn:
+        state = anchor_events(ledger, conn, name)
+        if state['status'] not in ('accepted', 'closed'):
+            policy_epoch.ensure(ledger, state['task_id'], conn)
+
+
+def _judged_state(ledger, conn, name):
+    state = anchor_events(ledger, conn, name)
+    last = conn.execute(f'SELECT MAX(seq) FROM events WHERE task_id=? AND ({_JUDGED_EVENTS})', (state['task_id'],)).fetchone()[0]
+    return state, last
+
+
+def judged_write(ledger, name, what, judge, write):
+    """judge(state) runs with no transaction open; write(conn, state, judged) runs in a write transaction, only when the plan there is
+    exactly the one judged. A plan that changed is judged again, at most JUDGE_ATTEMPTS times, then refused with nothing written by `write`.
+    Every refusal that depends on the state belongs in `write` (or is made again by it). The body of a transaction is never re-run after
+    a ledger error: a busy ledger raises ledger_busy out of here."""
+    for _ in range(JUDGE_ATTEMPTS):
+        with ledger.transaction() as conn:
+            seen = _judged_state(ledger, conn, name)
+        judged = judge(seen[0])
+        with ledger.transaction(write=True) as conn:
+            now = _judged_state(ledger, conn, name)
+            if now == seen: return write(conn, now[0], judged)
+    raise LedgerError(f'{what} refused: plan {name} changed while it was being judged, {JUDGE_ATTEMPTS} times in a row; nothing was recorded. '
+                      'Run the command again when the plan is quiet.')
+
+
 # ---- commands --------------------------------------------------------------------------------------------------------
 
 import re as _re
@@ -688,7 +728,10 @@ def propose(ledger, name, raw, author, workflow=False, capabilities=None, reuse_
     # approve applies (the owner part, "fail if": dev12 K3, dev14 L3); the rest of lint's form rules stay the command's and approve's.
     if check_form: refuse_form(ledger, raw, author)
     else: refuse_owner_part(ledger, contract)
-    if contracts.revision_path(ledger, selector, 1).exists(): raise LedgerError(f'Plan {name} already exists; change it with plan amend.')
+    # The ledger, not a v1.json a failed commit left behind, says whether the plan exists (checked again under the write lock below).
+    with ledger.transaction() as conn:
+        found = derive(ledger, conn, selector)
+    if found and found['latest']: raise LedgerError(f'Plan {name} already exists; change it with plan amend.')
     sha = content_hash(contract)                # what write_revision records as content_sha
 
     def first_revision(conn, task_id):
@@ -699,12 +742,13 @@ def propose(ledger, name, raw, author, workflow=False, capabilities=None, reuse_
         from . import policy_epoch
         policy_epoch.ensure(ledger, task_id, conn)                   # review of dev22 (P2): propose is the plan's first write
         solution_link.record(ledger, conn, task_id, selector, 1, sha, contract)
-        if contracts.write_revision(ledger, selector, 1, contract) != sha:
+        if contracts.write_revision(ledger, selector, 1, contract, absent_from_ledger=True) != sha:
             raise LedgerError(f'Plan {name}: the written revision does not hash to the proposed contract.')
 
     _anchor(ledger, name, contract['title'], then=first_revision)
-    shown = with_warnings(_show(ledger, selector), contract, ledger)
-    return _assignment_view(ledger, name, 1, contract, shown)
+    with after_record(f'the proposal of plan {name}'):
+        shown = with_warnings(_show(ledger, selector), contract, ledger)
+        return _assignment_view(ledger, name, 1, contract, shown)
 
 
 def _assignment_view(ledger, name, revision, contract, shown):
@@ -730,6 +774,8 @@ def check_assignment_view(ledger, name, revision):
             state = anchor_events(ledger, conn, name)
         revision = state['latest'] if revision is None else revision
         contract = load(ledger, state, revision)[0] if revision in state['revisions'] else None
+    except LedgerBusy:
+        raise                                       # a busy ledger never skips this check
     except (LedgerError, OSError, KeyError, TypeError):
         return
     if contract and contract.get('assignment'):
@@ -776,7 +822,7 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
             from . import engine_role
             review = engine_role.read_review(ledger, conn, state, previous_contract, contract, sha_now, role_review)
         gate_view = _amend_gate(ledger, state, previous_contract, contract, review)
-        sha = contracts.write_revision(ledger, state['selector'], revision, contract)
+        sha = contracts.write_revision(ledger, state['selector'], revision, contract, absent_from_ledger=revision not in state['revisions'])
         emit(ledger, conn, state['task_id'], 'plan.amended', {'plan': state['name'], 'revision': revision, 'from_revision': latest, 'sha': sha,
                                                                'parent_sha': state['revisions'][latest]['sha'], 'reason': reason,
                                                                'goal_sources': sources, 'presentation_stale': bool(stale),
@@ -795,9 +841,10 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
                                                                 'reasons': [], 'by': 'machine',
                                                                 **({'roles': gate_view['roles'], 'role_review': review} if gate_view.get('roles') else {})})
     from . import active_plan; active_plan.export(ledger, name)  # L2: one line (hooks read the exported file, not the ledger)
-    shown = _show(ledger, name)
-    if gate_view: shown = dict(shown, amend_gate=gate_view)
-    return _assignment_view(ledger, state['name'], revision, contract, with_warnings(shown, contract, ledger))
+    with after_record(f'revision {revision} of plan {state["name"]}'):
+        shown = _show(ledger, name)
+        if gate_view: shown = dict(shown, amend_gate=gate_view)
+        return _assignment_view(ledger, state['name'], revision, contract, with_warnings(shown, contract, ledger))
 
 
 CATEGORY_ORDER = ('pham-vi', 'quyen', 'chi-phi', 'phuong-an')
@@ -877,6 +924,11 @@ def _refuse_hard_links(ledger):
         pass                                                # not a Git repository, or no commit yet: there is no base tree to make
 
 
+def _advised(state, revision):
+    """How many plan.advised events this revision has: advice that repeats the last word for word is still new advice."""
+    return sum(entry[0] == revision for entry in state['advised_all'])
+
+
 def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, estimate=None):
     """Owner only, and only when step 0 is done (step0.evaluate): every reason it is not is returned in one refusal. The
     owner's `choose` is recorded here and nowhere else."""
@@ -897,7 +949,7 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
         from . import solution_link
         solution_link.validate_root(ledger, conn, state, contract, sha, revision)
         written_by = state['revisions'][revision].get('content_author') or state['revisions'][revision].get('author')
-        advice = state['advice'].get(revision)
+        advice, advised = state['advice'].get(revision), _advised(state, revision)
         goal_pin = state.get('goal_pin')
         proposal_check = step0.latest_proposal_check(conn, state['task_id'], revision)      # W47
     # approving a recorded revision is a real approval, not a repeat
@@ -925,35 +977,46 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
     # this revision at this sha, so an amendment written while step 0 runs is never approved unchecked.
     verdict = step0.evaluate(ledger, name, revision, sha, contract, closed, choose, author=written_by, advice=advice, proposal_check=proposal_check)
     base_artifact, base_tracked = (None if inputs_only else _base_artifact(ledger)), _base_tracked(ledger, walk=not inputs_only)
-    with ledger.transaction(write=True) as conn:
-        state = anchor_events(ledger, conn, name)
-        if (state['latest'] != revision or state['revisions'][revision]['sha'] != sha
-                or state.get('goal_pin') != goal_pin or state['advice'].get(revision) != advice):
-            raise LedgerError('The plan changed while step 0 was being checked; run approve again.')
-        from . import policy_epoch
-        policy_epoch.ensure(ledger, state['task_id'], conn)       # dev22 (A-lite): a write of this OneCrew marks the plan's policy epoch
-        if state['status'] == 'closed': raise LedgerError('The root was closed while step 0 was being checked.')
-        root_writer.check_approval(ledger, conn, state, contract)     # a writer that went live meanwhile; nothing is recorded
-        late = [r for r in step0.contract_rules(ledger, contract) if r not in verdict['reasons']]
-        if late:            # dev12 (review K4): owner rules created while step 0 ran: judged again here, in the write that would record
-            verdict = dict(verdict, ok=False, reasons=verdict['reasons'] + late)
-        if verdict['results']: step0.record_run(ledger, conn, state['task_id'], name, revision, sha, verdict, 'approve')
-        if verdict['ok']:
-            solution_link.validate_root(ledger, conn, state, contract, sha, revision)
-            from .retention import pin_trees
-            bases = [tree for tree in (base_artifact, base_tracked) if tree is not None]
-            if bases: pin_trees(ledger, name, *bases)
-            emit(ledger, conn, state['task_id'], 'plan.approved', {'plan': name, 'revision': revision, 'sha': sha, 'by': by, 'reference': reference,
-                                                                    'ticked': ticked, 'chosen': choose, 'base_artifact': base_artifact,
-                                                                    **({'base_tracked': base_tracked} if base_tracked else {}), **session_info()})
-            from ..budget_core import ensure_plan_group
-            ensure_plan_group(ledger, conn, state['selector'])
-            _supersede_holds(ledger, conn, state, revision)
-            estimates.ensure_baseline(ledger, conn, state['selector'], estimate)
-            step0.record_closed(ledger, conn, state['task_id'], name, revision, sha, verdict, choose)
+    for attempt in range(JUDGE_ATTEMPTS):
+        if attempt:      # KHOASO46 (D5): only the advice moved: judge step 0 again with it; the captured trees are kept
+            verdict = step0.evaluate(ledger, name, revision, sha, contract, closed, choose, author=written_by, advice=advice, proposal_check=proposal_check)
+        with ledger.transaction(write=True) as conn:
+            state = anchor_events(ledger, conn, name)
+            if (state['latest'] != revision or state['revisions'][revision]['sha'] != sha
+                    or state.get('goal_pin') != goal_pin):
+                raise LedgerError('The plan changed while step 0 was being checked; run approve again.')
+            if (state['advice'].get(revision), _advised(state, revision)) != (advice, advised):
+                advice, advised = state['advice'].get(revision), _advised(state, revision)
+                continue
+            from . import policy_epoch
+            policy_epoch.ensure(ledger, state['task_id'], conn)       # dev22 (A-lite): a write of this OneCrew marks the plan's policy epoch
+            if state['status'] == 'closed': raise LedgerError('The root was closed while step 0 was being checked.')
+            root_writer.check_approval(ledger, conn, state, contract)     # a writer that went live meanwhile; nothing is recorded
+            late = [r for r in step0.contract_rules(ledger, contract) if r not in verdict['reasons']]
+            if late:            # dev12 (review K4): owner rules created while step 0 ran: judged again here, in the write that would record
+                verdict = dict(verdict, ok=False, reasons=verdict['reasons'] + late)
+            if verdict['results']: step0.record_run(ledger, conn, state['task_id'], name, revision, sha, verdict, 'approve')
+            if verdict['ok']:
+                solution_link.validate_root(ledger, conn, state, contract, sha, revision)
+                from .retention import pin_trees
+                bases = [tree for tree in (base_artifact, base_tracked) if tree is not None]
+                if bases: pin_trees(ledger, name, *bases)
+                emit(ledger, conn, state['task_id'], 'plan.approved', {'plan': name, 'revision': revision, 'sha': sha, 'by': by, 'reference': reference,
+                                                                        'ticked': ticked, 'chosen': choose, 'base_artifact': base_artifact,
+                                                                        **({'base_tracked': base_tracked} if base_tracked else {}), **session_info()})
+                from ..budget_core import ensure_plan_group
+                ensure_plan_group(ledger, conn, state['selector'])
+                _supersede_holds(ledger, conn, state, revision)
+                estimates.ensure_baseline(ledger, conn, state['selector'], estimate)
+                step0.record_closed(ledger, conn, state['task_id'], name, revision, sha, verdict, choose)
+        break
+    else:
+        raise LedgerError(f'The plan changed while step 0 was being checked: new advice arrived {JUDGE_ATTEMPTS} times in a row; '
+                          'nothing was recorded. Run approve again.')
     if not verdict['ok']: raise LedgerError(step0.refusal_text(verdict))   # after the commit, so the precondition run stays recorded
-    from . import active_plan; active_plan.export(ledger, name, take_over=True)  # L2; dev25: the owner's approval makes it the governing plan
-    return with_warnings(_show(ledger, name), contract)
+    with after_record(f'the approval of plan {name}'):
+        from . import active_plan; active_plan.export(ledger, name, take_over=True)  # L2; dev25: the owner's approval makes it the governing plan
+        return with_warnings(_show(ledger, name), contract)
 
 
 def _supersede_holds(ledger, conn, state, revision):
@@ -1011,11 +1074,35 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
     was observed on exactly the artifact being accepted (invariants 4 and 6)."""
     require_owner(by, 'Accepting the result'); text_field(reference, 'reference', 500)
     artifact_sha = _as_tree(ledger, artifact_sha)
-    with ledger.transaction(write=True) as conn:
-        state = anchor_events(ledger, conn, name)
-        if state['status'] != 'accepted':                # dev22 (A-lite): the first write under this checkout policy marks its epoch
-            from . import policy_epoch
-            state['policy_epoch'] = policy_epoch.ensure(ledger, state['task_id'], conn)
+    mark_epoch(ledger, name)
+
+    def judge(state):
+        """What costs time, with no transaction open. None, or a short result, where `write` refuses or repeats on this same state."""
+        if state['status'] != 'approved' or (expected_revision is not None and state['latest'] != expected_revision): return None
+        revision = state['latest']
+        contract = load(ledger, state, revision)[0]
+        if _unseen_record(contract, state): return None
+        tree = artifact_sha
+        from .verifiers import artifact as identities
+        if not identities.is_git(ledger.project) and any(m['verifier']['type'] != 'owner-manual' for m in contract['milestones']):
+            tree = identities.canonical(ledger, tree)
+        if namespaces.has_capability(state, 'sequential-engine'):
+            from . import engine
+            if not engine.root_ready(ledger, state['selector'], artifact=tree): return tree, False, None
+        from . import verification_evidence
+        for milestone in contract['milestones']:
+            candidates = [v for v in state['verdicts'] if v['milestone'] == milestone['id'] and v['revision'] <= revision]
+            candidate = candidates[-1] if candidates else None
+            if candidate and candidate['result'] == 'pass' and milestone['verifier']['type'] != 'owner-manual':
+                assessment = verification_evidence.receipt_assessment(ledger, contract, milestone, revision,
+                    candidate['receipt'], tree, task_id=state['task_id'],
+                    require_bound=namespaces.has_capability(state, 'sequential-engine'), recorded_environment=True)
+                if assessment and assessment['reusable'] and assessment['requires_record'] and not assessment['recorded']:
+                    # its own write (KHOASO47 moves its hashing out); the event it adds makes this acceptance be judged once more
+                    verification_evidence.record_reuse(ledger, name, milestone['id'], candidate['receipt'], tree, recorded_environment=True)
+        return tree, True, milestone_views(contract, state, revision, ledger, artifact=tree, recorded_environment=True)
+
+    def write(conn, state, judged):
         if expected_revision is not None and state['latest'] != expected_revision:
             raise LedgerError(f'Cannot accept: expected revision {expected_revision}, latest is {state["latest"]}. Read the current plan before accepting.')
         repeat = state['status'] == 'accepted' and state['accepted']['artifact_sha'] == artifact_sha
@@ -1023,39 +1110,20 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
             if state['status'] != 'approved': raise LedgerError(f'Cannot accept: the plan is {state["status"]}, not approved.')
             revision = state['latest']
             contract, sha = load(ledger, state, revision)
-            running = state['approved']         # BAMHIEN: the owner sees a machine-recorded revision before accepting it
-            # derive() above builds state['batch_seen'] from this plan's own anchor events only, one per plan.batch_seen:
-            # `state['batch_seen'].add(p.get('revision'))` - a set of revision numbers (int) of this plan, the type of running['revision'].
-            # owner_gate: the machine records a revision (running['recorded']) only under a contract that has owner_gate.
-            seen_revisions = state['batch_seen']
-            if contract.get('owner_gate') and running.get('recorded') and running['revision'] not in seen_revisions:
-                raise LedgerError(f'Cannot accept: revision {running["revision"]} was recorded by the machine and you have not seen it on the batch page. '
+            if _unseen_record(contract, state):
+                raise LedgerError(f'Cannot accept: revision {state["approved"]["revision"]} was recorded by the machine and you have not seen it on the batch page. '
                                   'Nothing was written. Run `onecrew plan batch` (shows the page and prints its page-sha), then `onecrew owner '
                                   'batch-confirm --reference "<lời của chủ>" --page-sha <mã trang vừa in>`.')
-            from .verifiers import artifact as identities
-            if not identities.is_git(ledger.project) and any(m['verifier']['type'] != 'owner-manual' for m in contract['milestones']):
-                artifact_sha = identities.canonical(ledger, artifact_sha)
-            if namespaces.has_capability(state, 'sequential-engine'):
+            tree, ready, views = judged
+            if not ready:
                 from . import engine
-                if not engine.root_ready(ledger, state['selector'], artifact=artifact_sha):
-                    if engine.handoff_evidence(ledger, state['selector']):
-                        raise LedgerError('Cannot accept: the current project or requested artifact differs from the verified handoff. Preserve the changes and reconcile them; no old receipt certifies this tree.')
-                    raise LedgerError('Cannot accept: workflow nodes, integration and authorized delivered-artifact handoff are not verified.')
-            from . import verification_evidence
-            for milestone in contract['milestones']:
-                candidates = [v for v in state['verdicts'] if v['milestone'] == milestone['id'] and v['revision'] <= revision]
-                candidate = candidates[-1] if candidates else None
-                if candidate and candidate['result'] == 'pass' and milestone['verifier']['type'] != 'owner-manual':
-                    assessment = verification_evidence.receipt_assessment(ledger, contract, milestone, revision,
-                        candidate['receipt'], artifact_sha, task_id=state['task_id'], conn=conn,
-                        require_bound=namespaces.has_capability(state, 'sequential-engine'), recorded_environment=True)
-                    if assessment and assessment['reusable'] and assessment['requires_record'] and not assessment['recorded']:
-                        verification_evidence.record_reuse(ledger, name, milestone['id'], candidate['receipt'], artifact_sha, conn=conn, recorded_environment=True)
-            views = milestone_views(contract, state, revision, ledger, artifact=artifact_sha, conn=conn, recorded_environment=True)
+                if engine.handoff_evidence(ledger, state['selector']):
+                    raise LedgerError('Cannot accept: the current project or requested artifact differs from the verified handoff. Preserve the changes and reconcile them; no old receipt certifies this tree.')
+                raise LedgerError('Cannot accept: workflow nodes, integration and authorized delivered-artifact handoff are not verified.')
             missing = [v['id'] for v in views if v['state'] != 'passed' and not v.get('stale')]
             elsewhere = [v for v in views if v.get('stale')]
             if elsewhere:
-                details = [f'Cannot accept artifact {artifact_sha}: every milestone needs a passing verdict valid for exactly that artifact.']
+                details = [f'Cannot accept artifact {tree}: every milestone needs a passing verdict valid for exactly that artifact.']
                 for view in views:
                     last = view['last_verdict']
                     if last and last['result'] == 'pass':
@@ -1078,15 +1146,26 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
             _refuse_undelegated(ledger, conn, state['task_id'], contract)
             carried = {v['id']: v['carried_from'] for v in views if v.get('carried_from')}
             from .retention import pin_evidence
-            pin_evidence(ledger, name, artifact_sha,
+            pin_evidence(ledger, name, tree,
                          strict=any(m['verifier']['type'] != 'owner-manual' for m in contract['milestones']))
             emit(ledger, conn, state['task_id'], 'plan.accepted', {'plan': name, 'revision': revision, 'sha': sha, 'by': by, 'reference': reference,
-                                                                    'artifact_sha': artifact_sha, 'receipts': {v['id']: v['last_verdict']['receipt'] for v in views},
+                                                                    'artifact_sha': tree, 'receipts': {v['id']: v['last_verdict']['receipt'] for v in views},
                                                                     **({'carried': carried} if carried else {}), **session_info()})
-    from . import active_plan, outcome
-    active_plan.export(ledger, name)
-    outcome.note(ledger, name)
-    return _show(ledger, name)
+
+    judged_write(ledger, name, 'Accepting the result', judge, write)
+    with after_record(f'the acceptance of plan {name}'):
+        from . import active_plan, outcome
+        active_plan.export(ledger, name)
+        outcome.note(ledger, name)
+        return _show(ledger, name)
+
+
+def _unseen_record(contract, state):
+    """BAMHIEN: the owner sees a machine-recorded revision before accepting it. derive() builds state['batch_seen'] from this plan's own
+    anchor events only, one per plan.batch_seen: a set of revision numbers (int) of this plan, the type of running['revision'].
+    owner_gate: the machine records a revision (running['recorded']) only under a contract that has owner_gate."""
+    running = state['approved']
+    return bool(contract.get('owner_gate') and running.get('recorded') and running['revision'] not in state['batch_seen'])
 
 
 def batch_check(ledger, by, reference, page_sha):
