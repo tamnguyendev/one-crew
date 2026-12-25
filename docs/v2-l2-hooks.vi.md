@@ -14,7 +14,7 @@ Mục tiêu: AI làm trong Claude Code bị chặn ngay tại chỗ khi ra ngoà
 |---|---|---|
 | `hook check` | PreToolUse (`Edit\|Write\|MultiEdit\|NotebookEdit\|Bash\|PowerShell`) | sửa file ngoài `owned` hoặc khớp `non_goals` (dạng đường dẫn), file của hook/sổ cái/`plans/`/sqlite, lệnh khớp `bash_deny` (push, tag, `rm -rf`, `pip install`, `plan approve/accept/enforce`, `verdict record --by owner`, `ONECREW_ACTOR`, `hook mode`), ghi file qua shell (`>`, `tee`, `Set-Content`, `Out-File`, `cp/mv`, `sed -i`) ra ngoài `owned` → exit 2 kèm luật và cách xin đổi (`plan amend`). Lỗi nội bộ: chặn ở `enforce`, cho qua ở `log`. File kế hoạch hỏng hoặc hết hạn: coi như `enforce`. |
 | `hook prompt` | UserPromptSubmit | thấy từ khóa ("giờ", "skip", "bỏ test", ...) thì nhắc một dòng; không bao giờ chặn |
-| `hook stop` | Stop | mốc hiện tại chưa có verdict pass → `decision: block`; tối đa 2 lần mỗi phiên rồi cho qua và ghi `stop_cap` |
+| `hook stop` | Stop | chỉ với phiên đã làm việc của kế hoạch: mốc hiện tại chưa có verdict pass → `decision: block`; tối đa 2 lần mỗi phiên rồi cho qua và ghi `stop_cap` |
 | `hook session` | SessionStart | tóm tắt hợp đồng ≤ 25 dòng làm `additionalContext` |
 | `hook sync` | (tay) | nhập `violations.jsonl` vào sổ cái: `hook.blocked|logged|reminded|stop_blocked` |
 | `hook box` | PreToolUse và PostToolUse (`ExitPlanMode`), chỉ khi `onecrew init --box on` | kế hoạch thường (không mở đầu `OneCrew XIN DUYỆT`): im lặng. Thẻ OneCrew: trước hộp, chỉ cho hộp hiện khi phiên ở chế độ plan, có bản ghi sẵn sàng của `owner card` dưới 15 phút, thẻ dựng lại từ sổ khớp từng ký tự, plan còn là bản mới nhất, có lượt chủ gõ trong 15 phút (không tính tin phiên khác) và không tệp cài đặt nào trả lời hộp thay chủ; trượt thì deny kèm lý do. Sau hộp: chỉ PostToolUse cùng `tool_use_id` (chủ bấm "Accept and use auto mode" hay "Accept") mới ghi duyệt, một lần, rồi bật enforce; bấm "Reject" không có sự kiện nào nên sổ không ghi gì. Plan sửa bộ máy duyệt không bao giờ qua hộp: chủ gõ lời duyệt. Lệnh shell gọi `hook box` bị chặn |
@@ -35,6 +35,8 @@ Giới hạn thật: Bash không phải ranh giới bảo mật (hook đọc ch�
 - `plan approve|accept|enforce`, `verdict record --by owner`, `hook mode` bị từ chối khi tiến trình có `CLAUDE_CODE_CHILD_SESSION` (Claude Code đặt cho shell của công cụ và hook; terminal IDE của chủ sở hữu chỉ có `CLAUDECODE`). Chủ sở hữu chạy các lệnh này ở terminal riêng.
 - Verifier `command` chạy trên checkout bằng `git read-tree` + `checkout-index` (không `git archive`), với môi trường là danh sách cho phép (bỏ `PYTHON*`, `GIT_*` và mọi biến lạ).
 - Trần Stop: 2 lần chặn mỗi lượt dừng; sau lần cho qua bộ đếm về 0.
+- Phiên thuộc kế hoạch (ticket #62): phiên có một lệnh được hook cho qua mà sửa tệp trong `owned`, hoặc chạy `onecrew verdict run`, `plan amend|advise|respond`, `engine-role run|next`, `engine step|verify` nêu đúng tên kế hoạch (kể cả từ subagent). Ghi ở `.onecrew/plan-sessions/`. Phiên khác không bao giờ bị Stop chặn; chặn ghi tệp (`hook check`) không đổi.
+- Lời nhắc: mốc `owner-manual`, mốc chưa kết luận hay hết lượt sửa, hoặc bản sửa đang chờ duyệt thì chỉ nói đang chờ chủ. Mốc máy thì nêu lệnh `verdict run` kèm câu dặn đừng chạy khi chủ là người chạy hay việc chưa xong. Sau khi `stop_cap` thả phiên, số lần nhắc đếm lại từ đầu.
 - Giới hạn yêu cầu gửi chủ sở hữu (CREQ): mọi loại câu hỏi đều đếm vào trần 2 và đều cần `reason` ≤ 200 ký tự khi cổng bật.
 
 ## Sau review Opus lần 2 (gói v2-fix: C9, C10, C13, stop)

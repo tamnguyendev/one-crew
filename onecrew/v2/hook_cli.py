@@ -19,6 +19,7 @@ import bisect
 import contextlib
 import datetime as dt
 import fnmatch
+import functools
 import glob
 import hashlib
 import json
@@ -2611,6 +2612,147 @@ def transcript_written(event):
         return None
 
 
+# ---- HOOKDUNG46 (#62): which sessions a plan's Stop hook may hold ----------------------------------------------------------
+# A session works on a plan once a call of it that the hook allowed wrote a file inside `owned`, or ran a onecrew work verb that names the plan. One file per
+# (plan, session) under .onecrew/ (which the AI may not write) remembers that.
+PLAN_VERBS = {'verdict': ('run',), 'plan': ('amend', 'advise', 'respond'), 'engine-role': ('run', 'next'), 'engine': ('step', 'verify')}
+
+
+def session_mark(root, name, session):
+    """The file that says a session did work of the plan; None without a session id (a non-empty string), so None is never read as a session "None"."""
+    if not isinstance(session, str) or not session: return None
+    return Path(root) / '.onecrew' / 'plan-sessions' / hashlib.sha1(f'{name}\0{session}'.encode('utf-8', 'replace')).hexdigest()[:24]
+
+
+ONECREW_PROGRAM = re.compile(r'onecrew(?:\.exe|\.cmd|\.bat|\.ps1)?$')          # matched against the casefolded file name of a program
+
+
+def is_onecrew(path):
+    return ONECREW_PROGRAM.match(path.replace('\\', '/').rsplit('/', 1)[-1].casefold()) is not None
+
+
+# A shell command counts only when it is ONE plain command, matched from end to end; every other form does not count (intended: any doubt is no, and an edit
+# tool inside `owned` still does). So there is no ; | & < > ( ) { } $ ` or line end anywhere, quoted or not, nor `%` or a leading `~` in a quoted string.
+QUOTED_PLAIN = r'"(?!~)[^"\'`;|&<>(){}$%\r\n]*"|\'(?!~)[^"\'`;|&<>(){}$%\r\n]*\''
+PLAIN = {False: rf'(?:[\w./:=,@+-]|{QUOTED_PLAIN})+', True: rf'(?:[\w./\\:=,+-]|{QUOTED_PLAIN})+'}        # a word, by "is it PowerShell" (there `@x` splats)
+ONE_COMMAND = {shell: re.compile(rf'(?P<amp>&[ \t]*)?(?P<words>{word}(?:[ \t]+{word})*)(?:[ \t]*>>?[ \t]*(?P<to>{word}))?') for shell, word in PLAIN.items()}
+# The one form of two statements: `$oc = "<onecrew>"; & $oc ...`. The name starts with oc or onecrew, so it is never one PowerShell keeps for itself.
+VARIABLE_FORM = re.compile(rf'\$(?P<name>(?:oc|onecrew)\w*)[ \t]*=[ \t]*(?P<value>{QUOTED_PLAIN})[ \t]*(?:;|\r?\n)[ \t]*&[ \t]*\$(?P=name)'
+                           rf'(?P<rest>(?:[ \t]+{PLAIN[True]})*)', re.I)
+INERT_FLAGS = ('--help', '--version', '--dry-run', '-whatif')      # a writer called with one of them only tells; a shortened one does too
+
+
+def is_inert(word):
+    word = word.casefold().split(':')[0]
+    return word in ('-h', '-wi') or (len(word) > 2 and any(flag.startswith(word) for flag in INERT_FLAGS))
+
+
+def one_command(command, powershell):
+    """(program, its words, the redirect target or None) of a command that is one plain command; else None. The program is '' when the first word calls
+    nothing: an assignment, or in PowerShell a quoted string without `&`."""
+    found = ONE_COMMAND[powershell].fullmatch(command.strip())
+    if not found or (found['amp'] and not powershell): return None
+    words = re.findall(PLAIN[powershell], found['words'])
+    calls = '=' not in words[0] and not (powershell and words[0][0] in '"\'' and not found['amp'])
+    words = [word.replace('"', '').replace("'", '') for word in words]          # a quoted part holds no quote, so this is the value the shell passes on
+    target = found['to'] and found['to'].replace('"', '').replace("'", '')
+    return words[0] if calls else '', words[1:], target
+
+
+def work_verb(args, name, place=None):
+    """Are these onecrew arguments a work verb (PLAN_VERBS) for the plan `name`? Group and verb are the first words after the global options of the top
+    parser (onecrew/cli.py), never words found further on. The plan is the last `--plan` of `verdict run`, else the word right after the verb. A call
+    that asks for help does nothing. `place(project, state_root)` says whether the global options (None when left out) run it on the plan's own project.
+    Any doubt is no."""
+    if any(word == '-h' or (len(word) > 2 and ('--help'.startswith(word) or '--dry-run'.startswith(word))) for word in args): return False
+    options, index = {}, 0
+    while index < len(args):
+        key, equals, value = args[index].partition('=')
+        if key not in ('--project', '--state-root'): break
+        options[key] = value if equals else ''.join(args[index + 1:index + 2])          # the last one wins
+        index += 1 if equals else 2
+    words = args[index:]
+    if len(words) < 3 or words[1] not in PLAN_VERBS.get(words[0], ()): return False
+    tail = words[2:]
+    if any(word.startswith(('--pro', '--state')) for word in tail): return False
+    if words[0] != 'verdict':
+        named = tail[0] == name
+    else:
+        given = [tail[i + 1] if word == '--plan' else word[len('--plan='):] for i, word in enumerate(tail)
+                 if word.startswith('--plan=') or (word == '--plan' and i + 1 < len(tail))]
+        named = given[-1:] == [name]
+    return named and (place is None or place(options.get('--project'), options.get('--state-root')))
+
+
+def runs_in_plan(root, plan, base, project, state_root):
+    """Does a onecrew call with these global options work on the plan's project and ledger? `--project` must name the project; without it the call's
+    folder must be in the project's repository."""
+    def same(path, folder):
+        return bool(folder) and os.path.normcase(str(normalize(path, base))) == os.path.normcase(str(Path(folder).resolve()))
+
+    if state_root is not None and not same(state_root, plan.get('state_root')): return False
+    if project is not None: return same(project, root) or same(project, plan.get('project'))
+    return inside_repo(Path(root).resolve(), Path(base).resolve() / '_')
+
+
+def names_plan(command, name, powershell=False, place=None):
+    """Is this command one onecrew work verb for the plan `name` (work_verb)? Only one plain command (`onecrew ...`, `python -m onecrew ...`) or
+    VARIABLE_FORM is read."""
+    found = VARIABLE_FORM.fullmatch(command.strip()) if powershell else None
+    if found and is_onecrew(found['value'][1:-1]): command = '& onecrew' + found['rest']
+    one = one_command(command, powershell)
+    if not one or one[2] is not None: return False
+    program, args, _ = one
+    if re.match(r'(?:python[\d.]*|py)(?:\.exe)?$', program.replace('\\', '/').rsplit('/', 1)[-1].casefold()) and args[:2] == ['-m', 'onecrew']: args = args[2:]
+    elif not is_onecrew(program): return False
+    return work_verb(args, name, place)
+
+
+def shell_writes(command, base, powershell):
+    """[(path, folder)] that one plain command writes: by a writer program, or by its redirect. [] for every other command."""
+    one = one_command(command, powershell)
+    if not one: return []
+    program, args, target = one
+    writer = program.replace('\\', '/').rsplit('/', 1)[-1].casefold().removesuffix('.exe') in EVERY + FIRST + COPY + ('sed',)
+    if writer and not any(map(is_inert, args)): return shell_effects(command, base, powershell)[0]
+    return [(target, base)] if target else []
+
+
+def works_on(event, root, plan):
+    """Does this call do the plan's own work? Any doubt is no: a session that is not known to work on the plan is never held at Stop."""
+    try:
+        data = event.get('tool_input') if isinstance(event.get('tool_input'), dict) else {}
+        tool = event.get('tool_name')
+        base = event.get('cwd') if isinstance(event.get('cwd'), str) and event.get('cwd') else str(root)
+
+        def owned(raw, here):
+            rel = relative(normalize(raw, here), Path(root).resolve())
+            return rel is not None and any(under(rel, pattern) for pattern in plan.get('owned', []))
+
+        if tool in EDIT_TOOLS:
+            raw = next((data[k] for k in PATH_KEYS if isinstance(data.get(k), str) and data[k]), None)
+            return raw is not None and owned(raw, base)
+        if tool in SHELL_TOOLS and isinstance(data.get('command'), str):
+            powershell = tool == 'PowerShell'
+            place = functools.partial(runs_in_plan, root, plan, base)
+            if names_plan(data['command'], str(plan.get('plan')), powershell, place): return True
+            for raw, here in shell_writes(data['command'], base, powershell):
+                if here is not None and not not_a_file(raw, powershell) and owned(raw, here): return True
+    except Exception:                                    # noqa: BLE001 - remembering a session never fails a call
+        pass
+    return False
+
+
+def bind_session(event, root, plan):
+    try:
+        mark = session_mark(root, plan.get('plan'), event.get('session_id'))
+        if not mark or not works_on(event, root, plan): return
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        os.close(os.open(str(mark), os.O_CREAT | os.O_EXCL | os.O_WRONLY))       # never rewrites: the counts of the Stop hook stay
+    except Exception:                                    # noqa: BLE001 - already noted, or no note: the call's answer is the same
+        pass
+
+
 def check(args):
     """Exit 2 when ANY plan that applies to the call blocks it. The plans are the session's (its project: judges the whole call) and the plans of the other
     repositories the call reaches (the repository that holds a path it writes; for a shell command also the one that holds its cwd), which judge only what
@@ -2654,6 +2796,8 @@ def check(args):
                 return 2
             print(f'Blocked by OneCrew (protected): {written} is a Claude session transcript: only Claude Code writes it.', file=sys.stderr)
             return 2
+        for (plan, root, bad_plan, _), role in governed:          # HOOKDUNG46: only an allowed call (nothing refuses it after this), only the plan Stop looks at
+            if role == SESSION and plan is not None and not bad_plan: bind_session(event, root, plan)
         # a direct engine call (kiro-cli/codex) earns one notice: the project hook says it; the user hook says it only when the project is attached
         # to OneCrew and has no hook of its own running this call (the same guess note_call uses for quiet)
         def alone():
@@ -3238,6 +3382,7 @@ def stop(args):
     if plan.get('standing') and not bad: return 0           # GSDP-A (D6): a standing plan (a coordinator) is never held at Stop and writes no line per turn
     plan = refreshed(root, plan)
     session = event.get('session_id')
+    mark = session_mark(root, plan.get('plan'), session)          # exists once a call of this session did work of the plan (bind_session)
     pending = next((m for m in plan.get('milestones', []) if m.get('state') != 'passed'), None)
     if plan.get('status') != 'approved' or pending is None:
         session_state(root, session, {'stop_blocks': 0})
@@ -3258,6 +3403,7 @@ def stop(args):
     state = session_state(root, session)
     moves = engine_next(plan)
     why = 'the verified candidate was delivered and only the owner accepts it' if moves and moves['delivered'] else None if moves else owner_wait(pending)
+    if not why and plan.get('pending_revision'): why = f"revision {plan['pending_revision']} waits for the owner's approval"
     if why:
         # B6: the session cannot move this milestone. Say so once for each (plan, revision, milestone, number of runs), then let the session
         # stop: a new verdict or a new revision is a new reminder. The milestone stays unpassed, so "done" is still not true.
@@ -3267,8 +3413,13 @@ def stop(args):
         if plan.get('mode') != 'enforce':
             record(root, plan, 'logged', 'Stop', 'would block once: ' + reason, 'stop_owner_wait', session=session)
             return 0
+        if not (mark and mark.is_file()): return 0          # HOOKDUNG46 (#62): a session that never worked on this plan is never held
         if state.get('owner_wait') == key:
             record(root, plan, 'logged', 'Stop', 'waiting for the owner, the session is let go: ' + reason, 'stop_waiting_owner', session=session)
+            return 0
+        if plan.get('pending_revision') and state.get('stop_blocks', 0) >= STOP_BLOCK_CAP:     # HOOKDUNG46: due to be let go; a pending revision does not hold it again
+            session_state(root, session, {'owner_wait': key, 'stop_blocks': 0})
+            record(root, plan, 'logged', 'Stop', f'stop block cap ({STOP_BLOCK_CAP}) reached; the session is let go: ' + reason, 'stop_cap', session=session)
             return 0
         session_state(root, session, {'owner_wait': key, 'stop_blocks': 0})
         record(root, plan, 'stop_blocked', 'Stop', reason, 'stop_owner_wait', session=session)
@@ -3276,10 +3427,12 @@ def stop(args):
         return 0
     reason = (f"Plan {plan['plan']} is not delivered yet; run `{moves['command']}` (or `onecrew plan amend {plan['plan']}` to change the contract). Do not say it is done." if moves else
               f"Milestone {pending['id']} ({pending['title']}) has no passing verdict; run `onecrew verdict run --plan {plan['plan']} --milestone {pending['id']}` "
-              f"(or `onecrew plan amend {plan['plan']}` to change the contract). Do not say it is done.")
+              f"(or `onecrew plan amend {plan['plan']}` to change the contract). If the owner runs this milestone, or your work is not finished, do not run "
+              f"the verdict: each run costs a repair. Do not say it is done.")
     if plan.get('mode') != 'enforce':
         record(root, plan, 'logged', 'Stop', 'would block: ' + reason, 'stop_pending_milestone', session=session)
         return 0
+    if not (mark and mark.is_file()): return 0           # HOOKDUNG46 (#62): the same, for the ordinary reminder
     if state.get('stop_blocks', 0) >= STOP_BLOCK_CAP:
         record(root, plan, 'logged', 'Stop', f'stop block cap ({STOP_BLOCK_CAP}) reached; the session is let go: ' + reason, 'stop_cap', session=session)
         session_state(root, session, {'stop_blocks': 0})
