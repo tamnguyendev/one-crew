@@ -11,7 +11,7 @@ OneCrew là công cụ chạy trên máy bạn, bắt Claude Code chốt một p
 Plan ghi ngắn gọn: được sửa tệp nào và kết quả được kiểm ra sao.
 Khi plan đang enforce trong một phiên Claude Code có hook OneCrew, các lần sửa ngoài plan bị chặn.
 Bạn chỉ nghiệm thu kết quả khi các lần kiểm đã đạt.
-Đây là bản beta `2.5.0.dev45`, chỉ chạy trên Windows.
+Đây là bản beta `2.5.0.dev46`, chỉ chạy trên Windows.
 
 <!-- muc: demo -->
 ## Xem nó chặn một lần sửa sai
@@ -24,6 +24,23 @@ Chạy trên plan dựng tay trong bộ nhớ, không qua đủ chuỗi duyệt.
 <!-- muc: gets -->
 ## Bạn được gì
 
+Mới trong `2.5.0.dev46`:
+
+- **Hai lượt kiểm thử không còn phá nhau.** Chạy hai lượt bài kiểm của OneCrew cùng lúc không còn xóa tệp tạm của nhau, bớt đỏ oan.
+- **Bớt bị chặn nhầm khi dùng PowerShell.** Lệnh đặt đường dẫn tệp trong dấu nháy vào một biến rồi ghi vào tệp đó không còn bị coi nhầm là ghi vào bản ghi trò chuyện của Claude.
+- **Biết khi một trợ lý im lặng.** Phiên hay trợ lý phụ im lặng quá 30 phút giữa lúc đang làm sẽ hiện trên trang theo dõi trên máy và Slack báo một lần nếu bạn đã cài Slack.
+- **Viết bài kiểm trước.** Trước khi viết mã, trợ lý điều phối kiểm được danh sách tình huống cần thử và đòi bài kiểm mới phải hỏng trên mã cũ đúng lý do, để bài kiểm thật sự bắt được lỗi.
+- **Vai cố định, chỉ đổi mô hình.** Khi một mô hình hỏng, việc chuyển sang mô hình khác ngay trong vai đó. Hết cả danh sách, trợ lý điều phối có thể thêm một vai không rộng hơn vai bạn đã duyệt, dùng mô hình bạn đã duyệt, và OneCrew hỏi một AI của hãng khác: đồng ý thì ghi lại và làm tiếp, không đồng ý thì hỏi bạn. Trợ lý được dặn không tự làm thay.
+- **Báo lỗi mô hình rõ hơn.** OneCrew giữ đúng câu công cụ mô hình báo. Hết hạn mức thì đổi sang mô hình khác trong cùng vai; mô hình bị từ chối thì vai đó dừng và hiện lý do. Không mô hình nào soát bài của chính nó.
+- **Bộ test bị làm yếu được ghi lại.** Test bị sửa cho dễ qua thì lần trượt được ghi vào sổ kèm phát hiện, không còn mất trong một thông báo lỗi.
+- **Bớt bị chặn thừa khi kết thúc lượt.** Phiên không làm việc của kế hoạch thì không bị chặn; khi đang chờ bạn chấm hay duyệt, trợ lý được bảo dừng thay vì chạy kiểm.
+- **Bớt lỗi "database is locked".** Lúc chấm và nhận kết quả, việc dài không còn giữ sổ; sổ bận thì được báo rõ đã ghi hay chưa, chưa ghi thì chạy lại được.
+- **Việc đã giao mà không đổi tệp nào** nay được mời bạn nghiệm thu, không còn đòi thêm quyền.
+- **Kết quả kiểm trên Windows trung thực hơn.** Bài kiểm cũ của chính OneCrew đã lỗi thời được sửa; vẫn còn một số ca đỏ.
+- **Trang theo dõi.** Mở hay dừng một trang theo dõi vừa tắt không còn gặp một lỗi thô hiếm gặp.
+
+Từ các bản trước:
+
 - **Sửa nằm trong plan.** Trong phiên Claude Code có hook của OneCrew và plan đang enforce, lần sửa ngoài các tệp đã chốt bị chặn và ghi lại. Giới hạn: chỉ với phiên như vậy, và lệnh shell chỉ được đọc như chữ, nên đây không phải sandbox bảo mật.
 - **"Xong" nghĩa là đã kiểm.** Bạn chỉ nghiệm thu được khi mọi lần kiểm đạt trên đúng bản đó của việc. Sửa thêm thì phải kiểm lại. Với test Python trong plan kiểu workflow, xóa hay làm yếu một test cũng bị tính là trượt. Giới hạn: chỉ test Python, chỉ loại plan đó, chỉ thay đổi nhìn thấy được.
 - **Bạn duyệt, AI không duyệt.** Claude không tự duyệt hay nghiệm thu thay bạn. Duyệt trong chat chỉ có hiệu lực với chữ do chính bạn gõ và hộp Allow của ứng dụng. Nghiệm thu chỉ làm trong terminal của bạn. Giới hạn: chỉ các bước của chính OneCrew; nó chặn sơ suất, không chặn người cố lách.
@@ -31,7 +48,7 @@ Chạy trên plan dựng tay trong bộ nhớ, không qua đủ chuỗi duyệt.
 - **Một trang cho câu hỏi "việc nào cần tôi?".** Một trang chỉ đọc trên máy bạn liệt kê việc đang chờ bạn, việc đã kiểm và việc đã đổi. Giới hạn: chỉ có những gì OneCrew đã ghi, không phải mọi cuộc chat; thiếu số nghĩa là chưa biết, không phải bằng không.
 - **Làm tiếp từ chỗ dừng.** Khi bạn yêu cầu bằng `continue`, một phiên mới nhận lại yêu cầu, các quyết định, câu hỏi còn mở và bằng chứng còn thiếu. Giới hạn: nó không tự nối lại một cuộc chat cũ.
 - **Chia việc theo vai.** Plan có thể nêu các vai. Lead Claude Code có thể giao từng vai cho sub-agent; công tắc chặn được nghiệm thu khi bản ghi có sửa mà chưa giao vai nào. Giới hạn: cần bật ghi phiên; bản ghi giả được, không chứng minh ai làm; công tắc mặc định tắt.
-- **Vai được giữ nguyên.** Khi một mô hình lỗi hoặc hết lượt, OneCrew chỉ đổi sang mô hình khác mà chính vai đó đã nêu, không giao cho vai khác; hết cách thì báo điều phối. Giới hạn: thêm vai là đổi plan và cần bạn duyệt.
+- **Vai được giữ nguyên.** Khi một mô hình lỗi hoặc hết lượt, OneCrew chỉ đổi sang mô hình khác mà chính vai đó đã nêu, không giao cho vai khác; hết cách thì báo điều phối. Giới hạn: từ `2.5.0.dev46` thêm vai còn có thể được ghi mà không hỏi bạn, theo điều kiện nêu ở mục Giới hạn.
 - **Lead điều phối, helper rẻ làm việc.** Trong plan có vai, lead không có công cụ sửa tệp: nó chỉ chạy lệnh `onecrew`, còn helper viết và chạy test. Helper có sẵn của Claude Code chỉ đọc, dùng mô hình rẻ hơn. Giới hạn: do `onecrew init --lead-agent` cài; các nhắc giao việc và nhắc cỡ ngữ cảnh chỉ là lời nhắc, trừ khi bạn bật chặn.
 - **Tự chạy một vòng trong sandbox Docker.** `onecrew auto run <PLAN>` cho một lead làm plan bạn đã duyệt trong sandbox Docker: một vòng, tối đa 8 giờ và 50 USD. Nó mang về một commit cục bộ và kiểm các mốc theo thứ tự, tới mốc đầu tiên là của bạn. Giới hạn: cần máy chủ Docker qua ssh và khóa Claude của bạn; bạn chạy từ terminal của chính mình; không push; plan có khối `auto` không an toàn bị từ chối.
 - **Bản vá sai dạng được sửa lại.** Bản vá của helper chỉ sai về dạng thì được chỉnh trước khi kiểm, và helper được hỏi thêm một lần nếu vẫn chưa dùng được. Giới hạn: dòng bị đổi không bao giờ bị viết lại, và bị từ chối vì phạm vi, đường dẫn, tệp nhị phân, liên kết hay chế độ tệp thì dứt khoát.
@@ -63,7 +80,7 @@ Chạy trên plan dựng tay trong bộ nhớ, không qua đủ chuỗi duyệt.
 Cần Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ và Claude Code CLI đã đăng nhập.
 
 Tải `upgrade-onecrew.ps1` và `hello-onecrew.template.json` từ
-[bản phát hành dev45](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev45).
+[bản phát hành dev46](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev46).
 Chạy trong terminal PowerShell của chính bạn, không chạy trong phiên AI. Lệnh đầu là chạy thử và không đổi gì. Lệnh sau mới áp dụng:
 
 ```powershell
@@ -88,19 +105,30 @@ Từng bước nằm trong [hướng dẫn bắt đầu](docs/GETTING-STARTED.en
 <!-- muc: limits -->
 ## Giới hạn
 
-- Beta: `2.5.0.dev45` vẫn có thể đổi.
+- Beta: `2.5.0.dev46` vẫn có thể đổi.
 - Chỉ dùng với Claude Code và chỉ trên Windows.
 - Không phải ranh giới bảo mật: hook chỉ phủ thao tác nó hiểu trong phiên Claude Code đã kết nối; phiên cố tình lách vẫn thoát được.
 - Một lần kiểm chỉ tốt bằng lần kiểm bạn đã chốt.
 - Tự chạy (`onecrew auto run`) còn thử nghiệm: một vòng, chỉ bắt đầu từ terminal của bạn, không push; vòng dở hoặc bị dừng vẫn có thể để lại một commit cục bộ cần bạn kiểm. Hook OneCrew không chạy trong container, và Docker không phải sandbox bảo mật.
 - Nhắc giao việc hay nhắc bàn giao chỉ là lời nhắc, trừ khi bạn bật chặn.
+- Tệp tạm của bài kiểm: chỉ liên quan khi bạn chạy bài kiểm của chính OneCrew.
+- PowerShell: chỉ lệnh rất đơn giản được cho qua; lệnh có dấu `;`, khối nhiều dòng hay lệnh khác dùng chung biến vẫn bị chặn.
+- Báo im lặng: đây là suy đoán theo thời gian, lệnh chạy lâu hay hộp chờ bạn bấm cũng có thể bị báo; tin Slack vẫn theo mẫu cũ.
+- Viết bài kiểm trước: trợ lý tự chạy bước này, chưa bị bắt buộc, và chỉ đọc được kết quả của công cụ `unittest`.
+- Thêm vai không hỏi bạn: tối đa hai lần mỗi kế hoạch (thêm vai hay sửa danh sách mô hình của vai), chỉ khi đã ghi nhận có lần hỏng, do một vai soát bạn đã duyệt dùng AI hãng khác đánh giá; nếu không thì hỏi bạn.
+- Mô hình bị từ chối thì chưa tự đổi; người điều phối phải đổi tay.
+- Việc đang kẹt vì bản cũ phải chấm hai lần, lần đầu tính một lượt sửa.
+- Phiên đang làm kế hoạch vẫn có thể bị nhắc nhiều lần; mốc máy do bạn tự chạy vẫn hiện lệnh kiểm kèm lời dặn.
+- Một số thao tác dài và phiên còn chạy bản cũ vẫn giữ sổ lâu, nên vẫn có lúc sổ bận.
+- Một số bài kiểm của chính OneCrew vẫn đỏ trên Windows, có ca chưa rõ nguyên nhân.
+- Nhắc khi kết thúc lượt: phiên chỉ được tính là làm việc của kế hoạch sau khi sửa tệp của kế hoạch hoặc chạy lệnh chấm hay lệnh kế hoạch; phiên chỉ đọc hay chỉ chạy test thì không được nhắc.
 - Đọc [danh sách giới hạn đầy đủ](docs/OVERVIEW.vi.md#gioi-han).
 
 <!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line, and rewrites the "What you get" and "Limits" sections for what is new; its full notes go to docs/CHANGELOG.en.md. -->
 <!-- muc: more -->
 ## Đọc thêm
 
-- Bản mới nhất: **2.5.0.dev45**, xem [changelog](docs/CHANGELOG.en.md) để biết có gì mới.
+- Bản mới nhất: **2.5.0.dev46**, xem [changelog](docs/CHANGELOG.en.md) để biết có gì mới.
 - [Tổng quan](docs/OVERVIEW.vi.md): vì sao dùng OneCrew, tính năng, lệnh, đã kiểm gì và chưa kiểm gì.
 - [Báo lỗi](https://github.com/tamnguyendev/one-crew/issues) và [Mọi bản phát hành](https://github.com/tamnguyendev/one-crew/releases)
 - [README English](README.md)

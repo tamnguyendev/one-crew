@@ -1484,7 +1484,7 @@ def tracked_tree(directory):
     real = real if real.is_absolute() else Path(top) / real
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         env = {'GIT_INDEX_FILE': str(Path(temp) / 'index')}
-        if real.is_file(): shutil.copyfile(real, env['GIT_INDEX_FILE'])
+        if real.is_file(): shutil.copy2(real, env['GIT_INDEX_FILE'])      # keeps the index time: Git's racy check needs it
         else: _git(top, 'read-tree', 'HEAD', env=env)                  # a repository whose index was never written: what HEAD holds is what Git tracks
         held, kept_out = _listed(top, env, '--cached'), _sparse_kept(top)
         with _Pins(top) as pins:

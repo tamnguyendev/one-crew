@@ -11,7 +11,7 @@ OneCrew is a local tool that makes Claude Code agree a plan with you before it w
 You agree on a short plan: which files it may change and how the result is checked.
 While the plan is enforced in a Claude Code session with the OneCrew hook, edits outside it are blocked.
 You can accept the work only after its checks passed.
-This is a beta, version `2.5.0.dev45`, and it runs on Windows only.
+This is a beta, version `2.5.0.dev46`, and it runs on Windows only.
 
 <!-- muc: demo -->
 ## See it stop a bad edit
@@ -24,6 +24,23 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 <!-- muc: gets -->
 ## What you get
 
+New in `2.5.0.dev46`:
+
+- **Test runs no longer disturb each other.** Two runs of OneCrew's own tests at the same time no longer delete each other's temporary files, so fewer runs fail for no reason.
+- **Fewer wrong blocks in PowerShell.** When a command puts a file path in quotes into a variable and then writes to that file, OneCrew no longer mistakes it for writing into Claude's own conversation record.
+- **You are told when a helper goes quiet.** A session or helper silent for over 30 minutes in the middle of its work shows on the local tracking page and rings Slack once if you set up Slack.
+- **Test first.** Before code is written, the coordinating assistant can check the list of cases to try and require a new test to fail on the old code for the right reason, so the test really catches the fault.
+- **Roles stay fixed, only models change.** When a model fails, the work moves to another model listed in the same role. When none is left, the coordinating assistant may add a role no wider than one you approved, on models you approved, and OneCrew asks an AI from another company to judge it: if it agrees, the change is recorded and work goes on; if not, you are asked. The assistant is told never to take that work over itself.
+- **Clearer model errors.** OneCrew keeps what the model tool said. On a usage limit it moves to another model of the same role; a refused model stops that role and shows the reason. No model reviews its own work.
+- **A weakened test leaves a record.** If tests were made easier, the failed check is written down with a finding instead of being lost in an error.
+- **Fewer needless blocks at the end of a turn.** A session that did not work on the plan is left alone, and while you are the one to act the assistant is told to stop instead of running checks.
+- **Fewer "database is locked" stops.** Checking and accepting no longer hold the ledger during long work; when it is busy you are told whether anything was recorded, and can run again if nothing was.
+- **Delivered work that changed no file** is now offered for your acceptance instead of asking for one more permission.
+- **Honest test results on Windows.** Outdated tests of OneCrew itself are corrected; some cases are still red.
+- **Tracking page.** Opening or stopping a tracking page that has just been shut down no longer ends in a rare raw error.
+
+From earlier releases:
+
 - **Edits stay inside the plan.** In a Claude Code session with the OneCrew hook and an enforced plan, an edit outside the approved files is blocked and logged. Limit: only such sessions, and shell commands are read as text, so it is not a security sandbox.
 - **"Done" means checked.** You can accept only when every check passed on exactly that version of the work. A later change needs a new check. With Python tests in a workflow plan, deleting or weakening a test also fails. Limit: only Python tests, that plan kind, visible changes.
 - **You approve, the AI does not.** Claude cannot approve or accept on its own. Approval in chat works only with the words you type and the app's Allow box. Acceptance stays in your own terminal. Limit: OneCrew's own steps only; it stops slips, not someone working around it.
@@ -31,7 +48,7 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 - **One page for "what needs me?".** A local read-only page lists what waits for you, what was checked and what changed. Limit: it shows only what OneCrew recorded, not every chat, and a missing number means unknown, not zero.
 - **Pick up where you left off.** When you ask with `continue`, a new session gets the request, decisions, open questions and missing evidence. Limit: it does not reconnect an old chat by itself.
 - **Work by role.** A plan can name roles. A Claude Code lead can give roles' work to sub-agents, and your switch can block acceptance if records show edits but no hand-off. Limit: needs session recording; records can be forged and do not prove who did the work; the switch is off by default.
-- **Roles stay fixed.** When a model fails or runs out of quota, OneCrew only switches to another model that the same role lists, never to a different role; if none is left it reports to the coordinator. Limit: a new role needs a plan change that you approve.
+- **Roles stay fixed.** When a model fails or runs out of quota, OneCrew only switches to another model that the same role lists, never to a different role; if none is left it reports to the coordinator. Limit: since `2.5.0.dev46` a new role can also be recorded without you, on the conditions listed under Limits.
 - **The lead coordinates, cheap helpers work.** In a plan with roles, the lead has no file-editing tools: it runs `onecrew` commands, and helpers write and test. Claude Code's built-in helpers read only, on a cheaper model. Limit: set up by `onecrew init --lead-agent`; the delegation and context-size nudges are reminders unless you switch blocking on.
 - **One self-run round in a Docker sandbox.** `onecrew auto run <PLAN>` lets one lead work on a plan you approved inside a Docker sandbox: one round, at most 8 hours and 50 USD. It brings back one local commit and checks the milestones in order, up to the first one that is yours. Limit: needs a Docker server over ssh and your Claude key; you start it from your own terminal; nothing is pushed; a plan whose `auto` block is unsafe is refused.
 - **Patches in the wrong form are put right.** A helper's patch that is wrong only in form is fixed before it is checked, and the helper is asked once more if it still cannot be used. Limit: changed lines are never rewritten, and a refusal for scope, path, binary, link or file mode is final.
@@ -63,7 +80,7 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 You need Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ and a logged-in Claude Code CLI.
 
 Download `upgrade-onecrew.ps1` and `hello-onecrew.template.json` from the
-[dev45 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev45).
+[dev46 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev46).
 In your own PowerShell terminal, not inside an AI session, run these two commands. The first is a dry run that changes nothing. The second applies it:
 
 ```powershell
@@ -90,19 +107,30 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 <!-- muc: limits -->
 ## Limits
 
-- Beta: `2.5.0.dev45` can still change.
+- Beta: `2.5.0.dev46` can still change.
 - Works with Claude Code only, and on Windows only.
 - Not a security boundary: the hook covers the operations it understands in connected Claude Code sessions, and a session that deliberately works around it can escape.
 - A check is only as good as the check you agreed on.
 - The self-run (`onecrew auto run`) is experimental: one round, started only from your own terminal, never pushes, and an unfinished or stopped round can still leave a local commit to check. The OneCrew hook does not run inside the container, and Docker is not a security sandbox.
 - Reminders to delegate or to hand over stay reminders unless you switch blocking on.
+- Test folders: this only matters when you run OneCrew's own tests.
+- PowerShell: only very simple commands are let through; one with a `;`, a block over several lines or another command using the variable is still blocked.
+- Silent helper notice: it is a guess from time, so a long command or a waiting permission box can be reported too; the Slack message keeps the old layout.
+- Test first: the assistant runs these checks itself, nothing forces them yet, and only results of the `unittest` tool are read.
+- Roles without asking you: at most two recorded changes per plan (adding a role, or changing a role's model list), only after a failure is on record, judged by a reviewer role you approved whose AI comes from another company; otherwise you are asked.
+- A refused model is not replaced automatically; the coordinator has to change it.
+- A task stuck by the old version needs two check runs, and the first one uses up one repair.
+- A session working on the plan can still be reminded more than once, and a machine step that you must run yourself still shows the check command with a warning.
+- Some long operations still hold the ledger, and sessions still on the old version do too, so it can still be busy.
+- Some test cases of OneCrew itself are still red on Windows, and for some the cause is not known yet.
+- Stop reminder: a session counts as working on the plan only after it edits a file of the plan or runs a check or plan command; one that only reads or runs tests is not reminded.
 - Read the [full list of limitations](docs/OVERVIEW.en.md#current-limitations).
 
 <!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line, and rewrites the "What you get" and "Limits" sections for what is new; its full notes go to docs/CHANGELOG.en.md. -->
 <!-- muc: more -->
 ## Read more
 
-- Latest release: **2.5.0.dev45**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
+- Latest release: **2.5.0.dev46**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
 - [Overview](docs/OVERVIEW.en.md): why OneCrew, features, commands, what was and was not checked.
 - [Report an issue](https://github.com/tamnguyendev/one-crew/issues) and [All releases](https://github.com/tamnguyendev/one-crew/releases)
 - [README tiếng Việt](README.vi.md)

@@ -1,5 +1,33 @@
 # CHANGELOG
 
+## v2.5.0.dev46: fewer wrong blocks, a busy ledger is handled, weakened tests are recorded
+
+- **Tests no longer collide:** each test process gets its own temporary folder, so two runs of OneCrew's own tests at once no longer delete each other's files and fewer runs fail for no reason.
+- **Hook and PowerShell variables:** when a command gives a PowerShell variable a file path in quotes and then writes to that file, OneCrew no longer mistakes it for writing into Claude's own conversation record.
+- **Silent helper notice:** a session or a helper that is silent for over 30 minutes in the middle of its work shows on the local tracking page and rings Slack once if Slack is set up.
+- **Test first:** before code is written, two new commands let the coordinating assistant check the list of cases to try and require a new test to fail on the old code for the right reason; an example contract shows the order.
+- **Roles stay fixed, only models change:** when a model fails, the work moves to another model listed in the same role. When none is left, the coordinating assistant may add one role no wider than a role you approved, on models you approved; OneCrew asks an approved reviewer from another company to judge it from the recorded failures, records it when the reviewer agrees (at most two times per plan) and asks you when it does not. A change of a role's model list is recorded the same way. The assistant is told never to take that work over itself.
+- **Reviews no longer come out inconclusive by mistake:** a change of the same size made right after Git wrote its index is now seen by the reviewer step, so the run is not counted as a failure.
+- **Model errors:** when the Kiro command line reports an error, OneCrew keeps that sentence; on a usage limit the work moves to another model of the same role, a refused model stops the role with that sentence, and no model reviews its own work.
+- **A weakened test is recorded:** when tests were made easier or could not be proven unchanged, the check is now written down as failed or inconclusive instead of ending in an error and being lost.
+- **Stop hook:** a session that did not work on the plan is no longer blocked at the end of a turn; for a step you judge yourself, or a change waiting for your approval, the reminder tells the assistant to stop instead of running checks.
+- **Busy ledger:** checking and accepting now do their long work without holding the ledger, a busy ledger is reported in one sentence that says whether anything was recorded, and the hook waits only briefly (the "database is locked" errors).
+- **Next step:** work delivered without changing any file is now offered for your acceptance instead of asking for one more permission.
+- **OneCrew's own tests on Windows:** old tests that no longer matched the product are corrected, and some cases are still red.
+- **Tracking page:** opening or stopping a tracking page that has just been shut down no longer ends in a rare raw error.
+- **Known limits:**
+  - Test folders: this only matters when you run OneCrew's own tests.
+  - PowerShell: only very simple commands are let through; one with a `;`, a block over several lines or another command using the variable is still blocked.
+  - Silent helper notice: it is a guess from time, so a long command or a waiting permission box can be reported too; the Slack message keeps the old layout.
+  - Test first: the assistant runs these checks itself, nothing forces them yet, and only results of the `unittest` tool are read.
+  - Roles without asking you: at most two recorded changes per plan (adding a role, or changing a role's model list), only after a failure is on record, judged by a reviewer role you approved whose AI comes from another company; otherwise you are asked.
+  - A refused model is not replaced automatically; the coordinator has to change it.
+  - A task stuck by the old version needs two check runs, and the first one uses up one repair.
+  - A session working on the plan can still be reminded more than once, and a machine step that you must run yourself still shows the check command with a warning.
+  - Some long operations still hold the ledger, and sessions still on the old version do too, so it can still be busy.
+  - Some test cases of OneCrew itself are still red on Windows, and for some the cause is not known yet.
+  - Stop reminder: a session counts as working on the plan only after it edits a file of the plan or runs a check or plan command; one that only reads or runs tests is not reminded.
+
 ## v2.5.0.dev45: one self-run round, the lead coordinates cheap helpers, model profiles and a helper ladder, unsafe self-run contracts refused
 
 - **Forgiving patch intake (`onecrew engine-role run`, write roles):**

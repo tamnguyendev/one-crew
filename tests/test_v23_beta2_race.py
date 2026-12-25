@@ -125,7 +125,7 @@ class Race(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             env = {'GIT_INDEX_FILE': str(Path(temp) / 'index')}
             if args == ('add', '-u'):
-                shutil.copyfile(Path(git(root, 'rev-parse', '--absolute-git-dir')) / 'index', env['GIT_INDEX_FILE'])
+                shutil.copy2(Path(git(root, 'rev-parse', '--absolute-git-dir')) / 'index', env['GIT_INDEX_FILE'])
             else:
                 git(root, 'read-tree', 'HEAD', env=env)
             git(root, *args, env=env)
