@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import os
+import posixpath
 import re
 import sqlite3
 import subprocess
@@ -334,6 +335,102 @@ def read_review(ledger, conn, state, approved, new, sha, call):
             'evidence': read, 'checks': said.get('checks'), 'call': call}
 
 
+_C_ESCAPES = {b'a': b'\a', b'b': b'\b', b'f': b'\f', b'n': b'\n', b'r': b'\r', b't': b'\t', b'v': b'\v', b'"': b'"', b'\\': b'\\'}
+
+
+def _unquote(name):
+    """(name, readable): git's quoted form of a name ("a/t\\303\\240i.txt") back to the name."""
+    if not name.startswith('"'): return name, True
+    if len(name) < 2 or not name.endswith('"'): return name, False
+    back = lambda m: bytes([int(m[1], 8) & 255]) if len(m[1]) == 3 else _C_ESCAPES.get(m[1], m[0])
+    return re.sub(rb'\\([0-7]{3}|.)', back, name[1:-1].encode('utf-8')).decode('utf-8', 'replace'), True
+
+
+def _forms(name):
+    """The project paths a name of a diff may mean: as written and without a one-letter prefix of git, in one spelling (Windows ignores case)."""
+    name = name.replace('\\', '/')
+    if name in ('', '/dev/null'): return set()
+    return {posixpath.normpath(n).casefold() for n in (name, re.sub(r'^[abciow12]/', '', name))}
+
+
+def _pair(rest, between):
+    """Every way to cut `rest` at `between` into two readable names (a name may hold the separator itself)."""
+    for cut in re.finditer(between, rest):
+        (left, ok1), (right, ok2) = _unquote(rest[:cut.start()]), _unquote(rest[cut.end():])
+        if ok1 and ok2: yield left, right
+
+
+def _header_names(line):
+    """(paths, starts a file block) of one diff line outside a hunk; paths None when the line names no file."""
+    start = re.match(r'diff --(git|cc|combined) (.*)', line)
+    if start:
+        if start[1] != 'git': return _forms(_unquote(start[2])[0]), True
+        found = set()
+        for left, right in _pair(start[2], ' '):           # one file behind two prefixes, or no prefix at all; a rename is read from its own lines
+            if left == right: found |= _forms(left)
+            elif '/' in left and '/' in right and left.split('/', 1)[1] == right.split('/', 1)[1]: found |= _forms(left.split('/', 1)[1])
+        return found, True
+    if line.startswith(('--- ', '+++ ')):
+        name = re.sub(r'\s+\d{4}-\d\d-\d\d .*$', '', line[4:].split('\t')[0]).strip()
+        return _forms(_unquote(name)[0]), False
+    moved = re.match(r'(?:rename|copy) (?:from|to) (.+)', line)
+    if moved: return _forms(_unquote(moved[1])[0]), False
+    binary = re.match(r'(?:Binary files|Files) (.+) differ$', line)
+    if binary: return set().union(*(_forms(a) | _forms(b) for a, b in _pair(binary[1], ' and '))), False
+    return None, False
+
+
+def _touched(text):
+    """(paths, blind) of a diff: every path its header lines name (never a line of a hunk body); blind when it, or one of its file blocks, has content
+    from which no path can be read, so it must not be taken as touching nothing."""
+    # NULs: a UTF-16 diff read as bytes; the BOM marks: diffs saved one after the other
+    lines = [line.rstrip('\r').lstrip('\ufeff\ufffd') for line in text.replace('\0', '').split('\n')]
+    found, block, blind, combined, old, new = set(), None, False, False, 0, 0
+    for i, line in enumerate(lines):
+        body = line[:1] in ('', ' ', '+', '-', '\\')
+        if body and (combined or old > 0 or new > 0):       # the body of a hunk (combined: the @@@ hunk of a merge, which counts nothing)
+            # what reads as the head of a next file may be swallowed by a wrong count: its names are not taken, and the diff is not trusted
+            if line.startswith('--- ') and [next_line[:4] for next_line in lines[i + 1:i + 3]] in (['+++ ', '@@ -'], ['+++ ', '@@@ ']): blind = True
+            if line.startswith('-'): old -= 1
+            elif line.startswith('+'): new -= 1
+            elif not line.startswith('\\'): old, new = old - 1, new - 1
+            continue
+        combined, old, new = False, 0, 0
+        hunk = HUNK.match(line)
+        if hunk: old, new = (int(n) if n is not None else 1 for n in hunk.groups())
+        elif line.startswith('@@@'): combined = True
+        if hunk or combined: continue
+        names, starts = _header_names(line)
+        if starts:
+            blind = blind or block == set()
+            block = set()
+        if names is None: continue
+        found |= names
+        if block is not None: block |= names
+    blind = blind or block == set() or any('\ufffd' in name for name in found) or (not found and any(line.strip() for line in lines))
+    return found, blind
+
+
+def _refuse_own_work(ledger, plan, task_id, model, asked, blind=False):
+    """KIROLOI46: a read role does not review what its own model wrote: LedgerError when a patch this plan kept from `model` touches a path of `asked`.
+    A diff with a part whose paths cannot be read (`blind`), and a kept patch that cannot be read, are counted as touching."""
+    asked = {posixpath.normpath(name.replace('\\', '/')).casefold() for name in asked}       # one spelling, as _forms gives it
+    if not asked and not blind: return
+    with ledger.transaction() as conn:
+        rows = _rows(conn, {'task_id': task_id, 'name': plan})
+    for _, row in rows:
+        if row.get('direction') != 'return' or not (row.get('host') or {}).get('patch') or not providers._same_model(row.get('model'), model): continue
+        try:
+            wrote, unread = _touched((Path(ledger.state_root) / 'engine-role' / plan / f'{_call(row)}.patch').read_bytes().decode('utf-8', 'replace'))
+        except OSError:
+            wrote, unread = set(), True
+        shared = wrote & asked
+        if shared or unread or blind:
+            what = 'touches ' + ', '.join(sorted(shared))[:200] if shared else 'may touch this work (not every path of the diff can be read)'
+            raise LedgerError(f'The reviewer would be the author: {model} wrote a patch of this plan that {what}; '
+                              'review with another model (--fallback N) or another read role.')
+
+
 def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minutes=MINUTES, fallback=None, review_of=None):
     """Hand `ask` to the role's engine once and record the two rows. LedgerError before any row when it may not or cannot be asked."""
     if not 0 < minutes <= MAX_MINUTES: raise LedgerError(f'--minutes: above 0 and at most {MAX_MINUTES}.')
@@ -357,7 +454,14 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
     if mode == 'write' and folder.is_relative_to(Path(root).resolve()):
         raise LedgerError('--state-root: a patch is kept outside the repository, and this state root leads into the project.')
     diff, raw, commit = _diff(root, base, diff_file)
-    prompt = _prompt(mode, ask, [_file(root, f) for f in files], diff)
+    given = [_file(root, f) for f in files]
+    if mode == 'read':
+        named, blind = _touched(diff)
+        if (raw or b'')[:2] in (b'\xff\xfe', b'\xfe\xff'):     # a PowerShell redirect saves UTF-16: read it as that too, for the names beyond ASCII
+            more, blind = _touched(raw.decode('utf-16', 'replace'))
+            named |= more
+        _refuse_own_work(ledger, plan, task_id, model, named | {path for path, _ in given}, blind)
+    prompt = _prompt(mode, ask, given, diff)
     reviewed = hashlib.sha256(raw).hexdigest() if mode == 'read' and raw is not None else None
     skill = None
     if role.get('skill') and mode == 'read':
