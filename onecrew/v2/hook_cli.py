@@ -3203,32 +3203,44 @@ def prompt(args):
 
 def refreshed(root, plan):
     """The plan as the ledger knows it now (so Stop sees verdicts and acceptance); the file when the ledger cannot be read."""
+    from ..ledger import Ledger, LedgerBusy, hook_waits
     try:
-        from ..ledger import Ledger
         from . import active_plan, namespaces
         ledger = Ledger(Path(plan['project']), Path(plan['state_root']))
-        try:
-            from . import verdict
-            verdict.reap(ledger, plan.get('anchor', plan['plan']))
-        except Exception:
-            pass  # build ignores lost runs even if the cleanup record cannot be written
-        fresh = active_plan.build(ledger, plan.get('anchor', plan['plan']))
+        with hook_waits():                               # KHOASO46: a hook has 15 seconds; a busy ledger costs it a few
+            try:
+                from . import verdict
+                verdict.reap(ledger, plan.get('anchor', plan['plan']))
+            except LedgerBusy:
+                raise                                    # one bounded wait, not a second one below
+            except Exception:
+                pass  # build ignores lost runs even if the cleanup record cannot be written
+            fresh = active_plan.build(ledger, plan.get('anchor', plan['plan']))
         if fresh:
             fresh['expires'] = plan.get('expires', fresh['expires'])   # a session start must not renew the owner's approval window
             active_plan._write(active_plan.project_file(root), fresh)                               # both copies, so they keep agreeing
             active_plan._write(namespaces.active_file(ledger, fresh['anchor']), fresh)
             return fresh
+    except LedgerBusy as error:
+        print(f'OneCrew: the plan file is used as it is ({error})', file=sys.stderr)
+        return dict(plan, ledger_busy=True)              # the file may still say 'passed' of a pass the tree has left: stop() holds
     except Exception:                                    # noqa: BLE001 - a stale file is better than no answer
+        # Not busy: the plan file decides, as before (D4).
         pass
     return plan
 
 
 def running_checks(plan):
     """The checks running now in the shared lifecycle (review_dispatch.active_checks), read-only; none when the ledger cannot be read."""
+    from ..ledger import Ledger, LedgerBusy, hook_waits
     try:
-        from ..ledger import Ledger
         from . import review_dispatch
-        return review_dispatch.active_checks(Ledger(Path(plan['project']), Path(plan['state_root'])), plan.get('anchor', plan['plan']))
+        with hook_waits():
+            return review_dispatch.active_checks(Ledger(Path(plan['project']), Path(plan['state_root'])), plan.get('anchor', plan['plan']))
+    except LedgerBusy as error:
+        print(f'OneCrew: running checks not read ({error})', file=sys.stderr)
+        # [] releases nothing: stop(), the only caller, lets a session go when the list is NOT empty.
+        return []
     except Exception:                                    # noqa: BLE001 - a hook must not lock the session
         return []
 
@@ -3237,15 +3249,20 @@ def engine_next(plan):
     """What moves a workflow root (the engine owns its execution and the owner accepts its handoff; a milestone verdict does not count there):
     {'delivered': True} or {'delivered': False, 'command': the next engine verb}. None for any other root or when the ledger cannot be read."""
     if 'sequential-engine' not in (plan.get('capabilities') or []): return None
+    from ..ledger import Ledger, LedgerBusy, hook_waits
     try:
-        from ..ledger import Ledger
         from . import engine
         anchor = plan.get('anchor', plan['plan'])
         ledger = Ledger(Path(plan['project']), Path(plan['state_root']))
-        if engine.root_ready(ledger, anchor): return {'delivered': True}
-        records = engine.state(ledger, anchor)['nodes']
+        with hook_waits():
+            if engine.root_ready(ledger, anchor): return {'delivered': True}
+            records = engine.state(ledger, anchor)['nodes']
         produced = [nid for nid, record in records.items() if record.get('state') == 'produced' and record.get('phase') != 'held']
         return {'delivered': False, 'command': f"onecrew engine verify {plan['plan']} {produced[0]}" if produced else f"onecrew engine step {plan['plan']}"}
+    except LedgerBusy as error:
+        print(f'OneCrew: engine state not read ({error})', file=sys.stderr)
+        # not delivered: a busy ledger never turns a workflow root's block into "waits for the owner"
+        return {'delivered': False, 'command': f"onecrew engine step {plan['plan']}"}
     except Exception:                                    # noqa: BLE001 - a hook must not lock the session
         return None
 
@@ -3384,6 +3401,12 @@ def stop(args):
     session = event.get('session_id')
     mark = session_mark(root, plan.get('plan'), session)          # exists once a call of this session did work of the plan (bind_session)
     pending = next((m for m in plan.get('milestones', []) if m.get('state') != 'passed'), None)
+    if pending is None and plan.get('status') == 'approved' and plan.get('ledger_busy'):
+        # KHOASO46: nothing pending in the file, unconfirmed: the same block, count and cap as any unfinished plan.
+        reason = (f"Plan {plan['plan']}: the ledger is busy, so it is not known whether its passed milestones still hold for the current tree. "
+                  "Wait a moment, then end the turn again. Do not say it is done.")
+        return block_or_cap(root, plan, session, session_state(root, session), reason, 'stop_ledger_busy')
+    # Past here a busy ledger releases nothing: running_checks() gives [], engine_next() 'not delivered'; the rest is the file's.
     if plan.get('status') != 'approved' or pending is None:
         session_state(root, session, {'stop_blocks': 0})
         return 0
@@ -3427,10 +3450,18 @@ def stop(args):
         return 0
     reason = (f"Plan {plan['plan']} is not delivered yet; run `{moves['command']}` (or `onecrew plan amend {plan['plan']}` to change the contract). Do not say it is done." if moves else
               f"Milestone {pending['id']} ({pending['title']}) has no passing verdict; run `onecrew verdict run --plan {plan['plan']} --milestone {pending['id']}` "
+<<<<<<< 568b8d76fc46d42f3a36a7a6423477084219b129
               f"(or `onecrew plan amend {plan['plan']}` to change the contract). If the owner runs this milestone, or your work is not finished, do not run "
               f"the verdict: each run costs a repair. Do not say it is done.")
+=======
+              f"(or `onecrew plan amend {plan['plan']}` to change the contract). Do not say it is done.")
+    return block_or_cap(root, plan, session, state, reason, 'stop_pending_milestone')
+
+
+def block_or_cap(root, plan, session, state, reason, rule):
+>>>>>>> b0163c1ed2896ef1a6780aae0ae262159674bc9e
     if plan.get('mode') != 'enforce':
-        record(root, plan, 'logged', 'Stop', 'would block: ' + reason, 'stop_pending_milestone', session=session)
+        record(root, plan, 'logged', 'Stop', 'would block: ' + reason, rule, session=session)
         return 0
     if not (mark and mark.is_file()): return 0           # HOOKDUNG46 (#62): the same, for the ordinary reminder
     if state.get('stop_blocks', 0) >= STOP_BLOCK_CAP:
@@ -3438,7 +3469,7 @@ def stop(args):
         session_state(root, session, {'stop_blocks': 0})
         return 0
     session_state(root, session, {'stop_blocks': state.get('stop_blocks', 0) + 1})
-    record(root, plan, 'stop_blocked', 'Stop', reason, 'stop_pending_milestone', session=session)
+    record(root, plan, 'stop_blocked', 'Stop', reason, rule, session=session)
     print(json.dumps({'decision': 'block', 'reason': reason}, ensure_ascii=False))
     return 0
 
@@ -4081,7 +4112,10 @@ def main(argv=None):
             from . import session_observe
             if not session_observe.accepted(args.install_key): return 0      # P2-1: not the handler `hook user install --observe` wrote: silent, nothing read
             event, bad = read_stdin()
-            if not bad: session_observe.observe(event, args.install_key)
+            if not bad:
+                from ..ledger import hook_waits
+                with hook_waits():          # KHOASO46: Stop flushes the outbox and has 10 seconds; a busy ledger leaves it for the next call
+                    session_observe.observe(event, args.install_key)
         except Exception as error:
             # Never echo the payload or an exception containing owner text.
             print(f'OneCrew observation unavailable ({type(error).__name__})', file=sys.stderr)
@@ -4091,8 +4125,12 @@ def main(argv=None):
         print(json.dumps(session_observe.bindings(), ensure_ascii=False))
         return 0
     if args.verb in ('check', 'prompt', 'stop', 'session', 'background', 'remind', 'schedule', 'box'):
-        return {'check': check, 'prompt': prompt, 'stop': stop, 'session': session, 'background': background_hook, 'remind': remind,
-                'schedule': schedule, 'box': box}[args.verb](args)
+        handler = {'check': check, 'prompt': prompt, 'stop': stop, 'session': session, 'background': background_hook, 'remind': remind,
+                   'schedule': schedule, 'box': box}[args.verb]
+        if args.verb == 'box': return handler(args)     # it records an approval: its ledger waits are not cut
+        from ..ledger import hook_waits
+        with hook_waits():                              # KHOASO46: one waiting budget for the whole call, not one per transaction
+            return handler(args)
     if args.verb == 'user':                  # #25: no ledger, no project: a file of the user's own
         from . import install
         return install.user_hook(args.action, args.settings_file, args.program, observe=args.observe)

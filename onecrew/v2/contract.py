@@ -4,6 +4,7 @@ The file holds only what the owner agrees to. It has no status field: approved/a
 written by the commands in plan.py, so editing or forging a file cannot approve anything (the hash in the approval event
 must match the file).
 """
+import datetime as dt
 import json
 import os
 import re
@@ -591,8 +592,10 @@ def require_unknown_scope(contract, previous=None):
                               f'({", ".join(UNKNOWN_REQUIRED_BY)} or milestone:<id>).')
 
 
-def write_revision(ledger, name, revision, contract):
-    """Write-once: an existing revision is never replaced. A revision of a plan-ns root must scope its open unknowns (require_unknown_scope)."""
+def write_revision(ledger, name, revision, contract, *, conn=None):
+    """Write-once: an existing revision is never replaced. A revision of a plan-ns root must scope its open unknowns (require_unknown_scope).
+    conn: the caller's open write transaction. A revision the ledger holds is refused; a file without one is a leftover: renamed.
+    Both commands (propose, amend) pass conn. Without it: write-once by file as before; load() refuses content the ledger did not record."""
     from . import namespaces
     if str(name).startswith(namespaces.NAMESPACED):
         previous = read_revision(ledger, name, revision - 1)[0] if revision > 1 and revision_path(ledger, name, revision - 1).exists() else None
@@ -600,6 +603,20 @@ def write_revision(ledger, name, revision, contract):
     path = revision_path(ledger, name, revision)
     path.parent.mkdir(parents=True, exist_ok=True)
     document = {'plan': namespaces.parse(name)[0], 'revision': revision, 'content_sha': content_hash(contract), 'contract': contract}
+    if conn is not None:
+        from . import plan as plans
+        if not conn.in_transaction: raise LedgerError('write_revision needs an open write transaction; nothing was written.')
+        conn.execute('UPDATE events SET seq=seq WHERE 0')        # changes nothing; takes the write lock if the transaction has not yet
+        state = plans.derive(ledger, conn, name)
+        if state and revision in state['revisions']:
+            raise LedgerError(f'Plan {name}: revision {revision} is already recorded; nothing was written.')
+    if conn is not None and path.exists():
+        aside = path.with_name(f'{path.name}.bo-{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S%f}')
+        try:
+            os.rename(path, aside)
+        except OSError as error:
+            raise LedgerError(f'Plan {name}: {path} is left over from a write that failed and cannot be renamed ({error}); nothing was written. '
+                              'Close what holds the file and run the command again.') from error
     with path.open('xb') as stream:
         stream.write(json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True).encode('utf-8'))
     return document['content_sha']

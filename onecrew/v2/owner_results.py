@@ -4,7 +4,7 @@ import os
 import re
 import secrets
 
-from ..ledger import Ledger, LedgerError, canonical, content_hash, text_field, utcnow
+from ..ledger import Ledger, LedgerBusy, LedgerError, canonical, content_hash, hook_waits, text_field, utcnow
 from ..locking_core import task_lock
 from ..notification_core import read_state
 from ..snapshots import durable_write
@@ -112,6 +112,7 @@ def _opportunity(ledger, scope, event, output):
         state = read_state(path)
         if state.get('scope') != scope:
             return
+        # KHOASO46: the only ledger access, before any save: LedgerBusy from here leaves cursor and batches as they were.
         with ledger.transaction() as conn:
             if conn is None or latest_revision(conn, scope['task']) != scope['revision']:
                 return
@@ -174,7 +175,11 @@ def hook(document, project, event, output=None):
         if error or any(document.get(key) != active.get(key) for key in keys) or any(
                 os.path.normcase(document[key]) != os.path.normcase(active[key]) for key in ('project','state_root')):
             return
-        _opportunity(ledger, scope, event, output)
+        with hook_waits():               # KHOASO46 (D4): a hook has 15 seconds
+            _opportunity(ledger, scope, event, output)
+    except LedgerBusy as exc:            # the notice stays for a later call (tested: store unchanged)
+        import sys
+        print(f'OneCrew owner result deferred: {exc}', file=sys.stderr)
     except (LedgerError, OSError, ValueError, KeyError, TypeError) as exc:
         import sys
         print(f'OneCrew owner result unavailable ({type(exc).__name__})', file=sys.stderr)
