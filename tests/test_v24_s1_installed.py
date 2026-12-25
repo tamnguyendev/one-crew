@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -78,7 +79,7 @@ class InstalledS1(unittest.TestCase):
         healthy = self.base / 'state'
         code, made = self.onecrew(healthy, 'report', '--text', 'The installed CLI reports once', '--key', 'w1', '--json')
         self.assertEqual(code, 0, made); self.assertFalse(made['spooled']); self.assertTrue(made['recorded'])
-        self.assertTrue(made['runtime']['dist_version'].startswith('2.4.0'), made['runtime'])
+        self.assertEqual(made['runtime']['dist_version'], tomllib.loads((wh.REPO / 'pyproject.toml').read_text(encoding='utf-8'))['project']['version'], made['runtime'])
         self.assertFalse(made['runtime']['checkout'], made['runtime'])
         broken = self.base / 'broken-state'; broken.mkdir()
         (broken / 'ledger.sqlite3').write_bytes(b'garbage, not sqlite ' * 50)

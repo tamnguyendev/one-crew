@@ -56,7 +56,7 @@ class EngineReadiness(EngineFixture):
         self.assertNotEqual(t['status']['kind'],'done')
         self.assertNotIn('chờ bạn nghiệm thu',t['current_step'] or '')
         self.assertFalse(t['acceptance']['ready'])
-        self.assertIn('M1',t['acceptance']['reason'])
+        self.assertIn('apply_to_project is not granted',t['acceptance']['reason'])      # no handoff grant
         self.assertEqual(t['work']['changes'][0]['kind'],'initial')
         self.assertEqual(before,db.read_bytes())
 

@@ -5,6 +5,7 @@ detached `track serve` process and its page (a headless browser when one is here
 distribution. The fake worker is a test double: this proves the tracking path on a real task flow, not that a model did useful work.
 """
 import json
+import re
 import subprocess
 import sys
 import time
@@ -126,7 +127,12 @@ class InstalledTracking(unittest.TestCase):
             if browser:
                 dom = dump_dom(browser, started['url'], self.runs / 'browser profile')
                 cls, text = badge(dom)
-                self.assertEqual(cls, 'ok', text); self.assertIn('P1', dom); self.assertIn('class="st waiting"', dom); self.assertIn('đang chờ</span>', dom)
+                self.assertEqual(cls, 'ok', text); self.assertIn('P1', dom)
+                # 025c8ca9: one-line row, waiting for its check
+                row = re.search(r'<li class="task[^"]*"[^>]*data-plan="(?:plan-ns:)?P1"[^>]*>.*?</li>', dom, re.S)
+                self.assertIsNotNone(row, dom[-800:])
+                self.assertIn('data-stage="check" data-group="check"', row.group(0))
+                self.assertIn('class="ic x-wait" role="img" aria-label="Chờ kiểm" title="Chờ kiểm" data-icon="shield"', row.group(0))
                 import os
                 evidence = os.environ.get('OBS1_EVIDENCE_DIR')
                 if evidence: screenshot(browser, started['url'], self.runs / 'browser profile', Path(evidence) / 'obs1-installed-page.png')

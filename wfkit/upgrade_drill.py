@@ -99,6 +99,20 @@ def old_fixture_connections():
         finally: old._db = original
 
 
+ADDED_MILESTONE_KEYS = ('evidence_status', 'evidence_reason')
+
+
+def projection_changed(old_read, new_read):
+    """True when an old observable of `plan show` differs. New fields are additive: top level, and in a milestone only the two evidence fields."""
+    for key, value in old_read.items():
+        if key not in new_read: return True     # a dropped key differs even when the old value was None
+        now = new_read[key]
+        if key == 'milestones' and isinstance(now, list) and len(now) == len(value):
+            now = [{k: v for k, v in row.items() if k in was or k not in ADDED_MILESTONE_KEYS} for row, was in zip(now, value)]
+        if now != value: return True
+    return False
+
+
 class Drill:
     def __init__(self, out, repo=ROOT, baseline='d3120c6'):
         self.out=Path(out).resolve(); self.repo=Path(repo).resolve()
@@ -227,7 +241,7 @@ _RESULT={{'proof':proof,'unknown_attempt':'ATT-fixture','used_calls':2}}
         self.install('current'); new_read=self.cli('upgraded-read','plan','show','legacy')
         if snapshot(self.state)!=before: raise LedgerError('Upgrade changed preserved SQL/files.')
         # New presentation fields are additive; every old observable remains exact.
-        if any(new_read.get(key)!=value for key,value in old_read.items()):
+        if projection_changed(old_read,new_read):
             raise LedgerError('Installed legacy plan projection changed across upgrade.')
         unknown=self.prepare_unknown()
         finding=self.open_finding()

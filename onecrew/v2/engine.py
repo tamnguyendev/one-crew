@@ -1406,8 +1406,9 @@ def next_action(ledger, selector, node=None, *, conn=None, view=None, observe_pr
         if gate: parts.append('finding giữ ' + ', '.join(sorted(gate)) + ' (' + ', '.join(sorted({f for ids in gate.values() for f in ids})) + ')')
         if not any(n['integration'] for n in definition_nodes): parts.append('kế hoạch thiếu node tích hợp')
         return action('inspect', 'blocked' if parts else 'waiting', 'Chưa bàn giao được: ' + ('; '.join(parts) if parts else 'bằng chứng đầu vào của một node không còn khớp node nguồn') + '. Xem engine state; không có lệnh nào được phép bỏ qua điều này.', 'engine', 'state', selector, delivery_limit=limit)
-    if limit: return action('amend_grant', 'handoff_blocked', limit + ' No owner acceptance or project apply was performed.', 'plan', 'show', selector, owner=True, delivery_limit=limit)
     proof = handoff_evidence(ledger, selector)
+    # observed delivery needs no apply grant: with its proof, nothing is left to hold
+    if limit and not proof: return action('amend_grant', 'handoff_blocked', limit + ' No owner acceptance or project apply was performed.', 'plan', 'show', selector, owner=True, delivery_limit=limit)
     if not proof:
         if room['remaining_seconds'] <= 0:
             return stopped('Root deadline exhausted before project handoff; no new project apply is authorized.')

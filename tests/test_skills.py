@@ -1,5 +1,6 @@
 import json
 import unittest
+from tests import sothu
 from tests import test_owned as fixtures
 from onecrew.owned import Owned
 from onecrew.owned_intake import submit
@@ -10,6 +11,7 @@ from onecrew.learning import outcomes
 
 class SkillTests(unittest.TestCase):
     def setUp(self):
+        sothu.short_parent(self)    # skill paths pass 260 characters under a long TEMP
         self.f=fixtures.OwnedTests(); self.f.setUp(); self.addCleanup(self.f.doCleanups)
         self.goal='Inspect calculation implementation and report subtraction evidence'
         self.counter=0

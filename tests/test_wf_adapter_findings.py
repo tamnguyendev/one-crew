@@ -34,26 +34,34 @@ class AdapterFindings(Fixture):
         self.assertEqual(rows[0]['criterion'], 'links')
         self.assertEqual(rows[0]['source']['receipt'], old)
         self.assertEqual(rows[0]['scope']['write'], ['guide.md'])
+        with self.assertRaisesRegex(LedgerError, 'no passing verdict for milestone M1'):
+            plan.accept(self.ledger, 'P1', 'owner', 'fixture acceptance', self.tree())
         self.repair()
-        green, passed = self.run_check()
-        self.assertEqual(len(findings.list_findings(self.ledger, 'P1', open_only=True)), 1)
-        with self.assertRaisesRegex(LedgerError, 'unresolved findings'):
-            plan.accept(self.ledger, 'P1', 'owner', 'fixture acceptance', passed['artifact_sha'])
-        result = findings.resolve(self.ledger, 'P1', rows[0]['id'], green, reason='link rechecked', artifact_sha=passed['artifact_sha'])
-        self.assertEqual(result['closed'], [rows[0]['id']])
+        green, passed = self.run_check()      # the adapter's pass closes its finding
+        self.assertEqual(findings.list_findings(self.ledger, 'P1', open_only=True), [])
+        closed = findings.list_findings(self.ledger, 'P1')
+        self.assertEqual([(f['id'], f['status']) for f in closed], [(rows[0]['id'], 'resolved')])
+        self.assertEqual(closed[0]['resolution']['receipt'], green)
         self.assertEqual(plan.accept(self.ledger, 'P1', 'owner', 'fixture acceptance', passed['artifact_sha'])['status'], 'accepted')
 
     def test_duplicate_failure_preserves_first_source_and_supersedes_intermediate_pass(self):
         first, _ = self.run_check()
+        (self.root / 'guide.md').write_text('# Guide\n[reference](missing.txt)\nagain\n', encoding='utf-8')
+        second, _ = self.run_check()
+        rows = findings.list_findings(self.ledger, 'P1')
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['source']['receipt'], first)
+        self.assertEqual(rows[0]['last_observed']['receipt'], second)
         self.repair()
         green, passed = self.run_check()
         (self.root / 'guide.md').write_text('# Guide\n[reference](missing.txt)\nregression\n', encoding='utf-8')
         latest, _ = self.run_check()
         rows = findings.list_findings(self.ledger, 'P1')
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]['source']['receipt'], first)
-        self.assertEqual(rows[0]['last_observed']['receipt'], latest)
-        result = findings.resolve(self.ledger, 'P1', rows[0]['id'], green, reason='stale pass counterexample', artifact_sha=passed['artifact_sha'])
+        self.assertEqual([(f['status'], f['source']['receipt']) for f in rows], [('resolved', first), ('open', latest)])
+        self.assertEqual(rows[1]['recurrence_of'], rows[0]['id'])      # linked, not reopened
+        # the resolved row keeps its last observation; the regression is the new row's source, not yet observed again
+        self.assertEqual([f.get('last_observed', {}).get('receipt') for f in rows], [second, None])
+        result = findings.resolve(self.ledger, 'P1', rows[1]['id'], green, reason='stale pass counterexample', artifact_sha=passed['artifact_sha'])
         self.assertEqual(result['closed'], [])
         self.assertIn('superseded', result['refused'][0])
 

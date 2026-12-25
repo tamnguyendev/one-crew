@@ -262,11 +262,11 @@ class OldProject(Base):
 
     def test_kw15_knowledge_written_after_init_goes_to_the_ledger_and_leaves_the_skeleton_unchanged(self):
         from onecrew.v2 import plan as plans
-        from tests.test_v2_l1 import plan_json
+        from tests.v2_fixture import OWNER_PART, plan_json
         self.init()
         before = tree(self.repo / 'docs')
         ledger = Ledger(self.repo, self.state)
-        plans.propose(ledger, 'P1', plan_json(), 'codex')
+        plans.propose(ledger, 'P1', plan_json(presentation=dict(OWNER_PART)), 'codex')
         with ledger.transaction() as conn:
             event = conn.execute('SELECT MAX(seq) FROM events').fetchone()[0]
         written = knowledge.record(ledger, 'P1', kind='decision', text='Keep a.txt to one line', key='one-line',

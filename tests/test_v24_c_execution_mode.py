@@ -283,7 +283,7 @@ class ChangingTheDecision(ModeFixture):
         self.other_root_attempts(1)                             # now this state root has no free slot at all
         tasks = self.tasks()
         waiting = engine.step(self.ledger, 'P1', self.isolated(), slots=2)
-        self.assertEqual((waiting['state'], waiting['mode']), ('waiting', 'wait')); self.assertIn('capacity_full', waiting['reasons'])
+        self.assertEqual((waiting['state'], waiting['mode']), ('verification_required', 'wait')); self.assertIn('capacity_full', waiting['reasons'])
         self.assertEqual(self.tasks(), tasks)                   # a capacity wait submits no child task
         self.assertEqual(self.modes('B')[-1]['mode'], 'wait')
         with self.ledger.transaction() as conn:
@@ -340,7 +340,7 @@ class OptIn(ModeFixture):
         self.revise([worker('A', ['a.txt']), worker('B', ['b.txt'], read=['a.txt', 'b.txt']), integration(['A', 'B'])])
         self.assertEqual([c['id'] for c in engine.ready(self.ledger, 'P1', slots=2)], ['A', 'B'])     # the 2.3 readiness: writes only
         engine.run_batch(self.ledger, 'P1', self.isolated(), slots=2)
-        self.assertEqual(engine.step(self.ledger, 'P1', self.isolated())['state'], 'waiting')
+        self.assertEqual(engine.step(self.ledger, 'P1', self.isolated())['state'], 'verification_required')
         self.assertNotIn('workflow.mode', self.kinds())
         keys = {'plan', 'revision', 'internal_revision', 'node', 'generation', 'attempt', 'child', 'early_dependencies', 'inputs', 'source', 'at'}
         for payload in self.started(): self.assertEqual(set(payload), keys)
@@ -405,7 +405,7 @@ class Measure(ModeFixture):
         self.revise([worker('U', ['c.txt']), worker('X', ['a.txt']), worker('B', ['b.txt'], depends=['U']), integration(['U', 'X', 'B'])])
         self.step(self.slow_prep(0.2, 1000)); self.verify('U')
         engine.run_batch(self.ledger, 'P1', self.isolated(), slots=2)       # X and B overlap (a small measured handover)
-        self.assertEqual(self.step()['state'], 'waiting')                   # nothing ready: the wait is recorded, still open
+        self.assertEqual(self.step()['state'], 'verification_required')     # nothing ready: the wait is recorded, still open
         open_report = execution_mode.measure(self.ledger, 'P1')
         self.assertEqual(open_report['waits'][-1]['until'], 'unknown'); self.assertEqual(open_report['wait_seconds'], 'unknown')
         self.verify('X'); self.verify('B'); self.step()                      # I starts: the root wait ends

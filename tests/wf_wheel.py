@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 import uuid
 import zipfile
@@ -20,7 +21,7 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 def _runs():
-    base = Path(os.environ.get('TEMP') or '/tmp') / 'wf40' / uuid.uuid4().hex[:6]
+    base = Path(tempfile.gettempdir()) / 'wf40' / uuid.uuid4().hex[:6]
     base.mkdir(parents=True)
     return base
 

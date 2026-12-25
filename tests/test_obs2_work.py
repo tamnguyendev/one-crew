@@ -75,7 +75,7 @@ class SolutionTests(Fixture):
         old = next(o for o in work['outputs'] if o['artifact'] == artifact_a)
         current = next(o for o in work['outputs'] if o['artifact'] == artifact_b)
         self.assertTrue(old['stale']); self.assertEqual(old['level'], 'verified')
-        self.assertFalse(current['stale']); self.assertEqual(current['level'], 'produced')
+        self.assertFalse(current['stale']); self.assertEqual(current['level'], 'failed')
         self.assertTrue(next(r for r in work['checks']['runs'] if r['artifact'] == artifact_a)['stale'])
 
     def test_zero_call_or_unbound_reviewer_receipt_cannot_claim_executed_actor(self):
@@ -230,7 +230,7 @@ class WorkTests(EngineFixture):
         self.verify('A', lambda item, artifact: {'artifact': artifact, 'checks': [
             {'id': 'check-A', 'result': 'fail', 'evidence': self.store.blob(b'new failure')}]})
         work = self.work()
-        self.assertEqual(work['outputs'][0]['level'], 'produced')
+        self.assertEqual(work['outputs'][0]['level'], 'failed')
         self.assertEqual([r['status'] for r in work['checks']['runs']], ['pass', 'fail'])
 
     def test_structured_case_executions_and_unique_identities_are_distinct(self):

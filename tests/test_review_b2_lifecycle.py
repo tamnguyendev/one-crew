@@ -13,7 +13,7 @@ from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from onecrew.ledger import LedgerError
-from onecrew.v2 import engine, review_dispatch, review_policy
+from onecrew.v2 import engine, plan, review_dispatch, review_policy
 from tests import test_wf_engine as fixtures
 from tests.test_v2_l1 import Fixture, plan_json
 
@@ -258,8 +258,14 @@ class RequiredCheckLifecycle(CheckFixture):
 class VerdictDoorLink(Fixture):
     """The verdict door keeps its own run records (W37a/W44); cycle 2 binds them to the same milestone request id."""
 
+    def sequential(self):
+        """Only a root of the sequential engine binds a verdict run to the milestone request (5f345c42)."""
+        plan.propose(self.ledger, 'P1', plan_json(), 'codex', workflow=True,
+                     capabilities=['namespaced-storage', 'root-budget', 'internal-plan', 'sequential-engine'])
+        plan.approve(self.ledger, 'P1', 'owner', 'fixture approval')
+
     def test_verdict_run_records_the_milestone_request_it_executes(self):
-        self.approved()
+        self.sequential()
         verdict_run = __import__('onecrew.v2.verdict', fromlist=['run']).run
         verdict_run(self.ledger, 'P1', 'M1', self.root)
         started = [p for k, p in self.events() if k == 'verdict.run_started'][0]
@@ -270,7 +276,7 @@ class VerdictDoorLink(Fixture):
 
     def test_an_active_candidate_claim_of_the_same_milestone_request_refuses_a_verdict_dispatch(self):
         from onecrew.v2 import verdict
-        self.approved()
+        self.sequential()
         request = review_dispatch.milestone_request(self.ledger, 'P1', 'M1', self.tree())
         claim = review_dispatch.claim_check(self.ledger, 'P1', request, door='candidate', subject={'milestone': 'M1'})
         self.assertEqual(claim['status'], 'claimed')

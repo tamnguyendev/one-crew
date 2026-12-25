@@ -6,6 +6,7 @@ import os
 import unittest
 
 from onecrew.v2 import cli, review_advice, step0
+from tests import test_review_rda2_dispatch as wiring
 from tests.test_review_rda2_lifecycle import AdviceRoot, KEY, Provider
 
 
@@ -64,11 +65,14 @@ class Surface(AdviceRoot):
         self.assertIn('--facts-file', out['error'])
 
     def test_review_advise_request_for_review_stage_reads_facts_file(self):
-        facts = self.root.parent / 'facts.json'
-        facts.write_text(json.dumps(self.facts), encoding='utf-8')
+        engine_root = wiring.DispatchWiring('test_unusable_advice_arguments_never_stop_the_dispatcher')       # a review-stage advice needs a real node
+        engine_root.setUp(); self.addCleanup(engine_root.doCleanups)
+        base = ['--project', str(engine_root.root), '--state-root', str(engine_root.ledger.state_root)]
+        facts = engine_root.root.parent / 'facts.json'
+        facts.write_text(json.dumps(wiring.review_dispatch._context(engine_root.ledger, 'P1', 'C')[3]), encoding='utf-8')
         provider = Provider()
-        code, out = run(self.base() + ['review', 'advise', 'request', '--plan', 'P1', '--stage', 'review', '--node', 'C',
-                                       '--review-id', 'extra', '--facts-file', str(facts)], opener=provider, key=KEY)
+        code, out = run(base + ['review', 'advise', 'request', '--plan', 'P1', '--stage', 'review', '--node', 'C',
+                                '--review-id', 'extra', '--facts-file', str(facts)], opener=provider, key=KEY)
         self.assertEqual((code, out['status'], out['effective_action'], provider.calls), (0, 'proposal', 'REVIEW', 1))
 
     def test_review_is_a_known_group_and_not_an_owner_verb(self):

@@ -40,7 +40,7 @@ class MilestoneProgressFromProjection(fixtures.Fixture):
     def test_approved_plan_without_any_check_is_not_started(self):
         self.two_milestones()
         item, detail, (stage, card) = self.board()
-        self.assertEqual((stage, card), ('todo', 'Chưa khởi chạy'))
+        self.assertEqual((stage, card), ('todo', 'Chưa bắt đầu'))
         self.assertFalse(item['has_started'])
         self.assertIn('chờ verdict của mốc M1, M2', item['status']['reason'])
 
@@ -50,9 +50,9 @@ class MilestoneProgressFromProjection(fixtures.Fixture):
         item, detail, (stage, card) = self.board()
         self.assertEqual([m['state'] for m in item['milestones']], ['failed', 'pending'])          # precondition: a real failed verdict, M2 untouched
         self.assertTrue(item['has_started'])
-        self.assertEqual(stage, 'doing')
-        self.assertNotEqual(card, 'Chưa khởi chạy')
-        self.assertIn('M1', card); self.assertIn('chưa đạt', card)
+        self.assertEqual((stage, card), ('fix', 'Cần sửa'))
+        self.assertNotEqual(card, 'Chưa bắt đầu')
+        self.assertIn('M1', item['situation']['reason']); self.assertIn('không đạt', item['situation']['reason'])     # the reason names it
         self.assertIn('M1', item['status']['reason']); self.assertIn('chưa đạt', item['status']['reason'])
         self.assertNotIn('chờ verdict của mốc M1', item['status']['reason'])
         self.assertIn('chờ verdict của mốc M2', item['status']['reason'])
@@ -63,7 +63,7 @@ class MilestoneProgressFromProjection(fixtures.Fixture):
         verdict.run(self.ledger, 'P1', 'M1')
         item, detail, (stage, card) = self.board()
         self.assertEqual([m['state'] for m in item['milestones']], ['passed', 'pending'])
-        self.assertEqual(stage, 'doing'); self.assertIn('M2', card); self.assertNotIn('M1', card)
+        self.assertEqual((stage, card), ('doing', 'Đang thực hiện')); self.assertIn('M2', item['situation']['reason']); self.assertNotIn('M1', item['situation']['reason'])
         self.assertFalse(item['acceptance']['ready'])
 
     def test_passes_on_different_artifacts_are_work_not_acceptance(self):
@@ -71,19 +71,19 @@ class MilestoneProgressFromProjection(fixtures.Fixture):
         verdict.run(self.ledger, 'P1', 'M1'); first = self.tree()
         (self.root / 'a.txt').write_text('second artifact\n'); verdict.run(self.ledger, 'P1', 'M2'); second = self.tree()
         item, detail, (stage, card) = self.board()
-        self.assertEqual([m['state'] for m in item['milestones']], ['passed', 'passed'])
-        self.assertEqual(stage, 'doing'); self.assertFalse(item['acceptance']['ready']); self.assertEqual(item['needs_user'], [])
+        self.assertEqual([m['state'] for m in item['milestones']], ['pending', 'passed'])     # M1 passed another tree; M2 (delivery) passed this one
+        self.assertEqual(stage, 'check'); self.assertFalse(item['acceptance']['ready']); self.assertEqual(item['needs_user'], [])
         self.assertTrue(self.accepts(first).startswith('refused')); self.assertTrue(self.accepts(second).startswith('refused'))
 
     def test_eligible_plan_is_offered_for_acceptance_then_done(self):
         self.two_milestones()
         verdict.run(self.ledger, 'P1', 'M1'); verdict.run(self.ledger, 'P1', 'M2')
         item, detail, (stage, card) = self.board()
-        self.assertEqual((stage, card), ('accept', 'Đã kiểm đạt · chờ nghiệm thu'))
+        self.assertEqual((stage, card), ('accept', 'Chờ nghiệm thu'))
         self.assertEqual([n['kind'] for n in item['needs_user']], ['accept'])
         self.assertEqual(self.accepts(self.tree()), 'accepted')
         item, detail, (stage, card) = self.board()
-        self.assertEqual((stage, card), ('done', 'Đã nghiệm thu'))
+        self.assertEqual((stage, card), ('done', 'Hoàn tất'))
 
 
 class LiveBindingHelpers(unittest.TestCase):

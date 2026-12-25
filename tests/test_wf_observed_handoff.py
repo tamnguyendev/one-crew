@@ -8,6 +8,7 @@ from onecrew.common_verification import CandidateChecker
 from onecrew.ledger import LedgerError, canonical
 from onecrew.snapshots import Snapshots
 from onecrew.v2 import engine, internal_plan, plan, verdict, tracking
+from onecrew.v2.verifiers import command
 from unittest.mock import patch
 from tests.test_v2_l1 import Fixture, plan_json
 from tests.test_wf_engine import node
@@ -59,13 +60,26 @@ class ObservedHandoffTests(Fixture):
             actions = [json.loads(r['payload'])['kind'] for r in conn.execute('SELECT payload FROM actions')]
         self.assertEqual(actions, ['observe_verified_tree'])
         verdict.run(self.ledger, 'P1', 'M1')
-        with patch('onecrew.v2.verifiers.command.artifact_sha', side_effect=AssertionError('viewer must not hash project')):
+        seen, real = [], command.artifact_sha
+        with patch.object(command, 'artifact_sha', lambda *a, **k: seen.append(command.reading_only()) or real(*a, **k)):
             shown = tracking.detail(self.ledger.state_root, 'P1')
+        # A view of a delivered root may hash the project: the handoff is proven, so the next step is the owner's accept, and since
+        # 4d745b021 the view compares the recorded artifact with the project as it is now. It may only do so read-only: every hash
+        # runs inside command.leaves_no_objects, so nothing is written. (A view that hashed nothing would leave `seen` empty.)
+        self.assertEqual(set(seen), {True})
         self.assertTrue(shown['acceptance']['ready'], shown['acceptance'])
         self.assertEqual(shown['acceptance']['artifact'], result['artifact'])
         self.assertEqual([n['kind'] for n in shown['needs_user']], ['accept'])
         os.environ.pop('ONECREW_ACTOR')
         self.assertEqual(plan.accept(self.ledger, 'P1', 'owner', 'fixture existing output accepted', result['artifact'])['status'], 'accepted')
+
+    def test_edit_after_observed_delivery_is_still_blocked(self):
+        result = handoff(self.ledger, 'P1')
+        self.assertEqual(engine.next_action(self.ledger, 'P1')['kind'], 'verify_milestone')     # delivered: no grant is asked for any more
+        (self.root / 'a.txt').write_text('edited after delivery\n')
+        need = engine.next_action(self.ledger, 'P1')
+        self.assertEqual((need['kind'], need['state']), ('inspect', 'blocked'))
+        self.assertFalse(engine.root_ready(self.ledger, 'P1', result['artifact']))
 
     def test_forged_observation_without_durable_action_is_not_delivery(self):
         result = handoff(self.ledger, 'P1')

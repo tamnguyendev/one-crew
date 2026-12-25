@@ -15,16 +15,19 @@ def put(rel, text):
     p = root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, encoding='utf-8'); return p
 def dump(name, value):
     p = work / name; p.write_text(json.dumps(value, ensure_ascii=False), encoding='utf-8'); return p
-def run(*args):
-    """The console script on this project/state; returns (exit code, stdout + stderr). Never stops the body."""
+def call(*args):
     done = subprocess.run([exe, '--project', str(root), '--state-root', str(state), *args], capture_output=True, text=True, encoding='utf-8',
                           errors='replace', env={**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8'})
     _obs['steps'].append({'command': ['onecrew', *args], 'exit_code': done.returncode, 'tail': (done.stdout + done.stderr)[-300:]})
+    return done
+def run(*args):
+    """The console script on this project/state; returns (exit code, stdout + stderr). Never stops the body."""
+    done = call(*args)
     return done.returncode, done.stdout + done.stderr
 def jrun(*args):
-    code, text = run(*args)
-    try: return code, json.loads(text)
-    except ValueError: return code, text
+    done = call(*args)     # JSON is stdout alone: stderr may carry a warning (dev25: a plan the hooks do not follow is not exported)
+    try: return done.returncode, json.loads(done.stdout)
+    except ValueError: return done.returncode, done.stdout + done.stderr
 def ms(mid, argv=None, covers=('O1',), **extra):
     return dict({'id': mid, 'title': 'Milestone ' + mid, 'verifier': {'type': 'command', 'config': {'argv': argv or [sys.executable, '-c', 'print("ok")']}},
                  'covers': list(covers)}, **extra)

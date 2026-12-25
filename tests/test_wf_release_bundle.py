@@ -12,16 +12,24 @@ refused (hash), and a bundle that claims `gate_history` from a receipt of anothe
 import copy
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from tests import sothu
 from wfkit import release_bundle, release_check
 
 
 class ReleaseBundleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # short_parent (tests/sothu.py:24-35): mkdtemp at the drive root; 3 cleanups restore tempdir, delete it, forget what it opened
+        short = sothu.short_parent(SimpleNamespace(addCleanup=cls.addClassCleanup))
+        if short:
+            env = patch.dict(os.environ, {'TEMP': str(short), 'TMP': str(short)}); env.start(); cls.addClassCleanup(env.stop)
         cls.temp = tempfile.TemporaryDirectory(prefix='wf-bundle-test-')
         cls.out = Path(cls.temp.name) / 'bundle'
         cls.producer = release_bundle.Producer('R01', cls.out)

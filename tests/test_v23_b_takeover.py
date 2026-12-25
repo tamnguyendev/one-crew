@@ -256,7 +256,7 @@ class HungControllerTests(TakeoverFixture):
         self.assertEqual(settled['trigger'], 'stop_requested')
         # a stop ends HELD, exactly like a healthy controller that honours it (review F2): no automatic replay, no new charge
         stopped = self.engine.step(self.ledger, 'P1', self.adapter)
-        self.assertEqual(stopped['state'], 'waiting', stopped)
+        self.assertEqual(stopped['state'], 'held', stopped)
         self.assertEqual(self.launches, [])
         held = self.held('C', 0)
         self.assertEqual(len(held), 1, held)
@@ -331,7 +331,7 @@ class HungControllerTests(TakeoverFixture):
         self.stopped_by_escalation(a1, pids)
         self.assertEqual(probe(who), 'alive', 'recovery terminates the attempt Job only, never a process by executable name')
         hung.kill(); hung.wait(timeout=20)
-        self.assertEqual(self.engine.step(self.ledger, 'P1', self.adapter)['state'], 'waiting')     # the stopped node is held
+        self.assertEqual(self.engine.step(self.ledger, 'P1', self.adapter)['state'], 'held')     # the stopped node is held
         self.assertEqual(self.held('C', 0)[0]['classification'], 'executor_stopped')
         self.assertEqual(probe(who), 'alive')
         self.assertIsNone(outsider.poll())
@@ -420,7 +420,7 @@ class IndependentNodeTests(TakeoverFixture):
         self.assertEqual(code, 0, err)
         self.assertEqual((result['node'], result['state']), ('B', 'produced'), result)
         stopped = self.engine.step(self.ledger, 'P1', self.adapter, slots=2, _target='A')
-        self.assertEqual(stopped['state'], 'waiting', stopped)                # the stopped A is held, nothing replayed
+        self.assertEqual(stopped['state'], 'held', stopped)                # the stopped A is held, nothing replayed
         view = self.engine.state(self.ledger, 'P1')
         self.assertEqual((view['nodes']['A']['phase'], view['nodes']['A']['classification'], view['nodes']['B']['state']),
                          ('held', 'executor_stopped', 'produced'))
@@ -518,7 +518,7 @@ class ReviewFindingTests(TakeoverFixture):
         ctl.kill(); ctl.wait(timeout=20)                                       # killed while suspended: it never saw the request
         self.assertTrue(self.wait_dead(pids['worker'], pids['grandchild']))
         result = self.engine.step(self.ledger, 'P1', self.adapter)
-        self.assertEqual(result['state'], 'waiting', result)
+        self.assertEqual(result['state'], 'held', result)
         self.assertEqual(json.loads(self.attempt(a1)['result'])['reason'], 'supervisor_interrupted')
         held = self.held('C', 0)
         self.assertEqual([(h['classification'], h['trigger'], h['cleanup']) for h in held], [('executor_stopped', 'stop_requested', 'confirmed')])
@@ -537,7 +537,7 @@ class ReviewFindingTests(TakeoverFixture):
         done = self.adapter.recover(a1)                                        # no stop request: the passed cap is the trigger
         self.assertEqual(done['cleanup'], 'confirmed', done)
         self.assertEqual(json.loads(self.attempt(a1)['result'])['trigger'], 'execution_cap')
-        self.assertEqual(self.engine.step(self.ledger, 'P1', self.adapter)['state'], 'waiting')
+        self.assertEqual(self.engine.step(self.ledger, 'P1', self.adapter)['state'], 'held')
         self.assertEqual([(h['classification'], h['trigger']) for h in self.held('C', 0)], [('executor_stopped', 'execution_cap')])
         self.assertEqual((self.payloads('node.resumed'), self.launches), ([], []))
 
@@ -590,7 +590,7 @@ class ReviewFindingTests(TakeoverFixture):
         self.assertTrue(self.wait_dead(pids['worker'], pids['grandchild']))
         runtime_unknowns.open_unknown(self.ledger, 'P1', 'late-fact', question='Which input is required?', affected=['C', 'I'],
                                       required_by=['C'], resolver='doc', evidence=['a.txt:1'])
-        self.assertEqual(self.engine.step(self.ledger, 'P1', self.adapter)['state'], 'waiting')
+        self.assertEqual(self.engine.step(self.ledger, 'P1', self.adapter)['state'], 'blocked')
         self.assertEqual(self.attempt(a1)['status'], 'settled')
         retained = [p for p in self.payloads('node.result_retained') if p.get('attempt') == a1]
         self.assertEqual([(r['cleanup'], r['generation']) for r in retained], [('confirmed', 0)], retained)
@@ -739,7 +739,7 @@ class ReviewRound2Tests(TakeoverFixture):
         runtime_unknowns.open_unknown(self.ledger, 'P1', 'late-fact', question='Which input is required?', affected=['C', 'I'],
                                       required_by=['C'], resolver='doc', evidence=['a.txt:1'])
         recovery_only = managed_executor.ManagedExecutor(self.ledger, initialize=False)       # a caller that cannot rebuild
-        self.assertEqual(self.engine.step(self.ledger, 'P1', recovery_only)['state'], 'waiting')
+        self.assertEqual(self.engine.step(self.ledger, 'P1', recovery_only)['state'], 'blocked')
         self.assertEqual([p for p in self.payloads('node.result_retained') if p.get('attempt') == a1], [])   # not released
         runtime_unknowns.resolve(self.ledger, 'P1', 'late-fact', by='doc', evidence='a.txt:1', answer='Existing text format confirmed')
         result = self.engine.run_batch(self.ledger, 'P1', self.adapter, slots=1)   # W37b (c): rebuilt from durable outputs, adopted
