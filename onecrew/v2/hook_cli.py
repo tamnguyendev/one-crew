@@ -3450,20 +3450,17 @@ def stop(args):
         return 0
     reason = (f"Plan {plan['plan']} is not delivered yet; run `{moves['command']}` (or `onecrew plan amend {plan['plan']}` to change the contract). Do not say it is done." if moves else
               f"Milestone {pending['id']} ({pending['title']}) has no passing verdict; run `onecrew verdict run --plan {plan['plan']} --milestone {pending['id']}` "
-<<<<<<< 568b8d76fc46d42f3a36a7a6423477084219b129
               f"(or `onecrew plan amend {plan['plan']}` to change the contract). If the owner runs this milestone, or your work is not finished, do not run "
               f"the verdict: each run costs a repair. Do not say it is done.")
-=======
-              f"(or `onecrew plan amend {plan['plan']}` to change the contract). Do not say it is done.")
     return block_or_cap(root, plan, session, state, reason, 'stop_pending_milestone')
 
 
 def block_or_cap(root, plan, session, state, reason, rule):
->>>>>>> b0163c1ed2896ef1a6780aae0ae262159674bc9e
     if plan.get('mode') != 'enforce':
         record(root, plan, 'logged', 'Stop', 'would block: ' + reason, rule, session=session)
         return 0
-    if not (mark and mark.is_file()): return 0           # HOOKDUNG46 (#62): the same, for the ordinary reminder
+    mark = session_mark(root, plan.get('plan'), session)
+    if not (mark and mark.is_file()): return 0           # HOOKDUNG46 (#62): a session that never worked on the plan is never held
     if state.get('stop_blocks', 0) >= STOP_BLOCK_CAP:
         record(root, plan, 'logged', 'Stop', f'stop block cap ({STOP_BLOCK_CAP}) reached; the session is let go: ' + reason, 'stop_cap', session=session)
         session_state(root, session, {'stop_blocks': 0})

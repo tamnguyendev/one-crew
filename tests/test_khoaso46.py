@@ -291,7 +291,7 @@ class TestBusyLedger(Base):
                               milestones=[{'id': 'M1', 'title': 'Milestone M1', 'state': 'pending', 'runs': 0}])
         os.environ['ONECREW_LEDGER_BUSY_SECONDS'] = '30'
         out, err = io.StringIO(), io.StringIO()
-        with self.stopping(plan), self.held('BEGIN EXCLUSIVE'):
+        with self.stopping(plan), patch.object(hook_cli, 'session_mark', lambda *a: self.root / 'a.txt'), self.held('BEGIN EXCLUSIVE'):
             started = time.monotonic()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = hook_cli.main(['--project', str(self.root), '--state-root', str(self.ledger.state_root), 'hook', 'stop'])
@@ -318,7 +318,7 @@ class TestBusyLedger(Base):
 
 class TestStopOnABusyLedger(Base):
 
-    def stop(self, status='approved', mode='enforce', held=True, counts=None, milestone='passed'):
+    def stop(self, status='approved', mode='enforce', held=True, counts=None, milestone='passed', worked=True):
         """-> (blocked, rules recorded)."""
         plan = self.hook_plan(status=status, mode=mode, milestones=[{'id': 'M1', 'title': 'Milestone M1', 'state': milestone}])
         out, rules, counts = io.StringIO(), [], {} if counts is None else counts
@@ -330,6 +330,7 @@ class TestStopOnABusyLedger(Base):
         with self.stopping(plan), \
                 patch.object(hook_cli, 'record', lambda root, plan, kind, tool, detail, rule, **more: rules.append(rule)), \
                 patch.object(hook_cli, 'session_state', session_state), \
+                patch.object(hook_cli, 'session_mark', lambda *a: self.root / ('a.txt' if worked else 'never')), \
                 (self.held('BEGIN EXCLUSIVE') if held else contextlib.nullcontext()):
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
                 hook_cli.main(['hook', 'stop'])
@@ -340,6 +341,9 @@ class TestStopOnABusyLedger(Base):
         for how in ({}, {'held': False, 'milestone': 'pending'}):
             counts = {}
             self.assertEqual([self.stop(counts=counts, **how)[0] for _ in usual], usual, how)
+
+    def test_a_session_that_never_worked_on_the_plan_is_let_go(self):
+        self.assertEqual(self.stop(worked=False), (False, []))
 
     def test_accepted_closed_log_mode_and_a_readable_ledger_are_let_go(self):
         self.assertEqual(self.stop(status='accepted'), (False, []))
