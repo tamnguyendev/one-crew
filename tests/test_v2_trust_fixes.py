@@ -446,6 +446,9 @@ class HookPrintsUtf8(HookBase):
         self.config(self.repo); self.project_copy(self.repo, owned=(VI_OWNED,)); self.state_copy(self.repo, owned=(VI_OWNED,))
         for form in ('module', 'router'):
             with self.subTest(form=form):
+                code, out, err = self.run_hook(form, 'check', {'hook_event_name': 'PreToolUse', 'tool_name': 'Edit', 'cwd': str(self.repo), 'session_id': 'u-' + form,
+                                                               'tool_input': {'file_path': str(self.repo / VI_OWNED)}})
+                self.assertEqual(code, 0, err)       # HOOKDUNG46: Stop holds only a session that did work of the plan; this allowed edit is that work
                 code, out, err = self.run_hook(form, 'stop', {'hook_event_name': 'Stop', 'session_id': 'u-' + form, 'cwd': str(self.repo), 'stop_hook_active': False})
                 self.assertEqual(code, 0, err); self.assertNotIn('Traceback', err)
                 self.assertIn(VI_MILESTONE, json.loads(out)['reason'])
