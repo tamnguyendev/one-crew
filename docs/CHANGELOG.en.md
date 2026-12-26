@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## v2.5.0.dev47: trial folders are cleaned after you accept or close a plan
+
+- **Trial folders are cleaned for you:** a plan can have its own trial folder (`onecrew plan scratch`). After you accept or close the plan, OneCrew removes the trial files in it and reports how many GB it removed and what it kept, with the reason.
+- **Leftovers stay visible:** the plan summary and the local tracking page show leftover trial files until they are gone. `onecrew plan cleanup <plan> --dry-run` previews what would be deleted; without `--dry-run` it cleans an accepted or closed plan again.
+- **Low disk warning:** before a check runs with less than 10 GB free, one line warns you. It never blocks.
+- **Known limits:**
+  - Trial cleanup deletes for real: nothing goes to the Recycle Bin.
+  - Trial cleanup never deletes a Git repository or worktree, so you free that space yourself.
+  - Only the trial folder OneCrew made for the plan is cleaned (and folders added with `--add` that did not exist yet); what a helper or script writes elsewhere stays.
+  - A file placed deep inside an ordinary folder of the trial folder, such as a results folder, is deleted. A `.onecrew-keep` file anywhere in the trial folder keeps all of it.
+  - Do not accept, close or run cleanup while another program is writing into the trial folder: what appears at the last moment can be deleted, and a program that holds no file open, or runs under another account, can lose its folder.
+  - A work folder that has no `.git` inside it because its Git data is set elsewhere counts as an ordinary folder and is deleted.
+
 ## v2.5.0.dev46: fewer wrong blocks, a busy ledger is handled, weakened tests are recorded
 
 - **Tests no longer collide:** each test process gets its own temporary folder, so two runs of OneCrew's own tests at once no longer delete each other's files and fewer runs fail for no reason.

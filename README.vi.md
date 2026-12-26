@@ -11,7 +11,7 @@ OneCrew là công cụ chạy trên máy bạn, bắt Claude Code chốt một p
 Plan ghi ngắn gọn: được sửa tệp nào và kết quả được kiểm ra sao.
 Khi plan đang enforce trong một phiên Claude Code có hook OneCrew, các lần sửa ngoài plan bị chặn.
 Bạn chỉ nghiệm thu kết quả khi các lần kiểm đã đạt.
-Đây là bản beta `2.5.0.dev46`, chỉ chạy trên Windows.
+Đây là bản beta `2.5.0.dev47`, chỉ chạy trên Windows.
 
 <!-- muc: demo -->
 ## Xem nó chặn một lần sửa sai
@@ -21,10 +21,22 @@ Bạn chỉ nghiệm thu kết quả khi các lần kiểm đã đạt.
 Chữ trong ảnh là kết quả thật từ dự án mẫu bịa ra.
 Chạy trên plan dựng tay trong bộ nhớ, không qua đủ chuỗi duyệt.
 
+## Bản mới có gì
+
+`2.5.0.dev47`:
+
+- **Thư mục thử được dọn giúp bạn.** Sau khi bạn nghiệm thu hay đóng một kế hoạch, OneCrew dọn thư mục thử của kế hoạch đó, báo đã dọn bao nhiêu và còn giữ gì.
+
 <!-- muc: gets -->
 ## Bạn được gì
 
-Mới trong `2.5.0.dev46`:
+Mới trong `2.5.0.dev47`:
+
+- **Thư mục thử được dọn giúp bạn.** Một kế hoạch có thể có thư mục thử riêng (`onecrew plan scratch`). Sau khi bạn nghiệm thu hay đóng kế hoạch, OneCrew xóa tệp thử trong đó, báo đã dọn bao nhiêu GB, còn giữ gì và vì sao. Giới hạn: chỉ dọn thư mục đó, không bao giờ xóa kho git, và xóa thật.
+- **Còn sót thì thấy được.** Bảng tóm tắt kế hoạch và trang theo dõi trên máy báo phần rác thử còn lại cho tới khi hết. `onecrew plan cleanup <tên kế hoạch> --dry-run` cho xem trước sẽ xóa gì.
+- **Cảnh báo sắp đầy ổ.** Trước khi chạy một lần kiểm mà ổ còn dưới 10 GB, một dòng nhắc bạn.
+
+Từ các bản trước:
 
 - **Hai lượt kiểm thử không còn phá nhau.** Chạy hai lượt bài kiểm của OneCrew cùng lúc không còn xóa tệp tạm của nhau, bớt đỏ oan.
 - **Bớt bị chặn nhầm khi dùng PowerShell.** Lệnh đặt đường dẫn tệp trong dấu nháy vào một biến rồi ghi vào tệp đó không còn bị coi nhầm là ghi vào bản ghi trò chuyện của Claude.
@@ -39,8 +51,6 @@ Mới trong `2.5.0.dev46`:
 - **Kết quả kiểm trên Windows trung thực hơn.** Bài kiểm cũ của chính OneCrew đã lỗi thời được sửa; vẫn còn một số ca đỏ.
 - **Trang theo dõi.** Mở hay dừng một trang theo dõi vừa tắt không còn gặp một lỗi thô hiếm gặp.
 
-Từ các bản trước:
-
 - **Sửa nằm trong plan.** Trong phiên Claude Code có hook của OneCrew và plan đang enforce, lần sửa ngoài các tệp đã chốt bị chặn và ghi lại. Giới hạn: chỉ với phiên như vậy, và lệnh shell chỉ được đọc như chữ, nên đây không phải sandbox bảo mật.
 - **"Xong" nghĩa là đã kiểm.** Bạn chỉ nghiệm thu được khi mọi lần kiểm đạt trên đúng bản đó của việc. Sửa thêm thì phải kiểm lại. Với test Python trong plan kiểu workflow, xóa hay làm yếu một test cũng bị tính là trượt. Giới hạn: chỉ test Python, chỉ loại plan đó, chỉ thay đổi nhìn thấy được.
 - **Bạn duyệt, AI không duyệt.** Claude không tự duyệt hay nghiệm thu thay bạn. Duyệt trong chat chỉ có hiệu lực với chữ do chính bạn gõ và hộp Allow của ứng dụng. Nghiệm thu chỉ làm trong terminal của bạn. Giới hạn: chỉ các bước của chính OneCrew; nó chặn sơ suất, không chặn người cố lách.
@@ -48,7 +58,7 @@ Từ các bản trước:
 - **Một trang cho câu hỏi "việc nào cần tôi?".** Một trang chỉ đọc trên máy bạn liệt kê việc đang chờ bạn, việc đã kiểm và việc đã đổi. Giới hạn: chỉ có những gì OneCrew đã ghi, không phải mọi cuộc chat; thiếu số nghĩa là chưa biết, không phải bằng không.
 - **Làm tiếp từ chỗ dừng.** Khi bạn yêu cầu bằng `continue`, một phiên mới nhận lại yêu cầu, các quyết định, câu hỏi còn mở và bằng chứng còn thiếu. Giới hạn: nó không tự nối lại một cuộc chat cũ.
 - **Chia việc theo vai.** Plan có thể nêu các vai. Lead Claude Code có thể giao từng vai cho sub-agent; công tắc chặn được nghiệm thu khi bản ghi có sửa mà chưa giao vai nào. Giới hạn: cần bật ghi phiên; bản ghi giả được, không chứng minh ai làm; công tắc mặc định tắt.
-- **Vai được giữ nguyên.** Khi một mô hình lỗi hoặc hết lượt, OneCrew chỉ đổi sang mô hình khác mà chính vai đó đã nêu, không giao cho vai khác; hết cách thì báo điều phối. Giới hạn: từ `2.5.0.dev46` thêm vai còn có thể được ghi mà không hỏi bạn, theo điều kiện nêu ở mục Giới hạn.
+- **Vai được giữ nguyên.** Khi một mô hình lỗi hoặc hết lượt, OneCrew chỉ đổi sang mô hình khác mà chính vai đó đã nêu, không giao cho vai khác; hết cách thì báo điều phối. Giới hạn: thêm vai còn có thể được ghi mà không hỏi bạn, theo điều kiện nêu ở mục Giới hạn.
 - **Lead điều phối, helper rẻ làm việc.** Trong plan có vai, lead không có công cụ sửa tệp: nó chỉ chạy lệnh `onecrew`, còn helper viết và chạy test. Helper có sẵn của Claude Code chỉ đọc, dùng mô hình rẻ hơn. Giới hạn: do `onecrew init --lead-agent` cài; các nhắc giao việc và nhắc cỡ ngữ cảnh chỉ là lời nhắc, trừ khi bạn bật chặn.
 - **Tự chạy một vòng trong sandbox Docker.** `onecrew auto run <PLAN>` cho một lead làm plan bạn đã duyệt trong sandbox Docker: một vòng, tối đa 8 giờ và 50 USD. Nó mang về một commit cục bộ và kiểm các mốc theo thứ tự, tới mốc đầu tiên là của bạn. Giới hạn: cần máy chủ Docker qua ssh và khóa Claude của bạn; bạn chạy từ terminal của chính mình; không push; plan có khối `auto` không an toàn bị từ chối.
 - **Bản vá sai dạng được sửa lại.** Bản vá của helper chỉ sai về dạng thì được chỉnh trước khi kiểm, và helper được hỏi thêm một lần nếu vẫn chưa dùng được. Giới hạn: dòng bị đổi không bao giờ bị viết lại, và bị từ chối vì phạm vi, đường dẫn, tệp nhị phân, liên kết hay chế độ tệp thì dứt khoát.
@@ -80,7 +90,7 @@ Từ các bản trước:
 Cần Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ và Claude Code CLI đã đăng nhập.
 
 Tải `upgrade-onecrew.ps1` và `hello-onecrew.template.json` từ
-[bản phát hành dev46](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev46).
+[bản phát hành dev47](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev47).
 Chạy trong terminal PowerShell của chính bạn, không chạy trong phiên AI. Lệnh đầu là chạy thử và không đổi gì. Lệnh sau mới áp dụng:
 
 ```powershell
@@ -105,7 +115,7 @@ Từng bước nằm trong [hướng dẫn bắt đầu](docs/GETTING-STARTED.en
 <!-- muc: limits -->
 ## Giới hạn
 
-- Beta: `2.5.0.dev46` vẫn có thể đổi.
+- Beta: `2.5.0.dev47` vẫn có thể đổi.
 - Chỉ dùng với Claude Code và chỉ trên Windows.
 - Không phải ranh giới bảo mật: hook chỉ phủ thao tác nó hiểu trong phiên Claude Code đã kết nối; phiên cố tình lách vẫn thoát được.
 - Một lần kiểm chỉ tốt bằng lần kiểm bạn đã chốt.
@@ -122,13 +132,19 @@ Từng bước nằm trong [hướng dẫn bắt đầu](docs/GETTING-STARTED.en
 - Một số thao tác dài và phiên còn chạy bản cũ vẫn giữ sổ lâu, nên vẫn có lúc sổ bận.
 - Một số bài kiểm của chính OneCrew vẫn đỏ trên Windows, có ca chưa rõ nguyên nhân.
 - Nhắc khi kết thúc lượt: phiên chỉ được tính là làm việc của kế hoạch sau khi sửa tệp của kế hoạch hoặc chạy lệnh chấm hay lệnh kế hoạch; phiên chỉ đọc hay chỉ chạy test thì không được nhắc.
+- Dọn thư mục thử là xóa thật, không vào Thùng rác.
+- Không bao giờ xóa kho git hay worktree, nên phần dung lượng đó bạn tự giải phóng.
+- Chỉ dọn thư mục thử OneCrew đã tạo cho kế hoạch (và thư mục thêm bằng `--add` khi nó chưa tồn tại); trợ lý hay script ghi ở chỗ khác thì vẫn còn.
+- Tệp đặt sâu trong một thư mục thường của thư mục thử, như thư mục kết quả, sẽ bị xóa. Có tệp `.onecrew-keep` ở bất cứ đâu trong thư mục thử thì giữ cả thư mục.
+- Đừng nghiệm thu, đóng hay chạy lệnh dọn khi còn chương trình khác đang ghi vào thư mục thử: thứ xuất hiện vào phút chót có thể bị xóa; chương trình không giữ tệp nào mở, hoặc chạy bằng tài khoản khác, có thể mất thư mục của nó.
+- Thư mục làm việc không có `.git` bên trong vì dữ liệu git đặt chỗ khác được coi là thư mục thường và bị xóa.
 - Đọc [danh sách giới hạn đầy đủ](docs/OVERVIEW.vi.md#gioi-han).
 
 <!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line, and rewrites the "What you get" and "Limits" sections for what is new; its full notes go to docs/CHANGELOG.en.md. -->
 <!-- muc: more -->
 ## Đọc thêm
 
-- Bản mới nhất: **2.5.0.dev46**, xem [changelog](docs/CHANGELOG.en.md) để biết có gì mới.
+- Bản mới nhất: **2.5.0.dev47**, xem [changelog](docs/CHANGELOG.en.md) để biết có gì mới.
 - [Tổng quan](docs/OVERVIEW.vi.md): vì sao dùng OneCrew, tính năng, lệnh, đã kiểm gì và chưa kiểm gì.
 - [Báo lỗi](https://github.com/tamnguyendev/one-crew/issues) và [Mọi bản phát hành](https://github.com/tamnguyendev/one-crew/releases)
 - [README English](README.md)

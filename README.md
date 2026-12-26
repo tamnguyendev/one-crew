@@ -11,7 +11,7 @@ OneCrew is a local tool that makes Claude Code agree a plan with you before it w
 You agree on a short plan: which files it may change and how the result is checked.
 While the plan is enforced in a Claude Code session with the OneCrew hook, edits outside it are blocked.
 You can accept the work only after its checks passed.
-This is a beta, version `2.5.0.dev46`, and it runs on Windows only.
+This is a beta, version `2.5.0.dev47`, and it runs on Windows only.
 
 <!-- muc: demo -->
 ## See it stop a bad edit
@@ -21,10 +21,22 @@ This is a beta, version `2.5.0.dev46`, and it runs on Windows only.
 The text is real output from a sample project with invented files.
 The check ran on a hand-built plan in memory, not through the full approval chain.
 
+## What's new
+
+`2.5.0.dev47`:
+
+- **Trial folders are cleaned for you.** After you accept or close a plan, OneCrew cleans that plan's trial folder and tells you how much it removed and what it kept.
+
 <!-- muc: gets -->
 ## What you get
 
-New in `2.5.0.dev46`:
+New in `2.5.0.dev47`:
+
+- **Trial folders are cleaned for you.** A plan can have its own trial folder (`onecrew plan scratch`). After you accept or close the plan, OneCrew removes the trial files in it and reports how many GB it removed and what it kept, with the reason. Limit: it cleans only that folder, never deletes a Git repository, and deletes for real.
+- **Leftovers stay visible.** The plan summary and the local tracking page show leftover trial files until they are gone. `onecrew plan cleanup <plan> --dry-run` previews what would be deleted.
+- **Low disk warning.** Before a check runs with less than 10 GB free, one line warns you.
+
+From earlier releases:
 
 - **Test runs no longer disturb each other.** Two runs of OneCrew's own tests at the same time no longer delete each other's temporary files, so fewer runs fail for no reason.
 - **Fewer wrong blocks in PowerShell.** When a command puts a file path in quotes into a variable and then writes to that file, OneCrew no longer mistakes it for writing into Claude's own conversation record.
@@ -39,8 +51,6 @@ New in `2.5.0.dev46`:
 - **Honest test results on Windows.** Outdated tests of OneCrew itself are corrected; some cases are still red.
 - **Tracking page.** Opening or stopping a tracking page that has just been shut down no longer ends in a rare raw error.
 
-From earlier releases:
-
 - **Edits stay inside the plan.** In a Claude Code session with the OneCrew hook and an enforced plan, an edit outside the approved files is blocked and logged. Limit: only such sessions, and shell commands are read as text, so it is not a security sandbox.
 - **"Done" means checked.** You can accept only when every check passed on exactly that version of the work. A later change needs a new check. With Python tests in a workflow plan, deleting or weakening a test also fails. Limit: only Python tests, that plan kind, visible changes.
 - **You approve, the AI does not.** Claude cannot approve or accept on its own. Approval in chat works only with the words you type and the app's Allow box. Acceptance stays in your own terminal. Limit: OneCrew's own steps only; it stops slips, not someone working around it.
@@ -48,7 +58,7 @@ From earlier releases:
 - **One page for "what needs me?".** A local read-only page lists what waits for you, what was checked and what changed. Limit: it shows only what OneCrew recorded, not every chat, and a missing number means unknown, not zero.
 - **Pick up where you left off.** When you ask with `continue`, a new session gets the request, decisions, open questions and missing evidence. Limit: it does not reconnect an old chat by itself.
 - **Work by role.** A plan can name roles. A Claude Code lead can give roles' work to sub-agents, and your switch can block acceptance if records show edits but no hand-off. Limit: needs session recording; records can be forged and do not prove who did the work; the switch is off by default.
-- **Roles stay fixed.** When a model fails or runs out of quota, OneCrew only switches to another model that the same role lists, never to a different role; if none is left it reports to the coordinator. Limit: since `2.5.0.dev46` a new role can also be recorded without you, on the conditions listed under Limits.
+- **Roles stay fixed.** When a model fails or runs out of quota, OneCrew only switches to another model that the same role lists, never to a different role; if none is left it reports to the coordinator. Limit: a new role can also be recorded without you, on the conditions listed under Limits.
 - **The lead coordinates, cheap helpers work.** In a plan with roles, the lead has no file-editing tools: it runs `onecrew` commands, and helpers write and test. Claude Code's built-in helpers read only, on a cheaper model. Limit: set up by `onecrew init --lead-agent`; the delegation and context-size nudges are reminders unless you switch blocking on.
 - **One self-run round in a Docker sandbox.** `onecrew auto run <PLAN>` lets one lead work on a plan you approved inside a Docker sandbox: one round, at most 8 hours and 50 USD. It brings back one local commit and checks the milestones in order, up to the first one that is yours. Limit: needs a Docker server over ssh and your Claude key; you start it from your own terminal; nothing is pushed; a plan whose `auto` block is unsafe is refused.
 - **Patches in the wrong form are put right.** A helper's patch that is wrong only in form is fixed before it is checked, and the helper is asked once more if it still cannot be used. Limit: changed lines are never rewritten, and a refusal for scope, path, binary, link or file mode is final.
@@ -80,7 +90,7 @@ From earlier releases:
 You need Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ and a logged-in Claude Code CLI.
 
 Download `upgrade-onecrew.ps1` and `hello-onecrew.template.json` from the
-[dev46 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev46).
+[dev47 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev47).
 In your own PowerShell terminal, not inside an AI session, run these two commands. The first is a dry run that changes nothing. The second applies it:
 
 ```powershell
@@ -107,7 +117,7 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 <!-- muc: limits -->
 ## Limits
 
-- Beta: `2.5.0.dev46` can still change.
+- Beta: `2.5.0.dev47` can still change.
 - Works with Claude Code only, and on Windows only.
 - Not a security boundary: the hook covers the operations it understands in connected Claude Code sessions, and a session that deliberately works around it can escape.
 - A check is only as good as the check you agreed on.
@@ -124,13 +134,19 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 - Some long operations still hold the ledger, and sessions still on the old version do too, so it can still be busy.
 - Some test cases of OneCrew itself are still red on Windows, and for some the cause is not known yet.
 - Stop reminder: a session counts as working on the plan only after it edits a file of the plan or runs a check or plan command; one that only reads or runs tests is not reminded.
+- Trial cleanup deletes for real: nothing goes to the Recycle Bin.
+- Trial cleanup never deletes a Git repository or worktree, so you free that space yourself.
+- Only the trial folder OneCrew made for the plan is cleaned (and folders added with `--add` that did not exist yet); what a helper or script writes elsewhere stays.
+- A file placed deep inside an ordinary folder of the trial folder, such as a results folder, is deleted. A `.onecrew-keep` file anywhere in the trial folder keeps all of it.
+- Do not accept, close or run cleanup while another program is writing into the trial folder: what appears at the last moment can be deleted, and a program that holds no file open, or runs under another account, can lose its folder.
+- A work folder that has no `.git` inside it because its Git data is set elsewhere counts as an ordinary folder and is deleted.
 - Read the [full list of limitations](docs/OVERVIEW.en.md#current-limitations).
 
 <!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line, and rewrites the "What you get" and "Limits" sections for what is new; its full notes go to docs/CHANGELOG.en.md. -->
 <!-- muc: more -->
 ## Read more
 
-- Latest release: **2.5.0.dev46**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
+- Latest release: **2.5.0.dev47**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
 - [Overview](docs/OVERVIEW.en.md): why OneCrew, features, commands, what was and was not checked.
 - [Report an issue](https://github.com/tamnguyendev/one-crew/issues) and [All releases](https://github.com/tamnguyendev/one-crew/releases)
 - [README tiếng Việt](README.vi.md)
