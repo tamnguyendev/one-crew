@@ -382,6 +382,9 @@ def artifact(ledger, name):
 def run(ledger, name, milestone_id, directory=None):
     """Run the milestone's `command` or `reviewer` verifier. This is the only way to a verdict for such a milestone: the receipt is
     announced in the ledger (verdict.receipt_issued) before it is recorded, and record() accepts no other receipt."""
+    from . import donrac
+    warning = donrac.low_disk(ledger.project, ledger.state_root)     # DONRAC47: one line, never a gate
+    if warning: donrac.say(warning)
     recovered_closure = _resume_closure(ledger, name, milestone_id)
     if recovered_closure is not None: return recovered_closure
     plans.mark_epoch(ledger, name)                     # dev22 (A-lite): the first write under this checkout policy marks its epoch

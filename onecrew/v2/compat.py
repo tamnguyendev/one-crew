@@ -36,6 +36,7 @@ CLASS_A = (
     'review.advice_started', 'review.advice',         # RD-A2: stored advice and its lifecycle; a proposal only, never node/milestone authority
     'evidence.reuse', 'auto.started', 'auto.intent', 'auto.closed', 'auto.reply_dropped',
     'plan.goal_pinned',
+    'plan.scratch', 'plan.cleaned',                  # DONRAC47: the scratch folder of a plan and what its cleanup did; records only
     'adapter.violation',
     'executor.observed',
     'survey.opened', 'survey.finished', 'survey.denied', 'survey.worker_started',

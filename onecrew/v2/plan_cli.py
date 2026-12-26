@@ -48,9 +48,14 @@ def _parser():
     p.add_argument('name'); p.add_argument('--by', required=True); p.add_argument('--reference', required=True)
     p.add_argument('--artifact-sha', required=True, help='The artifact accepted; must be what the final milestone verified.')
     p.add_argument('--revision', type=int, help='Expected current revision; checked inside the acceptance write transaction.')
-    p = plan.add_parser('close', help='Owner only (= onecrew owner close): close a proposed, approved or stopped plan; nothing is deleted.')
+    p = plan.add_parser('close', help='Owner only (= onecrew owner close): close a proposed, approved or stopped plan; only its scratch folder is cleaned.')
     p.add_argument('name'); p.add_argument('--by', required=True); p.add_argument('--reference', required=True)
     p.add_argument('--dry-run', action='store_true', help='Show what would be closed; write nothing.')
+    p = plan.add_parser('scratch', help='DONRAC47: print (and make, once) the scratch folder of this plan: trial files, clones, venvs, wheels. Removed when the owner '
+                                        'accepts or closes the plan. ONECREW_SCRATCH_ROOT moves it.')
+    p.add_argument('name'); p.add_argument('--add', metavar='PATH', help='One more folder: made and cleaned when it does not exist yet, else only listed.')
+    p = plan.add_parser('cleanup', help='DONRAC47: clean the scratch folders of an accepted or closed plan again (it runs by itself; ONECREW_NO_AUTO_CLEAN=1 turns that off).')
+    p.add_argument('name'); p.add_argument('--dry-run', action='store_true', help='List what would go and what stays; write nothing.')
     p = plan.add_parser('amend', help='A new revision (needs a new approval); the old one is kept.')
     p.add_argument('--goal-source', type=int, action='append', default=[], metavar='EVENT',
                    help='Sequence number of a pinned goal, approved choice or eligible session input on this plan (repeatable).')
@@ -210,6 +215,10 @@ def _dispatch(ledger, args):
                 chosen = (state['approved'] or {}).get('chosen') if state['approved'] and state['approved']['revision'] == state['latest'] else None
             return step0.brainstorm_table(plans.load(ledger, state)[0], chosen)
         if args.command == 'close': return plans.close(ledger, args.name, args.by, args.reference, dry_run=args.dry_run)
+        if args.command in ('scratch', 'cleanup'):
+            from . import donrac
+            if args.command == 'scratch': return donrac.scratch(ledger, args.name, args.add)
+            return donrac.render(donrac.clean(ledger, args.name, dry_run=args.dry_run))
         if args.command == 'accept': return plans.accept(ledger, args.name, args.by, args.reference, args.artifact_sha, expected_revision=args.revision)
         if args.command == 'amend': return plans.amend(ledger, args.name, read_json(args.file), args.reason, args.author,
                                                        check_form=True, goal_sources=args.goal_source, role_review=args.role_review)
@@ -256,7 +265,7 @@ def main(argv=None):
     if args.group == 'plan' and args.command == 'lint': return _lint(args)
     read_retention = args.group == 'plan' and args.command == 'retention' and args.action == 'list'
     read_survey = args.group == 'plan' and ((args.command == 'survey' and args.action == 'show') or args.command == 'step0')
-    dry_close = args.group == 'plan' and args.command == 'close' and args.dry_run         # DONGVIEC: owner close --dry-run writes nothing
+    dry_close = args.group == 'plan' and args.command in ('close', 'cleanup') and args.dry_run         # DONGVIEC: owner close --dry-run writes nothing; DONRAC47: cleanup --dry-run too
     if read_survey or read_retention or dry_close or (args.group == 'verdict' and args.command in ('diff', 'artifact')):      # the ledger of a run that must write nothing: a write is an error, not a convention
         from . import lint
         ledger = lint.ReadOnlyLedger(args.project, args.state_root)

@@ -751,6 +751,9 @@ def render_digest(state_root):
                        (f', {counts["closed"]} chủ sở hữu đóng' if counts['closed'] else '') +
                        (f'; {counts["stopped"]} việc đã dừng chờ bạn quyết định' if counts['stopped'] else ''))
     if recorded or internal: lines.append(f'Chờ xem gộp lúc phát hành: {recorded} bản sửa ghi sổ, {internal} việc nội bộ')
+    from . import donrac
+    left = donrac.leftovers(state_root)          # DONRAC47
+    if left: lines.append(left)
     return '\n'.join(lines) + '\n'
 
 

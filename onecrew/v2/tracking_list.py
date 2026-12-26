@@ -411,6 +411,9 @@ def _page_read(state_root, f, reader, source, project_id, now, observe):
     result = tracking._overview_shell(state_root, now, source)
     result['list'] = listed
     if source['status'] != 'ok': return result
+    from . import donrac
+    left = donrac.leftovers(reader.state_root)          # DONRAC47
+    if left: listed['leftover'] = left
     try:
         with reader.transaction() as conn:
             if conn is None:

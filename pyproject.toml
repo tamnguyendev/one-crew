@@ -104,6 +104,7 @@ py-modules = [
     "onecrew.v2.proposal",
     "onecrew.v2.report",
     "onecrew.v2.retention",
+    "onecrew.v2.donrac",
     "onecrew.v2.verifiers.port",
     "onecrew.v2.verifiers.doc",
     "onecrew.v2.verifiers.data",

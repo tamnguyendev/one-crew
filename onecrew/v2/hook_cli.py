@@ -3378,9 +3378,12 @@ def remind(args):
         if bad_input: return 0
         note_call(event)
         plan, root, bad, _ = governing(args, event)
-        if plan is None or bad or not plan.get('standing') or plan.get('status') not in ('approved', 'stopped_with_report'): return 0
+        if plan is None or bad or plan.get('status') not in ('approved', 'stopped_with_report'): return 0
         tool = str(event.get('tool_name') or '?')
-        found = [n for n in (template_note(plan, tool, event), decision_note(plan, root, tool, event)) if n]
+        found = [n for n in (template_note(plan, tool, event), decision_note(plan, root, tool, event)) if n] if plan.get('standing') else []
+        from . import donrac                                  # DONRAC47: once the plan has a scratch folder, every delegation names it
+        scratch = donrac.hook_note(plan, root, only_existing=True)
+        if scratch: found.append((scratch, 'scratch_folder'))
         if not found: return 0
         note = '\n'.join(text for text, _ in found)
         record(root, plan, 'reminded', tool, note, ';'.join(rule for _, rule in found), session=event.get('session_id'))
@@ -3679,6 +3682,10 @@ def session(args):
               f"Next: {pending['id'] + ' ' + pending['title'] if pending else 'all milestones passed; the owner accepts'}",
               'Not yours: plan approve/accept/enforce, verdict record --by owner, push, tag. Do not say "done" before the verdict.',
               'Change the contract with `onecrew plan amend` (owner approves).']
+    if plan.get('status') == 'approved' and not bad and not plan.get('standing'):      # DONRAC47
+        from . import donrac
+        note = donrac.hook_note(plan, root)
+        if note: lines.insert(3, note)
     name = event.get('hook_event_name') or 'SessionStart'
     if name != 'SessionStart': return 0                 # PreCompact has no documented way to add context; SessionStart(source=compact) follows it
     notice, snapshot = memory_notice(root)              # BONHO (B3c): only a SessionStart takes the memory snapshot

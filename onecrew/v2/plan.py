@@ -1164,6 +1164,8 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
         from . import active_plan, outcome
         active_plan.export(ledger, name)
         outcome.note(ledger, name)
+        from . import donrac
+        donrac.after_end(ledger, name)          # DONRAC47: after the record; never raises
         return _show(ledger, name)
 
 
@@ -1234,6 +1236,8 @@ def close(ledger, name, by, reference, *, dry_run=False):
     from . import active_plan, outcome
     active_plan.export(ledger, state['selector'])          # the hooks read the exported file: it now says closed_by owner_close
     outcome.note(ledger, state['selector'])
+    from . import donrac
+    donrac.after_end(ledger, state['selector'])     # DONRAC47
     return dict(_show(ledger, state['selector']), closed_now=record)
 
 

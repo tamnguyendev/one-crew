@@ -131,6 +131,15 @@ def scratch_places(project):
     return list(DEFAULT_SCRATCH) + [tempfile.gettempdir()]
 
 
+def _plan_folder(project, state_root, task, name):
+    """Writable only once OneCrew made it, recorded it for this plan, and it still carries the matching mark."""
+    from . import donrac
+    try:
+        path = donrac.folder_for(project, state_root, task, name)
+        return [str(path)] if donrac._trusted(state_root, task, path) else []
+    except (LedgerError, OSError): return []
+
+
 def project_file(project):
     return Path(project) / '.onecrew' / FILE
 
@@ -247,7 +256,8 @@ def build(ledger, name):
             **({'frozen_tests_unknown': True} if frozen_read == 'error' else {}),
             'bash_deny': list(DEFAULT_BASH_DENY) + list(chosen.get('bash_deny', [])),
             'protected': list(DEFAULT_PROTECTED) + [str(root / 'plans'), str(root)] + [str(Path.home() / '.claude' / n) for n in DEFAULT_GUARDED_HOME],
-            'scratch': scratch_places(ledger.project),                  # BONHO (B1): no memory folder; the hook judges it at every call
+            # BONHO (B1): no memory folder; the hook judges it at every call. DONRAC47: and the plan's own scratch folder, so trial files may be written there
+            'scratch': scratch_places(ledger.project) + _plan_folder(ledger.project, root, task_id, state['name']),
             'budget': contract['budget'], 'attention': contract['attention'],
             # last_result / runs / repairs_left: the Stop hook tells a milestone that waits for the owner from one the session can move (B6)
             'milestones': [{'id': v['id'], 'title': v['title'], 'state': v['state'], 'verifier': v['verifier'], 'runs': v.get('runs'),

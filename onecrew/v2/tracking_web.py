@@ -1642,6 +1642,7 @@ function footHtml(){var L=last&&last.list;if(!L)return '';
     +(L.matched_exact?(L.matched!==L.total?' · '+L.matched+' việc khớp bộ lọc':''):' · bộ lọc trạng thái xét từng việc: đã xét '+L.scanned+', thấy '+L.shown+' khớp')
     +(L.remaining?' · còn '+L.remaining+' việc '+(L.matched_exact?'khớp bộ lọc ':'')+'chưa '+(L.matched_exact?'tải':'xét'):'')+(separateJobs?' (phần kế hoạch)':'')+'.</p>';
   if(!L.complete)h+='<button type="button" id="more" data-k="more">Xem thêm '+Math.min(LIST_PAGE,L.remaining)+' việc</button>';
+  if(L.leftover)h+='<p class="small" id="leftover">'+esc(L.leftover)+'</p>';
   if(L.unreadable)h+='<p class="small err">'+L.unreadable+' việc không đọc được: vẫn được đếm và hiện là chưa xác định.</p>';
   var V=L.validity||{};if(V.not_compared)h+='<div class="small" id="notcompared"><b>'+V.not_compared+' việc chưa so kết quả kiểm với bản hiện tại</b> · số “Cần kiểm lại” chỉ gồm việc đã so '+infoBox('notcompared',[esc(V.note||'')])+'</div>';   // UIMOCK: one line; the why behind (i)
   var ao=L.attention_outside||{};if(ao.count)h+='<p class="needout" id="needout">Ngoài phần đã tải còn '+ao.count+' việc đang chờ bạn: '+(ao.items||[]).map(function(x){return esc(x.plan)+' ('+esc(x.why)+')'}).join(', ')+(ao.count>(ao.items||[]).length?', …':'')+'. Chọn lọc “Cần bạn quyết định” để đọc đủ.</p>';
