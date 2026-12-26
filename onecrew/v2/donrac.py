@@ -478,22 +478,31 @@ def _clean_folder(ledger, state, record, busy, result, dry_run, listed):
     changed = 'thư mục thử, thư mục cha hay việc nó được gắn đã đổi sau khi kiểm: dừng, giữ lại'
     lock = os.path.join(path, LOCK)
     if os.path.lexists(_long(lock)) and not _plain(lock): return keep('tệp khóa không phải tệp thường: không đụng')
-    with (contextlib.nullcontext(True) if dry_run else _Lock(path)) as mine:
-        if not os.path.lexists(_long(path)): return
-        if not mine: return keep('đang có lệnh dọn khác')
-        if {_norm(path), _norm(os.path.join(path, MARK))} & busy: return keep('đang có tiến trình dùng')
-        kept = _keepers(path)
-        if path in kept: return keep(kept[path])
-        for other in listed:                          # recorded as not ours, wherever it lies
-            if not os.path.lexists(_long(other)): continue
-            spelled = _within(os.path.normcase(os.path.abspath(other)), here)
-            if not (spelled or _within(_norm(other), _norm(path))): continue
-            if _crooked(other) or not spelled: return keep('một thư mục chỉ liệt kê đi qua liên kết tới đây: giữ cả thư mục')
-            kept[os.path.join(path, os.path.relpath(os.path.abspath(other), os.path.abspath(path)))] = 'thư mục chỉ liệt kê nằm bên trong'
-        before = len(result['kept'])
-        try: _sweep(path, kept, busy, result, dry_run, same)
-        except _Changed: return keep(changed)
-        empty = not dry_run and len(result['kept']) == before
+    if not dry_run:                      # asked before the lock file is made: a folder that stays whole gets nothing written into it
+        whole = _keepers(path)
+        if path in whole: return keep(whole[path]) if os.path.lexists(_long(path)) else None
+    made, mine, swept = not os.path.lexists(_long(lock)), False, False
+    try:
+        with (contextlib.nullcontext(True) if dry_run else _Lock(path)) as mine:
+            if not os.path.lexists(_long(path)): return
+            if not mine: return keep('đang có lệnh dọn khác')
+            if {_norm(path), _norm(os.path.join(path, MARK))} & busy: return keep('đang có tiến trình dùng')
+            kept = _keepers(path)
+            if path in kept: return keep(kept[path])
+            for other in listed:                          # recorded as not ours, wherever it lies
+                if not os.path.lexists(_long(other)): continue
+                spelled = _within(os.path.normcase(os.path.abspath(other)), here)
+                if not (spelled or _within(_norm(other), _norm(path))): continue
+                if _crooked(other) or not spelled: return keep('một thư mục chỉ liệt kê đi qua liên kết tới đây: giữ cả thư mục')
+                kept[os.path.join(path, os.path.relpath(os.path.abspath(other), os.path.abspath(path)))] = 'thư mục chỉ liệt kê nằm bên trong'
+            before = len(result['kept'])
+            try: _sweep(path, kept, busy, result, dry_run, same)
+            except _Changed: return keep(changed)
+            empty = not dry_run and len(result['kept']) == before
+            swept = True
+    finally:                             # left early: the lock file this run made goes again, unless the folder changed or must now stay whole
+        if made and mine and not swept and not dry_run and same() and path not in _keepers(path) and _plain(lock):
+            with contextlib.suppress(OSError): os.unlink(_long(lock))
     if dry_run: return
     if not same(): return keep(changed)
     try:                                             # after the lock is released: its file goes with the mark
