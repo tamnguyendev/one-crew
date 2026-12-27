@@ -675,6 +675,10 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
     if root is None:
         say(t('init.no_git', path=start))
         return 2
+    here = Path(start).resolve()
+    if here != root:                             # INITCON47: init never picks a repository above the folder it was asked for
+        say(t('init.not_root', path=here, root=root))
+        return 2
     exe = exe or installed_exe()
     if exe is None:
         say(t('init.no_exe'))

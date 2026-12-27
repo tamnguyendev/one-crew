@@ -11,6 +11,8 @@ TEXT = {
     # ---- init
     'init.no_git': {'en': 'No git repository found at or above {path}. Run `onecrew init` inside the repo you want to put under a contract (or pass --project).',
                     'vi': 'Không thấy repo git ở {path} hoặc thư mục cha. Chạy `onecrew init` trong repo cần đặt dưới hợp đồng (hoặc dùng --project).'},
+    'init.not_root': {'en': '"{path}" is not the root of a git repository: it is inside "{root}". Nothing was written. For that whole repository run `onecrew init --project "{root}"`; to make this folder a project of its own, run `git init` in it first, then `onecrew init --project "{path}"`.',
+                      'vi': '"{path}" không phải gốc của kho git: nó nằm trong "{root}". Chưa ghi gì. Muốn cài cho cả kho đó, chạy `onecrew init --project "{root}"`; muốn thư mục này là dự án riêng, chạy `git init` trong đó trước, rồi `onecrew init --project "{path}"`.'},
     'init.no_exe': {'en': 'Cannot find the installed `onecrew` command to put in the hooks. Run `onecrew init` from an installed copy (pip install the wheel), not from a checkout.',
                     'vi': 'Không tìm thấy lệnh `onecrew` đã cài để ghi vào hook. Chạy `onecrew init` từ bản đã cài (pip install wheel), không chạy từ checkout.'},
     'init.bad_settings': {'en': '{reason} Nothing was changed; fix or move the file and run init again.',
