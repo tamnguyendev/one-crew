@@ -22,7 +22,7 @@ CH, USER = 'C12345678', 'U12345678'
 T = '2026-12-17T%s:00+07:00'
 NAME = 'việc A'
 START = 'Luồng bắt đầu từ lúc bật'
-IRK = 'Independent Reviewer · Kiro gpt-5.6-sol (AI)'
+IRK = 'Soát độc lập (AI)'
 STAMP = [0]
 
 
@@ -68,7 +68,7 @@ def finish(st):
 
 
 def mile(k):
-    return 'M%d đạt' % k
+    return 'Bước %d đạt' % k
 
 
 def contract(mr=('kiro', 'gpt-5.6-sol')):
@@ -110,11 +110,11 @@ def threaded(net, ok=True):
 
 
 def heads(net):
-    return [p for p in posts(net) if p.get('username') == 'PM (AI)' and not p.get('thread_ts')]
+    return [p for p in posts(net) if p.get('username') == 'Lead (AI)' and not p.get('thread_ts')]
 
 
 def head_ts(net):
-    return [c[3] for c in net.calls if c[0] == 'chat.postMessage' and c[2] and c[1].get('username') == 'PM (AI)' and not c[1].get('thread_ts')]
+    return [c[3] for c in net.calls if c[0] == 'chat.postMessage' and c[2] and c[1].get('username') == 'Lead (AI)' and not c[1].get('thread_ts')]
 
 
 def said(net, text):
@@ -178,40 +178,40 @@ class Base(unittest.TestCase):
 
 class Lines(Base):
     def test_a_approval_line_has_number_not_typed_words(self):
-        ls = [x for x in self.lines(basic()) if x['who'] == 'Coordinator (AI)' and 'bản 1' in x['text']]
+        ls = [x for x in self.lines(basic()) if x['who'] == 'Điều phối (AI)' and 'bản 1' in x['text']]
         self.assertEqual(len(ls), 1)
         self.assertNotRegex(ls[0]['text'], r'LOIDUYETBIMAT|D:\\')
 
     def test_a_verifier_lines_name_the_milestone_and_the_try(self):
         st = basic()
         st['rounds'][0]['entries'] += [ms('verdict', '12:30', 'M1b', 'fail'), ms('verdict', '12:40', 'MR')]
-        ver = [x['text'] for x in self.lines(st) if x['who'] == 'Verifier · OneCrew']
+        ver = [x['text'] for x in self.lines(st) if x['who'] == 'Máy kiểm']
         self.assertEqual(len(ver), 3)
-        m1 = [t for t in ver if re.search(r'M1(?!b)', t)]
+        m1 = [t for t in ver if 'Bước 1 ' in t]
         self.assertTrue(m1 and 'trượt' in m1[0] and '2' in m1[0], ver)
-        self.assertEqual([sum(k in t for t in ver) for k in ('M1b', 'MR')], [1, 1])
+        self.assertEqual([sum(k in t for t in ver) for k in ('Bước 1b', 'Bước soát')], [1, 1])
 
     def test_a_independent_reviewer_words_model_by_milestone(self):
         ok = [x for x in self.lines(basic(), contract()) if x['who'] == IRK]
         no = [x for x in self.lines(story([ms('review', '11:05', 'MR', 'fail')]), contract(mr=('claude', 'claude-haiku-7')))]
-        self.assertEqual(no[0]['who'], 'Independent Reviewer · Claude haiku-7 (AI)')
+        self.assertEqual(no[0]['who'], 'Soát độc lập (AI)')
         self.assertTrue('không thấy lỗi' in ok[0]['text'] and 'thấy lỗi, phải sửa' in no[0]['text'] and 'không thấy' not in no[0]['text'])
         for x in ok + no:
             self.assertNotRegex(x['text'].casefold(), r'(?<!\w)(đạt|trượt)(?!\w)')
 
     def test_a_sender_name_from_contract(self):
         def rev(c):
-            return [x['who'] for x in self.lines(basic(), c) if x['who'].startswith('Independent')]
+            return [x['who'] for x in self.lines(basic(), c) if x['who'].startswith('Soát')]
         other = contract(mr=('codex', 'zeta-9.1'))
         self.assertEqual(rev(contract()), [IRK])
-        self.assertEqual(rev(other), ['Independent Reviewer · Codex zeta-9.1 (AI)'])
-        self.assertEqual(rev(None), ['Independent Reviewer (AI)'])
+        self.assertEqual(rev(other), [IRK])          # no engine and no model in a name
+        self.assertEqual(rev(None), [IRK])
         self.assertEqual([x['key'] for x in self.lines(basic(), contract())], [x['key'] for x in self.lines(basic(), other)] )
 
     def test_a_cumulative_verifier_lines(self):
         v = [x for x in self.lines(story([ms('verdict', '12:00', 'M1', 'fail'), ms('review', '12:10', 'MR'), ms('verdict', '12:20', 'M1', 'pass')]))
-             if x['who'] == 'Verifier · OneCrew']
-        self.assertTrue(len(v) == 2 and v[0]['key'] != v[1]['key'] and 'M1 trượt (lần 1)' in v[0]['text'] and 'M1 đạt (lần 2)' in v[1]['text'], v)
+             if x['who'] == 'Máy kiểm']
+        self.assertTrue(len(v) == 2 and v[0]['key'] != v[1]['key'] and 'Bước 1 trượt' in v[0]['text'] and 'lần 1' in v[0]['text'] and 'Bước 1 đạt (lần 2)' in v[1]['text'], v)
 
     def test_a_turn_line_has_the_kind_not_the_question(self):
         def turn(sub):
@@ -243,7 +243,7 @@ def deleg(at, role, label, items):
 def ai_story():
     give = it('delegate', '09:00', 'LOIGIAONGUYENVAN đọc D:\\r\\x.py', True)
     return story([entry('approval', '09:30', revision=1, by='owner', text='x'),
-                  deleg('09:34', 'back-end', 'sửa lỗi', [give, it('reply', '10:20', 'Đã sửa sáu lỗi, ca mới đều đạt.'), it('followup', '10:33', 'NHANTHEMBIMAT', True),
+                  deleg('09:34', 'back-end', 'sửa lỗi', [give, it('reply', '10:20', 'Đã sửa sáu lỗi, ca mới đều đạt.'), it('followup', '10:33', 'NHANTHEMBIMAT xem lại ca hai', True),
                                                          it('reply', '10:41', 'Đã sửa lỗi kêu hai lần.')]),
                   deleg('10:50', 'front-end', 'giao diện', [give, it('reply', '11:00', 'Giao diện xong.')]),
                   deleg('10:22', 'reviewer', 'kiro read', [give, it('reply', '10:31', 'see D:\\a\\b.py <@U12345678> xoxb-123456789012345678901234 Codex gpt-6 http://x.y', True)]),
@@ -265,39 +265,37 @@ class Ai(Base):
         for bad in ('LOIGIAONGUYENVAN', 'NHANTHEMBIMAT', 'LOIPMBIMAT', 'D:\\', 'xoxb', '<@', 'http', 'Codex', 'Kiro', 'gpt-', 'grok'):
             self.assertNotIn(bad, text)
         by = lambda who: [x['text'] for x in ls if x['who'].startswith(who)]
-        self.assertTrue(any('Giao việc cho' in t and 'sửa lỗi' in t for t in by('PM')) and any('Nhắn thêm cho' in t for t in by('PM')))
-        self.assertTrue(any('Giao việc cho' in t and 'kiro' not in t.lower() for t in by('PM')) and any('nhắn cho' in t for t in by('PM')))
-        self.assertIn('Đã sửa sáu lỗi, ca mới đều đạt.', by('Developer 1'))
-        self.assertIn('Đã kiểm lại lỗi cũ.', by('Tester'))                        # a safe raw paragraph is kept
-        self.assertEqual(len(by('Code Reviewer')), 1)                              # an unsafe one is still a line (the sample sentence)
+        self.assertTrue(any('Giao Dev 1' in t and 'sửa lỗi' in t for t in by('Lead')) and any(t == 'Nhắn thêm Dev 1.' for t in by('Lead')))
+        self.assertIn('Gửi phiên khác một tin.', by('Lead'))                        # a message is told, its words stay on the machine
+        self.assertIn('Kết quả: Đã sửa sáu lỗi, ca mới đều đạt.', by('Dev 1'))
+        self.assertIn('Đã trả lời; xem trên trang theo dõi.', by('Tester'))       # only a result line is copied
+        self.assertEqual(by('Tech Lead'), [])                                      # a reply with a token is dropped whole: no empty line
 
     def test_a_machine_marks_and_model_names_are_not_sent_and_same_minute_messages_stay(self):
         d = deleg('09:34', 'back-end', 'sửa lỗi', [it('delegate', '09:34', 'x', True), it('reply', '10:20', 'Đã sửa xong (patch 3f9a1c2b7d4e) (soát 0a1b2c3d4e5f).'),
                                                    it('reply', '10:30', 'Đã chạy bằng zeta-9.1.')])
         msg = entry('message', '11:04', **{'from': 'Lead', 'to': 'Phiên khác', 'side': 'lead', 'text': {'text': 'LOIPMBIMAT', 'raw': True}})
         ls = self.lines(story([d, msg, dict(msg)]), roles(('codex', 'zeta-9.1')))
-        dev = [x['text'] for x in ls if x['who'].startswith('Developer')]
+        dev = [x['text'] for x in ls if x['who'].startswith('Dev')]
         self.assertEqual(len(dev), 2)
         self.assertTrue('Đã sửa xong' in dev[0] and not re.search(r'[0-9a-f]{12}', dev[0]) and 'zeta' not in dev[1], dev)
-        self.assertEqual(sum('nhắn cho' in x['text'] for x in ls), 2)
+        self.assertEqual(sum('Gửi phiên khác' in x['text'] for x in ls), 1)          # the same line twice in a round is posted once
 
-    def test_a_role_without_engine_writes_the_model_alone_never_a_guessed_engine(self):
+    def test_a_no_engine_and_no_model_in_a_sender_name(self):
         c = contract()
         c['assignment']['roles'] = [{'name': 'back-end', 'model': 'zeta-9.1'}, {'name': 'front-end', 'model': 'claude-sonnet-5-5'}]
-        dev = [x['who'] for x in self.lines(ai_story(), c) if x['who'].startswith('Developer')]
-        self.assertTrue(any('zeta-9.1' in w and 'Claude' not in w for w in dev), dev)
-        self.assertTrue(any('claude-sonnet-5-5' in w and 'Claude ' not in w for w in dev), dev)
-        self.assertIn('Developer 2 · claude-sonnet-5-5 (AI)', dev)
+        who = {x['who'] for x in self.lines(ai_story(), c)}
+        self.assertIn('Dev 2 (AI)', who)
+        self.assertNotRegex(' '.join(who), r'zeta|claude|·')
 
-    def test_a_same_group_roles_are_numbered_and_named_from_the_contract(self):
+    def test_a_same_group_roles_are_numbered(self):
         who = {x['who'] for x in self.lines(ai_story(), roles())}
-        self.assertLessEqual({'PM (AI)', 'Developer 1 · Kiro grok-4.7 (AI)', 'Developer 2 · claude-sonnet-5-5 (AI)', 'Code Reviewer · Codex gpt-5.6-sol (AI)', 'Tester (AI)'}, who)
-        self.assertIn('Developer 1 (AI)', {x['who'] for x in self.lines(ai_story())})
+        self.assertLessEqual({'Lead (AI)', 'Dev 1 (AI)', 'Dev 2 (AI)', 'Tester (AI)'}, who)
 
     def test_a_lines_keep_the_order_and_a_changed_model_resends_nothing(self):
         ls = self.lines(ai_story(), roles())
         t = [x['text'] for x in ls]
-        idx = [next((i for i, x in enumerate(t) if w in x), -1) for w in ('bản 1', 'Giao việc cho', 'Đã sửa sáu lỗi', 'Nhắn thêm', 'Đã sửa lỗi kêu')]
+        idx = [next((i for i, x in enumerate(t) if w in x), -1) for w in ('bản 1', 'Giao Dev 1', 'Đã sửa sáu lỗi', 'Nhắn thêm', 'Đã sửa lỗi kêu')]
         self.assertTrue(idx[0] >= 0 and idx == sorted(idx), idx)
         self.assertEqual([x['key'] for x in ls], [x['key'] for x in self.lines(ai_story(), roles(('codex', 'zeta-9.1')))])
         part = ai_story()
@@ -318,7 +316,7 @@ class Send(Base):
     def test_a_post_extras_only_when_given_and_update(self):
         self.assertTrue(hasattr(slack_send, 'update'))
         self.assertLessEqual({'thread_ts', 'username', 'icon_emoji'}, set(inspect.signature(slack_send.post).parameters))
-        extra = {'thread_ts': '1700000000.000100', 'username': 'PM (AI)', 'icon_emoji': ':compass:'}
+        extra = {'thread_ts': '1700000000.000100', 'username': 'Lead (AI)', 'icon_emoji': ':compass:'}
         self.assertFalse((set(extra) | {'as_user', 'reply_broadcast'}) & set(self.call(slack_send.post, CH, 'chào')[1]))
         full = self.call(slack_send.post, CH, 'chào', **extra)[1]
         self.assertEqual({k: full.get(k) for k in extra}, extra)
@@ -337,7 +335,7 @@ class Sync(Base):
         self.assertIn('Luồng bắt đầu từ lúc bật', t[0]['text'])
         self.assertEqual(t[0]['thread_ts'], head_ts(net)[0])
         self.assertTrue(pauses and all(p >= 1.1 for p in pauses))
-        self.assertEqual(said(net, 'M1 trượt'), 0)
+        self.assertEqual(said(net, 'Bước 1 trượt'), 0)
 
     def test_a_limit_20_per_run_pause_and_each_line_once(self):
         self.start()
@@ -430,7 +428,7 @@ class Sync(Base):
         self.assertEqual((opened, notes), (15, 15))
 
     def test_a_head_lost_on_the_net_is_not_posted_again(self):
-        n1, n2 = Net(lambda m, p: 'net' if p.get('username') == 'PM (AI)' and not p.get('thread_ts') else None), Net()
+        n1, n2 = Net(lambda m, p: 'net' if p.get('username') == 'Lead (AI)' and not p.get('thread_ts') else None), Net()
         self.sync(basic(), n1)
         self.sync(basic(), n2)
         self.need()
@@ -517,15 +515,14 @@ class Turns(Sources):
         self.contract = contract()
         self.stories['A'] = story(basic()['rounds'][0]['entries'] + [ms('review', '14:00', 'MQ')], turn='owner', since='14:05')
         n2 = self.go(T % '14:06')
-        self.assertIn('Independent Reviewer · Codex decoy-1 (AI)', {p.get('username') for p in threaded(n2)})
-        thread_at = [i for i, c in enumerate(n2.calls) if c[1].get('thread_ts')]
-        bell_at = [i for i, c in enumerate(n2.calls) if c[0] == 'conversations.open' or (c[0] == 'chat.postMessage' and not c[1].get('thread_ts'))]
-        self.assertTrue(bell_at and thread_at and max(bell_at) < min(thread_at))
+        self.assertIn(IRK, {p.get('username') for p in threaded(n2)})
+        self.assertNotIn('conversations.open', [c[0] for c in n2.calls])
         mine = [p for p in threaded(n2) if 'Tới lượt bạn' in str(p['text'])]
-        self.assertEqual([p.get('username') for p in mine], ['Coordinator (AI)'])
-        self.assertFalse([p for p in threaded(n2) if '<@' in str(p['text'])])
+        self.assertEqual([p.get('username') for p in mine], ['Lead (AI)'])
+        self.assertTrue(mine[0]['text'].startswith('<@'))
+        self.assertEqual([p for p in posts(n2) if '<@' in str(p['text'])], mine)          # the only mention is that reminder
         n3 = self.go(T % '14:07')
-        self.assertEqual([c for c in n3.calls if c[1].get('thread_ts') or c[0] == 'chat.update'], [])
+        self.assertEqual([c for c in n3.calls if (c[1].get('thread_ts') or c[0] == 'chat.update') and not str(c[1].get('text', '')).startswith('OneCrew ·')], [])      # the board edit is not a thread line
 
     def test_a_manual_milestone_line_and_repairs_left(self):
         self.need()
@@ -537,7 +534,7 @@ class Turns(Sources):
         self.stories['A'] = basic()
         self.task('A', 'active', T % '14:05', milestones=[{'id': 'M2', 'state': 'passed'}], situation={'repairs': {'used': 1, 'max': 2, 'left': 1, 'milestone': 'M1'}})
         n = self.go(T % '14:06')
-        self.assertEqual((said(n, 'Bạn đã ghi M2 đạt'), said(n, 'còn 1 lượt sửa')), (1, 1))
+        self.assertEqual((said(n, 'Bạn đã ghi bước 2 đạt'), said(n, 'còn được sửa 1 lần')), (1, 1))
 
     def test_a_one_bad_story_spares_others(self):
         self.need()
@@ -586,7 +583,7 @@ class Cli(Sources):
         n = Net()
         code, out = self.main('preview', '--threads', net=n)
         self.assertEqual((code, n.calls), (0, []))
-        self.assertTrue('M1 trượt' in out and IRK in out)
+        self.assertTrue('Bước 1 trượt' in out and IRK in out)
         self.assertNotRegex(out, r'LOIDUYETBIMAT|CAUHOIBIMAT|D:\\\\')
         self.assertEqual(tree_bytes(self.root, self.local), before)
 

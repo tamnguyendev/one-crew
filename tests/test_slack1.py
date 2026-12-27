@@ -198,11 +198,11 @@ DANGER = ('QUESTIONTEXT', 'REASONTEXT', 'OWNERASKTEXT', 'GOALTEXT', 'Boss', 'sec
 
 def expected_dms():
     return [
-        'Tới lượt bạn: nghiệm thu · Trang theo dõi theo mẫu E3',
-        'Tới lượt bạn: duyệt bản 2 · Trang theo dõi theo mẫu E3',
-        'Tới lượt bạn: trả lời câu hỏi · Việc · chờ từ ' + local_clock(ASKED),
-        'Tới lượt bạn: thử rồi ghi kết quả mốc M1 · Thử tính năng',
-        'Tới lượt bạn: việc dừng cần bạn xem · Sửa lỗi · chờ từ ' + local_clock(STOPPED_AT),
+        'ABC1 · tới lượt bạn nghiệm thu · ~5 phút',
+        'ABC1 · tới lượt bạn duyệt · ~5 phút',
+        'Việc · tới lượt bạn trả lời · ~2 phút',
+        'ABC3 · tới lượt bạn thử · ~10 phút',
+        'Việc · việc dừng, bạn xem · ~3 phút',
     ]
 
 
@@ -436,7 +436,7 @@ class SlackPartOneTests(Base):
                  for n, title in enumerate(titles, 1)]
         for n, title in enumerate(titles, 1):
             self.assertEqual(slack_filter.task_name(title, n), 'Việc')
-        expected = ['Tới lượt bạn: nghiệm thu · Việc' for n in range(1, len(titles) + 1)]
+        expected = ['Việc · tới lượt bạn nghiệm thu · ~5 phút' for n in range(1, len(titles) + 1)]
         slack_config.save(self.root, CHANNEL_ID, USER_ID)
         with self.overview({'projects': [{'tasks': tasks}]}):
             code, out, err = run(slack_cli.main, self.argv('preview'))
@@ -781,11 +781,11 @@ class SlackPartTwoTests(Base):
         self.assertEqual(server.paths(), ['/api/conversations.open'] + ['/api/chat.postMessage'] * 10)
         self.assertEqual(server.requests[0]['body']['users'], USER_ID)
         self.assertEqual(self.texts(server), self.pairs(
-            'Tới lượt bạn: duyệt bản 2 · Việc một',
-            'Tới lượt bạn: trả lời câu hỏi · Việc hai',
-            'Tới lượt bạn: thử rồi ghi kết quả mốc M1 · Việc ba',
-            'Tới lượt bạn: nghiệm thu · Việc bốn',
-            'Tới lượt bạn: việc dừng cần bạn xem · Việc năm'))
+            'ABC1 · tới lượt bạn duyệt · ~5 phút',
+            'ABC1 · tới lượt bạn trả lời · ~2 phút',
+            'ABC1 · tới lượt bạn thử · ~10 phút',
+            'ABC1 · tới lượt bạn nghiệm thu · ~5 phút',
+            'ABC1 · việc dừng, bạn xem · ~3 phút'))
         self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['sent'] * 5)
 
     def test_bell_once_per_need(self):
@@ -804,13 +804,13 @@ class SlackPartTwoTests(Base):
         self.assertEqual(step(one)[0], 1)
         self.assertEqual(step(one), (0, 0, []))
         sent, _, texts = step(one, two)
-        self.assertEqual((sent, texts), (1, self.pairs('Tới lượt bạn: nghiệm thu · Việc hai')))
+        self.assertEqual((sent, texts), (1, self.pairs('ABC1 · tới lượt bạn nghiệm thu · ~5 phút')))
         one = bell_task('t1', 'Việc một', approve, {'kind': 'accept'})
         sent, _, texts = step(one, two)
-        self.assertEqual((sent, texts), (1, self.pairs('Tới lượt bạn: nghiệm thu · Việc một')))
+        self.assertEqual((sent, texts), (1, self.pairs('ABC1 · tới lượt bạn nghiệm thu · ~5 phút')))
         one = bell_task('t1', 'Việc một', {'kind': 'approve', 'revision': 3}, {'kind': 'accept'})
         sent, _, texts = step(one, two)
-        self.assertEqual((sent, texts), (1, self.pairs('Tới lượt bạn: duyệt bản 3 · Việc một')))
+        self.assertEqual((sent, texts), (1, self.pairs('ABC1 · tới lượt bạn duyệt · ~5 phút')))
         entries = self.sent_table()['entries']
         self.assertEqual(len(entries), 4)
         self.assertEqual({e['state'] for e in entries.values()}, {'sent'})
@@ -918,13 +918,13 @@ class SlackPartTwoTests(Base):
         holder['value'] = bell_overview(bell_task('t2', 'Việc hai', {'kind': 'accept'}))
         self.assertEqual(go(slack_send.SlackClient(FAKE, base_url=posting.url)), dict(COUNTS, sent=1, channel_dropped=1))
         self.assertEqual(posting.paths(), ['/api/conversations.open', '/api/chat.postMessage'])
-        self.assertEqual(self.texts(posting), [(DM_ID, 'Tới lượt bạn: nghiệm thu · Việc hai')])
+        self.assertEqual(self.texts(posting), [(DM_ID, 'ABC1 · tới lượt bạn nghiệm thu · ~5 phút')])
         self.assertEqual(sorted(e['state'] for e in self.sent_table()['entries'].values()), ['dropped', 'sent'])
         # 3) it stays: both messages go out and no channel_dropped shows up
         steady = self.server()
         holder['value'] = bell_overview(bell_task('t3', 'Việc ba', {'kind': 'accept'}))
         self.assertEqual(go(slack_send.SlackClient(FAKE, base_url=steady.url)), dict(COUNTS, sent=1))
-        self.assertEqual(self.texts(steady), self.pairs('Tới lượt bạn: nghiệm thu · Việc ba'))
+        self.assertEqual(self.texts(steady), self.pairs('ABC1 · tới lượt bạn nghiệm thu · ~5 phút'))
 
     def test_first_summary_is_counted_again_right_before_it_goes_out(self):
         slack_cli, slack_send, slack_config = load(self, 'slack_cli', 'slack_send', 'slack_config')
@@ -1010,7 +1010,7 @@ class SlackPartTwoTests(Base):
         self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['partial'])
         seen = len(server.requests)
         self.assertEqual(self.bell(slack_cli, client, one), dict(COUNTS, sent=1))
-        self.assertEqual(self.texts(server, seen), [(CHANNEL_ID, '<@' + USER_ID + '> Tới lượt bạn: nghiệm thu · Việc một')])
+        self.assertEqual(self.texts(server, seen), [(CHANNEL_ID, '<@' + USER_ID + '> ABC1 · tới lượt bạn nghiệm thu · ~5 phút')])
         self.assertEqual([e['state'] for e in self.sent_table()['entries'].values()], ['sent'])
         seen = len(server.requests)
         self.assertEqual(self.bell(slack_cli, client, one), COUNTS)
@@ -1141,7 +1141,7 @@ class SlackPartTwoTests(Base):
         self.assertEqual(len(server.requests), seen)
         four = bell_task('t4', 'Việc bốn', {'kind': 'accept'})
         self.assertEqual(self.bell(slack_cli, client, bell_overview(*three, four)), dict(COUNTS, sent=1))
-        self.assertEqual(self.texts(server, seen), self.pairs('Tới lượt bạn: nghiệm thu · Việc bốn'))
+        self.assertEqual(self.texts(server, seen), self.pairs('ABC1 · tới lượt bạn nghiệm thu · ~5 phút'))
         self.assertEqual(self.sent_table()['summary'], 'sent')
         (self.home / 'sent.json').unlink()
         seen = len(server.requests)
@@ -1242,7 +1242,7 @@ class SlackPartTwoTests(Base):
         self.assertEqual(go(EMPTY), COUNTS)
         result = go(bell_overview(bell_task('t3', 'Việc ba', {'kind': 'owner_try', 'milestone': 'M1'})))
         self.assertEqual(result, dict(COUNTS, sent=1))
-        self.assertEqual(self.texts(server), self.pairs('Tới lượt bạn: thử rồi ghi kết quả mốc M1 · Việc ba'))
+        self.assertEqual(self.texts(server), self.pairs('ABC1 · tới lượt bạn thử · ~10 phút'))
         self.assertTrue(calls)
         for call in calls:
             self.assertIs(call.kwargs.get('comparison'), False)

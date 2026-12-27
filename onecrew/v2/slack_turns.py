@@ -58,7 +58,10 @@ def needs(state_root, now=None):
                 if key in seen: continue
                 seen.add(key)
                 since = (need.get('asked_at') if kind in ('request', 'worker_silent') else None) or _at(task)
-                found.append({'key': key, 'kind': kind, 'task_id': task.get('id'), 'number': number, 'plan': task.get('plan'), 'title': task.get('headline') or task.get('title'),
+                steps = (need.get('steps') or (task.get('owner_view') or {}).get('acceptance_steps')) if kind in ('accept', 'owner_try') else None
+                from . import slack_thread
+                blocked = slack_thread.blocked_for(state_root, task.get('plan') or task.get('id'))
+                found.append({'key': key, 'blocked': blocked, 'name': slack_filter.plain_name(task, blocked), 'steps': steps, 'kind': kind, 'task_id': task.get('id'), 'number': number, 'plan': task.get('plan'), 'title': task.get('headline') or task.get('title'),
                               'revision': revision, 'milestone': milestone, 'since': since})
     return sorted(found, key=lambda item: (str(item['task_id']), item['kind']))
 
@@ -68,9 +71,11 @@ def messages(state_root, config):
     user = config.get('user') if isinstance(config, dict) else None
     out = []
     for item in needs(state_root):
-        dm = slack_filter.line(item['kind'], slack_filter.task_name(item['title'], item['number'], item.get('plan')), item['revision'], item['milestone'], item['since'])
+        dm = slack_filter.bell_line(item['kind'], item['title'], item.get('plan'), item['since'])
         mention = isinstance(user, str) and slack_config.USER.fullmatch(user) is not None
-        out.append({'key': item['key'], 'dm': dm, 'channel': slack_filter.channel_line(user, dm) if mention else dm})
+        one = {'key': item['key'], 'dm': dm, 'channel': slack_filter.channel_line(user, dm) if mention else dm}
+        if mention and config.get('threads'): one.update(reminder=slack_filter.reminder(user, item, config.get('replies')), item=item)
+        out.append(one)
     return out
 
 
@@ -171,6 +176,9 @@ class _Sender:
             return 'partial', _code(error), None
         return 'sent', None, None
 
+    def send_need(self, current, still):
+        return self.send(current['dm'], current['channel'], still)
+
     def send(self, dm_text, channel_text, still=None):
         '''(state, code, wait): sent, unknown and failed are final and the need is never sent again; retry means no message reached Slack (wait: seconds Slack asked for, or None);
         partial: the private message is out and a 429 refused the channel one; dropped: still() said the need is gone before anything was sent.
@@ -199,6 +207,117 @@ class _Sender:
             self.channel_skipped = True
             return 'sent', None, None
         return self.send_channel(channel_text)
+
+
+def _remind_path(state_root):
+    return slack_config.sent_path(state_root).with_name('remind.json')
+
+
+def _load_reminders(state_root):
+    try:
+        value = json.loads(_remind_path(state_root).read_text(encoding='utf-8'))
+        return value if isinstance(value, dict) else {}
+    except (FileNotFoundError, ValueError):
+        return {}       # any other read error is raised: a table that was not read is never written over
+
+
+def _save_reminders(state_root, table):
+    path = _remind_path(state_root)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix('.tmp')
+        temporary.write_text(json.dumps(table, ensure_ascii=False), encoding='utf-8')
+        os.replace(temporary, path)
+    except OSError:
+        raise LedgerError(NOT_SAVED) from None
+
+
+class _ThreadSender(_Sender):
+    """Threads on: a need rings ONCE, in the task's thread; a private message only when the thread cannot take it."""
+
+    def __init__(self, client, config, state_root, now):
+        super().__init__(client, config)
+        self.state_root, self.now = state_root, now
+        self.channel = config.get('threads_channel') or config['channel']
+
+    def send_need(self, current, still):
+        item = current.get('item')
+        if item is None: return self.send(current['dm'], current['channel'], still)
+        from . import slack_sync
+        self.channel_skipped = False
+        for _ in (1, 2):                    # a second turn only after the thread's head was found gone
+            try:
+                head = slack_sync.thread(self.state_root, self.client, self.channel, item['task_id'], self.now)
+            except Exception as error:   # noqa: BLE001 - temporary: next run; refused: private message
+                if slack_sync.temporary(error): return 'retry', None, getattr(error, 'retry_after', None)
+                break
+            if head is None: break   # refused, or the head is unknown: one private message
+            if not still(): return 'dropped', None, None
+            mark = {'task': item['task_id'], 'kind': item['kind'], 'revision': item['revision'], 'name': item['name'], 'channel': self.channel}
+            try:                # the place is taken first: a reminder that cannot be recorded could never be edited
+                table = _load_reminders(self.state_root)
+                table[current['key']] = mark
+                _save_reminders(self.state_root, table)
+            except LedgerError:
+                break
+            except OSError:
+                return 'retry', None, None
+            try:
+                ts = slack_send.post(self.client, self.channel, current['reminder'], thread_ts=head, username=slack_sync.PM[0], icon_emoji=slack_sync.PM[1])
+            except slack_send.RateLimited as error:
+                return 'retry', None, error.retry_after
+            except slack_send.SendError as error:
+                if error.unknown_outcome: return 'unknown', None, None
+                if slack_sync.temporary(error): return 'retry', None, None
+                if any(code in str(error) for code in slack_sync.GONE):
+                    try:
+                        slack_sync.forget(self.state_root, item['task_id'])
+                    except OSError:
+                        return 'retry', None, None
+                    continue
+                break
+            mark['ts'] = ts
+            try:
+                _save_reminders(self.state_root, table)
+            except LedgerError:
+                pass            # the reminder is out; only its later edit is lost
+            return 'sent', None, None
+        return self.send(current['dm'], None, still)
+
+
+def _settle(state_root, client):
+    """Every reminder whose need is gone is edited in place: replaced by a newer revision, or done. Returns how many were edited."""
+    from . import tracking
+    try:
+        table, edited = _load_reminders(state_root), 0
+    except OSError:
+        return 0
+    if not table: return 0
+    live = {item['key'] for item in needs(state_root)}
+    tasks = {t.get('id'): t for p in tracking.overview(state_root, comparison=False).get('projects') or [] for t in p.get('tasks') or []}
+    for key, one in list(table.items()):
+        if key in live: continue
+        if 'ts' not in one:     # a place taken for a reminder that never went out, or whose ts was not saved
+            del table[key]
+            _save_reminders(state_root, table)
+            continue
+        task = tasks.get(one.get('task'))
+        if not task or task.get('root_status') == 'unknown': continue
+        revision, latest = one.get('revision'), task.get('contract_revision')
+        newer = one.get('kind') in ('approve', 'accept', 'owner_try') and isinstance(latest, int) and isinstance(revision, int) and latest > revision
+        if not newer and any(n.get('kind') == 'approve' and n.get('held') and n.get('revision') == revision for n in task.get('needs_user') or []): continue
+        doing = slack_filter.doing(one['kind'], revision)
+        text = f"Đã thay bằng bản {latest}: không cần {doing} nữa · {one['name']}" if newer else f"Đã xong, không còn chờ bạn: {doing} · {one['name']}"
+        try:
+            slack_send.update(client, one['channel'], one['ts'], text)
+            edited += 1
+        except slack_send.RateLimited:
+            break
+        except slack_send.SendError as error:
+            if error.unknown_outcome or not any(code in str(error) for code in ('message_not_found', 'cant_update_message', 'edit_window_closed', 'invalid_ts')): continue
+        del table[key]
+        _save_reminders(state_root, table)
+    return edited
 
 
 def _result():
@@ -325,7 +444,7 @@ def _run(state_root, sender, config, stamp, limit):
         def still(key=key):
             return key in {message['key'] for message in messages(state_root, config)}      # read again right before each message
 
-        state, code, wait = sender.send(current['dm'], current['channel'], still)
+        state, code, wait = sender.send_need(current, still)
         if sender.channel_skipped: result['channel_dropped'] = result.get('channel_dropped', 0) + 1       # the key shows up only when it happened
         goes_on = _deliver(entries, key, item['kind'], stamp, state, code, result)
         if code and state in ('retry', 'partial'): table['last_refusal'] = code
@@ -340,8 +459,56 @@ def _threads(state_root, client, config, now):
     '''The thread sync after the bell: the counts of slack_sync.sync, or {'stopped': True, 'error': <error type>} when it stopped (the lines go again next run). The ledger is only read.'''
     from . import slack_sync
     try:
-        return slack_sync.sync(state_root, client, config['channel'], slack_sync.jobs(state_root, now), now=now)
+        return slack_sync.sync(state_root, client, config.get('threads_channel') or config['channel'], slack_sync.jobs(state_root, now), now=now, reminded=True)
     except Exception as error:                      # noqa: BLE001 - the bell is done: only the kind of the error is kept, never its text
+        return {'stopped': True, 'error': type(error).__name__}
+
+
+def _board(state_root, client, config, now):
+    '''The one pinned board message of the main channel, edited in place. Kept in board.json beside sent.json; an error never stops the run (the bell is done).'''
+    from . import slack_board, slack_sync, tracking
+    path = slack_config.sent_path(state_root).with_name('board.json')
+    try:
+        state = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(state, dict): raise ValueError()
+    except FileNotFoundError:
+        state = {}
+    except (OSError, ValueError) as error:      # a board that cannot be read is left alone: as empty it would post a second one
+        return {'stopped': True, 'error': type(error).__name__}
+
+    def save():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix('.tmp')
+        temporary.write_text(json.dumps(state), encoding='utf-8')
+        os.replace(temporary, path)                 # a torn file would read as empty and post a second board
+    try:
+        stamp, threads = _stamp(now), slack_sync._load(state_root)
+        channel = config.get('threads_channel') or config['channel']
+
+        def link(task_id):
+            entry = threads.get(task_id) or {}
+            return slack_board.thread_link(entry.get('channel', channel), entry['ts']) if entry.get('head') == 'sent' and entry.get('ts') else None
+        from . import slack_thread
+
+        def blocked(task): return slack_thread.blocked_for(state_root, task.get('plan') or task.get('id'))
+        text = slack_board.board(slack_board.tasks_from_overview(tracking.overview(state_root, comparison=False), stamp, link, blocked), stamp)
+        slack_board.sync_board(state, client, config['channel'], text, save)
+    except Exception as error:                      # noqa: BLE001 - only the kind of the error is kept, never its text
+        return {'stopped': True, 'error': type(error).__name__}
+    finally:
+        try:
+            save()
+        except OSError:
+            pass
+    return {'pin': state.get('pin')}
+
+
+def _replies(state_root, client, config, now):
+    '''What the owner typed in the threads, last in the run: an error never stops the bell, the threads or the board.'''
+    from . import slack_inbox
+    try:
+        return slack_inbox.poll(state_root, client, config, now)
+    except Exception as error:                      # noqa: BLE001 - only the kind of the error is kept, never its text
         return {'stopped': True, 'error': type(error).__name__}
 
 
@@ -352,9 +519,16 @@ def run_once(state_root, client, now=None, limit=10):
     try:
         config = slack_config.load(state_root)
         if config is None: raise LedgerError(NO_CONFIG)
-        result = _run(state_root, _Sender(client, config), config, _stamp(now), limit)      # the bell first: a thread queue never holds it back
+        sender = _ThreadSender(client, config, state_root, now) if config.get('threads') else _Sender(client, config)
+        result = _run(state_root, sender, config, _stamp(now), limit)  # the bell first
         if config.get('threads') and not result.get('rate_limited'):
+            try:
+                result['settled'] = _settle(state_root, client)
+            except Exception as error:          # noqa: BLE001 - only the kind of the error is kept
+                result['settled'] = type(error).__name__
             result['threads'] = _threads(state_root, client, config, now)
+            result['board'] = _board(state_root, client, config, now)
+            if config.get('replies'): result['replies'] = _replies(state_root, client, config, now)
         return result
     finally:
         lock.release()
@@ -438,6 +612,29 @@ def task_state(state_root, runner=None, python=None):
     return 'present' if _same(words['Command'] + ' ' + words.get('Arguments', ''), expected) else 'stale'
 
 
+def _board_file(state_root):
+    path = slack_config.sent_path(state_root).with_name('board.json')
+    try:
+        state = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return path, {}
+    return path, state if isinstance(state, dict) else {}
+
+
+def board_stuck(state_root):
+    """True when the post of the summary message may or may not have arrived twice in a row: it is not posted again by itself."""
+    state = _board_file(state_root)[1]
+    return bool(state.get('posting') and state.get('again'))
+
+
+def board_retry(state_root):
+    """The owner set the channel again: the summary message is owed once more (it may then show twice)."""
+    path, state = _board_file(state_root)
+    if not (state.pop('posting', None) or state.pop('again', None)): return
+    state.pop('again', None)
+    path.write_text(json.dumps(state), encoding='utf-8')
+
+
 def status(state_root, runner=None, python=None):
     '''What the bell is doing: no token read, no network.'''
     table = load_table(state_root)
@@ -450,6 +647,13 @@ def status(state_root, runner=None, python=None):
             'failed': count('failed') + (1 if table['summary'] == 'failed' else 0),
             'waiting': count('partial') + sum(1 for need in needs(state_root) if need['key'] not in entries)}
     out['last_refusal'] = table.get('last_refusal')
+    if board_stuck(state_root):
+        out['board'] = 'Chưa rõ tin tổng đã đăng chưa nên không tự đăng nữa: xem kênh, nếu không thấy thì chạy lại onecrew slack setup --channel … --user …'
     from . import slack_sync
     out['threads'] = dict(on=(slack_config.load(state_root) or {}).get('threads') is True, **slack_sync.counts(state_root))
+    if (slack_config.load(state_root) or {}).get('replies'):
+        from . import slack_inbox
+        out['replies'] = dict(on=True, **slack_inbox.counts(state_root))
+    from . import slack_inbox
+    if slack_inbox.extra(state_root): out['reply_folder'] = slack_inbox.extra(state_root)
     return out

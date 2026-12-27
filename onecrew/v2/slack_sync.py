@@ -11,15 +11,15 @@ import json
 import os
 import time
 
-from . import slack_config, slack_send, slack_thread
+from . import slack_config, slack_filter, slack_send, slack_thread
 
 PER_LINE = ('msg_too_long', 'invalid_ts', 'cant_update_message', 'edit_window_closed')       # one line is refused: it is marked failed, the others go on
 GONE = ('thread_not_found', 'message_not_found')                                                # the head message is gone: a new thread
 ROLL_DAYS = 85                                  # the free plan hides messages after 90 days: a thread is renewed 5 days earlier
 DONE = ('accepted', 'closed')
 GAP = 1.1                                       # Slack allows about one message a second in a channel
-PM = ('PM (AI)', ':compass:')
-COORDINATOR = ('Coordinator (AI)', ':clipboard:')
+PM = ('Lead (AI)', ':compass:')
+COORDINATOR = ('Điều phối (AI)', ':clipboard:')
 STATES = {'sent': 'đã gửi', 'seeded': 'seeded', 'failed': 'hỏng', 'unknown': 'không rõ', 'sending': 'không rõ'}
 
 
@@ -56,8 +56,8 @@ def _time(value):
     return value if value.tzinfo is not None else value.astimezone()
 
 
-def _name(task):
-    return task.get('headline') or task.get('title') or ''
+def _name(task, contract):
+    return slack_filter.plain_name(task, slack_thread._blocked(contract))
 
 
 def _fields(task):
@@ -69,7 +69,7 @@ def _lines(job):
     return slack_thread.lines(job['story'], job.get('contract'), job.get('root_status'), job.get('milestones'), job.get('checks'), job.get('needs'))
 
 
-def jobs(state_root, now=None):
+def jobs(state_root, now=None, only=None):
     """The tasks to sync now: not finished, or finished less than 24 hours ago and already holding a thread; and whose last_update changed since the last sync
     (or whose thread was just switched on again). Each job: task (the id the table is keyed by), plan, name, story, last_update, contract, root_status,
     milestones, checks, needs."""
@@ -78,6 +78,7 @@ def jobs(state_root, now=None):
     for project in tracking.overview(state_root, comparison=False).get('projects') or []:
         for task in project.get('tasks') or []:
             key, plan, at = task.get('id'), task.get('plan') or task.get('id'), (task.get('last_update') or {}).get('at')
+            if only is not None and key != only: continue
             if task.get('root_status') in DONE:
                 try:
                     recent = bool(at) and when - _time(at) <= datetime.timedelta(hours=24)
@@ -85,10 +86,11 @@ def jobs(state_root, now=None):
                     recent = False
                 if key not in table or not recent: continue
             entry = table.get(key) or {}
-            if at and entry.get('seen') == at and not entry.get('reseed'): continue
+            if only is None and at and entry.get('seen') == at and not entry.get('reseed'): continue
             story = _story(state_root, tracking_rounds, task, plan)
             if story is None: continue
-            out.append(dict(_fields(task), task=key, plan=plan, name=_name(task), story=story, last_update=at, contract=slack_thread.contract_for(state_root, plan)))
+            contract = slack_thread.contract_for(state_root, plan)
+            out.append(dict(_fields(task), task=key, plan=plan, name=_name(task, contract), story=story, last_update=at, contract=contract))
     return out
 
 
@@ -100,12 +102,52 @@ def _story(state_root, tracking_rounds, task, plan):
         return None
 
 
-def reseed(state_root):
-    """After the thread sync is switched on again: every task already in the table is marked, and its next sync seeds the lines it holds (nothing is sent back)."""
+def reseed(state_root, channel=None, before=None):
+    """After the thread sync is switched on again: every task already in the table is marked, and its next sync seeds the lines it holds (nothing is sent back).
+    A thread made in another channel than `channel` (before: the channel of entries that do not say) is forgotten: the next reminder or line makes a new one there."""
     table = _load(state_root)
     for entry in table.values():
-        if isinstance(entry, dict): entry['reseed'] = True
+        if not isinstance(entry, dict): continue
+        entry['reseed'] = True
+        if channel and entry.get('channel', before) not in (None, channel):
+            entry.pop('ts', None)
+            entry.pop('head', None)
     if table: _save(state_root, table)
+
+
+def stamp(state_root, channel):
+    """An older version wrote no channel: those threads are in `channel`, written down before a setup changes it."""
+    table = _load(state_root)
+    old = [e for e in table.values() if isinstance(e, dict) and 'channel' not in e]
+    for entry in old: entry['channel'] = channel
+    if old: _save(state_root, table)
+
+
+def forget(state_root, task_id):
+    """The head of this task's thread is gone: only its own ts is dropped, the next message makes a new thread. The other threads stay."""
+    table = _load(state_root)
+    entry = table.get(task_id)
+    if isinstance(entry, dict):
+        entry.pop('ts', None)
+        entry.pop('head', None)
+        _save(state_root, table)
+
+
+def temporary(error):
+    """True when the next run may get through: a rate limit, or a file of this machine that could not be used. Anything else is a refusal."""
+    return isinstance(error, (slack_send.RateLimited, OSError)) or (isinstance(error, slack_send.SendError) and 'ratelimited' in str(error))
+
+
+def thread(state_root, client, channel, task_id, now=None):
+    """The task's thread ts, its waiting lines sent first. None: refused, no story, or the head is unknown. A temporary() error is raised."""
+    if (_load(state_root).get(task_id) or {}).get('head') in ('sending', 'unknown'): return None
+    try:
+        sync(state_root, client, channel, jobs(state_root, now, only=task_id), now=now, limit=10, reminded=True)
+    except Exception as error:  # noqa: BLE001
+        if temporary(error): raise
+    entry = _load(state_root).get(task_id) or {}
+    if entry.get('channel', channel) != channel: return None
+    return entry.get('ts') if entry.get('head') == 'sent' else None
 
 
 def _head(state_root, table, plan, t, client, channel, head, when, note, pause, sent, keys=None):
@@ -129,7 +171,7 @@ def _head(state_root, table, plan, t, client, channel, head, when, note, pause, 
         if 'ts' not in t: del table[plan]
         _save(state_root, table)
         raise
-    t.update(ts=ts, head='sent', note={'key': 'open:' + ts, 'text': note})
+    t.update(ts=ts, channel=channel, head='sent', note={'key': 'open:' + ts, 'text': note})
     _save(state_root, table)
     return 1
 
@@ -160,7 +202,7 @@ def _update(state_root, table, plan, t, client, channel, head, when, pause, sent
     return 0
 
 
-def sync(state_root, client, channel, jobs, now=None, limit=20, pause=time.sleep):
+def sync(state_root, client, channel, jobs, now=None, limit=20, pause=time.sleep, reminded=False):
     """Send the new lines of each job, in order; at most `limit` messages a run (the head and the opening line count), `pause(1.1)` between two.
     Counts: sent, seeded, failed, unknown, updated.
 
@@ -170,8 +212,11 @@ def sync(state_root, client, channel, jobs, now=None, limit=20, pause=time.sleep
     for job in jobs:
         plan, head = job['task'], slack_thread.status(job['story'], job['name'])
         lines = _lines(job)
+        said = {x['key'] for x in lines if reminded and x.get('turn')}
+        lines = [x for x in lines if x['key'] not in said]
         t = table.get(plan)
         if t is not None and t.get('head') in ('sending', 'unknown'): continue     # a head that may or may not have arrived is never posted again
+        if t is not None and t.get('channel', channel) != channel: t.pop('ts', None)
         if t is None or 'ts' not in t:
             if sent >= limit: continue                                     # no new thread when the limit is reached: it waits for the next run
             t = table.setdefault(plan, {'keys': {}})
@@ -251,7 +296,7 @@ def preview(state_root):
             keys = (entry or {}).get('keys') or {}
             lost = (entry or {}).get('head') in ('sending', 'unknown')           # the head may or may not have arrived: nothing more is sent
             job = dict(_fields(task), story=story, contract=slack_thread.contract_for(state_root, plan))
-            out.append({'task': task.get('id'), 'status': slack_thread.status(story, _name(task)),
+            out.append({'task': task.get('id'), 'status': slack_thread.status(story, _name(task, job['contract'])),
                         'lines': [{'who': x['who'], 'icon': x['icon'], 'text': x['text'],
                                    'state': STATES.get(keys.get(x['key']), 'không rõ' if lost else 'sẽ gửi') if entry is not None and ('ts' in entry or lost) else 'seeded'}
                                   for x in _lines(job)]})

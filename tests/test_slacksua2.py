@@ -142,7 +142,7 @@ class S2Messages(SlackCase):
         self.assertIn('ABC1', dm2)
         self.assertNotIn('PLANX', dm2)
         dm3 = self.dm_for(view, 't3')
-        self.assertIn('· Việc', dm3)
+        self.assertTrue(dm3.startswith('Việc · '), dm3)
         self.assertNotIn('Việc số', dm3)
 
     def test_s2_no_message_uses_a_position_number(self):
