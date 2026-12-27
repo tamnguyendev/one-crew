@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from onecrew.ledger import LedgerError
-from onecrew.v2 import acceptance_diff, compat, contract as contracts, gate, hook_cli, lint, ownership, plan as plans, plan_cli, report, verdict
+from onecrew.v2 import acceptance_diff, compat, contract as contracts, gate, goal_exchange, goal_gate, hook_cli, lint, ownership, plan as plans, plan_cli, report, verdict
 from onecrew.v2.verifiers import advisor, command, reviewer
 from tests.test_v2_l1 import BAD, OK, PY, Fixture, milestone, plan_json
 from tests.test_v2_reviewer import CRITERIA, FAKE, answer, reviewer_milestone, row
@@ -44,8 +44,18 @@ def gated(question=QUESTION, first=None, second=None, gate=RECORD, **extra):
 
 
 def wider():
-    value = gated(); value['scope']['owned'].append('b.txt')
+    """A change that is still the owner's alone: a file in a guarded place."""
+    value = gated(); value['scope']['owned'].append('.env')
     return value
+
+
+LEAD = 'claude-opus-5-5'       # an advisor is never of the maker of the revision's author, so the amendments that are talked over name the lead
+
+
+def agreement(*judged):
+    """What an advisor that agrees answers: every check yes, `judged` looked at."""
+    value = 'EXCHANGE ' + json.dumps({'checks': {c: True for c in goal_gate.CHECKS}, 'reasons': {c: 'unchanged' for c in goal_gate.CHECKS}, 'judged': list(judged), 'points': []})
+    return value, {}, None, False, value.encode()
 
 
 def new(test):
@@ -69,9 +79,20 @@ class TestBamThat(Fixture):
     def amend(self, value, name='P1', reason='clearer question'):
         return plans.amend(self.ledger, name, value, reason, 'codex')
 
+    def reword(self, value, name='P1', reason='clearer question'):
+        """A reworded review question: it waits first, nothing is recorded; then the advisor agrees and the machine records it."""
+        before = len(self.of('plan.amend_recorded', name))
+        shown = plans.amend(self.ledger, name, value, reason, LEAD)
+        self.assertEqual((shown['status'], shown['amend_gate']['gate']), ('proposed', 'exchange'), shown.get('amend_gate'))
+        self.assertEqual(len(self.of('plan.amend_recorded', name)), before)
+        with patch.object(advisor, 'call', return_value=agreement('milestones.M2')):
+            self.assertIs(goal_exchange.ask(self.ledger, name)['recorded'], True)
+        self.assertEqual(len(self.of('plan.amend_recorded', name)), before + 1)
+        return plans.show(self.ledger, name)
+
     def recorded(self):
         self.start()
-        return self.amend(gated(REWORDED))
+        return self.reword(gated(REWORDED))
 
     def of(self, kind, name='P1'):
         return [p for k, p in self.events(name) if k == kind]
@@ -194,7 +215,7 @@ class TestBamThat(Fixture):
         self.assertEqual((shown['status'], shown['latest_revision'], shown['recorded_revision'], shown['based_on_owner_revision']), ('approved', 2, 2, 1))
         self.assertEqual((shown['approved_revision'], shown['owner_approved_revision']), (1, 1))      # approved is the owner's revision only
         self.assertIs(shown['approved_by_owner'], False)
-        self.assertEqual((shown['amend_gate']['gate'], shown['amend_gate']['kinds']), ('record', ['cau-soat']))
+        self.assertEqual([p['kinds'] for p in self.of('plan.amend_recorded')], [['cung-muc-tieu']])
         self.assertNotIn('frozen', shown)
         verdict.run(self.ledger, 'P1', 'M1', self.root)
         self.assertEqual([(v['revision'], v['milestone'], v['result']) for v in self.state()['verdicts']], [(2, 'M1', 'pass')])
@@ -206,7 +227,7 @@ class TestBamThat(Fixture):
         self.recorded()
         self.assertEqual([(p['revision'], p['by']) for p in self.of('plan.approved')], [(1, 'owner')])
         self.assertEqual([(p['revision'], p['owner_revision'], p['by'], p['kinds'], p['reasons']) for p in self.of('plan.amend_recorded')],
-                         [(2, 1, 'machine', ['cau-soat'], [])])
+                         [(2, 1, 'machine', ['cung-muc-tieu'], [])])
         self.assertNotIn('plan.accepted', self.kinds())
         self.assertEqual((compat.event_class('plan.amend_recorded'), compat.event_class('plan.batch_seen')), ('B', 'B'))
         with self.assertRaises(LedgerError): compat.check_write('plan.amend_recorded', {}, 'plan:old')
@@ -226,6 +247,14 @@ class TestBamThat(Fixture):
         self.assertEqual(self.of('plan.amended')[-1]['gate'], {'gate': 'approve', 'kinds': [], 'categories': ['quyen']})
 
     @new
+    def test_a_plain_file_added_to_scope_waits_for_the_advisor_not_the_owner(self):
+        self.start()
+        value = gated(); value['scope']['owned'].append('b.txt')
+        shown = self.amend(value, reason='one more file')
+        self.assertEqual((shown['status'], shown['amend_gate']['gate'], shown['approved_revision']), ('proposed', 'exchange', 1))
+        self.no_record()
+
+    @new
     def test_recorded_chain_is_compared_with_the_owner_approved_revision(self):
         self.start()
         self.assertEqual(self.amend(gated(second=review(max_repairs=3)))['status'], 'approved')
@@ -242,7 +271,7 @@ class TestBamThat(Fixture):
         task = self.state()['task_id']
         with self.ledger.transaction(write=True) as conn:
             plans.emit(self.ledger, conn, task, plans.BASELINE_KIND, payload)
-        self.amend(gated(REWORDED))
+        self.reword(gated(REWORDED))
         state = self.state()
         self.assertEqual(sorted(state['approved']['baseline']), ['from_commit', 'plan', 'revision', 'source', 'tree'])
         self.assertEqual(state['owner_approved']['baseline']['reference'], 'said yes to the base')      # the owner's own approval is untouched
@@ -276,7 +305,7 @@ class TestBamThat(Fixture):
         first = milestone('M1', BAD, max_repairs=1)
         self.start(value=gated(first=first))
         verdict.run(self.ledger, 'P1', 'M1', self.root)
-        shown = self.amend(gated(REWORDED, first=first))
+        shown = self.reword(gated(REWORDED, first=first))
         self.assertEqual((shown['status'], shown['milestones'][0]['failures'], shown['milestones'][0]['repairs_left']), ('approved', 1, 0))
         self.assertEqual(verdict.run(self.ledger, 'P1', 'M1', self.root)['status'], 'stopped_with_report')
 
@@ -306,8 +335,7 @@ class TestBamThat(Fixture):
         shown = self.amend(gated(REWORDED))
         self.assertEqual((shown['status'], shown['amend_gate']['categories']), ('proposed', ['quyen']))
         plans.approve(self.ledger, 'P1', 'owner', 'yes, record minor changes')
-        again = self.amend(gated(LATER))
-        self.assertEqual((again['status'], again['amend_gate']['gate']), ('approved', 'record'))
+        self.assertEqual(self.reword(gated(LATER))['status'], 'approved')
 
     @new
     def test_contract_with_approve_all_never_records(self):
@@ -369,7 +397,7 @@ class TestBamThat(Fixture):
         lines = self.page().splitlines()
         self.assertEqual(len(lines), 4, lines)                                  # title, two items, page-sha
         recorded = next(l for l in lines if 'ghi sổ' in l)
-        for words in ('P1', 'bản 1 → 2', 'chỉ câu soát', 'clearer question', QUESTION, REWORDED):
+        for words in ('P1', 'bản 1 → 2', 'mục đích không đổi, lead và cố vấn đồng ý', 'clearer question', QUESTION, REWORDED):
             self.assertIn(words, recorded)
         internal = next(l for l in lines if 'nội bộ' in l)
         for words in ('N1', REQUEST, 'M1, M2'):
@@ -392,7 +420,7 @@ class TestBamThat(Fixture):
     def test_batch_confirm_refuses_a_page_sha_that_differs_and_writes_nothing(self):
         self.waiting()
         old = self.sha()
-        self.amend(gated(LATER))                                                # the page changed after the owner read it
+        self.reword(gated(LATER))                                               # the page changed after the owner read it
         before = (self.kinds('P1'), self.kinds('N1'))
         for sha in (old, 'a' * 64):
             with self.assertRaises(LedgerError): plans.batch_confirm(self.ledger, 'owner', 'seen', sha)
@@ -411,7 +439,7 @@ class TestBamThat(Fixture):
             items = real(*args)
             calls.append(1)
             if len(calls) == 2:         # the command checked, batch_confirm checked once; another writer comes before the write transaction
-                self.amend(gated(LATER))
+                self.reword(gated(LATER))
                 after_amend.append(self.event_count())
             return items
 
@@ -505,7 +533,7 @@ class TestBamThat(Fixture):
     def test_present_says_recorded_and_waits_for_batch(self):
         self.recorded()
         page = ' '.join(self.present().split())
-        for words in ('GHI SỔ', 'chỉ câu soát', 'theo lời duyệt bản 1', 'chờ xem gộp lúc phát hành', 'Bản đã duyệt: 1', 'bản 1 → bản 2'):
+        for words in ('GHI SỔ', 'mục đích không đổi, lead và cố vấn đồng ý', 'theo lời duyệt bản 1', 'chờ xem gộp lúc phát hành', 'Bản đã duyệt: 1', 'bản 1 → bản 2'):
             self.assertIn(words, page)
         needs = next(l for l in self.present().splitlines() if l.startswith('Cần bạn làm'))
         self.assertNotIn('duyệt', needs)
@@ -513,7 +541,7 @@ class TestBamThat(Fixture):
         self.assertNotIn('trạng thái approved', page)
         self.assertIn('máy ghi sổ, chạy theo lời duyệt bản 1', self.line('P1'))
         self.assertNotIn('approved', self.line('P1'))
-        value = gated(REWORDED); value['scope']['owned'].append('b.txt')        # a change that waits, on top of the record
+        value = gated(REWORDED); value['scope']['owned'].append('.env')         # a change that waits, on top of the record
         shown = self.amend(value)
         self.assertEqual((shown['approved_revision'], shown['recorded_revision'], shown['frozen']['approved_revision'], shown['frozen']['recorded_revision']),
                          (1, 2, 1, 2))

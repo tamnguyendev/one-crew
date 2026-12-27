@@ -112,16 +112,16 @@ class EngineRoleTests(unittest.TestCase):
         return rc, tail, [p for k, p in self.lab.events()[before:] if k == 'plan.advised'], asked
 
     def test_plan_advise_refuses_the_authors_own_model_of_no_known_vendor(self):
-        for name, author, model in (('A1', 'grok-4.7', 'grok-4.7'), ('A2', 'glm-5', 'GLM-5'), ('A3', 'qwen3-coder-next', 'qwen3.coder.next'), ('A5', 'kiro-grok-4.7', 'grok-4.7')):
+        for name, author, model in (('A1', 'grok-4.7', 'grok-4.7'), ('A2', 'glm-5', 'GLM-5'), ('A3', 'qwen3-coder-next', 'qwen3.coder.next'), ('A5', 'kiro-grok-4.7', 'grok-4.7'), ('A6', 'm-9', 'm-9')):
             with self.subTest(author):
                 rc, tail, advised, asked = self.advise(name, author, model)
                 self.assertEqual((rc != 0, advised, asked), (True, [], False), tail)
                 self.assertIn('would be the author', tail)
 
     def test_plan_advise_by_another_unknown_model_is_not_called_another_vendor(self):
-        rc, tail, advised, asked = self.advise('A4', 'grok-4.7', 'glm-5')
+        rc, tail, advised, asked = self.advise('A4', 'm-9', 'glm-5')          # DUYETMUC47 knows grok and glm; m-9 says no maker
         self.assertEqual(([p['independence'] for p in advised], asked), (['unknown_author_vendor'], True), tail)
-        print('\nTHAY khac-hang|grok-4.7 viet ke hoach, glm-5 soat: OneCrew ghi muc %s, khong ghi cross_vendor' % advised[0]['independence'])
+        print('\nTHAY khac-hang|m-9 viet ke hoach, glm-5 soat: OneCrew ghi muc %s, khong ghi cross_vendor' % advised[0]['independence'])
 
 
 KRF = {'name': 'kiro-r', 'description': 'd', 'prompt': 'p', 'engine': 'kiro', 'model': 'grok-4.7', 'tools': ['Read'], 'fallback_models': ['glm-5']}
@@ -234,10 +234,13 @@ class ParseAndIndependenceTests(unittest.TestCase):
         for author, author_model, model in (('lead', 'grok-4.7', 'GROK-4.7'), ('grok-4.7', None, 'grok-4.7'), ('Kiro-glm-5', None, 'glm-5')):
             with self.assertRaisesRegex(LedgerError, 'would be the author'):
                 providers.independence(author, author_model, 'kiro', model)
-        self.assertEqual(providers.independence('lead', 'grok-4.7', 'kiro', 'glm-5')['level'], 'unknown_author_vendor')
+        # DUYETMUC47: grok is xai and glm is zhipu now; a model id that says no maker is still never "another vendor"
+        self.assertEqual(providers.independence('lead', 'grok-4.7', 'kiro', 'glm-5')['level'], 'cross_vendor')
+        self.assertEqual(providers.independence('lead', 'grok-4.7', 'kiro', 'grok-4.5')['level'], 'same_vendor_other_model')
+        self.assertEqual(providers.independence('lead', 'm-9', 'kiro', 'glm-5')['level'], 'unknown_author_vendor')
 
     def test_an_unknown_reviewer_of_a_known_author_is_not_recorded_as_another_vendor(self):
-        level = reviewer.check_independence({'author': 'claude', 'author_model': 'claude-opus-5-5'}, {'provider': 'kiro', 'model': 'glm-5'})['level']
+        level = reviewer.check_independence({'author': 'claude', 'author_model': 'claude-opus-5-5'}, {'provider': 'kiro', 'model': 'm-9'})['level']
         self.assertEqual(level, 'unknown_author_vendor')
 
 

@@ -24,7 +24,9 @@ RECORD_KIND, SEEN_KIND = 'plan.amend_recorded', 'plan.batch_seen'     # BAMTHAT:
 # a recorded revision takes over only these: never who, their words or their session
 CARRIED = ('plan', 'chosen', 'ticked', 'at', 'recorded_at', 'base_artifact', 'base_tracked', 'baseline')
 BASELINE_CARRIED = ('plan', 'revision', 'from_commit', 'tree', 'source')
-READ_KINDS = KINDS + NS_KINDS + (BASELINE_KIND, 'plan.goal_pinned', 'verdict.run_started', RECORD_KIND, SEEN_KIND)
+# DUYETMUC47: the owner's copy of the check files and the turns of the lead and the advisor; plan-ns roots only
+PINS_KIND, TURN_KIND = 'plan.inputs_pinned', 'plan.exchange_turn'
+READ_KINDS = KINDS + NS_KINDS + ('unknown.closed',) + (BASELINE_KIND, 'plan.goal_pinned', 'verdict.run_started', RECORD_KIND, SEEN_KIND, PINS_KIND, TURN_KIND)
 OWNER_ACTORS = ('user', 'owner')
 # DONGVIEC: `onecrew owner close` marks its plan.closed with closed_by=owner_close; the stop answer's plan.closed has no such field
 CLOSED_BY_OWNER = 'owner_close'
@@ -70,7 +72,7 @@ def derive(ledger, conn, name):
              'task_id': row['id'], 'revisions': {}, 'latest': 0, 'approved': None, 'accepted': None, 'verdicts': [],
              'stopped': {}, 'issued': set(), 'issued_seq': {}, 'issued_at': {}, 'run_starts': {}, 'run_receipts': {}, 'receipt_runs': {}, 'policy_epoch': None, 'exceeded': 0, 'advice': {},
              'owner_approved': None, 'owner_approval_seq': None, 'recorded': [], 'batch_seen': set(), 'owner_approvals': {},
-             'advised_all': [], 'gap_answers': []}
+             'advised_all': [], 'gap_answers': [], 'pins': {}, 'exchange': [], 'closed_unknowns': {}}
     from . import policy_epoch
     state['policy_epoch'] = policy_epoch.seq(conn, row['id'])          # dev22 (A-lite): the plan's epoch for the running checkout policy
     marks = ','.join('?' * len(READ_KINDS))
@@ -101,6 +103,9 @@ def derive(ledger, conn, name):
                                      'recorded': True, 'by': 'machine', 'based_on_owner_revision': owner['revision']}
                 state['recorded'].append(dict(p, seq=event['seq']))
         elif kind == SEEN_KIND: state['batch_seen'].add(p.get('revision'))
+        elif kind == PINS_KIND: state['pins'][p.get('revision')] = p.get('files')
+        elif kind == TURN_KIND: state['exchange'].append(dict(p, seq=event['seq']))
+        elif kind == 'unknown.closed': state['closed_unknowns'][p.get('unknown')] = p
         elif kind == 'plan.goal_pinned':
             state['goal_pin'] = dict(p, seq=event['seq'])
             state['advice'].pop(1, None)
@@ -361,7 +366,14 @@ def chain_floor(state, revision):
 def _carried_failures(state, revision):
     """Earlier failures of a recorded chain: a record gives no repair round back."""
     floor = chain_floor(state, revision)
-    return [v for v in state['verdicts'] if floor <= v['revision'] < revision and v['result'] != 'pass']
+    return [v for v in state['verdicts'] if floor <= v['revision'] < revision and v['result'] != 'pass' and v.get('charged', True)]
+
+
+def _uncharged(state, revision, milestone_id):
+    """DUYETMUC47C: the verdicts that used up no repair round stay in sight, each with its reason, past a later approval of the owner too."""
+    why = [v.get('uncharged') or '?' for v in state['verdicts']
+           if v['revision'] <= revision and v['milestone'] == milestone_id and not v.get('charged', True)]
+    return {'uncharged': why} if why else {}
 
 
 def milestone_views(contract, state, revision, ledger=None, artifact=None, conn=None, *, recorded_environment=False):
@@ -393,7 +405,7 @@ def milestone_views(contract, state, revision, ledger=None, artifact=None, conn=
     for m in contract['milestones']:
         delivery = m['id'] == final
         mine = [v for v in state['verdicts'] if v['revision'] == revision and v['milestone'] == m['id']]
-        failures = len([v for v in mine if v['result'] != 'pass']) + len([v for v in _carried_failures(state, revision) if v['milestone'] == m['id']])
+        failures = len([v for v in mine if v['result'] != 'pass' and v.get('charged', True)]) + len([v for v in _carried_failures(state, revision) if v['milestone'] == m['id']])
         passed =bool(mine) and mine[-1]['result'] == 'pass'
         stopped = revision in state['stopped'] and state['stopped'][revision]['milestone'] == m['id']
         verdict, extra = (mine[-1] if mine else None), {}
@@ -481,6 +493,7 @@ def milestone_views(contract, state, revision, ledger=None, artifact=None, conn=
         views.append({'id': m['id'], 'title': m['title'], 'mode': m['mode'], 'verifier': m['verifier']['type'],
                       'max_repairs': m['max_repairs'], 'state': 'passed' if passed else 'stopped' if stopped else 'failed' if mine and mine[-1]['result'] != 'pass' else 'pending',
                       'runs': len(mine), 'failures': failures, 'repairs_left': max(0, m['max_repairs'] - failures) if not passed else None,
+                      **_uncharged(state, revision, m['id']),
                       'last_verdict': ({k: verdict.get(k) for k in ('result', 'by', 'artifact_sha', 'receipt', 'cwd')} if verdict else None), **extra})
     return views
 
@@ -819,8 +832,24 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
         if role_review is not None and state.get('owner_approved'):      # VAICODINH46: a call id; what the reviewer said is read from the ledger
             from . import engine_role
             review = engine_role.read_review(ledger, conn, state, previous_contract, contract, sha_now, role_review)
-        gate_view = _amend_gate(ledger, state, previous_contract, contract, review)
+        written = list(events(revision)) if events else []       # an unknown closed by this very amendment counts for its own gate
+        other = sorted({kind for kind, _ in written} - {'unknown.closed', 'poc.answered', 'survey.finished', 'survey.denied'})      # step 0
+        if other: raise LedgerError(f'An amendment writes only the rows of closing an unknown (step 0), not {", ".join(other)}.')
+        closing = {p['unknown']: p for kind, p in written if kind == 'unknown.closed'}
+        judged = dict(state, closed_unknowns={**state['closed_unknowns'], **closing})
+        gate_view = _amend_gate(ledger, judged, previous_contract, contract, review)
         sha = contracts.write_revision(ledger, state['selector'], revision, contract, conn=conn)
+        from . import goal_exchange
+        pins = (goal_exchange.pin(ledger, contract)
+                if goal_exchange.applies(contract) and state['selector'].startswith(namespaces.NAMESPACED) else None)
+        if pins is not None and gate_view and gate_view['gate'] == 'record' and not gate_view.get('roles'):      # a file may have moved since: judge what is pinned
+            decision, _, pins, _ = goal_exchange.evaluate(ledger, judged, previous_contract, contract)
+            if decision['gate'] != 'record':
+                gate_view = dict(gate_view, gate='approve', kinds=[], text='The owner has to approve this revision. A check file moved while it was judged.')
+        if pins is not None and gate_view and gate_view.get('roles'):      # a change of roles alone reads no check file: compare them here
+            if goal_exchange.unread(state, pins, previous_contract, contract):
+                gate_view = dict({k: v for k, v in gate_view.items() if k != 'roles'}, gate='approve', kinds=[],
+                                 text='The owner has to approve this revision. A check file differs from the copy that was read, or there is no copy.')
         emit(ledger, conn, state['task_id'], 'plan.amended', {'plan': state['name'], 'revision': revision, 'from_revision': latest, 'sha': sha,
                                                                'parent_sha': state['revisions'][latest]['sha'], 'reason': reason,
                                                                'goal_sources': sources, 'presentation_stale': bool(stale),
@@ -828,15 +857,17 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
                                                                                    'changes': [{k: c[k] for k in ('path', 'kind', 'acceptance')} for c in diff['changes'][:20]]},
                                                                'author': author, 'title': contract['title'], **({'role_review': review, 'role_review_call': review['call']} if review else {}),
                                                                'content_author': (state['revisions'][latest].get('content_author') or state['revisions'][latest].get('author')) if keep_content_author else author,
-                                                               **({'gate': {k: gate_view[k] for k in ('gate', 'kinds', 'categories', 'behind') if k in gate_view}}
+                                                               **({'gate': {k: gate_view[k] for k in ('gate', 'kinds', 'categories', 'behind', 'fixable', 'uncompared') if k in gate_view}}
                                                                   if gate_view else {})})
-        for kind, payload in (events(revision) if events else ()): emit(ledger, conn, state['task_id'], kind, payload)
+        for kind, payload in written: emit(ledger, conn, state['task_id'], kind, payload)
+        if pins is not None: emit(ledger, conn, state['task_id'], PINS_KIND, {'plan': state['name'], 'revision': revision, 'files': pins})
         solution_link.record(ledger, conn, state['task_id'], state['selector'], revision, sha, contract)
         if gate_view and gate_view['gate'] == 'record':      # never plan.approved
             owner = state['owner_approved']
             emit(ledger, conn, state['task_id'], RECORD_KIND, {'plan': state['name'], 'revision': revision, 'sha': sha, 'owner_revision': owner['revision'],
                                                                 'owner_approval_seq': state['owner_approval_seq'], 'kinds': gate_view['kinds'],
-                                                                'reasons': [], 'by': 'machine',
+                                                                'reasons': [], 'by': 'machine', **(goal_exchange.interposed(state) if pins is not None else {}),
+                                                                **{k: gate_view[k] for k in ('tier', 'paths', 'confirmed_by', 'changed') if k in gate_view},
                                                                 **({'roles': gate_view['roles'], 'role_review': review} if gate_view.get('roles') else {})})
     from . import active_plan; active_plan.export(ledger, name)  # L2: one line (hooks read the exported file, not the ledger)
     with after_record(f'revision {revision} of plan {state["name"]}'):
@@ -859,7 +890,9 @@ def _amend_gate(ledger, state, approved_contract, contract, role_review=None):
     judged = amend_gate.classify(approved_contract, contract, role_review, used) if owner else {'gate': 'approve', 'kinds': [], 'reasons': []}
     blocked = []
     if not owner or state['revisions'].get(owner['revision'], {}).get('sha') != owner.get('sha'): blocked.append('no revision of this plan is approved by the owner')
-    if old_gate.get('amendments') != 'record-minor' or new_gate.get('amendments') != 'record-minor':
+    from . import goal_exchange
+    same_goal = bool(owner) and goal_exchange.applies(approved_contract) and goal_exchange.applies(contract)
+    if not same_goal and (old_gate.get('amendments') != 'record-minor' or new_gate.get('amendments') != 'record-minor'):
         blocked.append('the owner-approved contract and the new one do not both say owner_gate.amendments = record-minor')
     if not state['selector'].startswith(namespaces.NAMESPACED): blocked.append('an old plan: anchor')
     if state.get('workflow_version') is not None or state.get('capabilities'): blocked.append('a workflow (engine) root')
@@ -868,9 +901,18 @@ def _amend_gate(ledger, state, approved_contract, contract, role_review=None):
         blocked.append('the plan was stopped, accepted or closed')
     # a waiting revision is never replaced by a record
     behind = state['latest'] if owner and state['latest'] != (state['approved'] or {}).get('revision') else None
+    # DUYETMUC47: a revision that is still being discussed is not the owner's yet, so the next one may take its place
+    if same_goal and behind and (state['revisions'][behind].get('gate') or {}).get('gate') == 'exchange' and not goal_exchange.to_owner(state):
+        behind = None
     if behind: blocked.append(f'revision {behind} still waits for the owner')
     blocked +=[f'[{code}] {text}' for code, text in step0.contract_rules(ledger, contract)]
     categories = [c for c in CATEGORY_ORDER if any(r['category'] == c for r in judged['reasons'])]
+    # VAICODINH46 stands: a role review the lead asked for decides a change of roles alone (its "no" too); anything beside the roles is the new gate's
+    from . import goal_gate
+    if same_goal and not (role_review is not None and _roles_alone(approved_contract, contract) and not goal_gate.reviewer_owner(approved_contract, contract)
+                          and not goal_gate.vendor_owner(approved_contract, contract)):
+        view = goal_exchange.gate(ledger, state, approved_contract, contract, blocked)
+        return dict(view, categories=categories) if view['gate'] == 'approve' else view      # why the owner is asked, as before
     record = judged['gate'] == 'record' and not blocked
     return {'gate': 'record' if record else 'approve', 'kinds': judged['kinds'], 'categories': categories, 'reasons': judged['reasons'],
             **({'roles': judged['roles']} if record and judged.get('roles') else {}),
@@ -879,6 +921,12 @@ def _amend_gate(ledger, state, approved_contract, contract, role_review=None):
             'text': (f'Recorded, not approved: the plan runs on under the owner\'s approval of revision {owner["revision"]}; the owner sees it on '
                      'the batch page (plan batch).' if record else 'The owner has to approve this revision.'
                      + (' Categories: ' + ', '.join(categories) + '.' if categories else ''))}
+
+
+def _roles_alone(before, after):
+    """True: the two contracts differ in assignment.roles and in nothing else."""
+    rest = lambda c: dict(c, assignment={k: v for k, v in (c.get('assignment') or {}).items() if k != 'roles'})
+    return rest(before) == rest(after) and (before.get('assignment') or {}).get('roles') != (after.get('assignment') or {}).get('roles')
 
 
 def _base_tracked(ledger, walk=True):
@@ -998,6 +1046,8 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
     def judge(advice): return step0.evaluate(ledger, name, revision, sha, contract, closed, choose, author=written_by, advice=advice, proposal_check=proposal_check)
     verdict = judge(advice)
     base_artifact, base_tracked = (None if inputs_only else _base_artifact(ledger)), _base_tracked(ledger, walk=not inputs_only)
+    from . import goal_exchange
+    pins = goal_exchange.pin(ledger, contract) if goal_exchange.applies(contract) else None
     with _approval_write(ledger, name, revision, first, proposal_check, verdict, judge) as (conn, state, verdict):
         from . import policy_epoch
         policy_epoch.ensure(ledger, state['task_id'], conn)       # dev22 (A-lite): a write of this OneCrew marks the plan's policy epoch
@@ -1014,6 +1064,8 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
             emit(ledger, conn, state['task_id'], 'plan.approved', {'plan': name, 'revision': revision, 'sha': sha, 'by': by, 'reference': reference,
                                                                     'ticked': ticked, 'chosen': choose, 'base_artifact': base_artifact,
                                                                     **({'base_tracked': base_tracked} if base_tracked else {}), **session_info()})
+            if pins is not None and state['selector'].startswith(namespaces.NAMESPACED):
+                emit(ledger, conn, state['task_id'], PINS_KIND, {'plan': name, 'revision': revision, 'files': pins})
             from ..budget_core import ensure_plan_group
             ensure_plan_group(ledger, conn, state['selector'])
             _supersede_holds(ledger, conn, state, revision)
@@ -1166,6 +1218,37 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
         outcome.note(ledger, name)
         from . import donrac
         donrac.after_end(ledger, name)          # DONRAC47: after the record; never raises
+        return _show(ledger, name)
+
+
+def revert_record(ledger, name, by, reference):
+    """DUYETMUC47: the owner goes back to the revision THEY approved last: a new revision with exactly that content, approved by the owner. The
+    records since are dropped; code already written under them is not undone."""
+    require_owner(by, 'Going back to your approved revision'); text_field(reference, 'reference', 500)
+    with ledger.transaction(write=True) as conn:
+        state = anchor_events(ledger, conn, name)
+        running, owner = state['approved'], state['owner_approved']
+        if state['status'] in ('accepted', 'closed'): raise LedgerError(f'Plan {name} is {state["status"]}; nothing to go back to.')
+        if not running or not running.get('recorded'):
+            raise LedgerError(f'Plan {name} already runs on a revision you approved; no machine record to undo. Nothing was written.')
+        contract = load(ledger, state, owner['revision'])[0]
+        revision = state['latest'] + 1
+        sha = contracts.write_revision(ledger, state['selector'], revision, contract, conn=conn)
+        first = state['revisions'][owner['revision']]
+        emit(ledger, conn, state['task_id'], 'plan.amended', {
+            'plan': state['name'], 'revision': revision, 'from_revision': state['latest'], 'sha': sha,
+            'parent_sha': state['revisions'][state['latest']]['sha'], 'reason': f'back to revision {owner["revision"]}, which the owner approved',
+            'goal_sources': [], 'presentation_stale': bool(first.get('presentation_stale')), 'author': 'onecrew', 'title': contract['title'],
+            'content_author': first.get('content_author') or first.get('author'),
+            'acceptance_diff': {'classification': 'none', 'summary': 'the owner-approved text again', 'compared_with': owner['revision'], 'changes': []}})
+        carried = {k: owner[k] for k in CARRIED if k in owner}
+        if 'baseline' in carried: carried['baseline'] = _bare_baseline(carried['baseline'])
+        emit(ledger, conn, state['task_id'], 'plan.approved', {**carried, 'plan': state['name'], 'revision': revision, 'sha': sha, 'by': by,
+                                                                'reference': reference, **session_info()})
+        if owner['revision'] in state['pins']:
+            emit(ledger, conn, state['task_id'], PINS_KIND, {'plan': state['name'], 'revision': revision, 'files': state['pins'][owner['revision']]})
+    with after_record(f'the return of plan {name} to your approved revision'):
+        from . import active_plan; active_plan.export(ledger, name, take_over=True)
         return _show(ledger, name)
 
 

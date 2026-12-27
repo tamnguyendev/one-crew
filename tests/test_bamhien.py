@@ -1,6 +1,7 @@
 """BAMHIEN: a revision the machine recorded is never shown as the owner's approval, and accept refuses one the owner has not seen.
 No model: reviews use the fake CLI of tests.test_v2_reviewer. The fixture is copied from tests.test_bamthat; it leaves the process
 environment as it finds it, so the cases that approve or accept need the verdict environment."""
+import json
 import subprocess
 import sys
 import tempfile
@@ -9,8 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from onecrew.ledger import Ledger, LedgerError
-from onecrew.v2 import plan as plans, report, resume_pack, tracking, tracking_list, verdict
-from onecrew.v2.verifiers import command, reviewer
+from onecrew.v2 import goal_exchange, goal_gate, plan as plans, report, resume_pack, tracking, tracking_list, verdict
+from onecrew.v2.verifiers import advisor, command, reviewer
 from tests.test_v2_reviewer import CRITERIA, FAKE, answer, reviewer_milestone, row
 from tests.v2_fixture import OWNER_PART, milestone, plan_json, sourced
 
@@ -65,7 +66,14 @@ class TestBamHien(unittest.TestCase):
 
     def recorded(self, name='P1', visible=False):
         self.start(name, visible)
-        shown = plans.amend(self.ledger, name, contract(REWORDED, visible), 'clearer question', 'codex')
+        # the advisor is never of the maker of the revision's author, so the amendment names the lead
+        shown = plans.amend(self.ledger, name, contract(REWORDED, visible), 'clearer question', 'claude-opus-5-5')
+        self.assertEqual((shown['status'], shown['amend_gate']['gate']), ('proposed', 'exchange'), shown.get('amend_gate'))
+        self.assertNotIn('plan.amend_recorded', self.kinds(name))
+        said = 'EXCHANGE ' + json.dumps({'checks': {c: True for c in goal_gate.CHECKS}, 'reasons': {c: 'unchanged' for c in goal_gate.CHECKS}, 'judged': ['milestones.M1'], 'points': []})
+        with patch.object(advisor, 'call', return_value=(said, {}, None, False, said.encode())):
+            self.assertIs(goal_exchange.ask(self.ledger, name)['recorded'], True)
+        shown = plans.show(self.ledger, name)
         self.assertEqual((shown['status'], shown['recorded_revision']), ('approved', 2))
 
     def state(self, name='P1'):

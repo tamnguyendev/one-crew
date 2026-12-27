@@ -3,6 +3,7 @@
 Runs inside an AI session: it calls no owner verb and hides no session marker. A finished plan is made by writing its `plan.accepted` / `plan.closed` event into a
 throwaway ledger. The wiring of `accept` and `close` is in test_donrac47_nghiem_thu.py. Every deletion is checked to stay inside the test's own temp folder."""
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -559,6 +560,123 @@ class AddAndReportTests(Base):
     def test_the_two_events_are_neutral_records(self):
         from onecrew.v2 import compat
         self.assertEqual([compat.event_class(k) for k in ('plan.scratch', 'plan.cleaned')], ['A', 'A'])
+
+
+def snapshot(folder):
+    """{relative path: 'thu muc' or the sha256 of the file}: two equal snapshots mean nothing was created, changed or removed."""
+    found = {}
+    for here, dirs, files in os.walk(folder):
+        for name in dirs: found[os.path.relpath(os.path.join(here, name), folder)] = 'thu muc'
+        for name in files:
+            with open(os.path.join(here, name), 'rb') as handle: found[os.path.relpath(os.path.join(here, name), folder)] = hashlib.sha256(handle.read()).hexdigest()
+    return found
+
+
+class LockFileTests(Base):
+    """A folder that has to stay is not touched at all by the cleanup, its lock file included (ported from the trial script of the lock fix)."""
+
+    def prepared(self, *steps):
+        path = self.folder()
+        put(path / 'rac.log'); put(path / 'bo' / 'sau' / 'y')
+        for step in steps: step(path)
+        return path
+
+    def processes_readable(self):
+        if self.donrac()._busy_paths() is None: self.skipTest('this machine cannot read its processes: the cleanup keeps everything')
+
+    def kept_untouched(self, path, *, busy=False, unlisted=False, never_locks=True):
+        donrac, locked = self.donrac(), []
+        enter, entries = donrac._Lock.__enter__, donrac._entries
+
+        def counted(lock):
+            locked.append(1); return enter(lock)
+
+        def refusing(at):
+            if os.path.normcase(str(at)) == os.path.normcase(str(path)): raise PermissionError('no')
+            return entries(at)
+
+        patches = [patch.object(donrac._Lock, '__enter__', counted)]
+        if busy: patches.append(patch.object(donrac, '_busy_paths', return_value={donrac._norm(path)}))
+        if unlisted: patches.append(patch.object(donrac, '_entries', refusing))
+        self.finish()
+        before = snapshot(path)
+        for one in patches: one.start()
+        try: result = self.clean()
+        finally:
+            for one in reversed(patches): one.stop()
+        self.assertTrue(result['kept'])
+        self.assertEqual(snapshot(path), before)
+        if never_locks: self.assertEqual(locked, [], 'the lock file was opened')
+
+    def test_a_git_directory_is_not_touched(self):
+        self.kept_untouched(self.prepared(lambda p: git(p, 'init', '-q')))
+
+    def test_a_git_file_is_not_touched(self):
+        self.kept_untouched(self.prepared(lambda p: put(p / '.git', 'gitdir: ../cho-khac\n')))
+
+    def test_a_bare_shaped_folder_is_not_touched(self):
+        self.kept_untouched(self.prepared(lambda p: put(p / 'HEAD', 'ref: x\n'), lambda p: (p / 'objects').mkdir(), lambda p: (p / 'refs').mkdir()))
+
+    def test_a_keep_mark_at_the_root_leaves_no_lock_file(self):
+        self.kept_untouched(self.prepared(lambda p: put(p / '.onecrew-keep')))
+
+    def test_a_keep_mark_deep_inside_leaves_no_lock_file(self):
+        self.kept_untouched(self.prepared(lambda p: put(p / 'a' / 'b' / 'c' / 'd' / '.onecrew-keep')))
+
+    def test_a_root_that_cannot_be_listed_is_not_touched(self):
+        self.kept_untouched(self.prepared(), unlisted=True)
+
+    def test_a_folder_in_use_is_not_changed(self):
+        self.kept_untouched(self.prepared(), busy=True, never_locks=False)
+
+    def test_a_folder_a_listed_one_reaches_into_is_not_changed(self):
+        path = self.prepared()
+        junction(path / 'bo', self.base / 'loi')              # a junction on Windows, a symbolic link elsewhere
+        with self.ledger.transaction(write=True) as conn:
+            plans.emit(self.ledger, conn, plans.anchor_events(self.ledger, conn, NAME)['task_id'], 'plan.scratch',
+                       {'plan': NAME, 'path': str(self.base / 'loi' / 'sau'), 'kind': 'listed', 'project': str(self.ledger.project)})
+        self.kept_untouched(path, never_locks=False)
+
+    def test_an_existing_lock_file_of_a_folder_that_stays_is_left_as_it_is(self):
+        self.kept_untouched(self.prepared(lambda p: put(p / '.onecrew-keep'), lambda p: put(p / '.onecrew-lock', 'co san')))
+
+    def test_an_existing_lock_file_of_a_folder_in_use_is_left_as_it_is(self):
+        self.kept_untouched(self.prepared(lambda p: put(p / '.onecrew-lock', 'co san')), busy=True, never_locks=False)
+
+    def test_the_lock_of_another_cleanup_is_left_to_it(self):
+        self.processes_readable()
+        donrac, path = self.donrac(), self.prepared()
+        self.finish()
+        other = donrac._Lock(path)
+        self.assertTrue(other.__enter__())
+        names = sorted(os.listdir(path))
+        try: result = self.clean()
+        finally: other.__exit__()
+        self.assertTrue(result['kept'])
+        self.assertEqual(sorted(os.listdir(path)), names)
+
+    def test_an_ordinary_folder_goes_whole_with_its_lock_file(self):
+        self.processes_readable()
+        path = self.prepared()
+        self.finish()
+        self.assertEqual(self.clean()['kept'], [])
+        self.assertFalse(path.exists())
+
+    def test_two_cleanups_at_once_both_end_well_and_leave_nothing(self):
+        self.processes_readable()
+        path = self.prepared()
+        for n in range(150): put(path / f'd{n}' / 'f')
+        self.finish()
+        code = ('import sys; sys.path.insert(0, sys.argv[1]); from onecrew.ledger import Ledger; from onecrew.v2 import donrac; '
+                'donrac.clean(Ledger(sys.argv[2], sys.argv[3]), sys.argv[4])')
+        tree = str(Path(onecrew.__file__).resolve().parents[1])
+        both = [subprocess.Popen([sys.executable, '-B', '-X', 'utf8', '-c', code, tree, str(self.ledger.project), str(self.ledger.state_root), NAME],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)]
+        for one in both:
+            out, err = one.communicate(timeout=120)
+            self.assertEqual(one.returncode, 0, (out + err).decode('utf-8', 'replace')[-400:])
+        self.assertFalse(path.exists())
+        self.assertEqual(os.listdir(path.parent), [])
 
 
 if __name__ == '__main__':

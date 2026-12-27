@@ -180,11 +180,15 @@ class TestEngineRole(unittest.TestCase):
 
 
 ROLE_CHECKS = getattr(amend_gate, 'ROLE_CHECKS', ())
-APPROVED = dict(BLK, lead={'model': OPUS})
+# DUYETMUC47: writers and readers are of different makers, over every model of each side. The writers here are xai, alibaba, zhipu, codex and claude,
+# so the reading role and the review milestone of the approved contract are of a sixth maker
+GEM = role('gemini-r', 'kiro', 'gemini-3-pro', ['Read', 'Grep'])
+APPROVED = dict(BLK, lead={'model': OPUS}, roles=[GEM if r is CRF else r for r in BLK['roles']])
 
 
-def judge(change, review='ok', used=0):
-    before = gated(); before['assignment'] = copy.deepcopy(APPROVED)
+def judge(change, review='ok', used=0, approved=None):
+    before = gated(); before['assignment'] = copy.deepcopy(approved or APPROVED)
+    before['milestones'][1]['verifier']['config'].update(provider='kiro', model='gemini-3-pro')
     after = copy.deepcopy(before); change(after['assignment'])
     if review == 'ok': review = {'verdict': 'ok', 'provider': 'codex', 'model': 'gpt-6-astra', 'reason': 'cùng chế độ viết, công cụ và model đã duyệt, có bằng chứng',
                                  'evidence': True, 'checks': {c: True for c in ROLE_CHECKS}}
@@ -205,6 +209,11 @@ class TestCongSua(unittest.TestCase):
             next(r for r in a['roles'] if r['name'] == 'kiro-w')['fallback_models'] = ['gpt-6-terra']
             a['roles'].append(role('kiro-w9', 'kiro', 'gpt-6-terra'))
         self.approve(mixed_vendors, review=fake)
+
+    def test_a_writer_and_a_reader_of_one_maker_ask_the_owner_even_with_agreement(self):
+        same = dict(APPROVED, roles=APPROVED['roles'] + [CRF])      # a codex reader beside a codex writer
+        got = self.approve(lambda a: a['roles'].append(role('kiro-w3', 'kiro', 'qwen3-coder')), approved=same)
+        self.assertIn('writer and reviewer are of the same maker: codex', [r['why'] for r in got['reasons']])
 
     def record(self, change, kinds, **kw):
         got = judge(change, **kw)
