@@ -248,8 +248,8 @@ class _ThreadSender(_Sender):
         for _ in (1, 2):                    # a second turn only after the thread's head was found gone
             try:
                 head = slack_sync.thread(self.state_root, self.client, self.channel, item['task_id'], self.now)
-            except Exception as error:   # noqa: BLE001 - temporary: next run; refused: private message
-                if slack_sync.temporary(error): return 'retry', None, getattr(error, 'retry_after', None)
+            except Exception as error:   # noqa: BLE001 - Slack's rate limit: next run; a refusal or a file of this machine: private message
+                if isinstance(error, slack_send.SendError) and slack_sync.temporary(error): return 'retry', None, getattr(error, 'retry_after', None)
                 break
             if head is None: break   # refused, or the head is unknown: one private message
             if not still(): return 'dropped', None, None
@@ -258,10 +258,10 @@ class _ThreadSender(_Sender):
                 table = _load_reminders(self.state_root)
                 table[current['key']] = mark
                 _save_reminders(self.state_root, table)
-            except LedgerError:
-                break
-            except OSError:
-                return 'retry', None, None
+            except (LedgerError, OSError):
+                break               # a table that cannot be opened or written is left as it is
+            # One ring: _run saved this need as 'sending' before this call and never sends a key it holds again, so a run that dies after this post
+            # stays silent next time. Every 'retry' here or above means the reminder has not reached Slack.
             try:
                 ts = slack_send.post(self.client, self.channel, current['reminder'], thread_ts=head, username=slack_sync.PM[0], icon_emoji=slack_sync.PM[1])
             except slack_send.RateLimited as error:
@@ -273,7 +273,7 @@ class _ThreadSender(_Sender):
                     try:
                         slack_sync.forget(self.state_root, item['task_id'])
                     except OSError:
-                        return 'retry', None, None
+                        break
                     continue
                 break
             mark['ts'] = ts

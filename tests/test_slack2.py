@@ -567,6 +567,91 @@ class Turns(Sources):
         self.assertEqual(total, 1)
 
 
+class OneRing(Sources):
+    """Threads on: one need rings once, in its thread or else in one private message. test_a_*: a file of this machine must not silence the bell."""
+
+    def ready(self):
+        self.need()
+        slack_config.set_threads(self.root, True)
+        self.task('A', 'active', T % '13:00')
+        self.go(T % '13:59')                # the first run happens with nothing waiting
+        self.task('A', 'active', T % '14:05', [{'kind': 'approve', 'revision': 1}])
+
+    @staticmethod
+    def rings(*nets):
+        return ['thread' if p.get('thread_ts') else 'private' for n in nets for p in posts(n)
+                if (p.get('thread_ts') and '<@' in str(p['text'])) or p['channel'] == 'D12345678']
+
+    def test_c_run_that_dies_right_after_the_thread_post_rings_once(self):
+        self.ready()
+        first, real = Net(), slack_send.post
+
+        def post(client_, channel, text, **kw):
+            ts = real(client_, channel, text, **kw)
+            if kw.get('thread_ts') and '<@' in text: raise KeyboardInterrupt()      # dies with the message out and nothing recorded after it
+            return ts
+        with patch.object(slack_send, 'post', post), self.assertRaises(KeyboardInterrupt):
+            slack_turns.run_once(self.root, client(first), now=T % '14:06')
+        later = [self.go(T % '14:07'), self.go(T % '14:08')]
+        self.assertEqual(self.rings(first, *later), ['thread'])
+
+    def test_c_retry_is_only_for_a_need_that_has_not_reached_slack(self):
+        for where in ('reminder', 'thread', 'edit_line'):
+            with self.subTest(where=where):
+                self.setUp()
+                self.ready()
+
+                def limited(m, p):
+                    reminder = bool(p.get('thread_ts')) and '<@' in str(p.get('text'))
+                    hit = reminder if where == 'reminder' else m == 'chat.postMessage' and not reminder and (where == 'thread' or bool(p.get('thread_ts')))
+                    return 'ratelimited' if hit else None
+                nets = [self.go(T % '14:06', Net(limited)), self.go(T % '14:07'), self.go(T % '14:08')]
+                self.assertEqual(self.rings(*nets), ['thread'])
+
+    def test_a_thread_table_that_is_a_folder_rings_in_private(self):
+        self.ready()
+        path = self.sy._path(self.root)
+        path.unlink(missing_ok=True)
+        path.mkdir()
+        nets = [self.go(T % '14:06'), self.go(T % '14:07')]
+        self.assertEqual(self.rings(*nets), ['private'])
+        self.assertTrue(path.is_dir())
+
+    def test_a_thread_table_that_cannot_be_written_rings_in_private(self):
+        self.ready()
+
+        def full(*a):
+            raise OSError('disk')
+        with patch.object(self.sy, '_save', full):
+            nets = [self.go(T % '14:06'), self.go(T % '14:07')]
+        self.assertEqual(self.rings(*nets), ['private'])
+
+    def test_a_reminder_table_that_cannot_be_opened_rings_in_private_and_is_kept(self):
+        self.ready()
+        path = slack_turns._remind_path(self.root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        kept = b'{"other": {"task": "x", "ts": "1.000001"}}'
+        path.write_bytes(kept)
+        real = Path.read_text
+
+        def read_text(this, *a, **k):
+            if this.name == 'remind.json': raise PermissionError('locked')
+            return real(this, *a, **k)
+        with patch.object(Path, 'read_text', read_text):
+            nets = [self.go(T % '14:06'), self.go(T % '14:07')]
+        self.assertEqual((self.rings(*nets), path.read_bytes()), (['private'], kept))
+
+    def test_a_gone_thread_that_cannot_be_forgotten_rings_in_private(self):
+        self.ready()
+
+        def cannot(*a):
+            raise OSError('locked')
+        gone = lambda m, p: 'thread_not_found' if p.get('thread_ts') and '<@' in str(p.get('text')) else None
+        with patch.object(self.sy, 'forget', cannot):
+            nets = [self.go(T % '14:06', Net(gone)), self.go(T % '14:07', Net(gone))]
+        self.assertEqual(self.rings(*nets), ['private'])
+
+
 class Cli(Sources):
     def setUp(self):
         super().setUp()
