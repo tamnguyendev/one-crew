@@ -23,7 +23,7 @@ NS_KINDS = ('plan.closed',)
 BASELINE_KIND = 'plan.baseline_recorded'       # P1-D: class A; the old reader ignores it, the new one reads it when base_artifact is missing
 RECORD_KIND, SEEN_KIND = 'plan.amend_recorded', 'plan.batch_seen'     # BAMTHAT: a machine record (never an approval); the owner saw it
 # a recorded revision takes over only these: never who, their words or their session
-CARRIED = ('plan', 'chosen', 'ticked', 'at', 'recorded_at', 'base_artifact', 'base_tracked', 'baseline')
+CARRIED = ('plan', 'chosen', 'ticked', 'at', 'recorded_at', 'base_artifact', 'base_tracked', 'baseline', 'sides', 'side_words')
 BASELINE_CARRIED = ('plan', 'revision', 'from_commit', 'tree', 'source')
 # DUYETMUC47: the owner's copy of the check files and the turns of the lead and the advisor; plan-ns roots only
 PINS_KIND, TURN_KIND = 'plan.inputs_pinned', 'plan.exchange_turn'
@@ -73,7 +73,7 @@ def derive(ledger, conn, name):
              'task_id': row['id'], 'revisions': {}, 'latest': 0, 'approved': None, 'accepted': None, 'verdicts': [],
              'stopped': {}, 'issued': set(), 'issued_seq': {}, 'issued_at': {}, 'run_starts': {}, 'run_receipts': {}, 'receipt_runs': {}, 'policy_epoch': None, 'exceeded': 0, 'advice': {},
              'owner_approved': None, 'owner_approval_seq': None, 'recorded': [], 'batch_seen': set(), 'owner_approvals': {},
-             'advised_all': [], 'gap_answers': [], 'pins': {}, 'exchange': [], 'closed_unknowns': {}}
+             'advised_all': [], 'gap_answers': [], 'pins': {}, 'exchange': [], 'closed_unknowns': {}, 'reviews': [], 'reads': 0}
     from . import policy_epoch
     state['policy_epoch'] = policy_epoch.seq(conn, row['id'])          # dev22 (A-lite): the plan's epoch for the running checkout policy
     marks = ','.join('?' * len(READ_KINDS))
@@ -138,6 +138,8 @@ def derive(ledger, conn, name):
         elif kind == 'plan.advised':
             state['advice'][p['revision']] = p       # the latest advice of a revision; it informs, it never decides
             state['advised_all'].append((p.get('revision'), p.get('usable'), p.get('receipt')))
+            if p.get('usable') is True and isinstance(p.get('gaps'), list): state['reviews'].append(p)
+            if p.get('asked') and p.get('usable') is True: state['reads'] += 1      # D2: no usable review, no round
         elif kind == 'plan.gaps_answered': state['gap_answers'].append(p)   # every answer, in order; one per gap is chosen when shown
     state['status'] = status(state)
     return state
@@ -841,7 +843,10 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
         if state['status'] in ('accepted', 'closed'): raise LedgerError(f'Plan {name} is {state["status"]}; it cannot be amended.')
         if seen is not None and seen != (state['latest'], (state.get('owner_approved') or {}).get('revision')):
             raise LedgerError(f'Plan {name} moved while the amendment was read; nothing was written, run it again.')
-        from . import policy_epoch
+        from . import plan_rounds, policy_epoch
+        if state.get('owner_approved'):                  # VONGCOVAN: refused before any write, so an answer given late costs the owner nothing
+            late = plan_rounds.amend_refusal(state, load(ledger, state, state['owner_approved']['revision'])[0])
+            if late: raise LedgerError(late)
         policy_epoch.ensure(ledger, state['task_id'], conn)       # dev22 (A-lite): a write of this OneCrew marks the plan's policy epoch
         latest, sha_now = state['latest'], content_hash(contract)
         if state['revisions'][latest]['sha'] == sha_now: raise LedgerError('The amendment is identical to the current revision.')
@@ -939,6 +944,11 @@ def _amend_gate(ledger, state, approved_contract, contract, role_review=None):
     if same_goal and behind and (state['revisions'][behind].get('gate') or {}).get('gate') == 'exchange' and not goal_exchange.to_owner(state):
         behind = None
     if behind: blocked.append(f'revision {behind} still waits for the owner')
+    from . import plan_rounds               # VONGCOVAN x DUYETMUC47: a disagreement the owner never chose on is never passed by a machine record
+    unsettled = plan_rounds.unchosen(state) if owner else []
+    if unsettled: blocked.append('lead and advisor still disagree on ' + ', '.join(unsettled) + ' and you have not chosen')
+    new = [c for c in plan_rounds.silent(state, state.get('latest')) if c not in unsettled] if owner else []     # said, not answered yet
+    if new: blocked.append('the lead has not answered ' + ', '.join(new) + ' of the advisor')
     blocked +=[f'[{code}] {text}' for code, text in step0.contract_rules(ledger, contract)]
     categories = [c for c in CATEGORY_ORDER if any(r['category'] == c for r in judged['reasons'])]
     # VAICODINH46 stands: a role review the lead asked for decides a change of roles alone (its "no" too); anything beside the roles is the new gate's
@@ -1006,7 +1016,7 @@ def _refuse_hard_links(ledger):
 
 def _unadvised(state):
     """Every field derive() gave but the advice. None of them moves by itself (clock, event count): a difference is a real change."""
-    return {key: value for key, value in state.items() if key not in ('advice', 'advised_all')}
+    return {key: value for key, value in state.items() if key not in ('advice', 'advised_all', 'reviews', 'reads')}   # VONGCOVAN: both are advice too
 
 
 @contextmanager
@@ -1021,7 +1031,8 @@ def _approval_write(ledger, name, revision, first, proposal_check, verdict, judg
             state = anchor_events(ledger, conn, name)
             if state['status'] == 'closed': raise LedgerError('The root was closed while step 0 was being checked.')
             if _unadvised(state) != _unadvised(first) or step0.latest_proposal_check(conn, state['task_id'], revision) != proposal_check:
-                raise LedgerError('The plan changed while step 0 was being checked; run approve again.')
+                raise LedgerError('The plan changed while step 0 was being checked (for example the lead answered the advisor); nothing was recorded. '
+                                  'Read plan present, then run the same approve command again.')
             now = (state['advice'].get(revision), state['advised_all'])
             if now == said:
                 yield conn, state, verdict
@@ -1031,7 +1042,7 @@ def _approval_write(ledger, name, revision, first, proposal_check, verdict, judg
                       'nothing was recorded. Run approve again.')
 
 
-def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, estimate=None):
+def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, estimate=None, side=()):
     """Owner only, and only when step 0 is done (step0.evaluate): every reason it is not is returned in one refusal. The
     owner's `choose` is recorded here and nowhere else."""
     from . import step0
@@ -1065,7 +1076,12 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
             raise LedgerError(f'Approve refused: revision {revision} was approved before the rules of today and does not meet them '
                               f'({len(today)} reason{"s" if len(today) != 1 else ""}); the approval it has stays recorded. Write the fix with plan amend '
                               '(the four sentences of the owner part), then approve the new revision:' +''.join(f'\n - [{c}] {t}' for c, t in today))
+        from . import plan_rounds                       # VONGCOVAN: "approved" again would read as a choice made on what is open now
+        late = plan_rounds.repeat_refusal(state, revision, side)
+        if late: raise LedgerError(late)
         return with_warnings(_show(ledger, name), contract)       # review of dev14 (P3): a repeat shows the warnings too
+    from . import plan_rounds
+    sides = plan_rounds.check_sides(state, revision, side)    # VONGCOVAN: an open disagreement is never decided by silence
     # Defer the full snapshot to delivery when every command declares its inputs.
     inputs_only = contracts.all_inputs_declared(contract)
     if not inputs_only: _refuse_hard_links(ledger)
@@ -1083,6 +1099,7 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
     from . import goal_exchange
     pins = goal_exchange.pin(ledger, contract) if goal_exchange.applies(contract) else None
     with _approval_write(ledger, name, revision, first, proposal_check, verdict, judge) as (conn, state, verdict):
+        sides = plan_rounds.check_sides(state, revision, side)     # again: the lead may have answered while step 0 ran
         from . import policy_epoch
         policy_epoch.ensure(ledger, state['task_id'], conn)       # dev22 (A-lite): a write of this OneCrew marks the plan's policy epoch
         root_writer.check_approval(ledger, conn, state, contract)     # a writer that went live meanwhile; nothing is recorded
@@ -1096,7 +1113,8 @@ def approve(ledger, name, by, reference, revision=None, tick=(), choose=None, es
             bases = [tree for tree in (base_artifact, base_tracked) if tree is not None]
             if bases: pin_trees(ledger, name, *bases)
             emit(ledger, conn, state['task_id'], 'plan.approved', {'plan': name, 'revision': revision, 'sha': sha, 'by': by, 'reference': reference,
-                                                                    'ticked': ticked, 'chosen': choose, 'base_artifact': base_artifact,
+                                                                    'ticked': ticked, 'chosen': choose, **({'sides': sides, 'side_words': plan_rounds.chosen_words(state, revision, sides)} if sides else {}),
+                                                                    'base_artifact': base_artifact,
                                                                     **({'base_tracked': base_tracked} if base_tracked else {}), **session_info()})
             if pins is not None and state['selector'].startswith(namespaces.NAMESPACED):
                 emit(ledger, conn, state['task_id'], PINS_KIND, {'plan': name, 'revision': revision, 'files': pins})
@@ -1405,6 +1423,7 @@ def _advice_view(event, sha, state=None):
     if state is not None:
         from . import plan_rounds
         view.update(plan_rounds.view(state, event.get('revision'), event))
+        if 'issues' in event: view.update(issues=plan_rounds.issues(state, event), checks=event.get('checks'))
     return view
 
 

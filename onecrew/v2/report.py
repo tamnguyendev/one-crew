@@ -685,7 +685,7 @@ def _report(f):
     sections = (_outputs, _milestones, _minutes, _blocks, _questions, _outside, _parked)
     for number, (title, build) in enumerate(zip(TITLES, sections), 1):
         lines += ['', f'{number}. {title}'] + build(f)
-    lines += _reviewer_notes(f)
+    lines += _reviewer_notes(f) + _advisor_table(f)
     return '\n'.join(lines) + '\n'
 
 
@@ -1268,7 +1268,21 @@ def _reviewer_lines(f):
     from .approval_card import reviewer_text
     event = (f['state'].get('advice') or {}).get(f['revision'])
     if not event or 'gaps' not in event: return []
-    return _wrap(reviewer_text(event), '', '  ')
+    from . import plan_rounds                       # VONGCOVAN: the page says what is still open too; otherwise the text is as before
+    note = plan_rounds.card_note(f['state'], f['revision'])
+    return _wrap(reviewer_text(dict(event, open_note=note) if note else event), '', '  ')
+
+def _advisor_table(f):
+    """VONGCOVAN: what the advisor raised, what the lead did, whether the advisor accepts; then what is missing and what the owner chooses."""
+    from . import plan_rounds
+    rows = plan_rounds.table_lines(f['state'], f['revision'])
+    if rows:
+        from .approval_card import more_objection
+        event = plan_rounds.latest_review(f['state'], f['revision'])
+        more = more_objection(plan_rounds.issues(f['state'], event), f['state'].get('name'), f['state'].get('reviews'))
+        if more: rows.append(more)
+    return [''] + [line for row in rows for line in _wrap(row, '  ', '      ')] if rows else []
+
 
 @_stores_nothing
 def render_present(state_root, name, revision=None, project_id=None):
@@ -1279,7 +1293,7 @@ def render_present(state_root, name, revision=None, project_id=None):
     lines = _heading(f, 'TRÌNH') + [f'Bản đã duyệt: {approved}', f'Sha bản: {state["revisions"][f["revision"]]["sha"]}', f'Mã việc: {state["task_id"]}']
     lines += _wrap(f'Cần bạn làm: {_needs(f)}', '', '  ') + _record_lines(f) + _standing_flag(f) + _delegation_lines(f) + _gate_lines(f) + _role_records(f) + _amend_block(f)
     lines += _forecast_lines(f)
-    lines += _reviewer_lines(f)
+    lines += _reviewer_lines(f) + _advisor_table(f)
     for unknown in f.get('runtime_unknowns', []):
         lines += _wrap(f'Chưa rõ {unknown["unknown"]}: {unknown["question"]}; giữ {", ".join(unknown["required_by"])}; chủ thể giải: {unknown["resolver"]}.', '', '  ')
     for number, (title, build) in enumerate(zip(PRESENT_TITLES, (_present_request, _present_result, _present_risk, _present_acceptance, _present_missing)), 1):

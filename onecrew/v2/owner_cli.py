@@ -58,6 +58,7 @@ def _parser():
     verbs = parser.add_subparsers(dest='verb', required=True)
     p = verbs.add_parser('approve', help=t('owner.approve'))
     p.add_argument('plan'); p.add_argument('--reference', required=True, help=t('owner.reference')); p.add_argument('--choose', metavar=t('owner.metavar_option'))
+    p.add_argument('--side', action='append', default=[], metavar='CODE=lead|covan')
     p.add_argument('--tick', action='append', default=[], metavar=t('owner.metavar_item')); p.add_argument('--revision', type=int)
     p.add_argument('--estimate-file', type=Path)
     p = verbs.add_parser('answer', help='Record a choice on a current request; it does not approve a plan.')
@@ -114,6 +115,7 @@ def translate(args):
         argv += ['--revision', str(args.revision)] if args.revision is not None else []
         argv += [x for tick in args.tick for x in ('--tick', tick)]
         argv += ['--choose', args.choose] if args.choose else []
+        argv += [w for s in args.side for w in ('--side', s)]
         argv += ['--estimate-file', str(args.estimate_file)] if args.estimate_file else []
         return 'plan_cli', argv
     if args.verb == 'accept':

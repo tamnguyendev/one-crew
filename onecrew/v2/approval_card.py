@@ -38,6 +38,16 @@ def listing(items, each, most, word, plan):
     return out
 
 
+def more_objection(rows, plan=None, reviews=()):
+    """'' unless an objection among `rows` (issues or gaps) was cut when its row was made: then that there is more, and where all of it is.
+    `reviews`: the plan's, to name the receipt of the last one that objected."""
+    if not any(isinstance(r, dict) and r.get('angle') == 'objection' and '…' in str(r.get('what')) for r in rows or ()): return ''
+    receipt = next((str(e.get('receipt'))[:12] for e in reversed(list(reviews or ()))
+                    if any(isinstance(a, dict) and a.get('verdict') == 'objection' for a in e.get('answers') or ())), None)
+    return ('Phản đối còn nữa (bị cắt bớt): đọc đủ bằng onecrew plan show' + (f' {plan}' if plan else '') + ', mục advice → answers; câu còn bị cắt ở đó '
+            'thì bản gốc nằm trong biên nhận của lượt soát' + (f' ({receipt})' if receipt else ''))
+
+
 def reviewer_text(advice):
     """THONGNHAT: the reviewer's block by how the advisor and the lead stand (advice['disagreement'], from plan_rounds.view): agree is one line
     that names the advisor and the round, no gap; over_rounds or reraised starts with BẤT ĐỒNG and then the whole old text, plus the number of
@@ -48,8 +58,13 @@ def reviewer_text(advice):
         who = ' '.join(w for w in (one_line(advice.get('provider') or '', 20), one_line(advice.get('model'), 60)) if w)
         text = 'Cố vấn đồng ý' + (': ' + who if who else '')
         if advice.get('round'): text += ' · lượt soát ' + str(int(advice['round'])) + '/3'
+        if not (advice.get('usable') and advice.get('independence') == 'cross_vendor'): text += ' (chưa soát khác hãng)'
+        notes = found.get('notes') or []
+        if notes: text += ' · có ghi chú: ' + ' · '.join(one_line(n, 100) for n in notes[:3]) + (f' · và {len(notes) - 3} ghi chú nữa' if len(notes) > 3 else '')
         return text
     old = _reviewer_text_old(advice)
+    more = more_objection(advice.get('gaps') if isinstance(advice, dict) else None)
+    if more: old += ' · ' + more
     if kind in ('over_rounds', 'reraised'):
         again = len(found.get('reraised') or [])
         return 'BẤT ĐỒNG: ' + old + (f' · cố vấn nêu lại {again} chỗ lead đã bác' if again else '')
@@ -71,8 +86,13 @@ def _reviewer_text_old(advice):
         head += ' · quá 2 vòng sửa'
     if not (advice.get('usable') and advice.get('independence') == 'cross_vendor' and isinstance(gaps, list)):
         head += ' (chưa soát khác hãng)'
-    if not isinstance(gaps, list): return head
-    if not gaps: return head + ': không thấy thiếu'
+    waiting = str(advice.get('open_note') or '')   # VONGCOVAN: what is still open (plan_rounds.card_note) is never shown as nothing missing
+    if not isinstance(gaps, list): return head + (': ' + waiting if waiting else '')
+    against = plan_rounds.objected(advice)
+    if not gaps and against:
+        said = ' · '.join(one_line(n, 100) for n in against[:3] if n) or 'chưa nêu lý do'
+        return f'{head}: cố vấn phản đối {len(against)} câu, chưa nêu chỗ cần sửa: {said}' + (' · ' + waiting if waiting else '')
+    if not gaps: return head + ': ' + (waiting or 'không thấy thiếu')
     answered = {}
     if review_round:
         for entry in (advice.get('responses') or []):
@@ -85,10 +105,10 @@ def _reviewer_text_old(advice):
             entry = answered.get(n)
             if entry is None: part += ' (lead chưa trả lời)'
             elif entry.get('action') == 'declined': part += ' (lead không sửa: ' + one_line(entry.get('reason'), plan_rounds.CARD_REASON) + ')'
-            else: part += ' (lead: đã sửa)'
+            else: part += ' (lead: đã sửa, cố vấn vẫn giữ)' if entry.get('carried') else ' (lead: đã sửa)'
         shown.append(part)
     text = head + ' thấy thiếu: ' + ' · '.join(shown)
-    return text + (f' · và {len(gaps) - 3} chỗ thiếu nữa' if len(gaps) > 3 else '')
+    return text + (f' · và {len(gaps) - 3} chỗ thiếu nữa' if len(gaps) > 3 else '') + (' · ' + waiting if waiting else '')
 
 
 def build(view):
@@ -122,6 +142,8 @@ def build(view):
         'Đổi so với bản trước: ' + change + ' | Phương án đã chọn: ' + picked + ' | Cố vấn: ' + adv,
         BUTTONS]
     if advice is not None and 'gaps' in advice: lines.insert(6, reviewer_text(advice))
+    elif view.get('open_note'):                     # VONGCOVAN: this revision has no review; issues of an earlier one are still open
+        lines.insert(6, 'Người soát kế hoạch: ' + str(view['open_note']))
     for i in range(1, 6):
         if '…' in lines[i] and 'plan show' not in lines[i]:
             lines[i] += f' (xem onecrew plan show {plan})'

@@ -48,6 +48,7 @@ def _parser():
     p.add_argument('name'); p.add_argument('--by', required=True, help='Must be: owner'); p.add_argument('--reference', required=True, help='Where the owner said yes.')
     p.add_argument('--revision', type=int); p.add_argument('--tick', action='append', default=[], metavar='ITEM', help='Run this should item.')
     p.add_argument('--choose', metavar='OPTION', help='The owner choice among the plan options (recorded here, never in the contract).')
+    p.add_argument('--side', action='append', default=[], metavar='CODE=lead|covan', help='Where lead and advisor still disagree: lead = theo lead, covan = theo cố vấn (approves nothing).')
     p.add_argument('--estimate-file', type=Path, help='Sourced execution range/deadline; sealed once after first approval, separate from the contract budget.')
     p = plan.add_parser('accept', help='Owner only; refused while a milestone lacks a passing verdict.')
     p.add_argument('name'); p.add_argument('--by', required=True); p.add_argument('--reference', required=True)
@@ -77,7 +78,7 @@ def _parser():
     p.add_argument('--provider', choices=['claude', 'codex', 'kiro'], help='The advisor CLI (default: the contract advisor; if none is pinned, kiro when the author is Claude, else claude). Read-only; never changed on a quota error.')
     p.add_argument('--auth', choices=['subscription', 'api'], help='The credential of the claude call: subscription (the CLI login, default) or api '
                    '(ANTHROPIC_API_KEY of this onecrew process, given to the claude process only; default: the contract advisor auth). Neither replaces the other on failure.')
-    respond = plan.add_parser('respond', help='Record the lead answer to each gap of the latest usable review (fixed, or declined with a reason of 1-300 characters) as a plan.gaps_answered event. Informational only: blocks nothing, not an owner verb.')
+    respond = plan.add_parser('respond', help='Record the lead answer to each gap of the latest usable review (fixed, or declined with a reason of 1-300 characters; ref = where it was fixed or the proof) as a plan.gaps_answered event. Informational only: blocks nothing, not an owner verb.')
     respond.add_argument('name')
     respond.add_argument('--file', required=True, help='JSON file {"responses": [...]} with one answer per gap (UTF-8).')
     respond.add_argument('--author', required=True, help='The model id of the lead giving the answers.')
@@ -173,7 +174,7 @@ def _dispatch(ledger, args):
         if args.command == 'goal-pin':
             from . import goal_history
             return goal_history.pin(ledger, args.name, args.words)
-        if args.command == 'approve': return plans.approve(ledger, args.name, args.by, args.reference, args.revision, args.tick, args.choose,
+        if args.command == 'approve': return plans.approve(ledger, args.name, args.by, args.reference, args.revision, args.tick, args.choose, side=args.side,
                                                          estimate=read_json(args.estimate_file) if args.estimate_file else None)
         if args.command == 'precheck': return step0.precheck(ledger, args.name)
         if args.command == 'review-decision':

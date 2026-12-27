@@ -210,6 +210,8 @@ PY = {
     ' bằng lý do/bằng chứng của bạn (tối đa 500 ký tự) rồi chạy trong PowerShell của bạn; quyền chủ sở hữu, bản (revision) và các guard hiện có vẫn áp dụng; trang này không chạy lệnh': ' with your reason or evidence in single quotes (at most 500 characters), then run it in your PowerShell; owner rights, the revision and the existing guards still apply; this page runs no command',
     'đọc, đóng cửa sổ hay bỏ qua không phải là trả lời; request vẫn chờ': 'reading, closing the window or ignoring it is not an answer; the request stays open',
     'Chờ kết quả cố vấn. AI chạy onecrew plan advise {selector} trước khi chủ duyệt.': 'Waiting for the advisor’s result. The AI runs onecrew plan advise {selector} before the owner approves.',
+    'Chưa duyệt được: lead chưa trả lời {codes} của cố vấn. AI chạy onecrew plan respond trước.': 'Cannot be approved yet: the lead has not answered {codes} of the advisor. The AI runs onecrew plan respond first.',
+    'Lead và cố vấn còn bất đồng {codes}: thêm vào lệnh duyệt {sides} (=lead: theo lead). Theo cố vấn (=covan) thì không duyệt.': 'Lead and advisor still disagree on {codes}: add {sides} to the approval command (=lead: the lead). Choosing the advisor (=covan) approves nothing.',
     'Duyệt việc: ': 'Approve the task: ',
     'Đề xuất đổi phạm vi: bản {revision} chờ bạn duyệt': 'Proposed scope change: revision {revision} awaits your approval',
     'Kế hoạch chờ bạn duyệt': 'Plan awaiting your approval',

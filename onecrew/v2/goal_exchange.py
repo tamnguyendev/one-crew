@@ -651,6 +651,9 @@ def page_note(project, contract, gate, state=None):
 def answer(ledger, name, answers):
     """The lead's answers to the open points. They close nothing: the same advisor reads them in its next turn."""
     from . import plan as plans
+    if isinstance(answers, list) and any(isinstance(a, dict) and 'gap' in a for a in answers):
+        raise LedgerError(f'--answers: these name a gap of the advisor review; record them with onecrew plan respond {name} --file <answers.json> '
+                          '--author <model>. Nothing was written.')
     with ledger.transaction(write=True) as conn:
         state, latest, approved, contract = _waiting(ledger, conn, name)
         decision, sha = evaluate(ledger, state, approved, contract)[:2]
@@ -741,9 +744,18 @@ def ask(ledger, name):
 
 def _result(ledger, name, revision, decision, recorded, row=None):
     turn = (row or {}).get('turn') or {}
-    return {'plan': name, 'revision': revision, 'recorded': recorded, 'state': 'recorded' if recorded else (row or {}).get('result') or (
+    why, waits = (row or {}).get('why') or decision['why'], None
+    if not recorded and (decision['gate'] == 'record' or (row or {}).get('result') == 'accepted'):     # VONGCOVAN: an agreement is not the owner's choice
+        from . import plan as plans, plan_rounds
+        with ledger.transaction() as conn:
+            state = plans.anchor_events(ledger, conn, name)
+        late, unsettled = plan_rounds.silent(state, state.get('latest')), plan_rounds.unchosen(state)
+        if late: waits, said = 'waiting_for_lead_answer', f'the lead has not answered {", ".join(late)} of the advisor'
+        elif unsettled: waits, said = 'waiting_for_owner_choice', f'lead and advisor still disagree on {", ".join(unsettled)} and you have not chosen'
+        if waits: why = f'Not recorded by itself: {said}. {why or ""}'.strip()
+    return {'plan': name, 'revision': revision, 'recorded': recorded, 'state': 'recorded' if recorded else waits or (row or {}).get('result') or (
             'failed, run again' if (row or {}).get('failed') else decision['gate']),
-            'points': turn.get('points', []), 'why': (row or {}).get('why') or decision['why'],
+            'points': turn.get('points', []), 'why': why,
             **({'options': OPTIONS} if not recorded and (row or {}).get('result', decision['gate']) in ('owner', 'approve') else {})}
 
 

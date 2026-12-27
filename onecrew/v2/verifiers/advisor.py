@@ -6,6 +6,7 @@ Same mechanism as the reviewer: reviewer.call (prompt on stdin, JSON out, no too
 independence check against the revision's authors (same model refused, before any call), the same strict parse (anything that is not the JSON
 asked for makes the answer `inconclusive`, never `ok`). The receipt is a blob: prompt, raw model output and the parsed answers.
 """
+import contextlib
 import json
 import os
 import shutil
@@ -89,7 +90,7 @@ def show_rules(ledger):
 
 # ---- prompt and answer ------------------------------------------------------------------------------------------------------
 
-def build_prompt(contract, rules, history=None, open_contracts=None, dropped=0):
+def build_prompt(contract, rules, history=None, open_contracts=None, dropped=0, asked=()):
     """Only what the three questions need: origin, decisions, items (with their source), non-goals, milestone titles, size, and the rules."""
     material = {'origin': contract.get('origin'), 'decisions': contract.get('decisions') or [], 'size': contract['size'],
                 'items': [{k: i.get(k) for k in ('id', 'title', 'tier', 'milestone', 'source')} for i in contract['items']],
@@ -99,6 +100,14 @@ def build_prompt(contract, rules, history=None, open_contracts=None, dropped=0):
                 'open_contracts': list(open_contracts or []), 'open_contracts_dropped': dropped}
     shape = {'gaps': [{'angle': '|'.join(ANGLES), 'what': '...', 'why': '...', 'suggestion': '...'}], 'answers': [{'id': qid, 'verdict': 'ok|objection', 'note': 'at most %d characters; name the rule id when you object' % MAX_NOTE} for qid, _ in QUESTIONS]}
     material.update(goal_history=history, owned=contract['scope']['owned'], output=contract['output'])
+    shape['checks'] = {'user_sees': '...', 'effort': '...'}                    # VONGCOVAN: two fixed questions, every review
+    exchange = ''
+    if asked:
+        shape['replies'] = [{'code': r['code'], 'verdict': 'accept|keep', 'note': 'required: why, as text'} for r in asked]
+        material['your_earlier_issues'] = [{k: r[k] for k in ('code', 'what', 'why', 'suggestion')} | {'lead_action': r['action'], 'lead_reason': r['reason'], 'lead_ref': r['ref']} for r in asked]
+        exchange = ('The lead answered issues you raised earlier (your_earlier_issues). In "replies" give each code once: accept when the answer and its '
+                    'ref really settle it, keep when not. Do not accept just because the lead insists. Do not repeat these in gaps. Each reply has '
+                    'exactly code, verdict and note; note must be present and be a string that says why, and may be empty only with accept; a reply of another shape or a code given twice is ignored.\n')
     material['contract_author_origin_claim'] = material.pop('origin')
     from ..lint import release_warnings     # inside the function (avoid an import cycle)
     hints = release_warnings(contract)
@@ -124,6 +133,9 @@ def build_prompt(contract, rules, history=None, open_contracts=None, dropped=0):
             'Answer exactly these three questions, once each:\n' + '\n'.join(f'- {qid}: {text}' for qid, text in QUESTIONS) + '\n'
             'Then, judging the plan against its pinned goal and the open contracts listed, name at most %d gaps, each with an angle (%s), '
             'what is missing, why it matters to the goal and a suggestion, each at most %d characters; no gaps: an empty list.\n' % (MAX_GAPS, ', '.join(ANGLES), MAX_NOTE) +
+            'Also answer two fixed checks in "checks". user_sees: what the end user sees differently after this plan (name the screen, file or message; '
+            'say if a README line or notice is missing). effort: what in this plan costs more time or work than it is worth, or "none". '
+            'A real problem found here is also a gap.\n' + exchange +
             'Reply with ONE JSON object and nothing else, exactly this shape:\n' + json.dumps(shape, indent=1) +
             '\n\nOwner rules:\n' + rules + '\n\nContract:\n' + json.dumps(material, ensure_ascii=False, indent=1) + '\n')
 
@@ -161,7 +173,9 @@ def parse_answer(text):
             answers.append({'id': qid, 'verdict': 'inconclusive', 'note': why})
             continue
         note = note.strip()
-        if len(note) > MAX_NOTE: answers.append({'id': qid, 'verdict': verdict, 'note': note[:MAX_NOTE - 1] + '…', 'cut_from': len(note)})
+        if len(note) > MAX_NOTE:
+            from ..plan_rounds import text_mark                       # the cut text no longer says whether the words changed
+            answers.append({'id': qid, 'verdict': verdict, 'note': note[:MAX_NOTE - 1] + '…', 'cut_from': len(note), 'mark': text_mark(note)})
         else: answers.append({'id': qid, 'verdict': verdict, 'note': note})
     return answers, problems
 
@@ -183,6 +197,32 @@ def parse_gaps(text):
         if item['angle'] not in ANGLES: item['angle'] = 'other'
         out.append(item)
     return out, []
+
+
+def _once(pairs):
+    """A JSON object that names a key twice says two things: it is marked, so it is never a valid reply."""
+    found = dict(pairs)
+    if len(found) < len(pairs): found['twice'] = True
+    return found
+
+
+def parse_extra(text):
+    """({code: (accept|keep, note)}, {user_sees, effort}): what the answer lacks or garbles is left out and never makes a review unusable.
+    A reply counts only in the whole shape asked for (code, verdict, note as text) and only when its code is given once. An empty note
+    stands on accept alone; a keep has to say why."""
+    try:
+        body = json.loads(reviewer._fenced(text), object_pairs_hook=_once)
+    except ValueError:
+        return {}, {}
+    body = body if isinstance(body, dict) and 'twice' not in body else {}
+    entries = body.get('replies') if isinstance(body.get('replies'), list) else []
+    named = [r['code'] for r in entries if isinstance(r, dict) and isinstance(r.get('code'), str)]
+    replies = {r['code']: (r['verdict'], r['note'].strip()[:MAX_NOTE]) for r in entries
+               if isinstance(r, dict) and set(r) == {'code', 'verdict', 'note'} and isinstance(r['code'], str) and named.count(r['code']) == 1
+               and r['verdict'] in ('accept', 'keep') and isinstance(r['note'], str)
+               and (r['note'].strip() or (r['note'] == '' and r['verdict'] == 'accept'))}
+    found = body.get('checks') if isinstance(body.get('checks'), dict) and 'twice' not in body['checks'] else {}
+    return replies, {k: found[k].strip()[:MAX_NOTE] for k in ('user_sees', 'effort') if isinstance(found.get(k), str) and found[k].strip()}
 
 
 def _repo_key(path):
@@ -239,6 +279,24 @@ def claude_author(revision_event):
 
 
 def advise(ledger, name, model=None, provider=None, auth=None):
+    """One advise of a plan at a time (VONGCOVAN): from choosing the answers it sends to the record, so two calls never spend the same
+    round. An OS lock per ledger and plan, freed when the process dies; a second call is refused before any model call or write."""
+    from .. import plan as plans
+    from ..hook_cli import appending
+    with ledger.transaction() as conn:
+        task = plans.anchor_events(ledger, conn, name)['task_id']
+    path = Path(ledger.state_root) / 'locks' / f'advise-{task}.lock'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(appending(path, wait=0, required=True))
+        except TimeoutError:
+            raise LedgerError(f'advise_running: another plan advise of {name} is still running; wait for it to end, then run it again. '
+                              'No model was called and nothing was written.') from None
+        return _advise(ledger, name, model, provider, auth)
+
+
+def _advise(ledger, name, model, provider, auth):
     """Ask the advisor about the latest revision and record `plan.advised`. Returns plan.show. The independence check runs first, so a refusal
     costs no call and records nothing. A missing rules file records advice that is `inconclusive` on all three questions and is not usable.
     Provider and model: what is given, else the contract's `advisor` {provider, model}, else, when the latest revision has a Claude author and no
@@ -277,14 +335,15 @@ def advise(ledger, name, model=None, provider=None, auth=None):
     rules = rules_path(ledger)
     text = rules.read_text(encoding='utf-8') if rules.is_file() else None
     prompt, answer, usage, error, timed_out, raw, calls, began = None, '', {}, None, False, b'', 0, time.monotonic()
-    gaps = None
+    gaps, replies, checks, asked = None, {}, {}, []
     error_kind = None                                 # W27a: provider_unavailable | timeout | invalid_response | None
     if text is None:
         answers, problems = inconclusive(NO_RULES), [NO_RULES]
     else:
-        from .. import goal_history
+        from .. import goal_history, plan_rounds
         listed, dropped = open_contracts(ledger, name)
-        prompt = build_prompt(contract, text, goal_history.view(ledger, state, revision, contract), listed, dropped)
+        asked = plan_rounds.to_judge(state, revision)[0]                  # VONGCOVAN: the answers this call sends
+        prompt = build_prompt(contract, text, goal_history.view(ledger, state, revision, contract), listed, dropped, asked)
         scratch = tempfile.mkdtemp(prefix='oca-')
         try:
             calls = 1
@@ -303,6 +362,7 @@ def advise(ledger, name, model=None, provider=None, auth=None):
         else:
             answers, problems = parse_answer(answer)
             gaps, gap_problems = parse_gaps(answer)
+            replies, checks = parse_extra(answer)
             problems = problems + gap_problems
             if default and problems:
                 problems.insert(0, 'Kiro gpt-5.6-sol (default reviewer for a Claude-written plan) answered in the wrong shape; pin another advisor in the contract or run plan advise with --provider/--model.')
@@ -316,10 +376,19 @@ def advise(ledger, name, model=None, provider=None, auth=None):
         'seconds': round(time.monotonic() - began, 2)}).encode('utf-8'))
     with ledger.transaction(write=True) as conn:
         current = plans.anchor_events(ledger, conn, name)
+        tracked = {}                                                        # VONGCOVAN: codes, replies and the carried open issues
+        against = [a for a in answers if a['verdict'] == 'objection'] if usable else []
+        objections = [a['note'] for a in against]
+        if usable and (gaps is not None or objections):                     # an objection counts in an answer with no `gaps` at all
+            from .. import plan_rounds
+            tracked = dict(plan_rounds.advance(current, revision, gaps or [], replies, asked, level['level'], objections,
+                                                 [a.get('mark') for a in against]), checks=checks)
+        if usable and asked and plan_rounds.counted(asked, replies, level['level']) and current['reads'] < plan_rounds.MAX_EXCHANGE:   # a round (D2): sent, a usable review back, never past the limit
+            tracked.update(asked=[r['code'] for r in asked], exchange=current['reads'] + 1)
         if current['latest'] != revision or current['revisions'][revision]['sha'] != sha or current.get('goal_pin') != state.get('goal_pin'):
             raise LedgerError('The plan changed while the advisor was answering; run plan advise again.')
         plans.emit(ledger, conn, current['task_id'], 'plan.advised',
                    {'plan': name, 'revision': revision, 'sha': sha, 'provider': provider, 'model': model, 'auth': auth, 'independence': level['level'], 'answers': answers,
                     'usable': usable, 'problems': problems, 'note': NO_RULES if text is None else None, 'receipt': receipt, 'calls': calls,
-                    'provider_error': error_kind, 'gaps': gaps})      # W27a: a typed provider error (unavailable/timeout/invalid_response) is inconclusive, not advice_missing
+                    'provider_error': error_kind, 'gaps': gaps, **tracked})      # W27a: a typed provider error (unavailable/timeout/invalid_response) is inconclusive, not advice_missing
     return plans._show(ledger, name)

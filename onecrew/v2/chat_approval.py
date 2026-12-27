@@ -18,6 +18,7 @@ import json
 import os
 import re
 import subprocess
+import unicodedata
 from pathlib import Path
 
 from ..ledger import LedgerError
@@ -161,6 +162,137 @@ def chosen_option(contract, words, given):
     return named[0]
 
 
+# a side is words (V2=lead, V2 theo cố vấn); the old letters are still caught, so they are refused and never read as a plan option
+SIDE = re.compile(r'(?<![\w-])([Vv]\d+)(?:(?:\s*[=:]\s*|\s+)([AaBb])|(?:\s*[=:]\s*(?:[Tt]heo[\s_-]+)?|\s+[Tt]heo[\s_-]+)'
+                  r'((?i:lead|cố[\s_-]*vấn|co[\s_-]*van|advisor)))(?:@([0-9A-Fa-f]{6}))?(?![\w-])')
+
+
+def side_form(text):
+    """'v2=Theo Lead@1F2E3D' as 'V2=lead@1f2e3d'."""
+    from . import plan_rounds
+    head, at, pin = str(text).partition('@')
+    code, equals, side = head.partition('=')
+    return code.strip().upper() + equals + (plan_rounds.way(side) if equals else '') + at + pin.lower()
+
+
+SIDE_WORD = re.compile(r'(?<!\w)(?:lead|cố[\s_-]*vấn|co[\s_-]*van|advisor|covan)(?!\w)')
+
+
+# "theo cố vấn" tied to no code: a wish to follow the advisor, which approves nothing
+ADVISED = re.compile(r'(?<!\w)(?:theo|chọn|chon|nghe|follow|take)\s+(?:(?:ý|y|kiến|kien|the)\s+)*(?:cố[\s_-]*vấn|co[\s_-]*van|advisor|covan)(?!\w)')
+
+
+# A pick counts only in words this list allows, so a wording nobody thought of is asked again, never taken. A part (between commas or colons) of a
+# sentence that holds a pick is either picks, each at the start of the part or after a choice word or another pick, or plain approval words.
+_PICK = '\x01'
+_CHOICE = r'(?:chọn|chon|duyệt|duyet|đồng ý cho|đồng ý|dong y|và|va|choose|approve|and)'
+_PICKS = re.compile(rf'(?:(?:ok|oke|okay) )?(?:(?:tôi|toi) (?={_CHOICE} ))?(?:{_CHOICE} )*{_PICK}(?: (?:{_CHOICE} )*{_PICK})*(?: (?:nhé|nhe|nha|ạ|đi|di|luôn|luon|ok|oke|okay))*')
+# "rồi" only closes one of these at the end ("duyệt rồi"): before a verb it puts the approval off ("kế hoạch được rồi tôi duyệt"), and "toi roi" is
+# "tôi rối" as well. "minh" without marks is also a name. "vâng" stands alone only: "toi vang" reads "tôi vắng" too.
+_DONE = r'(?:đã duyệt|da duyet|duyệt|duyet|chọn|chon|đồng ý|dong y|được|duoc) (?:rồi|roi)(?=(?: (?:nhé|nhe|nha|ạ))*$)'
+_APPROVAL = re.compile(rf'(?:vâng|vang)(?: ạ)?|(?:(?:{_DONE}|ok|oke|okay|đồng ý|dong y|duyệt|duyet|chọn|chon|approve|approved|yes|tôi|toi|mình|được|duoc|bản này|ban nay|'
+                       r'kế hoạch|ke hoach|đã duyệt|da duyet|nhé|nhe|nha|ạ|luôn|luon|cảm ơn|cam on|thanks)(?: |$))+')
+
+
+# an option of the plan beside a pick ("chọn A, V1 theo lead"): the id as the contract writes it, after a choice word; a bare "A" may be an "À"
+_OPTION = '\x02'
+_CHOSEN = re.compile(rf'(?!{_OPTION})(?:(?:ok|oke|okay) )?(?:(?:tôi|toi|mình) )?(?:{_CHOICE} )*(?:(?:phương án|phuong an) )?{_OPTION}(?: (?:nhé|nhe|nha|ạ|đi|di|luôn|luon))*')
+# "V1, V2 theo lead", "V1 và V2 theo lead": bare codes alone at the start of a sentence share the "theo lead" of the last one
+_GROUP = re.compile(r'(?<![^.;!\n\u2026])\s*((?:v\d+(?:[ \t]*,[ \t]*|[ \t]+(?:và|va|and)[ \t]+))+)(?=v\d+[ \t]+theo[ \t]+lead(?![\w@-]))', re.I)
+
+
+def grouped(text):
+    """The codes a shared "theo lead" covers besides the one it follows."""
+    return [code.upper() for m in _GROUP.finditer(text) for code in re.findall(r'[Vv]\d+', m[1])]
+
+
+def example(codes, options=(), choose=None, hint=lambda code: ''):
+    """The line a refusal shows: typed as it is, it is taken."""
+    parts = [f'chọn {choose if choose in options else options[0]}'] if options else []
+    return '"' + (', '.join(parts + [f'{code} theo lead{hint(code)}' for code in codes]) or 'duyệt') + '."'
+
+
+def unclear_pick(words, picks, options=()):
+    """'' when every code of `picks` is a clear choice in the words; else the sentence that is not understood, as the owner typed it (the whole
+    words when both sides are chosen for one code). Every sentence is picks, the choice of an option or plain approval words: whether another wording takes the pick back,
+    waits or is an order about other work is not guessed."""
+    text = unicodedata.normalize('NFC', words)
+    typed = [m[0] for m in SIDE.finditer(text)]
+    used = 0
+    for sentence in re.split(r'[.;!\n\u2026]+', SIDE.sub(f' {_PICK} ', text)):
+        low = sentence
+        if options: low = re.sub(rf'(?<![\w-])(?:{"|".join(map(re.escape, options))})(?![\w-])', _OPTION, low)
+        low = low.lower()
+        if _PICK in low and typed[used].lower().split()[1:] == ['theo', 'lead']:
+            low = re.sub(rf'^\s*(?:v\d+(?:\s*,\s*|\s+(?:và|va|and)\s+))+(?={_PICK})', '', low)
+        parts = [p for p in (' '.join(part.split()) for part in re.split(r'[,:]', low)) if p]
+        if not all((_PICKS if _PICK in p else _CHOSEN if _OPTION in p else _APPROVAL).fullmatch(p) for p in parts):
+            for pick in typed[used:used + sentence.count(_PICK)]: sentence = sentence.replace(_PICK, pick, 1)
+            return ' '.join(sentence.split())
+        used += sentence.count(_PICK)
+    said = {side_form(f'{m[1]}={m[2] or m[3]}') for m in SIDE.finditer(text)} | {f'{code}=lead' for code in grouped(text)}
+    return ' '.join(text.split()) if any(sum(1 for side in said if side.startswith(code + '=')) > 1 for code in picks) else ''
+
+
+def word_sides(words, given, disputed=None, options=(), line=None):
+    """VONGCOVAN: the sides the owner typed (V2=lead or V2 theo cố vấn); a --side of the command must be among them.
+    `disputed` = the codes that are asked now (None: every code): words that do not clearly pick one of them, and words that choose on a
+    code that is not asked, are refused, never guessed and never dropped."""
+    text = unicodedata.normalize('NFC', words)
+    found = SIDE.findall(text) + [(code, '', 'lead', '') for code in grouped(text)]
+    picks = {code.upper() for code, *_ in found}
+    if disputed is not None:
+        asked = set(disputed) | {side_form(s).partition('=')[0] for s in given or ()}
+        outside = picks - asked
+        if len(SIDE_WORD.findall(text.lower())) > sum(1 for m in SIDE.finditer(text) if m[3]):        # "V2 thì theo cố vấn" names no pick
+            outside |= {code.upper() for code in re.findall(r'(?<![\w-])[Vv]\d+(?![\w-])', text)} - asked
+        if outside:
+            raise Refused(f'your words choose on {", ".join(sorted(outside))}, which is not a question asked now (asked: '
+                          f'{", ".join(sorted(disputed)) or "none"}), so nothing is chosen and nothing is approved: read plan present again and '
+                          'type your words for the codes it asks')
+        picks &= asked
+    unclear = unclear_pick(words, picks, options) if picks else ''
+    if unclear:
+        raise Refused(f'your words do not clearly pick a side for {", ".join(sorted(picks))}; not understood: "{unclear[:200]}". Type each pick as a sentence or comma part of its '
+                      f'own, for example {line or example(sorted(disputed or picks), options)}. In that sentence write only picks and '
+                      'approval words (chọn, duyệt, đồng ý, và), each code with its own side, no question and no other mention of the lead or the advisor; an '
+                      'order about other work goes in a message of its own')
+    if disputed is not None and ADVISED.search(SIDE.sub(' ', text).lower()):
+        raise Refused(f'your words follow the advisor without naming a code (asked: {", ".join(sorted(disputed)) or "none"}), so nothing is chosen '
+                      'and nothing is approved: following the advisor means the plan changes first; to approve, type your words without it')
+    typed = [side_form(f'{code}={letter or word}' + (f'@{pin}' if pin else '')) for code, letter, word, pin in found]
+    if any(side_form(s) not in typed for s in given or ()): raise Refused('a --side that your words do not say: type it in words')
+    return sorted(set(typed))
+
+
+def every_code(sides, disputed, line=None):
+    """An approval needs a pick for each code that is asked: said here, so the first refusal already says what to type."""
+    missing = [c for c in disputed if not any(s.startswith(c + '=') for s in sides)]
+    if missing:
+        raise Refused(f'your words pick no side for {", ".join(missing)}: type a pick for each code, for example {line or example(disputed)}')
+
+
+def owner_words(contract, state, revision, words, side, choose):
+    """What _approve reads in the words: (sides, option). A refusal shows one line for this plan that is taken as it is."""
+    from . import plan_rounds                       # VONGCOVAN: a side of an open disagreement is never read as a plan option
+    disputed = [r['code'] for r in plan_rounds.open_sides(state, revision)]
+    options = [str(item['id']) for item in (contract.get('options') or {}).get('items') or ()]
+    named = [i for i in options if re.search(r'(?<![\w-])' + re.escape(i) + r'(?![\w-])', words)]
+    line = example(disputed, options, choose or (named[0] if len(named) == 1 else None), lambda code: plan_rounds.side_hint(state, revision, code))
+    try:
+        sides = word_sides(words, [side_form(s) for s in side or ()], disputed, options, line)     # a pick on a code that is not asked is refused there
+        every_code(sides, disputed, line)
+        stale = [c for c in disputed if plan_rounds.side_hint(state, revision, c)
+                 and not any(x.startswith(c + '=') and x.endswith(plan_rounds.side_hint(state, revision, c)) for x in sides)]
+        if stale: raise Refused(f'the words of {", ".join(stale)} changed since an earlier page: read plan present again before you choose; the six characters after @ say which words you read')
+        rest = SIDE.sub(lambda m: ' ' if m[1].upper() in disputed else m[0], unicodedata.normalize('NFC', words))
+        return sides, chosen_option(contract, rest, choose)
+    except Refused as error:
+        said = str(error) if line in str(error) else f'{str(error).rstrip(".")}. Typed as it is, this line is taken: {line}'
+        if disputed or len(options) > 1: said = said.removesuffix('.') + '. It shows how to type, not what to choose: another option, or theo cố vấn (which approves nothing), is typed the same way'
+        raise Refused(said) from error
+
+
 def check_step0(ledger, name, revision, contract, sha, state, closed, proposal, choose):
     """The step 0 gate as plan.approve judges it, preconditions included, with nothing recorded."""
     from . import step0
@@ -254,7 +386,7 @@ def _approve(glob, parsed):
     check_settings(project)
     ledger = lint.ReadOnlyLedger(project, state_root)
     state, contract, sha, closed, proposal = read_plan(ledger, name, revision)
-    choose = chosen_option(contract, words, parsed.choose)
+    sides, choose = owner_words(contract, state, revision, words, parsed.side, parsed.choose)     # VONGCOVAN: the sides are never read as options
     check_step0(ledger, name, revision, contract, sha, state, closed, proposal, choose)
     check_env_inputs(project, contract)
     check_tracked(project)
@@ -264,7 +396,7 @@ def _approve(glob, parsed):
     check_words(session, words)
     if read_plan(ledger, name, revision)[2] != sha: raise Refused('the plan changed while it was being checked')
     check_tracked(project)
-    argv = translate(type(parsed)(**dict(vars(parsed), choose=choose)))[1]
+    argv = translate(type(parsed)(**dict(vars(parsed), choose=choose, side=sides)))[1]
     with ownership.chat_approval_exemption():
         code, result = _captured(plan_cli.main, glob + argv)
         if code != 0 or result.get('error'):
@@ -371,13 +503,16 @@ def box_card(project, state_root, name, revision, choose):
     if event and 'gaps' in event:
         from onecrew.v2 import plan_rounds
         rounds = plan_rounds.view(state, revision, event)
-        advice.update(independence=event.get('independence'), provider=event.get('provider'), gaps=event.get('gaps'),
+        advice.update(independence=event.get('independence'), provider=event.get('provider'), gaps=event.get('gaps'), answers=event.get('answers'),
                       round=rounds.get('round'), over_rounds=rounds.get('over_rounds'), responses=rounds.get('responses'),
                       disagreement=rounds.get('disagreement'))
     presentation = contract.get('presentation') or {}
     view = dict(plan=name, revision=revision, sha=sha, project=str(project), state_root=str(state_root), output=contract.get('output') or [],
                 owned=(contract.get('scope') or {}).get('owned') or [], non_goals=contract.get('non_goals') or [], risk=presentation.get('risk'),
                 previous=previous, choose=choose, option=option, advice=advice)
+    from onecrew.v2 import plan_rounds               # VONGCOVAN: what is still open with the advisor, also for a revision nobody reviewed
+    note = plan_rounds.card_note(state, revision)
+    if note: (advice if event and 'gaps' in event else view)['open_note'] = note
     return dict(card=approval_card.build(view), machinery=approval_card.machinery(view['owned']), ledger=ledger, state=state, contract=contract, sha=sha,
                 closed=closed, proposal=proposal)
 
@@ -389,6 +524,11 @@ def _owner_card(glob, parsed):
     project = Path(_option(glob, '--project') or Path.cwd()).resolve()
     state_root = Path(where.state_root_for(project, _option(glob, '--state-root')) or where.default_state_root()).resolve()
     built = box_card(project, state_root, name, revision, choose)
+    from . import plan_rounds
+    waiting = plan_rounds.silent(built['state'], revision)
+    if waiting: raise Refused('answer_required: the lead has not answered ' + ', '.join(waiting) + f' of the advisor; record the answers first: onecrew plan respond {name}')
+    disputed = [r['code'] for r in plan_rounds.open_sides(built['state'], revision)]
+    if disputed: raise Refused('lead and advisor still disagree on ' + ', '.join(disputed) + ': the box cannot carry your choice; approve in chat or by command, saying for each code theo lead or theo cố vấn')
     if built['machinery']:
         raise Refused(f'plan {name} edits the approval machinery ({", ".join(built["machinery"][:5])}): it is never approved by the plan box. The owner types '
                       f'their own approval words in the chat, then: onecrew owner approve {name} --revision {revision} --reference <their words> (kế hoạch sửa bộ máy duyệt: chủ gõ lời duyệt của mình)')
