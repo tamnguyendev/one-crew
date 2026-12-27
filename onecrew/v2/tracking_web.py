@@ -41,9 +41,10 @@ Detail reads (P2 of Codex's review of dev12): one read at a time for the selecte
 read in flight instead of replacing it (dev12 replaced a read older than 20 s, so answers slower than that were thrown away on every poll and
 the pane said "đang tải" for ever). Each read is awaited up to DETAIL_TIMEOUT (45 s; the loading line counts the seconds); then it is
 cancelled and the failure says so; after DETAIL_TRIES (3) timeouts with no answer shown in between, the page stops reading by itself and
-offers a "Thử lại" button. Only an answer the page shows ends a series; a click on a task (the same one too), the button or a reconnection of
-the overview starts a new one. Quick failures (network, HTTP) neither count nor end a series and are retried after the next overview poll as
-before. While a retry is in flight the status line and the header say "đang thử lại" with the seconds waited. Selecting another task or
+offers a "Thử lại" button. Only an answer the page shows ends a series; a click on a task (the same one too) or the button starts a new one, and so does a reconnection of
+the overview, once until an answer or such a click (so a connection that keeps dropping cannot put the button off for ever). Opening a row of
+"Xem sâu" (again, or another one) is such a click too; a redraw that puts an already open row back is not, so it never starts a read. Quick failures
+(network, HTTP) neither count nor end a series and are retried after the next overview poll as before. While a retry is in flight the status line and the header say "đang thử lại" with the seconds waited. Selecting another task or
 closing the selection cancels the read in flight (a new selection never inherits a nearly expired read). The overview read is awaited up to
 OVERVIEW_TIMEOUT (5 minutes): a slow overview keeps working as before, one that never answers turns the badge to "MẤT KẾT NỐI" instead of
 leaving it green while nothing updates.
@@ -54,7 +55,10 @@ counts; the older filter form stays in the page, hidden, so an old filter link s
 with icons, four tiles Đầu ra / Còn tin được? / Bước tiếp / Bạn quyết, the reader's decisions, "Xem sâu" as eleven one-line rows). D4: a
 selected task shows its tiles from the list row or from `/api/task?part=head` (tracking.head: no timeline, evidence, work or comparison
 with the project); the full read (`/api/task`, with everything below) starts only when the reader opens a row of "Xem sâu", and from then
-on it is polled and kept as described below. While the page loads, the server imports the modules a first read uses (tracking.prewarm).
+on it is polled and kept as described below. The light read is awaited up to DETAIL_TIMEOUT too: with nothing from the list to show, one that
+fails or never answers gives way to the full read, with its tries and its "Thử lại" button. One light read at a time for a selection: a
+poll waits for it (a newer one would throw its answer away). With the list's row shown, a failed light read is asked again after the next
+polls, DETAIL_TRIES failures in all; the row stays shown meanwhile and after. While the page loads, the server imports the modules a first read uses (tracking.prewarm).
 
 Evidence on the page (R1): the page never maps a blob key to one entry. An event in the log lists the occurrences of THAT event (seq, key); the
 step pane lists the occurrences of that attempt (outputs, other evidence) and, apart, what it inherits with the source occurrence of each key;
@@ -171,7 +175,7 @@ def holder(host, port, state_root, project_id, here=None, so=()):
     if not _same_root(health, state_root):
         return 'tracker', health, 'server theo dõi OneCrew của sổ khác'
     if health.get('version') != (here or version()):
-        return 'tracker', health, f"server theo dõi của chính sổ này nhưng phiên bản khác ({health.get('version')})"
+        return 'tracker', health, f"server theo dõi của chính sổ này nhưng phiên bản khác ({health.get('version')}); trang chạy nền thì chạy lại `onecrew track service on`"
     if (health.get('project_id') or None) != (project_id or None):
         return 'tracker', health, 'server theo dõi của chính sổ này nhưng phạm vi dự án khác'
     if (health.get('so') or []) != so_ids(so):
@@ -210,6 +214,55 @@ def version():
         return (found.group(1) + '+checkout') if found else 'unknown'
     except OSError:
         return 'unknown'
+
+
+# THEODOI46: the table of tokens and dollars per task. A script of its own, added when the page is served: PAGE and its script stay as they are.
+# It stands before the page's own <script> and has an attribute: what the page tests cut out (first `<script>` to last `</script>`) stays the same.
+# the table stands in the list pane, right under the list of tasks; each row wraps, so a narrow screen needs no sideways scroll
+COSTS_SCRIPT = '''<style data-costs="1">#costs{padding:12px 16px 16px;max-width:760px}#costs table,#costs p{font-size:13px}#costs tr>:nth-child(n+3){text-align:right}
+#costs table,#costs tbody,#costs caption{display:block}#costs caption{text-align:left;font-weight:650;padding:0 0 4px}
+#costs tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:12px;padding:3px 0}#costs tr.c-head,#costs tr.c-task{border-top:1px solid var(--rule)}
+#costs th,#costs td{grid-row:1;border:0;padding:0;min-width:0;white-space:normal;overflow-wrap:anywhere}#costs td:empty,#costs th:empty,#costs th:nth-child(2){display:none}
+#costs tr>:nth-child(1),#costs tr>:nth-child(2){grid-column:1}#costs tr>:nth-child(3){grid-column:2;white-space:nowrap}#costs tr>:nth-child(4){grid-column:3;min-width:8ch}
+#costs tr.c-model{color:var(--ink2)}#costs tr.c-model>:nth-child(2){padding-left:12px}#costs tr.c-task{font-weight:600}
+#costs tr.c-task>:nth-child(2),#costs tr.c-note>:nth-child(3){grid-column:1/-1;grid-row:2;font-weight:400;color:var(--ink2);white-space:normal;text-align:left}</style><script data-costs="1">
+document.addEventListener('DOMContentLoaded',function(){
+  var box=document.createElement('div');box.id='costs';var foot=document.getElementById&&document.getElementById('listfoot');
+  if(foot)foot.after(box);else document.body.appendChild(box);
+  function row(table,cells,tag,kind){var tr=table.insertRow();tr.className=kind||'';cells.forEach(function(c){var td=document.createElement(tag||'td');td.textContent=c;tr.appendChild(td)})}
+  function num(n){return String(n).replace(/\\B(?=(\\d{3})+$)/g,'@@SEP@@')}
+  function usd(v,open){return v===null?'@@UNPRICED@@':v.toFixed(2)+(open&&open.length?' + @@UNPRICED@@':'')}
+  function marks(t){return [t.shared&&t.shared.length?'@@PARTLY@@':'',t.stale?'@@OLD@@':''].filter(Boolean).join('; ')}
+  function draw(){fetch('/api/costs',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+    var table=document.createElement('table');table.createCaption().textContent='@@TITLE@@';
+    row(table,['@@TASK@@','@@MODEL@@','Token','USD'],'th','c-head');
+    (j.tasks||[]).forEach(function(t){var name=t.title?t.plan+' — '+t.title:t.plan;
+      if(t.note){row(table,[name,'',t.shared&&t.shared.length?'@@SHARED@@':t.stale?'@@TOOBIG@@':'@@NONE@@'||t.note,''],'td','c-task c-note');return}
+      row(table,[name,marks(t),num(t.tokens.total),usd(t.usd,t.unpriced)],'td','c-task');
+      t.models.forEach(function(m){row(table,['',m.model,num(m.tokens.total),usd(m.usd)],'td','c-model')})});
+    (j.shared||[]).forEach(function(g){row(table,['@@TOGETHER@@ '+g.plans.join(', '),g.stale?'@@OLD@@':'',g.tokens?num(g.tokens.total):'@@TOOBIG@@',g.tokens?usd(g.usd,g.unpriced):''],'td',g.tokens?'c-task':'c-task c-note')});
+    row(table,['@@TOTAL@@','','',usd(j.total_usd,j.total_unpriced)],'th','c-task');
+    var note=document.createElement('p');note.textContent='@@LIMITS@@';       // a table cell never wraps: in one, the long sentence pushed USD out of sight
+    box.textContent='';box.appendChild(table);box.appendChild(note)}).catch(function(){})}
+  draw();setInterval(draw,30000)});
+</script>'''
+COSTS_WORDS = {'vi': {'TITLE': 'Token và tiền theo từng việc', 'TASK': 'Việc', 'MODEL': 'Mô hình', 'TOTAL': 'Tổng phiên chính (mỗi phiên tính một lần)', 'NONE': '', 'UNPRICED': 'chưa có giá',
+                      'SHARED': 'dùng chung phiên, xem dòng dùng chung', 'PARTLY': 'chưa gồm phiên dùng chung', 'TOGETHER': 'Dùng chung:', 'OLD': 'số cũ: nhật ký quá lớn hay đọc quá chậm',
+                      'TOOBIG': 'nhật ký quá lớn hay đọc quá chậm, không đọc được số',
+                      'SEP': '.', 'LIMITS': 'Số ước tính, chỉ phiên chính: chưa gồm trợ lý và Codex/Kiro. Phiên làm nhiều việc không chia được. Cả phiên tính theo giá model dùng cuối, ghi bộ đệm theo giá 5 phút.'},
+               'en': {'TITLE': 'Tokens and dollars per task', 'TASK': 'Task', 'MODEL': 'Model', 'TOTAL': 'Main sessions total (each once)', 'NONE': 'no number yet', 'UNPRICED': 'no price',
+                      'SHARED': 'shared session, see the shared line', 'PARTLY': 'shared sessions not included', 'TOGETHER': 'Shared:', 'OLD': 'old number: log too large or too slow to read',
+                      'TOOBIG': 'log too large or too slow to read, no number',
+                      'SEP': ',', 'LIMITS': 'Estimates, main sessions only: helpers and Codex/Kiro are not included. A session of several tasks cannot be split. A whole session is priced by its last model, cache writes at the 5-minute price.'}}
+
+
+def _costs_page(page, state_root, english=False):
+    """The work page with the table of tokens per task, only for a ledger that holds a number (hook.usage); else the page as it was, byte for byte."""
+    from . import tracking_cost
+    if not tracking_cost.has_numbers(state_root): return page
+    script = COSTS_SCRIPT
+    for key, word in COSTS_WORDS['en' if english else 'vi'].items(): script = script.replace(f'@@{key}@@', word)
+    return page.replace(b'<main id="main"', script.encode('utf-8') + b'<main id="main"', 1)
 
 
 def _page(interval, comparison=True, language=None, carry=None):
@@ -496,6 +549,8 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
 
         def do_GET(self):
             with tracking_text.use(*self._language()):
+                if self.server.server_address[0] in ('127.0.0.1', '::1') and not self._local():     # another site's name led to this machine
+                    return self._send(HTTPStatus.FORBIDDEN, {'error': 'Host: only localhost, 127.0.0.1 or [::1].', 'read_only': True})
                 return self._get()
 
         def _get(self):
@@ -543,7 +598,8 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                     if view is not None:
                         with tracking_text.use(language, carry):      # the merged page finds its links as the work page has them
                             page = _gop_page(page, view)
-                    return self._html(page)
+                    with tracking_text.use(language, carry): english = tracking_text.en()
+                    return self._html(_costs_page(page, root, english))
                 if url.path == '/api/health':
                     shown = dict(identity, note=tracking_text.t(identity['note'])) if 'note' in identity else identity
                     return self._send(HTTPStatus.OK, {'ok': True, 'generated_at': utcnow(), 'poll_seconds': interval, 'read_only': True, 'server': SERVER_NAME, **shown,
@@ -591,6 +647,9 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                                                 reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
                     value['server'] = {'pid': os.getpid(), 'instance': identity['instance'], 'read_ms': round((time.perf_counter() - started) * 1000, 1), 'poll_seconds': interval}
                     return self._send(HTTPStatus.OK, value)
+                if url.path == '/api/costs':           # THEODOI46: tokens and dollars per task, from hook.usage (read-only)
+                    from . import tracking_cost
+                    return self._send(HTTPStatus.OK, tracking_cost.view(root, plan=q.get('plan'), project=scope))
                 if url.path == '/api/story':           # TRANGE3: the turn, steps, who gave what to whom and the rounds of one plan (read-only)
                     if not q.get('plan'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan')})
                     from . import tracking_rounds
@@ -1031,6 +1090,11 @@ def open_page(state_root, *, host='127.0.0.1', port=0, project_id=None, interval
     if plan and (not project_id or host not in ('localhost', '127.0.0.1')):
         raise ValueError('Mở lại việc cần đúng dự án và địa chỉ loopback.')
 
+    linked = project_id                        # the project the address of the task names
+    if plan and port:                          # a page of this ledger that serves every project (the background one) shows this task as well
+        held = identity(_url_at(host, port))
+        if held and not held.get('project_id') and _same_root(held, state_root): project_id = None
+
     def check(patient=False):
         record = _read_marker(marker)
         health = None
@@ -1052,7 +1116,7 @@ def open_page(state_root, *, host='127.0.0.1', port=0, project_id=None, interval
     def opened(record, reused, **more):
         url = record['url']
         if plan:
-            url += '?' + urllib.parse.urlencode({'plan': plan, 'project_id': project_id})
+            url += '?' + urllib.parse.urlencode({'plan': plan, 'project_id': linked})
             more['task_url'] = url
         if browser:
             import webbrowser; webbrowser.open(url)
@@ -1495,6 +1559,7 @@ table.pv td.pv-name{white-space:normal;min-width:11em;max-width:26em;overflow-wr
 @media(pointer:coarse){.chain-row summary{min-height:44px;align-content:center}}
 @media(max-width:500px){#task-activity .thead{padding:12px 12px 0}.act-outcome,.act-mode,.act-feed,.act-raw,.act-facts{padding-left:12px;padding-right:12px}.act-who{column-gap:4px}.act-time{margin-left:0}#handoff-action{flex-basis:100%}}
 @media(pointer:coarse){.act-mode button,.act-content summary{min-height:44px;align-content:center}}
+@media(max-width:560px){details.need>summary{white-space:normal}body #st-steps li{flex:1 1 auto;min-width:min-content;overflow-wrap:normal}}
 </style></head><body data-view="list">
 @@SPRITE@@
 @@HEADER@@
@@ -1528,7 +1593,7 @@ table.pv td.pv-name{white-space:normal;min-width:11em;max-width:26em;overflow-wr
 var INTERVAL=@@INTERVAL@@, last=null, lastOk=null, lostSince=null, selected=null, lastViewed=null, detailData=null, detailSeq=null, detailToken=0, detailInflight=null, listSig=null, selEv=null, evState={}, copied=null;
 var selStep=null, gRange='current', gPinnedWindow=null, gFold={}, staleNotes=[], knownNeeds={};
 var detailFor=null, detailError=null, detailOkAt=null;   // R4: the selection detailData was fetched for; the current failure streak {since,last,message}; when it last loaded
-var DETAIL_TIMEOUT=45000, DETAIL_TRIES=3, OVERVIEW_TIMEOUT=300000, detailTimeouts=0;   // P2 (Codex, dev12): a detail read is awaited up to 45 s, never replaced by a poll; after 3 timeouts with no answer shown in between the page stops retrying and offers a retry button; an overview read is awaited up to 5 minutes (a slow overview keeps working as before; one that never answers is reported)
+var DETAIL_TIMEOUT=45000, DETAIL_TRIES=3, OVERVIEW_TIMEOUT=300000, detailTimeouts=0, detailRevived=false;   // P2 (Codex, dev12): a detail read is awaited up to 45 s, never replaced by a poll; after 3 timeouts with no answer shown in between the page stops retrying and offers a retry button; an overview read is awaited up to 5 minutes (a slow overview keeps working as before; one that never answers is reported)
 var TECH=['attempt.','executor.managed','decision.recorded','execution.configured','budget.group','precondition.recorded','task.submitted','knowledge.delivered','estimate.','plan.step0_closed'];
 var $=function(s){return document.querySelector(s)};
 function shellInit(){@@SHELL_JS@@}
@@ -1591,17 +1656,20 @@ function heroHtml(){var n=groupCounts().need,rows=n?needRows():[];return '<div c
   +(rows.length?'<ul class="need-names" data-can-ban>'+rows.slice(0,8).map(function(r){return '<li>'+esc(r[0])+' · <b>'+esc(r[1])+'</b></li>'}).join('')+(rows.length>8?'<li>…</li>':'')+'</ul>':'')}
 function sbarHtml(){var c=groupCounts();return '<div class="sbar" role="img" aria-label="'+esc(FCHIPS.slice(0,5).map(function(f){return f[1]+' '+c[f[2]]}).join(', '))+'">'
   +FCHIPS.slice(0,5).filter(function(f){return c[f[2]]}).map(function(f){return '<button type="button" class="sb sb-'+f[2]+'" data-fchip="'+f[0]+'" style="flex-grow:'+c[f[2]]+'" title="'+esc(f[1]+': '+c[f[2]])+'" aria-label="'+esc(f[1]+': '+c[f[2]])+'"></button>'}).join('')+'</div>'}
-var headData=null,headFor=null,headToken=0,headSig=null,deepWanted=false;
+var headData=null,headFor=null,headToken=0,headSig=null,deepWanted=false,headBusy=null,headFails=0;
 function headOf(sel){if(!sel)return null;var t=taskOf(sel),h=headData&&sameSel(headFor,sel)?headData:null;return h&&(h.parts||h.parties||!t)?h:t}      // TRANGTHAT: the light answer wins over the list row once it carries the runs / the parties (the list row has neither)
 function viewData(){return mine()||(selected?headOf(selected):null)}
 function paintHead(first){var h=headOf(selected);if(!h||mine())return;var s=first?null:snapshot();headSig=JSON.stringify(h);renderDetail(h);if(s)restore(s);if(first)afterSelect()}
-function loadHead(sel){var tok=++headToken;      // UIMOCK D4: the root as the list reads it, no timeline / evidence / comparison: the four tiles in well under a second
-  fetch('/api/task?plan='+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel)+'&part=head',{cache:'no-store'})
+function loadHead(sel){if(headBusy){if(sameSel(headBusy,sel))return;headBusy.ctl.abort()}      // TRANGDAU47: one light read at a time, as loadDetail has: the same selection waits for it, another one cancels it
+  var tok=++headToken,ctl=new AbortController(),busy=headBusy={ctl:ctl,plan:sel.plan,project:sel.project,so:sel.so,job:sel.job,review:sel.review},tm=setTimeout(function(){ctl.abort()},DETAIL_TIMEOUT);      // TRANGDAU47: a limit, as every other detail read has. UIMOCK D4: the root as the list reads it, no timeline / evidence / comparison: the four tiles in well under a second
+  fetch('/api/task?plan='+encodeURIComponent(sel.plan)+(sel.project?'&project_id='+encodeURIComponent(sel.project):'')+soq(sel)+'&part=head',{cache:'no-store',signal:ctl.signal})
   .then(function(r){return r.json().then(function(j){return [r.ok,j]})}).then(function(x){if(tok!==headToken||!sameSel(sel,selected))return;
-    if(!x[0]||!x[1]||x[1].error){if(!headOf(sel)&&!mine()){deepWanted=true;loadDetail('select')}return}      // no head: the full read, as before
-    var first=!headOf(sel);headData=x[1];headFor={plan:sel.plan,project:sel.project,so:sel.so};if(!mine()&&(first||JSON.stringify(headOf(sel))!==headSig))paintHead(first)})
-  .catch(function(){if(tok!==headToken||!sameSel(sel,selected))return;if(!headOf(sel)&&!mine()){deepWanted=true;loadDetail('select')}})}
-function wantDeep(){if(!selected||mine())return;if(deepWanted&&reading())return;deepWanted=true;var v=viewData();if(v){var s=snapshot();renderDetail(v);restore(s)}dind();loadDetail('deep')}
+    if(!x[0]||!x[1]||x[1].error){headFails++;headGone(sel);return}      // no head: the full read, as before
+    var first=!headOf(sel);headFails=0;headData=x[1];headFor={plan:sel.plan,project:sel.project,so:sel.so};if(!mine()&&(first||JSON.stringify(headOf(sel))!==headSig))paintHead(first)})
+  .catch(function(){if(tok!==headToken||!sameSel(sel,selected))return;headFails++;headGone(sel)})
+  .then(function(){clearTimeout(tm);if(headBusy===busy)headBusy=null})}
+function headGone(sel){if(headOf(sel)||mine())return;deepWanted=true;loadDetail('select');var s=snapshot();pendingPane(sel);restore(s)}   // nothing to show: the full read; its loading line counts from now, not from the read given up
+function wantDeep(){if(!selected||mine())return;detailTimeouts=0;detailRevived=false;if(deepWanted&&reading())return;deepWanted=true;var v=viewData();if(v){var s=snapshot();renderDetail(v);restore(s)}dind();loadDetail('deep')}
 function thead(d){var u=updatedOf(d),q=urlOf({plan:d.selector,project:d.project_id,so:selected&&selected.so});
   return '<div class="thead"><div class="ttop">'+(d.parts?'<button type="button" id="back">‹ Công việc</button>':'<button type="button" id="back">‹ Quay lại</button>')+'<span class="tsp"></span><button type="button" id="close" class="xbtn" title="Đóng việc này" aria-label="Đóng việc này">'+ic('x','sm')+'</button></div>'
     +'<h2 id="dtitle" data-k="dtitle" tabindex="-1">'+esc(fullName(d))+'</h2>'
@@ -2284,7 +2352,7 @@ function snapshot(){var open={};document.querySelectorAll('#detail details[data-
   if(a&&foc){if(a.tagName==='SUMMARY')inner='summary';else if(a.classList.contains('copy')){inner='copy';copy=a.getAttribute('data-copy')}else if(a.classList.contains('ev-open'))inner='ev-open:'+a.getAttribute('data-key');else if(a.id==='dretry')inner='dretry';else if(a.tagName==='A')inner='a'}
   var gs=document.querySelector('#detail .gscroll');
   return {open:open,focus:foc?foc.getAttribute('data-k'):null,inner:inner,copy:copy,pane:$('#detailpane').scrollTop,win:window.scrollY,gs:gs?gs.scrollLeft:0}}
-function restore(s){if(!s)return;Object.keys(s.open).forEach(function(k){var x=document.querySelector('#detail details[data-k="'+k.replace(/"/g,'\\"')+'"]');if(x)x.open=s.open[k]});
+function restore(s){if(!s)return;Object.keys(s.open).forEach(function(k){var x=document.querySelector('#detail details[data-k="'+k.replace(/"/g,'\\"')+'"]');if(x){if(s.open[k]&&!x.open)x.redrawn=true;x.open=s.open[k]}});   // DOT4: a row the redraw opens again fires `toggle` too: marked, it is not the reader asking
   if(s.focus){var f=document.querySelector('[data-k="'+s.focus.replace(/"/g,'\\"')+'"]');if(f){var t=null;
     // the element the reader was on comes first; a <details> container only decides when nothing more precise was focused (dev8 P3: summary won over the copy button)
     if(s.inner==='copy')t=Array.prototype.find.call(f.querySelectorAll('button.copy'),function(b){return b.getAttribute('data-copy')===s.copy})||null;   // the very command, never another option's button; gone (binding lost, revision changed): the card heading below
@@ -2330,7 +2398,7 @@ function loadDetail(why){if(!selected)return;
       if(sel.job&&(x.j.task_id!==sel.plan||x.j.project_id!==sel.project||!Array.isArray(x.j.items)))return detailFailed(sel,'dữ liệu không khớp công việc đã chọn');
       if(sel.review&&!Array.isArray(x.j.reviews))return detailFailed(sel,'dữ liệu không khớp công việc đã chọn');
       var prev=mine(),prevFor=detailFor,prevOk=detailOkAt,prevSeq=detailSeq,prevErr=detailError,prevNotes=staleNotes.slice(),prevKnown=Object.assign({},knownNeeds),prevCopied=copied;
-      try{detailLoaded(sel,x.j,why);detailTimeouts=0}catch(e){if(!current())return;                 // only an answer the page shows ends a timeout series; a reply the page cannot show: the error path with everything as it was before it, never 'đang tải' forever
+      try{detailLoaded(sel,x.j,why);detailTimeouts=0;detailRevived=false}catch(e){if(!current())return;                 // only an answer the page shows ends a timeout series; a reply the page cannot show: the error path with everything as it was before it, never 'đang tải' forever
         detailData=prev;detailFor=prev?prevFor:null;detailOkAt=prevOk;detailSeq=prevSeq;detailError=prevErr;staleNotes=prevNotes;knownNeeds=prevKnown;copied=prevCopied;
         detailFailed(sel,'không hiển thị được chi tiết: '+String(e&&e.message||e).slice(0,160))}},
     function(){settle();if(!current())return;
@@ -2355,12 +2423,13 @@ function select(sel,opts){opts=opts||{};
   // Save the list entry before pushing its detail. Each visit can be scrolled to a different row.
   if(sel&&!selected&&!opts.silent)history.replaceState(Object.assign({},history.state,{listY:listY}),'');
   if(!sel){reserveListScroll(listY);if(detailInflight){clearTimeout(detailInflight.timer);detailInflight.ctl.abort();detailInflight=null}   // closing cancels the read: selecting the task again starts a fresh one (never a nearly expired one)
-    var was=selected;if(selected){lastViewed=selected}selected=null;selEv=null;evState={};copied=null;detailData=null;detailFor=null;detailError=null;detailOkAt=null;detailSeq=null;detailTimeouts=0;headData=null;headFor=null;headSig=null;deepWanted=false;$('#detail').innerHTML='<div id="nodetail" class="pick">Chọn một việc trong danh sách.</div>';setView();render(true);dind();
+    if(headBusy){headBusy.ctl.abort();headBusy=null}headToken++;   // the light read too: its late reply never paints the task opened again
+    var was=selected;if(selected){lastViewed=selected}selected=null;selEv=null;evState={};copied=null;detailData=null;detailFor=null;detailError=null;detailOkAt=null;detailSeq=null;detailTimeouts=0;detailRevived=false;headData=null;headFor=null;headSig=null;deepWanted=false;$('#detail').innerHTML='<div id="nodetail" class="pick">Chọn một việc trong danh sách.</div>';setView();render(true);dind();
     var row0=was&&document.querySelector('[data-k="task:'+String(was.project).replace(/"/g,'\\"')+':'+String(was.plan).replace(/"/g,'\\"')+(was.so?':'+String(was.so).replace(/"/g,'\\"'):'')+'"]');if(row0)row0.focus({preventScroll:true});   // UI58 MC: every way back (button, Escape, browser back) lands on the row that was opened, filter and scroll kept
     window.scrollTo(0,listY);
     if(!opts.silent&&location.search){var filters=new URLSearchParams();if($('#kind').value)filters.set('stage',$('#kind').value);if($('#proj').value)filters.set('project',$('#proj').value);
       history.pushState({listY:listY},'',location.pathname+(filters.size?'?'+filters:''))}return}
-  var other=!sameSel(selected,sel);if(other){workTab='overview';handoffView='feed'}detailTimeouts=0;      // a click on a task (the same one too) is the reader asking again: a new series of tries
+  var other=!sameSel(selected,sel);if(other){workTab='overview';handoffView='feed'}detailTimeouts=0;detailRevived=false;headFails=0;      // a click on a task (the same one too) is the reader asking again: a new series of tries
   if(other){selEv=null;evState={};copied=null;detailSeq=null;selStep=null;gRange='current';gPinnedWindow=null;gFold={};staleNotes=[];knownNeeds={};detailData=null;detailFor=null;detailError=null;detailOkAt=null;detailTimeouts=0;headData=null;headFor=null;headSig=null;deepWanted=false;$('#detail').innerHTML=''}
   selected={plan:sel.plan,project:sel.project||'',so:sel.so||'',focusDetail:!!opts.focusDetail};if(sel.job){selected.job=true;deepWanted=true}if(sel.review){selected.review=String(sel.review);deepWanted=true}setView();render(true);
   if(!mine()){if(headOf(selected))paintHead(true);else{pendingPane(selected);afterSelect()}if(!selected.job&&!selected.review)loadHead(selected)}dind();   // UIMOCK D4: the tiles at once (list row) or after the light read     // another task: its heading + "đang tải" at once, never the previous task's content
@@ -2371,9 +2440,9 @@ function fetchList(done){var gen=listGen,ctl=new AbortController(),late=false,tm
     if(gen!==listGen)return;                                   // OBS-2C: the answer of a list the reader has since changed (filter, "Xem thêm") is not shown
     if(j.error&&!j.source){j.source={status:'lỗi',detail:j.error,ledger:''};j.projects=last?last.projects:[];j.untracked=last?last.untracked:{};j.list=last?last.list:null}
     else if(j.list){listFloor=j.list.complete?0:j.list.floor;listMore=0}
-    last=j;lastOk=Date.now();if(lostSince)detailTimeouts=0;lostSince=null;var s=j.source||{};    // reconnected: the detail of the selection is read again (a new, bounded series of tries)
+    last=j;lastOk=Date.now();if(lostSince&&detailTimeouts&&!detailRevived){detailTimeouts=0;detailRevived=true}lostSince=null;var s=j.source||{};    // reconnected: the detail of the selection is read again (a new, bounded series of tries), once until an answer or the reader's own click: a connection that keeps dropping does not put the button off for ever
     if(s.status!=='ok'){conn('src','NGUỒN '+(s.status||'?')+': '+(s.detail||''))}else{conn('ok','kết nối OK · dữ liệu lúc '+new Date(j.generated_at).toLocaleTimeString()+' · seq '+s.last_seq+' · đọc '+(j.server&&j.server.read_ms)+' ms')}
-    $('#src').textContent='Sổ: '+(s.ledger||'')+' · poll '+(INTERVAL/1000)+' s · wheel '+(j.server&&j.server.version||'?');render();if(selected){if(deepWanted||mine())loadDetail('poll');else if(headOf(selected)){if(!taskOf(selected)||headOf(selected)===headData)loadHead(selected);else if(JSON.stringify(headOf(selected))!==headSig)paintHead(false)}}
+    $('#src').textContent='Sổ: '+(s.ledger||'')+' · poll '+(INTERVAL/1000)+' s · wheel '+(j.server&&j.server.version||'?');render();if(selected){if(deepWanted||mine())loadDetail('poll');else if(headOf(selected)){if(!taskOf(selected)||headOf(selected)===headData)loadHead(selected);else{if(JSON.stringify(headOf(selected))!==headSig)paintHead(false);if(headFails&&headFails<DETAIL_TRIES)loadHead(selected)}}}
   }).catch(function(e){if(gen!==listGen)return;if(!last)$('#empty').textContent='Chưa đọc được sổ: mất kết nối với server theo dõi; trang tự thử lại.';if(!lostSince){lostSince=new Date();repaintGantt()}conn('bad','MẤT KẾT NỐI với server theo dõi từ '+lostSince.toLocaleTimeString()+(late?' (không trả lời trong '+OVERVIEW_TIMEOUT/60000+' phút)':'')+(lastOk?' — đang hiện dữ liệu cũ lúc '+new Date(lastOk).toLocaleTimeString():' — chưa có dữ liệu')+'; worker không bị ảnh hưởng; trang tự thử lại')})
   .then(function(){clearTimeout(tm);if(done)done()})}
 function poll(){fetchList(function(){setTimeout(poll,INTERVAL)})}
@@ -2395,7 +2464,7 @@ document.addEventListener('click',function(ev){var t=ev.target;
   var hv=t.closest&&t.closest('[data-handoff-view]');if(hv){handoffView=hv.dataset.handoffView;
     document.querySelectorAll('#task-activity [data-handoff-view]').forEach(function(b){var on=b.dataset.handoffView===handoffView;b.setAttribute('aria-pressed',String(on));document.getElementById(b.getAttribute('aria-controls')).hidden=!on});return}
   var job=t.closest&&t.closest('[data-activity-job]');if(job){if(ev.ctrlKey||ev.metaKey||ev.shiftKey||ev.altKey)return;ev.preventDefault();select({plan:job.dataset.activityJob,project:job.dataset.project,so:job.dataset.ledger,job:true},{focusDetail:true});return}
-  if(t.id==='dretry'){detailTimeouts=0;loadDetail('retry');return}   // P2: the reader starts a new, bounded series of tries (the status line then says "đang thử lại…" and keeps the focus)
+  if(t.id==='dretry'){detailTimeouts=0;detailRevived=false;loadDetail('retry');return}   // P2: the reader starts a new, bounded series of tries (the status line then says "đang thử lại…" and keeps the focus)
   var li=t.closest&&t.closest('li.task');if(li){select({plan:li.dataset.plan,project:li.dataset.project,so:li.dataset.ledger});return}
   if(t.id==='back'||t.id==='close'){select(null);return}
   if(t.classList&&t.classList.contains('copy')){var ck=t.closest('.need').getAttribute('data-k'),ct=t.getAttribute('data-copy'),cd=viewData();
@@ -2427,7 +2496,7 @@ document.addEventListener('keydown',function(ev){var t=ev.target;
 });
 document.addEventListener('change',function(ev){if(ev.target&&ev.target.id==='grange'){gRange=ev.target.value;gPinnedWindow=null;var gd=mine();if(gRange==='all'&&gd){(gd.gantt.rows||[]).forEach(function(r){gFold['n:'+r.node]=false;gFold['h:'+r.node]=false});gPinnedWindow=gWindow(gd.gantt);if(gPinnedWindow)gPinnedWindow.range=gRange}repaintGantt()}});
 document.addEventListener('toggle',function(ev){if(ev.target&&ev.target.classList&&ev.target.classList.contains('need'))needs_open_sync();
-  if(ev.target&&ev.target.classList&&ev.target.classList.contains('deep-d')&&ev.target.open&&!mine())wantDeep()},true);   // UIMOCK D4: opening a row of "Xem sâu" reads the task in full
+  if(ev.target&&ev.target.classList&&ev.target.classList.contains('deep-d')){var redrawn=ev.target.redrawn;ev.target.redrawn=false;if(ev.target.open&&!redrawn&&!mine())wantDeep()}},true);   // UIMOCK D4: opening a row of "Xem sâu" reads the task in full
 $('#sort').addEventListener('change',function(){render(true)});
 $('#q').addEventListener('input',function(){render(true);clearTimeout(qTimer);qTimer=setTimeout(relist,350)});$('#kind').addEventListener('change',relist);   // OBS-2C: the loaded rows are filtered at once, the ledger is searched after a short pause
 ['#origin','#tfield','#since','#until'].forEach(function(s){$(s).addEventListener('change',relist)});

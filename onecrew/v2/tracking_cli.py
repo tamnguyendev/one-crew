@@ -53,6 +53,7 @@ def _parser():
                        help='Thêm một sổ khác (chỉ đọc) vào trang gộp; lặp được. Thêm vào danh sách "so" của tracking.json.')
         if verb == 'serve':
             a.add_argument('--announce', help=argparse.SUPPRESS)
+            a.add_argument('--wait-port', action='store_true', help=argparse.SUPPRESS)      # the background task only
             a.add_argument('--idle-exit', type=float, default=None, help='Tự thoát sau N giây không có request (mặc định: không; `track open` đặt 1800 khi --port 0, cổng cố định thì không).')
         else:
             a.add_argument('--plan', help='Mở lại đúng việc của dự án này, kể cả sau khi trang đã tự thoát.')
@@ -71,6 +72,11 @@ def _parser():
     b.add_argument('plan'); b.add_argument('--next', required=True, dest='next_step', help='Bước kế, 1 đến 300 ký tự.'); b.add_argument('--out', type=Path)
     b = hs.add_parser('show', help='Đọc bàn giao, từ chối (KHONG <mã>) khi tệp sửa tay, commit khác, cây bẩn hay hợp đồng đổi bản. Không ghi gì.')
     b.add_argument('plan'); b.add_argument('--file', type=Path)
+    a = sub.add_parser('service', help='Trang theo dõi chạy nền (tác vụ OneCrew\\Track của Task Scheduler): on|off|status.')
+    a.add_argument('action', choices=['on', 'off', 'status']); a.add_argument('--dry-run', action='store_true')
+    a.add_argument('--port', type=int, help='Mặc định: cổng trong tracking.json của sổ, không có thì 8746.')
+    a = sub.add_parser('review', help='Xem chi phí token của một việc (một lượt Sonnet, tối đa 0,5 USD, ghi tối đa 3 bài học).')
+    a.add_argument('plan')
     sub.add_parser('status', help='Server theo dõi của sổ này (marker + /api/health): có dùng lại được không, vì sao không.')
     a = sub.add_parser('stop', help='Dừng server theo dõi mà `track open` đã mở cho sổ này (chỉ tiến trình khớp định danh; không dừng task).')
     a.add_argument('--url', help='Dừng ĐÚNG server này (đi cùng --instance và --pid): http://127.0.0.1:<cổng>/, kể cả khi marker của sổ đã trỏ sang server khác.')
@@ -146,6 +152,36 @@ def _handoff(opts, state_root):
     return 0
 
 
+def _service(opts):
+    """`track service on|off|status`: the background page as the Task Scheduler task OneCrew\\Track. Writes no ledger."""
+    from . import tracking_service as ts, tracking_web
+    from .where import default_state_root
+    state_root = Path(state_root_for(opts.project.resolve(), opts.state_root) or default_state_root())
+    state_root = state_root.resolve()                  # the task runs from the installed package: a relative path would name another folder
+    runtime = Path(__file__).resolve().parents[2]
+    if opts.action != 'on' and (opts.port is not None or opts.dry_run):
+        raise LedgerError(f'track service {opts.action}: --port và --dry-run chỉ đi với `on`. Không làm gì.')
+    if opts.action == 'status':
+        print(json.dumps(ts.status(state_root), ensure_ascii=False, indent=1)); return 0
+    if opts.action == 'off':
+        print(json.dumps(ts.uninstall(state_root), ensure_ascii=False, indent=1)); return 0
+    named = tracking_web.default_port(state_root) if opts.port is None else 0      # tracking.json; 0: it names no port
+    port = opts.port if opts.port is not None else named or ts.SERVICE_PORT
+    if not 1 <= port <= 65535: raise LedgerError('track service on: --port phải từ 1 đến 65535. Không ghi gì.')
+    if opts.dry_run:
+        print(f'http://127.0.0.1:{port}/'); print(ts.task_xml(runtime, state_root, port)); return 0
+    if ts.busy(state_root, port): raise LedgerError(f'track service on: {ts.change_port(port)}. Không ghi gì.')
+    if opts.port is not None or not named:      # the task, `status` and `track open` read the port from tracking.json
+        path = Path(state_root) / tracking_web.PORT_FILE
+        try: value = json.loads(path.read_text(encoding='utf-8-sig')) if path.exists() else {}
+        except (OSError, ValueError): value = None
+        if not isinstance(value, dict):                # the owner's file is never overwritten when it cannot be read
+            raise LedgerError(f'{tracking_web.PORT_FILE} của sổ không đọc được: sửa tệp rồi chạy lại (cần cổng). Không ghi gì.')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(dict(value, port=port)), encoding='utf-8')
+    print(json.dumps(ts.install(runtime, state_root), ensure_ascii=False, indent=1)); return 0
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     opts = _parser().parse_args(args)
@@ -156,7 +192,14 @@ def main(argv=None):
             value = background.view(opts.project.resolve(), plan=opts.plan, session=opts.session, stale=opts.stale_minutes * 60)
             print(json.dumps(tracking.outward(value), ensure_ascii=False, indent=1) if opts.json else background.render(tracking.outward(value)), end='')
             return 0
+        if opts.command == 'service': return _service(opts)
         state_root, project_id = _state_root(opts)
+        if opts.command == 'review':
+            from ..ledger import Ledger
+            from . import cost_review
+            got = cost_review.after_accept(Ledger(opts.project.resolve(), state_root), opts.plan)
+            if got['status'] == 'no_data': print(f'{opts.plan}: chưa có số token, không soát.')
+            return 0 if got['status'] in ('done', 'no_data') else 2
         if opts.command == 'copy-view':
             from . import tracking_copy
             return tracking_copy.serve(state_root, opts.project, project_id, opts.clone, opts.scratch,
@@ -196,7 +239,9 @@ def main(argv=None):
         if not 0 <= port <= 65535: raise LedgerError('--port: 0-65535.')
         extra = {'so': [str(Path(path).resolve()) for path in opts.so]} if opts.so else {}
         if opts.command == 'serve':
-            import os
+            import os, time
+            while opts.wait_port and port and tracking_web._port_taken(opts.host, port):      # a page opened by hand holds it: take over once it closes
+                time.sleep(5)
             idle = opts.idle_exit if opts.idle_exit is not None else (float(os.environ['ONECREW_TRACK_IDLE_EXIT']) if os.environ.get('ONECREW_TRACK_IDLE_EXIT') else None)
             return tracking_web.serve(state_root, host=opts.host, port=port, project_id=scope, interval=opts.interval, announce=opts.announce, idle_exit=idle, **extra)
         result = tracking_web.open_page(state_root, host=opts.host, port=port, project_id=project_id if opts.plan else scope,
