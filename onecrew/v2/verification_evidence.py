@@ -263,39 +263,47 @@ def receipt_assessment(ledger, contract, milestone, revision, receipt, current_a
 
 
 def record_reuse(ledger, selector, milestone_id, receipt, current_artifact, *, conn=None, recorded_environment=False):
-    """Persist one exact reuse basis; no verdict, generation, status or grant changes."""
+    """Persist one exact reuse basis; no verdict, generation, status or grant changes. KHOASO47: without `conn` the tree is hashed with no
+    transaction open and the basis is written only on the very plan judged."""
     from . import plan
-    if conn is None:
-        with ledger.transaction(write=True) as opened:
-            return record_reuse(ledger, selector, milestone_id, receipt, current_artifact, conn=opened, recorded_environment=recorded_environment)
-    state = plan.anchor_events(ledger, conn, selector)
-    target = plan.resolve(ledger, state)
-    if target is None: raise LedgerError('Evidence reuse requires an open approved plan.')
-    revision = target['revision']
-    contract = plan.load(ledger, state, revision)[0]
-    milestone = next((m for m in contract['milestones'] if m['id'] == milestone_id), None)
-    if milestone is None: raise LedgerError('Unknown evidence milestone.')
-    if target.get('frozen') and milestone_id in target['frozen']['frozen']:
-        raise LedgerError('A pending amendment freezes this evidence milestone.')
-    candidates = [v for v in state['verdicts'] if v['milestone'] == milestone_id and v['revision'] <= revision]
-    candidate = candidates[-1] if candidates else None
-    if (not candidate or candidate['result'] != 'pass' or candidate['receipt'] != receipt or
-            (candidate['revision'], milestone_id, receipt) not in state['issued']):
-        raise LedgerError('Reuse requires the latest applicable authentic passing receipt.')
-    if artifacts.identity(ledger.project) != current_artifact:
-        raise LedgerError('Reuse target is not the current project artifact.')
-    result = receipt_assessment(ledger, contract, milestone, revision, receipt, current_artifact, task_id=state['task_id'], conn=conn, recorded_environment=recorded_environment)
-    if result is None or not result['reusable'] or not result['requires_record']:
-        raise LedgerError('No valid changed-artifact reuse basis: ' + '; '.join(result['reasons'] if result else ['legacy receipt has no binding']))
-    payload = {'plan': state['name'], 'revision': revision, 'milestone': milestone_id, 'receipt': receipt,
-               'key': result['reuse_key'], 'basis': result['reuse_basis'],
-               'binding_sha256': content_hash(result['binding']), 'grants_authority': False}
-    if conn.execute("SELECT 1 FROM events WHERE task_id=? AND kind='evidence.reuse' AND json_extract(payload,'$.key')=?",
-                    (state['task_id'], payload['key'])).fetchone():
+
+    def judge(state, conn=None):
+        target = plan.resolve(ledger, state)
+        if target is None: raise LedgerError('Evidence reuse requires an open approved plan.')
+        revision = target['revision']
+        contract = plan.load(ledger, state, revision)[0]
+        milestone = next((m for m in contract['milestones'] if m['id'] == milestone_id), None)
+        if milestone is None: raise LedgerError('Unknown evidence milestone.')
+        if target.get('frozen') and milestone_id in target['frozen']['frozen']:
+            raise LedgerError('A pending amendment freezes this evidence milestone.')
+        candidates = [v for v in state['verdicts'] if v['milestone'] == milestone_id and v['revision'] <= revision]
+        candidate = candidates[-1] if candidates else None
+        if (not candidate or candidate['result'] != 'pass' or candidate['receipt'] != receipt or
+                (candidate['revision'], milestone_id, receipt) not in state['issued']):
+            raise LedgerError('Reuse requires the latest applicable authentic passing receipt.')
+        if artifacts.identity(ledger.project) != current_artifact:
+            raise LedgerError('Reuse target is not the current project artifact.')
+        result = receipt_assessment(ledger, contract, milestone, revision, receipt, current_artifact, task_id=state['task_id'], conn=conn, recorded_environment=recorded_environment)
+        if result is None or not result['reusable'] or not result['requires_record']:
+            raise LedgerError('No valid changed-artifact reuse basis: ' + '; '.join(result['reasons'] if result else ['legacy receipt has no binding']))
+        if artifacts.identity(ledger.project) != current_artifact:
+            raise LedgerError('The artifact changed while recording its reuse basis.')
+        payload = {'plan': state['name'], 'revision': revision, 'milestone': milestone_id, 'receipt': receipt,
+                   'key': result['reuse_key'], 'basis': result['reuse_basis'],
+                   'binding_sha256': content_hash(result['binding']), 'grants_authority': False}
+        return payload, candidate['artifact_sha']
+
+    def write(conn, state, judged):
+        payload, passed_artifact = judged
+        if conn.execute("SELECT 1 FROM events WHERE task_id=? AND kind='evidence.reuse' AND json_extract(payload,'$.key')=?",
+                        (state['task_id'], payload['key'])).fetchone():
+            return payload
+        from .retention import pin_trees
+        pin_trees(ledger, selector, passed_artifact, current_artifact)
+        plan.emit(ledger, conn, state['task_id'], 'evidence.reuse', payload)
         return payload
-    if artifacts.identity(ledger.project) != current_artifact:
-        raise LedgerError('The artifact changed while recording its reuse basis.')
-    from .retention import pin_trees
-    pin_trees(ledger, selector, candidate['artifact_sha'], current_artifact)
-    plan.emit(ledger, conn, state['task_id'], 'evidence.reuse', payload)
-    return payload
+
+    if conn is not None:                                   # the caller's own transaction: judged and written inside it, as before
+        state = plan.anchor_events(ledger, conn, selector)
+        return write(conn, state, judge(state, conn))
+    return plan.judged_write(ledger, selector, 'Recording the reuse basis', judge, write)

@@ -306,6 +306,16 @@ class BusyLedger(unittest.TestCase):
         for part in ('Written in this run: nghiệm thu W1.', 'more may have been written'):
             self.assertIn(part, error)
 
+    def test_a_busy_second_item_of_the_batch_page_keeps_the_first_in_the_list(self):
+        items = [{'type': 'internal', 'plan': name, 'revision': 1, 'artifact': TREE, 'anchor': name} for name in ('W1', 'W2')]
+
+        def accept_one(item):
+            if item['plan'] == 'W2': self.busy()
+
+        accepted, refused = plans._accept_items(items, accept_one)
+        self.assertEqual([row['plan'] for row in accepted], ['W1'])
+        self.assertEqual([(row['plan'], row.get('ledger')) for row in refused], [('W2', True)])
+
     def test_a_held_ledger_inside_the_batch_page_still_warns(self):
         items, wrote = [BatchPage.ITEM], []
         page = {'project': None, 'lines': ['- W2'], 'page_sha': report.page_sha(items)}

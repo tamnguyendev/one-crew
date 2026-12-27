@@ -6,6 +6,7 @@ OneCrew has no model here. It compares what the owner agreed (the revision) with
 from contextlib import contextmanager
 import json
 import os
+import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -1176,7 +1177,7 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
                     candidate['receipt'], tree, task_id=state['task_id'],
                     require_bound=namespaces.has_capability(state, 'sequential-engine'), recorded_environment=True)
                 if assessment and assessment['reusable'] and assessment['requires_record'] and not assessment['recorded']:
-                    # its own write (KHOASO47 moves its hashing out); the event it adds makes this acceptance be judged once more
+                    # its own write, hashed outside it; the event it adds makes this acceptance be judged once more
                     verification_evidence.record_reuse(ledger, name, milestone['id'], candidate['receipt'], tree, recorded_environment=True)
         return tree, True, milestone_views(contract, state, revision, ledger, artifact=tree, recorded_environment=True)
 
@@ -1291,24 +1292,54 @@ def batch_check(ledger, by, reference, page_sha):
     return items
 
 
+def _batch_mark(ledger, conn):
+    """The last event of this project that the batch page reads: a plan, its verdicts or what a judgement reads."""
+    return conn.execute("SELECT MAX(e.seq) FROM events e JOIN tasks t ON t.id=e.task_id WHERE t.project_id=? AND (kind LIKE 'plan.%' OR "
+                        f"kind LIKE 'verdict.%' OR kind LIKE 'milestone.%' OR {_JUDGED_EVENTS})", (ledger.project_id,)).fetchone()[0]
+
+
+def _judged_batch(ledger, judge, write):
+    """judged_write for the whole page: judge() hashes with no transaction open; write(conn, judged) only if no plan of the project moved."""
+    for _ in range(JUDGE_ATTEMPTS):
+        with ledger.transaction() as conn:
+            seen = None if conn is None else _batch_mark(ledger, conn)
+        judged = judge()
+        with ledger.transaction(write=True) as conn:
+            if _batch_mark(ledger, conn) == seen: return write(conn, judged)
+    raise LedgerError(f'Cannot confirm: the plans of this project changed while the batch page was built, {JUDGE_ATTEMPTS} times in a row; '
+                      'nothing was written. Run the command again when they are quiet.')
+
+
+def _accept_items(items, accept_one):
+    """The internal items of a confirmed page, one by one: (accepted, refused). A ledger that is held or cannot be written refuses that item only,
+    so what the earlier ones wrote stays in the result."""
+    accepted, refused = [], []
+    for item in (i for i in items if i['type'] == 'internal'):
+        try:
+            accept_one(item)
+            accepted.append({'plan': item['plan'], 'revision': item['revision'], 'artifact_sha': item['artifact']})
+        except (LedgerError, sqlite3.Error, OSError, ValueError, subprocess.SubprocessError) as error:
+            refused.append({'plan': item['plan'], 'revision': item['revision'], 'why': str(error),
+                            **({'ledger': True} if isinstance(error, sqlite3.Error) else {})})
+    return accepted, refused
+
+
 def batch_confirm(ledger, by, reference, page_sha):
     """The owner confirms the `plan batch` page they saw: plan.batch_seen (not an approval); internal plans go through accept()."""
-    batch_check(ledger, by, reference, page_sha)                  # another page never opens the ledger for writing
-    seen, accepted, refused = [], [], []
-    with ledger.transaction(write=True) as conn:
-        # again under the write lock, so no writer comes between
-        items = batch_check(ledger, by, reference, page_sha)
+    seen = []
+
+    def write(conn, items):
         for item in (i for i in items if i['type'] == 'recorded'):
             state = anchor_events(ledger, conn, item['anchor'])
             emit(ledger, conn, state['task_id'], SEEN_KIND, {'plan': state['name'], 'revision': item['revision'], 'sha': item['sha'], 'page_sha': page_sha,
                                                              'reference': reference, 'by': by, **session_info()})
             seen.append({'plan': state['name'], 'revision': item['revision']})
-    for item in (i for i in items if i['type'] == 'internal'):
-        try:
-            accept(ledger, item['anchor'], by, 'gộp: ' + reference, item['artifact'], expected_revision=item['revision'])
-            accepted.append({'plan': item['plan'], 'revision': item['revision'], 'artifact_sha': item['artifact']})
-        except (LedgerError, OSError, ValueError, subprocess.SubprocessError) as error:
-            refused.append({'plan': item['plan'], 'revision': item['revision'], 'why': str(error)})
+        return items
+
+    # KHOASO47: the page hashes the trees of the internal plans, so it is built with no transaction open; another page writes nothing.
+    items = _judged_batch(ledger, lambda: batch_check(ledger, by, reference, page_sha), write)
+    accepted, refused = _accept_items(items, lambda item: accept(ledger, item['anchor'], by, 'gộp: ' + reference, item['artifact'],
+                                                                 expected_revision=item['revision']))
     return {'page_sha': page_sha, 'seen': seen, 'accepted': accepted, 'refused': refused}
 
 
