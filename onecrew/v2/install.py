@@ -76,9 +76,7 @@ def has_box(settings):
     return bool(box_events(settings))
 
 LOGIN_TIMEOUT = 30
-# MOTLENH47: the release acceptance is the owner's: init denies it to the assistant, in both shells; `release status` stays allowed.
-# The wider forms take options or extra spaces between the words (`owner --human release-accept`, `release --project p accept`).
-RELEASE_DENY = [f'{tool}({pattern})' for pattern in ('*owner*release-accept*', '*release accept*', '*release  *accept*', '*release --* accept*') for tool in ('Bash', 'PowerShell')]
+RELEASE_DENY = hook_cli.RELEASE_DENY        # MOTLENH47: defined next to the other rules, so portable_settings holds them
 
 
 # DUYETMUC47: two lists of permissions.deny. The required ones (required_deny_rules) decide the hook line, and with it the owner's approvals in chat and
@@ -727,8 +725,6 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         boxing = box == 'on' or (box is None and has_box(existing))
         allowed = hook_cli.allow_rules(profile) if profile == 'common' and path == local_path else []
         ours = hook_cli.portable_settings(exe, state, remind=reminding, box=boxing, allow=allowed)
-        denied = ours['permissions']['deny']
-        ours['permissions']['deny'] = [*denied, *(rule for rule in RELEASE_DENY if rule not in denied)]
         try:
             merged = merge_settings(existing, ours)
         except SettingsShape as error:

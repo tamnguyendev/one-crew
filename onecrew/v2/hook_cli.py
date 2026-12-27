@@ -4016,10 +4016,16 @@ def allow_rules(profile):
     return list(ALLOW_TOOLS) + [f'{tool}({command}:*)' for command in ALLOW_COMMANDS for tool in ('Bash', 'PowerShell')]
 
 
-def build_settings(handler, state_root, background=False, remind=False, box=False, allow=()):
+# MOTLENH47: the release acceptance is the owner's: init denies it to the assistant, in both shells; `release status` stays allowed.
+# The wider forms take options or extra spaces between the words (`owner --human release-accept`, `release --project p accept`).
+RELEASE_DENY = [f'{tool}({pattern})' for pattern in ('*owner*release-accept*', '*release accept*', '*release  *accept*', '*release --* accept*') for tool in ('Bash', 'PowerShell')]
+
+
+def build_settings(handler, state_root, background=False, remind=False, box=False, allow=(), extra_deny=()):
     """{'hooks', 'permissions'}; handler(verb, timeout, fail) is the handler dict of one hook event. `background`: also the BG-A observation events.
     `remind` (GSDP-A): also the delegation reminder, a second PreToolUse entry after the check entry.
-    `box` (DUYETALLOW): also the PreToolUse and PostToolUse entries of ExitPlanMode that run `hook box`, after the remind events."""
+    `box` (DUYETALLOW): also the PreToolUse and PostToolUse entries of ExitPlanMode that run `hook box`, after the remind events.
+    `extra_deny`: rules added after the hook's own, before the guard rules of the allow profile."""
     def entry(verb, timeout, matcher, fail):
         return dict({'matcher': matcher} if matcher else {}, hooks=[handler(verb, timeout, fail)])
     hooks = {}
@@ -4027,6 +4033,7 @@ def build_settings(handler, state_root, background=False, remind=False, box=Fals
     for event, verb, timeout, matcher, fail in HOOK_EVENTS + extra:
         hooks.setdefault(event, []).append(entry(verb, timeout, matcher, fail))
     permissions = {'deny': deny_rules(state_root), 'ask': ask_rules()}
+    permissions['deny'] += [rule for rule in extra_deny if rule not in permissions['deny']]
     if allow:         # BOTHOI46 (A): only when init asks for a profile; the plain forms are as before
         permissions['allow'] = list(allow)
         permissions['deny'] += [rule for rule in allow_guard_rules('common') if rule not in permissions['deny']]
@@ -4038,7 +4045,7 @@ def portable_settings(exe, state_root, remind=False, box=False, allow=()):
     """What `onecrew init` writes: the installed `onecrew` executable runs `hook <verb>`; the project comes from CLAUDE_PROJECT_DIR and the state
     root from <project>/.onecrew/config.json, so no handler names a repo, an interpreter or a state root. `remind`: `init --remind on` (GSDP-A)."""
     return build_settings(lambda verb, timeout, fail: {'type': 'command', 'command': str(exe), 'args': ['hook', verb], 'timeout': timeout, 'onFailure': fail},
-                          state_root, remind=remind, box=box, allow=allow)
+                          state_root, remind=remind, box=box, allow=allow, extra_deny=RELEASE_DENY)
 
 
 def lead_settings(exe):

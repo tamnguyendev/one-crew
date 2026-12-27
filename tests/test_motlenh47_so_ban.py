@@ -406,6 +406,211 @@ class GateReadThenMoved(unittest.TestCase):
                 mock.patch.object(plan, 'refuse_form'), self.assertRaisesRegex(plan.LedgerError, 'moved while'):
             plan.amend(ledger, 'P', {'title': 't'}, 'why', 'lead', check_form=True)
 
+class AProjectOfRelease46(unittest.TestCase):
+    """MOTLENH47: portable_settings holds every deny rule init writes, a second init never widens what runs without asking, and one flag takes it back."""
+
+    def setUp(self):
+        import os, tempfile
+        from pathlib import Path
+        from unittest import mock
+        from onecrew.v2 import hook_cli, install
+        self.install, self.hooks = install, hook_cli
+        temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
+        base = Path(temp.name).resolve()
+        env = mock.patch.dict(os.environ, {'LOCALAPPDATA': str(base / 'local'), 'APPDATA': str(base / 'roaming')}); env.start(); self.addCleanup(env.stop)
+        self.exe, self.root, self.state = base / 'onecrew.exe', base / 'repo', base / 'state'
+        self.exe.write_bytes(b''); self.root.mkdir(); self.state.mkdir()
+
+    def of_release_46(self):
+        """The settings.local.json the release 46 init wrote: these rules without the ones added since, and no allow."""
+        data = self.install.merge_settings({}, self.hooks.portable_settings(self.exe, self.state))
+        new = [*self.install.ADDED_DENY]
+        data['permissions']['deny'] = [rule for rule in data['permissions']['deny'] if rule not in new]
+        return data
+
+    def test_init_again_keeps_permissions_one_flag_turns_them_on_and_one_takes_them_back(self):
+        import json, subprocess
+        from unittest import mock
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        path = self.root / '.claude' / 'settings.local.json'
+        path.parent.mkdir()
+        old = self.of_release_46()
+        old['permissions']['allow'] = ['Bash(ls:*)']
+        path.write_text(json.dumps(old), encoding='utf-8')
+
+        def init(profile):
+            said = []
+            with mock.patch.object(self.install, 'say', said.append):
+                code = self.install.init(self.root, self.state, yes=True, exe=self.exe, claude=lambda: ('ok', 'claude', ''), lang='en', allow_profile=profile)
+            self.assertEqual(code, 0, said)
+            return json.loads(path.read_text(encoding='utf-8'))['permissions']
+
+        permissions = init(None)
+        self.assertEqual(permissions['allow'], ['Bash(ls:*)'])
+        self.assertEqual([rule for rule in self.install.ADDED_DENY if rule not in permissions['deny']], [])
+        self.assertIsNone(self.install.new_rules_note(self.root))
+        self.assertIn('--allow-profile common', self.install.allow_note(self.root))
+        self.assertIn('Edit(/**)', init('common')['allow'])
+        self.assertIn('--allow-profile remove', self.install.allow_note(self.root))
+        self.assertIn('Edit(/**)', init(None)['allow'])                    # kept, as it was
+        permissions = init('remove')
+        self.assertEqual(permissions['allow'], ['Bash(ls:*)'])
+        self.assertEqual([rule for rule in self.hooks.allow_guard_rules('common') if rule not in permissions['deny']], [])
+        self.assertIn('--allow-profile common', self.install.allow_note(self.root))
+
+    def init_said(self, profile=None):
+        said = []
+        with mock.patch.object(self.install, 'say', said.append):
+            code = self.install.init(self.root, self.state, yes=True, exe=self.exe, claude=lambda: ('ok', 'claude', ''), lang='en', allow_profile=profile)
+        self.assertEqual(code, 0, said)
+        return said
+
+    def allowed(self):
+        import json
+        path = self.root / '.claude' / 'settings.local.json'
+        return json.loads(path.read_text(encoding='utf-8'))['permissions'].get('allow', [])
+
+    def test_a_project_the_registry_knows_is_not_new(self):
+        import shutil, subprocess
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.init_said('none')
+        for name in ('.onecrew', '.claude'): shutil.rmtree(self.root / name)          # what `git clean -xdf` takes
+        self.init_said()
+        self.assertEqual(self.allowed(), [])
+
+    def test_init_names_the_rules_it_has_just_turned_on(self):
+        import subprocess
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        said = self.init_said()
+        self.assertTrue([line for line in said if 'Edit(/**)' in line and '--allow-profile remove' in line], said)
+        self.assertFalse([line for line in self.init_said() if 'Edit(/**)' in line])
+
+    def test_doctor_says_when_rules_without_a_record_are_in_effect(self):
+        import json, shutil, subprocess
+        from onecrew.v2.messages import t
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.init_said()
+        count = len(self.allowed())
+        self.assertEqual(self.install.allow_note(self.root), t('doctor.allow_on', count=count))
+        shutil.rmtree(self.root / '.onecrew')
+        self.init_said()
+        self.assertEqual((len(self.allowed()), self.install.allow_note(self.root)), (count, t('doctor.allow_unrecorded', count=count)))
+        path = self.root / '.claude' / 'settings.local.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        del data['permissions']['allow']
+        path.write_text(json.dumps(data), encoding='utf-8')
+        self.assertEqual(self.install.allow_note(self.root), t('doctor.allow_off'))
+
+    def test_init_says_that_a_shared_settings_project_gets_no_allow_rule(self):
+        import subprocess
+        from onecrew.v2.messages import t
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        shared = []
+        with mock.patch.object(self.install, 'say', shared.append):
+            self.assertEqual(self.install.init(self.root, self.state, shared=True, yes=True, exe=self.exe, claude=lambda: ('ok', 'claude', ''), lang='en'), 0)
+        said = t('init.allow_shared', path=self.root.resolve() / '.claude' / 'settings.json')
+        self.assertIn(said, shared)
+        self.assertFalse((self.root / '.claude' / 'settings.local.json').exists())
+        import json
+        written = json.loads((self.root / '.claude' / 'settings.json').read_text(encoding='utf-8'))
+        self.assertIn('hooks', written)
+        self.assertNotIn('allow', written['permissions'])
+
+    def test_a_shared_settings_project_is_not_told_to_run_a_flag_that_writes_nothing(self):
+        import subprocess
+        from onecrew.v2.messages import t
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        def again(**kw):
+            said = []
+            with mock.patch.object(self.install, 'say', said.append):
+                self.assertEqual(self.install.init(self.root, self.state, yes=True, exe=self.exe, claude=lambda: ('ok', 'claude', ''), lang='en', **kw), 0)
+            return said
+        again(shared=True)
+        said = again()
+        self.assertEqual([line for line in said if '--allow-profile common' in line], [])
+        self.assertIn(t('init.allow_shared', path=self.root.resolve() / '.claude' / 'settings.json'), said)
+        note = self.install.allow_note(self.root)
+        self.assertEqual(note, t('doctor.allow_shared'))
+        self.assertNotIn('--allow-profile', note)
+        lead = self.root / '.claude' / 'agents' / 'onecrew-lead.md'
+        lead.parent.mkdir(exist_ok=True)
+        lead.write_text('lead', encoding='utf-8')
+        again(lead_agent=True)      # its own hook goes into settings.local.json; init still writes no allow rule there
+        self.assertEqual(self.install.allow_note(self.root), t('doctor.allow_shared'))
+
+    def test_none_on_a_project_with_the_rules_on_says_that_it_turns_nothing_off(self):
+        import subprocess
+        from onecrew.v2.messages import t
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.init_said()
+        count = len(self.allowed())
+        said = self.init_said('none')
+        self.assertEqual(len(self.allowed()), count)
+        self.assertIn(t('init.allow_none', detail=t('doctor.allow_on', count=count)), said)
+
+    def test_a_first_init_keeps_the_users_ask_rule_ahead_of_ours(self):
+        import json, subprocess
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        path = self.root / '.claude' / 'settings.local.json'
+        path.parent.mkdir()
+        path.write_text(json.dumps({'permissions': {'ask': ['Bash(make:*)']}}), encoding='utf-8')
+        self.init_said()
+        self.assertEqual(json.loads(path.read_text(encoding='utf-8'))['permissions']['ask'],
+                         ['Bash(make:*)', *self.hooks.ask_rules(), *self.hooks.allow_ask_rules('common')])
+
+    def test_pytest_flags_that_point_outside_the_project_ask_again(self):
+        import fnmatch
+        asked = lambda **kw: self.hooks.portable_settings(self.exe, self.state, **kw)['permissions']['ask']
+        common = asked(allow=self.hooks.allow_rules('common'))
+        for tool in ('Bash', 'PowerShell'):
+            for command in ('pytest', 'python -m pytest', 'py -3 -m pytest'):
+                for flag in ('--basetemp', '--rootdir', '--confcutdir'):
+                    line = f'{tool}({command} -q {flag}=C:/elsewhere)'
+                    self.assertTrue([rule for rule in common if fnmatch.fnmatchcase(line, rule)], line)
+            self.assertFalse([rule for rule in common if fnmatch.fnmatchcase(f'{tool}(pytest -q tests)', rule)])
+        self.assertFalse([rule for rule in asked() if 'pytest' in rule])
+
+    def test_portable_settings_holds_the_release_rules_before_the_guard_rules(self):
+        deny = self.hooks.portable_settings(self.exe, self.state, allow=self.hooks.allow_rules('common'))['permissions']['deny']
+        self.assertEqual([rule for rule in self.install.RELEASE_DENY if rule not in deny], [])
+        self.assertLess(deny.index(self.install.RELEASE_DENY[-1]), deny.index(self.hooks.allow_guard_rules('common')[0]))
+
+    def test_extra_spaces_between_the_words_are_still_denied(self):
+        import fnmatch
+        patterns = [rule[rule.index('(') + 1:-1] for rule in self.install.RELEASE_DENY]
+        for command in ('onecrew release accept R', 'onecrew release  accept R', 'onecrew release    accept R', 'onecrew release --project p accept R'):
+            self.assertTrue([p for p in patterns if fnmatch.fnmatchcase(command, p)], command)
+        self.assertFalse([p for p in patterns if fnmatch.fnmatchcase('onecrew release status R', p)])
+
+    def test_release_46_keeps_the_hook_line_and_gets_a_line_of_its_own(self):
+        import json
+        path = self.root / '.claude' / 'settings.local.json'
+        path.parent.mkdir(); path.write_text(json.dumps(self.of_release_46()), encoding='utf-8')
+        level, detail = self.install.check_hooks(self.root, self.state, self.exe)
+        self.assertEqual(level, 'PASS', detail)
+        self.assertIsNotNone(self.install.new_rules_note(self.root))
+
+    def test_without_the_flag_a_project_onecrew_is_in_keeps_its_permissions(self):
+        self.assertEqual(self.install.chosen_allow(None, False), 'common')
+        self.assertEqual(self.install.chosen_allow(None, True), 'none')
+        self.assertEqual(self.install.chosen_allow('common', True), 'common')
+
+    def test_remove_takes_out_what_was_added_and_nothing_the_user_wrote(self):
+        before = self.of_release_46()
+        before['permissions']['allow'] = ['Bash(git status:*)', 'Bash(ls:*)']
+        merged = self.install.merge_settings(before, self.hooks.portable_settings(self.exe, self.state, allow=self.hooks.allow_rules('common')))
+        record = self.install.added_rules(before, merged, None)
+        self.assertNotIn('Bash(git status:*)', record['allow'])
+        after = self.install.without_added(merged, record)
+        self.assertEqual(after['permissions']['allow'], ['Bash(git status:*)', 'Bash(ls:*)'])
+        self.assertEqual(after['permissions']['deny'], merged['permissions']['deny'])      # no deny rule is taken out
+        self.assertEqual([rule for rule in self.install.RELEASE_DENY if rule not in after['permissions']['deny']], [])
+
+    def test_a_record_cannot_take_out_a_protecting_rule(self):
+        data = self.of_release_46()
+        after = self.install.without_added(data, {'allow': [], 'deny': list(data['permissions']['deny'])})
+        self.assertEqual(after['permissions']['deny'], data['permissions']['deny'])
+
 
 if __name__ == '__main__':
     unittest.main()
