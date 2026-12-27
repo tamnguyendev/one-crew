@@ -221,6 +221,132 @@ class Words(unittest.TestCase):
             self.assertEqual(said['state'], want, (words, decision, recorded))
 
 
+class Beside(unittest.TestCase):
+    """Beside a pick every sentence is a pick or plain approval (decided by the lead): the two sets the reviewer wrote, and more."""
+    CANCEL = tuple((
+        '^Mà thôi, tính lại đi|^À, khoan đã nhé em|^Ừm, khoan, để tôi hỏi anh Nam đã|v1 theo lead. ma khoan da nhe|'
+        'V1=lead. Ấy chết tôi gõ nhầm rồi|^Tôi vừa gõ nhầm đấy|^go nham, bo qua cau tren nhe|^Bỏ qua câu trên giúp tôi|'
+        '^Tôi thấy cái này chưa hợp lý|^toi thay khong hop ly lam|^Tôi vẫn thấy chưa yên tâm|^Nhưng tôi không thích cách đó|'
+        '^Mà tôi có thích cách đó đâu|^Cách kia hay hơn thì làm|^Làm theo bên phản đối đi|^Codex nói đúng hơn, sửa đi|'
+        '^Sửa xong rồi tôi mới duyệt|^Chờ tôi tối nay trả lời|^Cứ chờ tôi tối nay trả lời|^cho toi toi nay tra loi|'
+        '^Mai tôi trả lời chính thức|^Đấy là câu ví dụ thôi|^Tôi chỉ thử xem máy nhận không|^Giả sử tôi gõ thế thì sao|'
+        '^Tôi hỏi là nên thế à|^Như vậy có đúng không nhỉ|^nhu vay co on khong|^Đừng làm gì vội nhé|^dung ghi gi ca nhe|'
+        '^Tạm thời thế, chưa ghi vội|^Chưa được đâu nhé em|^Không được đâu, sửa lại đi|^khong duoc dau sua lai di|'
+        '^Tôi không đồng tình với nó|^Giờ tôi muốn đổi lại|^Tôi muốn chọn cái còn lại|^Hủy lời vừa rồi của tôi|'
+        '^Tôi hủy lời vừa rồi nhé|^Lead giải thích rõ hơn đã|^giai thich ro hon cho toi da|^Hỏi lại cố vấn xem sao|'
+        '^Tôi cần đọc kỹ hơn đã|^Cái này để chủ nhật quyết|^Để tối tôi xem kỹ|^Tạm dừng việc này lại đã|'
+        '^Rút lời đó lại nhé|^toi rut loi do lai|^Tôi phân vân quá, hỏi thêm đã|^Nếu test xanh hết thì mới tính|'
+        '^Chỉ khi nào giá giảm thôi|^Với điều kiện sửa phần giá trước|^Trừ phần gửi Slack ra|^Đó là ý của lead, tôi khác|'
+        "^don't record this one please|^I changed my mind about it|^On second thought use the other|^Scratch that, do the opposite|"
+        'Tôi chưa quyết gì cả. V1 theo lead|Lead bảo tôi gõ câu này. V1 theo lead|Đây là câu bạn dặn tôi gõ. V1 theo lead|'
+        'Câu mẫu của bạn là thế này: V1 theo lead|không V1 theo lead|đâu có V1 theo lead|V1 theo lead à|V1 theo lead hả|V1 theo lead?|'
+        'v1 theo lead chu|V1 theo lead thì sao|V1 theo lead hay cố vấn|chưa V1 theo lead|khong phai V1 theo lead|đừng duyệt V1 theo lead|'
+        'để sau V1 theo lead|nếu V1 theo lead|V1 theo lead, nhưng để mai|V1 theo lead, V1 theo cố vấn|V1 theo lead và V2 thì chưa|'
+        'đợi đã, V1 theo lead|tại sao V1 theo lead|V1 theo cố vấn|^sai rồi|^thôi bỏ|V1 theo lead\nV2 để tôi nghĩ|V1 theo lead không|'
+        'ok không V1 theo lead|đồng ý cho V1 theo lead sao|duyệt V1 theo lead chắc sai|^Ai bảo duyệt thế này|^Tôi nghi ngờ con số đó|'
+        '^Thế này thì hỏng mất|^Hơi vội, bàn thêm chút nữa'
+    ).replace('^', 'V1 theo lead. ').split('|'))
+    CANCEL_AFTER_A_PICK = tuple((
+        'dung lam the nhe em|Đừng làm theo cách đó|Không làm thế được đâu|Làm cách khác cho tôi|Dùng phương án còn lại|'
+        'Ghi là tôi từ chối|Báo lại là tôi từ chối|Sửa theo ý bên phản bác|Hỏi anh Nam trước nhé|Viết lại cho tôi hiểu|'
+        'Kiểm tra lại giúp tôi trước|Đừng ghi lời tôi vừa gõ|Không ghi lựa chọn của tôi|Dùng cách bên ấy cho chắc|'
+        'Gửi lại câu hỏi cho rõ|Sửa hợp đồng xong trình lại|Làm rõ thêm rồi trình tôi|Hãy để tôi suy nghĩ thêm|'
+        'Tôi rút, làm theo hướng ngược lại|Còn tôi thì không theo'
+    ).split('|'))
+    PLAIN = tuple((
+        'V1 theo lead|duyệt, V1 theo lead|ok V1 theo lead nhé|ok, V1 theo lead|đồng ý, V1 theo lead|dong y v1 theo lead|oke V1 theo lead luôn|'
+        'V1=lead|toi chon V1 theo lead'
+    ).split('|'))
+    WITH_AN_ORDER = tuple((
+        '^Không cần hỏi lại tôi nữa|^khong can hoi toi nua|^Phần chưa làm thì để đợt sau|^phan chua lam thi de dot sau|'
+        '^Làm tiếp đợt 6 luôn|^Đừng đẩy lên GitHub vội|^Không đụng máy bệnh viện|^Đừng mở thêm phiên mới|'
+        '^Nhớ chạy đủ bài kiểm|^Xong thì nhắn tôi trên Slack|^Tối nay chạy luôn nhé em|^Dùng Sonnet cho việc phụ|'
+        '^Không dùng Kiro nữa nhé|^Không phát hành hôm nay, mai hãy phát hành|^Chưa cần làm giao diện vội|'
+        '^Sửa luôn mấy lỗi nhỏ còn lại|^Làm nhanh lên, đang chậm rồi|^Báo cáo ngắn thôi, đừng dài dòng|'
+        '^Không để lỗi cũ lặp lại|^Bật máy ảo rồi chạy thử|^Ghi rõ giới hạn vào README|^Cái nào chưa xong thì báo tôi|'
+        '^Không có gì thêm nữa đâu|^Cứ làm như kế hoạch nhé|^Nhớ gửi tôi bản tóm tắt|'
+        '^Tiếp tục chạy bộ kiểm trên máy chủ|^Dọn ổ D giúp tôi luôn|^lam tiep cac viec con lai|^chay song song cho nhanh nhe|'
+        '^Đợt sau nhớ gom việc nhỏ|^Tối nay tôi ngủ sớm nhé|^Cảm ơn em đã làm nhanh|^Cập nhật lộ trình giúp tôi'
+    ).replace('^', 'V1 theo lead. ').split('|'))
+    ODD = tuple((
+        'V1 THEO LEAD. KHÔNG DUYỆT|V1 theo lead\nthôi bỏ đi|V1 theo lead\r\nkhoan|V1 theo lead — chưa|V1 theo lead (đùa thôi)|'
+        'V1 theo lead... mà thôi|V1 theo lead… chưa đâu|V1 theo lead; NOT approved|V1 theo lead! no way|^ok?? nope|V1 theo lead ¿|^👎|'
+        'V1 theo lead 🙅|^/cancel|^---huy---|"V1 theo lead" la cau mau|> V1 theo lead\ntoi khong dong y|^toi ko dong y nhe|V1 theo lead, ok nhung khoan|'
+        '^OK but not yet|^yes... actually no|^Đã duyệt đâu|^Duyệt sau|^được cái gì mà được|^roi toi se xem|^tối duyệt|'
+        'V1 theo lead.\n\nJK, do not record|^ạ không|V1 theo lead~ chưa chốt|V1 theo lead *chưa*|V1 theo lead\tkhông|^đồng ý: không|^No. OK.|'
+        'KHOAN!!! V1 theo lead|PLEASE HOLD. V1=lead'
+    ).replace('^', 'V1 theo lead. ').split('|'))
+
+    def taken(self, said):
+        from onecrew.v2 import chat_approval
+        try:
+            return 'V1=lead' in chat_approval.word_sides(said, [], ['V1', 'V2'] if 'V2' in said else ['V1'])
+        except chat_approval.Refused:
+            return False
+
+    def test_a_nothing_that_disagrees_or_waits_is_taken(self):
+        said = self.CANCEL + tuple('V1 theo lead. ' + t for t in self.CANCEL_AFTER_A_PICK) + self.ODD
+        said += tuple(t + '. V1 theo lead' for t in self.CANCEL_AFTER_A_PICK)
+        self.assertEqual([t for t in said if self.taken(t)], [])
+
+    def test_a_plain_approval_is_taken_and_an_order_beside_a_pick_is_asked_again(self):
+        self.assertEqual([t for t in self.PLAIN if not self.taken(t)], [])
+        self.assertEqual([t for t in self.WITH_AN_ORDER if self.taken(t)], [])
+
+    def test_a_allowed_words_in_an_order_that_puts_the_approval_off_are_not_taken(self):
+        for more in ('Rồi tôi duyệt', 'roi toi duyet', 'Được kế hoạch rồi tôi duyệt', 'ke hoach duoc roi toi duyet', 'Duyệt kế hoạch rồi mình chọn',
+                     'ok rồi tôi duyệt luôn nhé', 'toi roi', 'toi roi roi', 'ke hoach roi', 'ban nay roi', 'Minh duyệt'):
+            for said in (f'V1 theo lead. {more}', f'{more}. V1 theo lead', f'V1 theo lead, {more}'):
+                with self.subTest(said=said): self.assertFalse(self.taken(said))
+        for more in ('Duyệt rồi', 'toi duyet roi', 'đồng ý rồi nhé', 'được rồi', 'duoc roi', 'tôi chọn rồi ạ', 'da duyet roi'):
+            with self.subTest(more=more): self.assertTrue(self.taken(f'V1 theo lead. {more}'))
+
+    def test_a_common_unmarked_agreements_are_taken_and_their_neighbours_are_not(self):
+        one = 'V1 theo lead di|V1 theo lead ok|ok V1 theo lead di|V1 theo lead ok nhé|vâng, V1 theo lead|vang, V1 theo lead|V1 theo lead, vâng ạ'
+        for said in one.split('|'):
+            with self.subTest(said=said): self.assertTrue(self.taken(said))
+        both = 'V1, V2 theo lead|V1 và V2 theo lead|V1 va V2 theo lead|v1,v2 Theo Lead ok|duyệt. V1, V2 theo lead di|V1 and V2 theo lead'
+        from onecrew.v2 import chat_approval
+        for said in both.split('|'):
+            with self.subTest(said=said): self.assertEqual(chat_approval.word_sides(said, [], ['V1', 'V2']), ['V1=lead', 'V2=lead'])
+        no = ('V1 theo lead ok không|V1 theo lead ok chưa|V1 theo lead ok?|V1 theo lead di khong|V1 theo lead, di|V1 theo lead. toi vang|'
+              'vang toi duyet, V1 theo lead|V1 theo lead. vâng nhưng khoan|không V1, V2 theo lead|bỏ V1, V2 theo lead|V1 thì không, V2 theo lead|'
+              'V1, V2 theo lead không|V1, V2 theo lead?|V1, còn V2 theo lead|V1. V2 theo lead|V1\nV2 theo lead|duyệt, V1, V2 theo lead|'
+              'V1, V2 theo lead@1f2e3d|V1, V2 theo cố vấn|V1 theo cố vấn. V1, V2 theo lead')
+        for said in no.split('|'):
+            with self.subTest(said=said): self.assertFalse(self.taken(said))
+        with self.assertRaises(chat_approval.Refused) as caught:
+            chat_approval.word_sides('V1, V2 theo lead', [], ['V2'])
+        self.assertIn('choose on V1', str(caught.exception))
+
+    def test_a_words_that_pick_nothing_are_told_what_to_type_the_first_time(self):
+        from onecrew.v2 import chat_approval
+        for said in ('V1 lead', 'V1 cứ theo lead', 'V1 theo ý lead', 'đồng ý'):
+            with self.subTest(said=said):
+                with self.assertRaises(chat_approval.Refused) as caught:
+                    chat_approval.every_code(chat_approval.word_sides(said, [], ['V1']), ['V1'])
+                self.assertIn('"V1 theo lead."', str(caught.exception))
+        self.assertIsNone(chat_approval.every_code(['V1=lead', 'V2=covan'], ['V1', 'V2']))
+        self.assertIn('every_code(sides, disputed, line)\n', inspect.getsource(chat_approval.owner_words))
+
+    def test_a_the_refusal_names_the_sentence_and_where_an_order_goes(self):
+        from onecrew.v2 import chat_approval
+        for said, sentence in (('V1 theo lead. Chạy tiếp Đợt 6 nhé', 'Chạy tiếp Đợt 6 nhé'), ('duyệt, V1 theo lead mai tính', 'duyệt, V1 theo lead mai tính'),
+                               ('V1 theo lead.\nTôi phải xem V1=covan đã', 'Tôi phải xem V1=covan đã')):
+            with self.subTest(said=said):
+                with self.assertRaises(chat_approval.Refused) as caught:
+                    chat_approval.word_sides(said, [], ['V1'])
+                self.assertIn('not understood: "%s"' % sentence, str(caught.exception))
+                self.assertIn('a message of its own', str(caught.exception))
+
+    def test_a_without_a_disagreement_an_order_beside_the_approval_stays(self):
+        from onecrew.v2 import chat_approval
+        for said in ('duyệt. Chạy tiếp đợt 6 ngay sau đó', 'đồng ý, làm tiếp đi. Không cần hỏi thêm tôi nữa', 'toi dong y. Nho chay du bai kiem'):
+            for asked in ([], None):
+                with self.subTest(said=said, asked=asked):
+                    self.assertEqual(chat_approval.word_sides(said, [], asked), [])
+
+
 class Plans(unittest.TestCase):
     """What _approve does with the words (owner_words, then check_sides), for every kind of plan."""
     def plan(self, points):

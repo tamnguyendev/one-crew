@@ -81,4 +81,12 @@ Off by default. When on, each task gets a thread in the channel: the head messag
 | Verifier · OneCrew (the checking machine, no AI mark) | :gear: | none |
 | Coordinator (AI) | :clipboard: | none |
 
-The words of an AI pass a filter (no path, code, key, link, engine or model name); a sentence that does not pass is replaced by a fixed one. With no model in the contract the name carries none.
+Only three kinds of words written by an AI are copied into a thread, besides the task name: the name of a delegated job, a role's result line and the trial steps. Other replies and messages are only announced ("answered", "sent a message"). Copied words pass a filter that goes by shape, not meaning, and **is not a guarantee**: it tries to mask paths, codes, links and engine or model names, and to drop a whole sentence that looks as if it holds a key, a host address, five or more digits or a token. It can miss some; **it does not recognise for sure a sentence about a patient, a person's name or a password written like an ordinary word**. With no model in the contract the name carries none.
+
+## 9. Reading your replies (off by default)
+
+`onecrew slack setup --replies on` (the owner's command; threads must be on, and the app needs the `groups:history` or `channels:history` scope). What the configured user types in a thread made by OneCrew reaches that task's lead as a note. A note is untrusted data: it never approves, accepts, chooses or runs anything.
+
+- **Who gets a note:** the lead session of the task (the one its hook last served), or a session started in the one folder you name with `slack setup --reply-folder <folder>`. The session must say a person is there (terminal, Claude app, VS Code); `claude -p`, SDK runs and sessions that name no source get nothing. A scheduled task of the Claude app carries the same label as a person, so it cannot be told apart: it can read if it is the lead session, and, started in the named folder, the notes of every task. Subagents are blocked by the hook; a command disguised to hide its name is not caught. Your own terminal sees the notes and marks nothing.
+- **Read again:** a note is marked before it is handed over; `onecrew slack replies --again --plan NAME` shows it again.
+- **In the thread:** a reminder names the task in words, not by its code, and on acceptance carries the trial steps, filtered.

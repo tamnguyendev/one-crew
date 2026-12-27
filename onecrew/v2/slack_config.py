@@ -86,7 +86,10 @@ def load(state_root):
     """{'channel', 'user', 'threads'} of the saved config (threads: True only when the file says so), or None when there is none or it is not valid."""
     try:
         value = json.loads(config_path(state_root).read_text(encoding='utf-8-sig'))
-        return {'channel': check_channel(value.get('channel')), 'user': check_user(value.get('user')), 'threads': value.get('threads') is True}
+        found = {'channel': check_channel(value.get('channel')), 'user': check_user(value.get('user')), 'threads': value.get('threads') is True}
+        found['threads_channel'] = check_channel(value['threads_channel']) if value.get('threads_channel') is not None else None
+        if value.get('replies') is True: found['replies'] = True
+        return found
     except (LedgerError, OSError, ValueError, AttributeError):
         return None
 
@@ -101,6 +104,8 @@ def save(state_root, channel, user):
         old = load(state_root) or {}
         saved = {'channel': channel, 'user': user}
         if old.get('threads') is True: saved['threads'] = True          # a new setup keeps the threads switch; with it off the file has no extra key
+        if old.get('threads_channel'): saved['threads_channel'] = old['threads_channel']
+        if old.get('replies'): saved['replies'] = True
         folder.mkdir(parents=True, exist_ok=True)
         temporary.write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
         os.replace(temporary, folder / CONFIG)
@@ -108,14 +113,31 @@ def save(state_root, channel, user):
         raise LedgerError(NOT_SAVED) from None
 
 
-def set_threads(state_root, on):
-    """Switch the thread sync on or off; the key is written only when on, so the off file stays {'channel', 'user'}."""
+def set_threads(state_root, on, threads_channel=None):
+    """Switch the threads; threads_channel: a channel for threads only (None keeps the saved one)."""
+    if threads_channel is not None: check_channel(threads_channel)
     old = load(state_root)
     if old is None: raise LedgerError('Chưa cấu hình Slack: chạy slack setup trước')
     folder = base_dir(state_root)
     temporary = folder / (CONFIG + '.' + uuid.uuid4().hex + '.tmp')
     saved = {'channel': old['channel'], 'user': old['user']}
     if on: saved['threads'] = True
+    if threads_channel or old.get('threads_channel'): saved['threads_channel'] = threads_channel or old['threads_channel']
+    if old.get('replies'): saved['replies'] = True
+    _replace(temporary, folder, saved)
+
+
+def set_replies(state_root, on):
+    """Switch the reading of the owner's thread replies on or off; the key is written only when on. Every other key stays as it is."""
+    old = load(state_root)
+    if old is None: raise LedgerError('Chưa cấu hình Slack: chạy slack setup trước')
+    folder = base_dir(state_root)
+    saved = {key: value for key, value in old.items() if value and key != 'replies'}
+    if on: saved['replies'] = True
+    _replace(folder / (CONFIG + '.' + uuid.uuid4().hex + '.tmp'), folder, saved)
+
+
+def _replace(temporary, folder, saved):
     try:
         temporary.write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
         os.replace(temporary, folder / CONFIG)

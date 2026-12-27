@@ -2840,6 +2840,9 @@ def check(args):
     if not bad_input and box_by_shell(event):
         print('Blocked by OneCrew: `hook box` runs only as the plan-box hook, never as a command.', file=sys.stderr)
         return 2
+    if not bad_input and helper_slack_replies(event):
+        print("Blocked by OneCrew: a subagent does not read or take the owner's Slack notes; the plan's lead session does.", file=sys.stderr)
+        return 2
     governed = [(govern(project_copy, project_root, copy), role) for project_copy, project_root, copy, role in locate_all(args, event)]
     # a path the hook cannot resolve (`$PWD/x`) is judged by the session's plan; when the session has no enforce plan of its own, the plan of the cwd judges it
     from .active_plan import released
@@ -2947,8 +2950,24 @@ def engine_call(event):
         return False
 
 
+def helper_slack_replies(event):
+    """True when a subagent's shell call runs `onecrew ... slack replies`: the owner's Slack notes are for the plan's lead session only. Only the
+    hook sees that a call comes from a subagent (its shell has the lead's session id). Never raises."""
+    try:
+        if not event.get('agent_id') or event.get('tool_name') not in SHELL_TOOLS: return False
+        powershell = event.get('tool_name') == 'PowerShell'
+        for segment in shell_segments(event['tool_input']['command'], powershell):
+            words = [unquote(w).casefold() for w in (WORDS if powershell else BASH_WORDS).findall(segment)]
+            if any('onecrew' in w or 'slack_cli' in w for w in words) and 'slack' in words and 'replies' in words[words.index('slack'):]: return True
+        return False
+    except Exception:                                    # noqa: BLE001 - the guard never breaks the hook
+        return False
+
+
 def owner_context(plan, root, event, name, context=''):
-    from . import owner_results
+    from . import owner_results, slack_inbox
+    said = slack_inbox.take(plan, event) if name in ('UserPromptSubmit', 'SessionStart') else ''     # SLACK3C: typed in this task's Slack thread, marked as data
+    if said: context = '\n'.join(part for part in (context, said) if part)
     sent = False
     def output(notice):
         nonlocal sent
