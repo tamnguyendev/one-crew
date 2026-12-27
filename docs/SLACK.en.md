@@ -14,7 +14,7 @@ Each message is exactly one sentence (the text is in Vietnamese), for example:
 
 `Tới lượt bạn: duyệt bản 2 · Trang theo dõi theo mẫu E3 · chờ từ 14:05`
 
-A message has no buttons, no path and no link. It has no free text either, except the task name, which passes an allowlist first. Slack sends nothing back to OneCrew.
+A message has no buttons, no path and no link. It has no free text either, except the task name, which passes an allowlist first. Slack sends nothing back to OneCrew unless you turn on section 9.
 
 ## 2. Create a test workspace and the app
 
@@ -59,6 +59,8 @@ The commands token, setup, on and forget are the owner's: an AI session is refus
 - An AI session can read the configuration and the sent table (they hold no token).
 - The command of the scheduled task holds the absolute path of the ledger folder (it is what `onecrew slack run` reads). Anyone who can list tasks on this computer can see that path. It holds no token.
 - A task name reaches Slack through the filter, but it is still text from the contract name.
+- Do not connect Slack for a project that holds patient or other real-person data, and do not type a password in Slack: the text filter goes by shape, so it cannot promise to recognise either.
+- With threads on, a summary post lost to a network error is sent once more, so the summary can appear twice.
 
 ## 7. Where files are kept
 
@@ -66,11 +68,12 @@ The configuration is in `%LOCALAPPDATA%/OneCrew/slack/<hash of the ledger>`, and
 
 ## 8. Threads by role (release 44)
 
-Off by default. When on, each task gets a thread in the channel: the head message is the status (edited in place) and the lines under it follow the task, each under the name of a role. The bell above is unchanged.
+Off by default. When on, each task gets a thread in the channel: the head message is the status (edited in place) and the lines under it follow the task, each under the name of a role. The main channel keeps one pinned summary message.
 
-- **Scope to add:** `chat:write.customize` under Bot Token Scopes, then Reinstall to Workspace. Without it `onecrew slack setup --threads on` refuses and names this scope. The bot token may change after a reinstall: if Slack says the token is wrong, run `onecrew slack token` again. Never paste a token into a chat.
+- **Scopes to add:** `chat:write.customize` and `pins:write` under Bot Token Scopes, then Reinstall to Workspace. Without `chat:write.customize`, `onecrew slack setup --threads on` refuses and names it; without `pins:write` the summary message cannot be pinned. The bot token may change after a reinstall: if Slack says the token is wrong, run `onecrew slack token` again. Never paste a token into a chat.
 - **On and off:** `onecrew slack setup --threads on` (or `off`), the owner's command, using the saved channel. On sends a test thread and turns on only when both the head message and the test line arrive. The first time, nothing already in the ledger is sent back; it is marked seeded.
-- **Read-only:** Slack sends nothing back to OneCrew; type no command in a thread.
+- **Reminders are in the task's thread:** a reply that mentions you replaces the private message; a private message is sent only when the thread cannot be posted.
+- **One way unless section 9 is on:** by default Slack sends nothing back to OneCrew, and an approval is never given in Slack; type no command in a thread.
 - **Preview, nothing sent:** `onecrew slack preview --threads` prints the lines that would go and the state of each (no network, no token, nothing written). `onecrew slack status` counts thread lines sent, seeded, failed and unknown.
 
 | Role (sender name) | Picture | Where the engine and model come from |

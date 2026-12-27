@@ -60,6 +60,8 @@ Lệnh token, setup, on và forget là lệnh của chủ: phiên AI bị từ c
 - Lệnh của tác vụ hẹn giờ chứa đường dẫn tuyệt đối của thư mục sổ (đó là thứ `onecrew slack run` đọc). Ai liệt kê được tác vụ trên máy này đều thấy đường dẫn đó. Lệnh không chứa token.
 - Tên việc lên Slack qua bộ lọc nhưng vẫn là chữ từ tên hợp đồng.
 - Bật luồng thì bốn loại chữ tự do (đã lọc) cũng lên Slack: tên việc, tên phần việc được giao, dòng "Kết quả:" của vai và các bước thử. Bộ lọc nhận theo hình dạng chữ, không hiểu nghĩa câu: **không bảo đảm nhận ra câu nói về bệnh nhân, tên người hay mật khẩu viết như chữ thường**.
+- Dự án có dữ liệu bệnh nhân hay người thật thì đừng nối Slack, và đừng gõ mật khẩu lên Slack: bộ lọc nhận theo hình dạng chữ, không bảo đảm nhận ra những thứ đó.
+- Bật luồng thì tin tổng gặp lỗi mạng được gửi lại một lần, nên có thể thấy hai tin tổng.
 
 ## 7. Nơi lưu
 
