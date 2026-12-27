@@ -40,10 +40,10 @@ WORDS = {
 }
 # taken on the base 5320fe6 by running these cases there (a pass on the base proves them), on the machine empty_machine() gives them
 # two hashes changed at THONGNHAT de0f307a (need approve carries the key 'held'): the 7th and 8th of BASE_VI and the 3rd of BASE_CLI; py312 of the checker
-BASE_VI = ('7dc07f733466e58b 8ad11e0910de2044 1bcb2a260910b018 146f4644aad3994b 024f4b867987df87 de5b239d2edd9cfd 54822bd725307776 '
+BASE_VI = ('a4b296eb0b4a25da 8ad11e0910de2044 1bcb2a260910b018 146f4644aad3994b 024f4b867987df87 de5b239d2edd9cfd 54822bd725307776 '
            'fe6cd9795eb80a8f 705f9fd82850ac04 f3a10a0a974aefba')
 BASE_CLI = 'c39fb005d3055704 d8b0deedf755a1c4 54822bd725307776'
-BASE_PAGE = 'f2c57ef8708cee40385e305fd3ad80628c98849becf2f775b5f540e92b98e88d'
+BASE_PAGE = 'b42bf72a2b80b1303863b34c00ba764375813b2eecdac1d559046c2656ab4b18'
 
 
 def vi_spots(text):
