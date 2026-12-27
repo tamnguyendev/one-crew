@@ -41,7 +41,7 @@ STATUSES = ('active', 'superseded', 'withdrawn', 'archived')
 SOURCE_TYPES = ('file', 'file_line', 'symbol', 'receipt', 'event', 'url')
 CHECKABLE = ('file', 'file_line', 'symbol', 'receipt', 'event')
 CONDITION_TYPES = ('file_contains', 'file_unchanged', 'env', 'text')
-META_KEYS = {'id', 'kind', 'label', 'must', 'applies_to', 'sources', 'conditions', 'supersedes', 'derived_from', 'ledger_id', 'status', 'title'}
+META_KEYS = {'id', 'kind', 'label', 'must', 'applies_to', 'sources', 'conditions', 'supersedes', 'derived_from', 'ledger_id', 'status', 'title', 'card'}
 DEFAULT_PATHS = ('docs/wiki',)
 MAX_PAGE_BYTES = 2_000_000
 MAX_PAGES = 2000                                   # pages read whole; later pages are looked through for mandatory sections only
@@ -186,7 +186,8 @@ def _meta(raw, problems, where):
             'supersedes': _strings(value.get('supersedes'), problems, where, 'supersedes'),
             'derived_from': _strings(value.get('derived_from'), problems, where, 'derived_from'),
             'ledger_id': value.get('ledger_id') if isinstance(value.get('ledger_id'), str) else None,
-            'title': value.get('title') if isinstance(value.get('title'), str) else None}
+            'title': value.get('title') if isinstance(value.get('title'), str) else None,
+            **({'card': value['card']} if isinstance(value.get('card'), dict) else {})}
     if meta['label'] in ('verified', 'refuted') and not any(s['type'] in CHECKABLE for s in sources):
         problems.append(f'{where}: label {meta["label"]} needs a checkable source; read as unverified.')
         meta['label'] = 'unverified'

@@ -1,0 +1,191 @@
+{
+ "ghi_chu": "Viet TRUOC bo tim, khong sua cho vua. Cung mot tac gia voi thiet ke nen khong phai phep do doc lap.",
+ "the": [
+  {
+   "ma": "A",
+   "question": "Vì sao đọc chữ từ bản quét PDF tiếng Việt hay sai dấu?",
+   "state": "open",
+   "keywords": [
+    "ocr",
+    "pdf scan",
+    "sai dấu"
+   ],
+   "answer": "Bộ đọc hiện tại chưa phân biệt được dấu hỏi và dấu ngã."
+  },
+  {
+   "ma": "B",
+   "question": "Lượt chấm test bị hết giờ khi máy đang bận",
+   "state": "solved",
+   "keywords": [
+    "timeout",
+    "verdict",
+    "máy chậm"
+   ],
+   "answer": "Chạy lại riêng từng nhóm khi máy rảnh, giảm số luồng."
+  },
+  {
+   "ma": "C",
+   "question": "Ổ đĩa C đầy vì bản chạy thử cũ còn sót lại",
+   "state": "solved",
+   "keywords": [
+    "dung lượng",
+    "dọn rác",
+    "disk full"
+   ],
+   "answer": "Xóa thư mục thử sau khi kế hoạch xong."
+  },
+  {
+   "ma": "D",
+   "question": "Dựng đồ thị tri thức bằng LLM để tìm tài liệu có đáng không?",
+   "state": "ruled_out",
+   "keywords": [
+    "graph",
+    "knowledge graph",
+    "RAG"
+   ],
+   "answer": "Kho nhỏ thì không đáng."
+  },
+  {
+   "ma": "E",
+   "question": "PowerShell 5.1 làm mất dấu nháy khi truyền tham số cho chương trình ngoài",
+   "state": "solved",
+   "keywords": [
+    "quote",
+    "native args",
+    "escape"
+   ],
+   "answer": "Truyền qua tệp hoặc biến môi trường."
+  },
+  {
+   "ma": "F",
+   "question": "Ứng dụng Android treo ở màn hình đầu sau khi cài bản mới",
+   "state": "open",
+   "keywords": [
+    "apk",
+    "crash",
+    "khởi động"
+   ],
+   "answer": "Chưa tìm ra nguyên nhân."
+  },
+  {
+   "ma": "G",
+   "question": "Gửi tin Slack bị lặp hai lần khi mạng chập chờn",
+   "state": "open",
+   "keywords": [
+    "duplicate",
+    "retry",
+    "thông báo trùng"
+   ],
+   "answer": "Chưa có khóa chống lặp phía nhận."
+  },
+  {
+   "ma": "H",
+   "question": "Sổ SQLite báo database is locked khi nhiều phiên cùng ghi",
+   "state": "solved",
+   "keywords": [
+    "busy",
+    "khóa sổ",
+    "đồng thời"
+   ],
+   "answer": "Đặt thời gian chờ và ghi trong một giao dịch ngắn."
+  },
+  {
+   "ma": "I",
+   "question": "Đường dẫn quá 260 ký tự làm xóa thư mục thất bại trên Windows",
+   "state": "solved",
+   "keywords": [
+    "long path",
+    "MAX_PATH",
+    "rmtree"
+   ],
+   "answer": "Dùng tiền tố đường dẫn dài."
+  },
+  {
+   "ma": "K",
+   "question": "Trang theo dõi tải mãi không xong khi sổ lớn",
+   "state": "open",
+   "keywords": [
+    "web",
+    "chậm",
+    "loading"
+   ],
+   "answer": "Chưa đo được phần chậm."
+  }
+ ],
+ "cau": [
+  {
+   "hoi": "bản scan tiếng Việt nhận dạng ra lỗi dấu, xử lý sao",
+   "dung": "A"
+  },
+  {
+   "hoi": "test cứ quá giờ lúc máy chậm thì làm gì",
+   "dung": "B"
+  },
+  {
+   "hoi": "o dia day qua, don cac ban thu cu the nao",
+   "dung": "C"
+  },
+  {
+   "hoi": "co nen lam knowledge graph cho tai lieu khong",
+   "dung": "D"
+  },
+  {
+   "hoi": "truyền chuỗi có dấu ngoặc kép từ PowerShell sang exe bị hỏng",
+   "dung": "E"
+  },
+  {
+   "hoi": "cài apk mới xong mở app thì đứng im",
+   "dung": "F"
+  },
+  {
+   "hoi": "thong bao slack bi trung lap",
+   "dung": "G"
+  },
+  {
+   "hoi": "nhiều phiên ghi cùng lúc thì sqlite bị khóa",
+   "dung": "H"
+  },
+  {
+   "hoi": "không xóa được folder vì tên đường dẫn quá dài",
+   "dung": "I"
+  },
+  {
+   "hoi": "dashboard quay vòng hoài không hiện",
+   "dung": "K"
+  }
+ ],
+ "khong_lien_quan": [
+  "đổi màu nút bấm trên mockup",
+  "viết thư mời họp tuần sau"
+ ],
+ "cau_them": [
+  {
+   "hoi": "ứng dụng android đứng ở màn hình chào sau khi cập nhật",
+   "dung": "F"
+  },
+  {
+   "hoi": "slack nhận hai tin giống nhau lúc mạng yếu",
+   "dung": "G"
+  },
+  {
+   "hoi": "o C het dung luong do thu muc chay thu cu",
+   "dung": "C"
+  },
+  {
+   "hoi": "database is locked khi hai phiên ghi sổ một lúc",
+   "dung": "H"
+  },
+  {
+   "hoi": "PowerShell làm rơi dấu nháy trong tham số",
+   "dung": "E"
+  }
+ ],
+ "khong_lien_quan_them": [
+  "đặt lịch nghỉ phép cho tuần tới",
+  "tính thuế thu nhập cá nhân năm nay",
+  "mua máy in mới cho phòng kế toán",
+  "dịch bản hợp đồng thuê nhà sang tiếng Anh",
+  "chọn quà sinh nhật cho đồng nghiệp"
+ ],
+ "ghi_chu_them": "Them sau lan chay dau (truot mot cau khong lien quan), viet TRUOC khi sua bo tim. 'cau' va 'khong_lien_quan' giu nguyen. Cung tac gia."
+}

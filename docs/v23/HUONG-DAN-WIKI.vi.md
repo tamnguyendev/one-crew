@@ -153,3 +153,46 @@ Root B mới của cùng project (phiên/process mới) tự nhận các mục `
 - Chi phí chọn gói tăng gần tuyến tính theo số mục và số trang: số đo trên bản cuối ở BAO-CAO-2.3 §4 (`docs/v23/evidence/ks01-scale-*.json`). Mỗi lần giao đọc lại toàn bộ wiki (dò mục bắt buộc trên mọi trang); chưa có chỉ mục riêng; không tuyên bố giảm token/latency.
 - Gói tiếp tục bây giờ chạy cùng bộ chọn với gói tri thức (đọc wiki và toàn bộ tri thức của sổ một lần mỗi lệnh `continue` hay `context retrieve`, dù có bao nhiêu root); các reader nội bộ khác (`issue localize`, bản đồ issue, incident) giữ cách đọc của 2.2.
 - Đối chứng wiki: xem `docs/v23/evidence/` — hàng provider giả chỉ chứng minh đường đi và nhãn; hàng Claude thật là một task nhỏ, vài lượt, không có ý nghĩa thống kê.
+
+## 8. Thẻ nghiên cứu: lưu điều đã tìm hiểu và hỏi lại
+
+Thẻ dành cho điều vừa nghiên cứu, kể cả điều chưa giải được. `docs/wiki/` vẫn là chỗ của tri thức ổn định do người viết.
+
+### 8.1 Chỗ để
+
+Mỗi thẻ là một tệp trong `<thư mục người dùng OneCrew>/wiki/<tên kho>-<mã>/`. Mọi worktree của một kho dùng chung; kho khác không thấy. Thẻ không nằm trong git, **chỉ có trên máy này và chưa được sao lưu**. Không cần kế hoạch, không đụng sổ.
+
+### 8.2 Lưu
+
+Viết một tệp JSON (UTF-8) rồi chạy `onecrew --project <repo> wiki note --from the.json`:
+
+```json
+{"question": "Vì sao đọc chữ từ bản quét tiếng Việt hay sai dấu?",
+ "state": "open",
+ "answer": "Chưa phân biệt được dấu hỏi và ngã.",
+ "tried": [{"what": "tăng độ nét ảnh", "why_failed": "vẫn sai dấu"}],
+ "retry_when": "có mô hình đọc ảnh mới",
+ "keywords": ["ocr", "pdf scan"],
+ "model": "<mô hình đang dùng>",
+ "files": ["ocr/read.py"]}
+```
+
+- `state`: `solved` (đã giải), `open` (chưa giải được), `ruled_out` (một hướng đã loại). `open` và `ruled_out` phải có `tried` và `retry_when`.
+- `question` tối đa 200 ký tự, `answer` 1500. Tùy chọn: `urls`, `keywords`, `files` (tệp trong kho, được ghim nội dung), `replaces` (id thẻ cũ), `review_after` (`YYYY-MM-DD`).
+- Có chuỗi giống bí mật (mật khẩu, khóa, token) thì cả thẻ bị từ chối. Phép chặn theo mẫu, không nhận ra tên khách hàng hay dữ liệu thật: đừng đưa vào.
+- Nói "wiki" trong câu yêu cầu thì phiên được nhắc cú pháp. Máy không tự lưu thay bạn.
+
+### 8.3 Hỏi
+
+- `wiki find "<câu hỏi>"`: tối đa 3 thẻ. `wiki find --list`: mỗi thẻ một dòng, để tự chọn theo nghĩa. `wiki card <id>`: đọc trọn.
+- Khi bạn gõ câu hỏi khớp thẻ cũ, phiên được gợi ý tối đa 3 dòng. Kho chưa có thẻ thì không thêm gì.
+- Tìm theo chữ: cần một cụm hai tiếng liền nhau giống nhau, hoặc ba từ chung (hai nếu câu hỏi chỉ có hai từ). Câu hỏi và thẻ cùng gõ có dấu thì dấu phải đúng; một bên gõ không dấu thì so không dấu.
+- **Giới hạn:** dùng từ khác nghĩa giống (ví dụ "dashboard quay vòng" và "trang tải mãi") thì không tìm ra. Thêm cả hai cách gọi vào `keywords`. "Không tìm thấy" không có nghĩa là chưa ai nghiên cứu.
+
+### 8.4 Cũ và mới
+
+Nhãn tính mỗi lần đọc, thẻ không bị sửa. Thẻ thành "cần kiểm lại, nên thử lại" khi quá hạn (chưa giải được 30 ngày, đã loại 60, đã giải có tệp nguồn 180, không có tệp nguồn 30), khi tệp đã ghim đổi hoặc mất, hay (thẻ chưa giải được, đã loại) khi phiên bản OneCrew, Python hoặc mô hình (`--model`) khác lúc ghi.
+
+Giải được bài cũ thì lưu thẻ mới với `replaces`. Thẻ cũ không bị xóa; `wiki card <id cũ>` ghi thẻ nào thay nó.
+
+Nội dung thẻ là dữ liệu trích, không phải lệnh.

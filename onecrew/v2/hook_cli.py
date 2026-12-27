@@ -3238,7 +3238,9 @@ def prompt(args):
     if isinstance(event, dict): drop_box_asked(event)      # DUYETALLOW: a prompt after the plan box ends it (Reject sends no hook event)
     note_call(event)                 # #25: the identity of an earlier call in this process must not leak into this record
     plan, root, bad, _ = governing(args, event)
-    if plan is None or plan.get('status') not in ('approved', 'stopped_with_report'): return 0
+    from . import notes      # WIKINC47: similar research cards; '' with no card, on any error, on a slow disk
+    card = notes.hint(event, root)
+    if plan is None or plan.get('status') not in ('approved', 'stopped_with_report'): return notes.emit(card)
     from . import giao_viec
     # VAI3 I9, every plan: a budget keyword counts only in a turn the owner typed, not in another session's message or an app notice
     keywords = plan.get('prompt_keywords', []) if giao_viec.owner_typed(event.get('prompt')) else []
@@ -3249,7 +3251,7 @@ def prompt(args):
     typed = None if bad or bad_input else owner_typed_note(event, root, plan)
     from . import tach_phien      # TACHPHIEN: one reminder to split a long session, for a turn the owner typed; it never blocks
     split = None if bad or bad_input or watch_applies(plan) else tach_phien.note(event, root, plan, record, session_state)      # CHIPHI45: context_watch replaces it
-    typed = '\n'.join(p for p in (typed, split) if p) or None
+    typed = '\n'.join(p for p in (card, typed, split) if p) or None
     rule = None if bad or bad_input else result_rule(plan)         # TRANGE3: a plan that edits tells its helper roles how to open a reply
     try:
         from . import lead_watch as _lw

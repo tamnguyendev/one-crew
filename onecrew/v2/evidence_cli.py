@@ -38,6 +38,12 @@ def _parser():
     p.add_argument('--plan'); p.add_argument('--scope', default='both', choices=['project', 'general', 'both']); p.add_argument('--revision')
     wk = groups.add_parser('wiki', help='The project knowledge (wiki pages + context entries) a plan or a node may use, chosen by permission, '
                            'applicability, relevance and a cap (2.3-A1). Read-only; data, never authority.').add_subparsers(dest='command', required=True)
+    p = wk.add_parser('note', help='Save one research card of this repository (no plan, no ledger).')
+    p.add_argument('--from', dest='source_file', required=True, help='a UTF-8 JSON file, or - for stdin')
+    p = wk.add_parser('find', help='Research cards similar to a question (keywords; --list: every card, one line each).')
+    p.add_argument('query', nargs='?'); p.add_argument('--list', action='store_true', dest='as_list'); p.add_argument('--model')
+    p = wk.add_parser('card', help='One research card, judged now.')
+    p.add_argument('id'); p.add_argument('--model')
     p = wk.add_parser('show', help='The first page of the package a node (or, without --node, the plan) would receive.')
     p.add_argument('--plan', required=True); p.add_argument('--node'); p.add_argument('--cap', type=int, default=None); p.add_argument('--text', action='store_true')
     p = wk.add_parser('read', help='The page after a cursor of `wiki show` (same plan/node, same knowledge state).')
@@ -115,6 +121,15 @@ def _run(args):
             raise LedgerError('--key: names that start with lesson- are the ids of lessons; choose another key.')
         return context.add(_ledger(args, False), args.name, kind=args.kind, label=args.label, text=args.text, source=parse_source(args.source),
                            scope=args.scope, conditions=args.condition, key=args.key)
+    if args.group == 'wiki' and args.command in ('note', 'find', 'card'):
+        from . import notes
+        if args.command == 'card': return notes.show(args.project, args.id, args.model)
+        if args.command == 'find':
+            if args.as_list: return notes.listing(args.project)
+            if not args.query: raise LedgerError('wiki find: give a question, or --list.')
+            return notes.find(args.project, args.query, args.model)
+        raw = sys.stdin.buffer.read() if args.source_file == '-' else Path(args.source_file).read_bytes()
+        return notes.note(args.project, json.loads(raw.decode('utf-8-sig')))
     if args.group == 'wiki':
         from . import knowledge
         ledger = _ledger(args, True)
