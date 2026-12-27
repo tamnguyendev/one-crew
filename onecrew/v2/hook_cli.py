@@ -3906,7 +3906,50 @@ def ask_rules():
     return [f'{tool}(*{verb}*)' for verb in OWNER_ASK for tool in ('Bash', 'PowerShell')]
 
 
-def build_settings(handler, state_root, background=False, remind=False, box=False):
+# BOTHOI46 (A): the rules `onecrew init` writes into permissions.allow of settings.local.json (profile "common") so that the everyday work stops asking the owner.
+# A deny rule, an ask rule (owner approve) and the check hook still win over an allow rule; no rule names a push, an owner verb, OneCrew or a settings file.
+# The rules are command prefixes, not a sandbox. The owner chose (24/12) to run tests without asking: with Edit(/**) this means code the session wrote into a
+# test runs with the user's rights without asking, and deny rules and the hook see only the command line, not what that code does. Only the test runner forms
+# below are named: no bare `python` or `py`, no `python -c`.
+# No `git diff`, `git log` or `git show` rule: a prefix rule also approves `git log --out""put=FILE` and `git diff` of files outside the project; Claude Code
+# runs the read-only forms of git in the Bash tool without asking by itself, and asks for the other forms.
+ALLOW_PROFILES = ('none', 'common')
+# A bare tool name ('Edit', 'Read') would also approve files OUTSIDE the project, so the only file rule is Edit anchored at the project root
+# (it covers every file-writing tool); reading inside the project never asks, so no Read, Grep or Glob rule.
+ALLOW_TOOLS = ('Edit(/**)',)
+ALLOW_COMMANDS = ('git status', 'git add', 'git commit',
+                  'python -m pytest', 'python -m unittest', 'pytest', 'py -3 -m pytest', 'py -3 -m unittest')
+
+
+# The git flags that write a file or start another program; the profile "common" denies them in both shells (a deny rule beats every allow rule, also one the user saved).
+# Deny rules compare words only: a flag split by quotes is not matched.
+ALLOW_GUARD_FLAGS = ('--output', '--ext-diff', '--textconv', '--no-index')
+
+
+def allow_guard_rules(profile):
+    """The deny rules that go with the allow rules of `profile` (none for "none")."""
+    if profile == 'none': return []
+    return [f'{tool}(git *{flag}*)' for flag in ALLOW_GUARD_FLAGS for tool in ('Bash', 'PowerShell')]
+
+
+# Asked again under the profile "common": pytest flags that point outside the project (--basetemp empties the folder it names). Words only.
+ALLOW_ASK_FLAGS = ('--basetemp', '--rootdir', '--confcutdir')
+
+
+def allow_ask_rules(profile):
+    """The ask rules that go with the allow rules of `profile` (none for "none")."""
+    if profile == 'none': return []
+    return [f'{tool}(*pytest*{flag}*)' for flag in ALLOW_ASK_FLAGS for tool in ('Bash', 'PowerShell')]
+
+
+def allow_rules(profile):
+    """The permissions.allow rules of an init profile: none for "none", the tools and command prefixes above for "common"."""
+    if profile not in ALLOW_PROFILES: raise ValueError('allow profile: ' + ' or '.join(ALLOW_PROFILES))
+    if profile == 'none': return []
+    return list(ALLOW_TOOLS) + [f'{tool}({command}:*)' for command in ALLOW_COMMANDS for tool in ('Bash', 'PowerShell')]
+
+
+def build_settings(handler, state_root, background=False, remind=False, box=False, allow=()):
     """{'hooks', 'permissions'}; handler(verb, timeout, fail) is the handler dict of one hook event. `background`: also the BG-A observation events.
     `remind` (GSDP-A): also the delegation reminder, a second PreToolUse entry after the check entry.
     `box` (DUYETALLOW): also the PreToolUse and PostToolUse entries of ExitPlanMode that run `hook box`, after the remind events."""
@@ -3916,14 +3959,19 @@ def build_settings(handler, state_root, background=False, remind=False, box=Fals
     extra = (BACKGROUND_EVENTS if background else ()) + (REMIND_EVENTS if remind else ()) + (BOX_EVENTS if box else ())
     for event, verb, timeout, matcher, fail in HOOK_EVENTS + extra:
         hooks.setdefault(event, []).append(entry(verb, timeout, matcher, fail))
-    return {'hooks': hooks, 'permissions': {'deny': deny_rules(state_root), 'ask': ask_rules()}}
+    permissions = {'deny': deny_rules(state_root), 'ask': ask_rules()}
+    if allow:         # BOTHOI46 (A): only when init asks for a profile; the plain forms are as before
+        permissions['allow'] = list(allow)
+        permissions['deny'] += [rule for rule in allow_guard_rules('common') if rule not in permissions['deny']]
+        permissions['ask'] += allow_ask_rules('common')
+    return {'hooks': hooks, 'permissions': permissions}
 
 
-def portable_settings(exe, state_root, remind=False, box=False):
+def portable_settings(exe, state_root, remind=False, box=False, allow=()):
     """What `onecrew init` writes: the installed `onecrew` executable runs `hook <verb>`; the project comes from CLAUDE_PROJECT_DIR and the state
     root from <project>/.onecrew/config.json, so no handler names a repo, an interpreter or a state root. `remind`: `init --remind on` (GSDP-A)."""
     return build_settings(lambda verb, timeout, fail: {'type': 'command', 'command': str(exe), 'args': ['hook', verb], 'timeout': timeout, 'onFailure': fail},
-                          state_root, remind=remind, box=box)
+                          state_root, remind=remind, box=box, allow=allow)
 
 
 def lead_settings(exe):

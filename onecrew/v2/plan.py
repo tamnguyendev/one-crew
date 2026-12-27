@@ -700,11 +700,30 @@ def with_warnings(shown, contract, ledger=None):
     return shown
 
 
+DEFAULT_OWNER_GATE = {'amendments': 'record-minor', 'acceptance': 'visible'}
+
+
+def with_default_gate(raw):
+    """BOTHOI46 (B): a contract written by the `plan propose` / `plan amend` command with no owner_gate gets the default one, record-minor amendments and
+    visible acceptance, so a small amendment is recorded instead of waiting for the owner. Nothing is added when the author declared an owner_gate (any value),
+    when the contract has an `auto` block (a record-minor contract may not run unseen), or when the contract does not meet the form visible acceptance needs
+    (an owner-manual milestone and exactly one question): then it stays as written and lint keeps its note. The result is what is validated, hashed and written."""
+    if not isinstance(raw, dict) or 'owner_gate' in raw or 'auto' in raw: return raw
+    trial = dict(raw, owner_gate=dict(DEFAULT_OWNER_GATE))
+    try:
+        contract = contracts.validate(trial)
+    except LedgerError:
+        return raw
+    from . import lint
+    return raw if lint.owner_gate_rules(contract) else trial
+
+
 def propose(ledger, name, raw, author, workflow=False, capabilities=None, reuse_existing=False, check_form=False):
     valid_plan_name(name)                       # W12a: reject ':', path chars, drive form, absolute — before any write
     key_field(name); key_field(ANCHOR + name)
     metadata = namespaces.workflow_metadata(workflow, capabilities)
     text_field(author, 'author', 100); refuse_owner_author(author)
+    if check_form: raw = with_default_gate(raw)         # BOTHOI46 (B): the command only; a library caller writes what it passes
     contract = contracts.validate(raw)
     _env_inputs_outside(ledger, contract)                             # dev24b (P2): env_inputs outside the repository
     if reuse_existing:
@@ -800,6 +819,7 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
     `content_author` is who wrote the text of the revision (step 0 judges evidence by it, C12): the author, except when closing an unknown only
     changes that unknown (keep_content_author), which leaves the text with whoever wrote it before."""
     text_field(reason, 'reason', 200); text_field(author, 'author', 100); refuse_owner_author(author)
+    if check_form: raw = with_default_gate(raw)         # BOTHOI46 (B): as propose: the command adds the default gate to a contract that declares none
     contract = contracts.validate(raw)
     _env_inputs_outside(ledger, contract)                             # dev24b (P2): env_inputs outside the repository
     if check_form: refuse_form(ledger, raw, author, verb='Amend')        # dev11: the plan amend command, as plan propose

@@ -110,6 +110,78 @@ def new_rules_note(root):
     return t('doctor.new_rules_missing', path=hooked, missing=shown, command=_init_command(hooked))
 
 
+# ---- the allow profile of init -----------------------------------------------------------------------------------------------
+
+ALLOW_RECORD = 'allow_added'      # config.json: {'allow': [...]}, the allow rules `--allow-profile common` added that were not there before
+
+
+def onecrew_is_in(root):
+    """True when OneCrew was set up here before (its config.json or a OneCrew hook), in this checkout or in the main one of a linked worktree."""
+    for folder in (root, where.linked_main(root)):
+        if folder is None: continue
+        if where.config_file(folder).exists() or not _no_hook_entries(folder) or where.registered_state_root(folder): return True
+    return False
+
+
+def chosen_allow(allow_profile, installed):
+    """The profile init applies: the flag when given; without one, the everyday rules for a new project and no change for one OneCrew is in."""
+    if allow_profile is not None: return allow_profile
+    return 'none' if installed else 'common'
+
+
+def added_rules(existing, merged, record):
+    """`record` with the allow rules that `merged` holds and `existing` did not; None when there are none."""
+    had = (existing.get('permissions') or {}).get('allow') or []
+    now = (merged.get('permissions') or {}).get('allow') or []
+    old = (record or {}).get('allow') or []
+    added = [*old, *(rule for rule in hook_cli.allow_rules('common') if rule in now and rule not in had and rule not in old)]
+    return {'allow': added} if added else None
+
+
+def without_added(settings, record):
+    """`settings` without the allow rules of `record`; only rules the profile can write are taken out, whatever the record says. No deny rule is touched."""
+    result = copy.deepcopy(settings)
+    permissions = result.get('permissions') or {}
+    gone = [rule for rule in (record or {}).get('allow') or [] if rule in hook_cli.allow_rules('common')]
+    if isinstance(permissions.get('allow'), list): permissions['allow'] = [rule for rule in permissions['allow'] if rule not in gone]
+    if permissions.get('allow') == []: del permissions['allow']
+    return result
+
+
+def hooks_only_shared(root):
+    """True when init refreshes only the shared settings.json of `root`, so no profile writes an allow rule there (the same test as init's targets)."""
+    shared, bad = read_settings(root / '.claude' / 'settings.json')
+    local, local_bad = read_settings(root / '.claude' / 'settings.local.json')
+    return not bad and not local_bad and bool(our_entries(shared)) and not {e for e in our_entries(local) if e != 'SubagentStop'}
+
+
+def live_allow(root):
+    """(the folder whose OneCrew hook counts, the rules of the "common" set in its settings); (None, set()) without a OneCrew hook."""
+    main = where.linked_main(root)
+    if main is not None and _no_hook_entries(root): root = main
+    if _no_hook_entries(root): return None, set()
+    known, live = hook_cli.allow_rules('common'), set()
+    for name in ('settings.json', 'settings.local.json'):
+        data, bad = read_settings(root / '.claude' / name)
+        permissions = None if bad else data.get('permissions')
+        rules = permissions.get('allow') if isinstance(permissions, dict) else None
+        if isinstance(rules, list): live |= {rule for rule in rules if rule in known}
+    return root, live
+
+
+def allow_note(root):
+    """The doctor detail on the allow profile, read from the rules in effect: on, off, or in effect without a record of init (then `remove`
+    cannot take them out). None without a OneCrew hook."""
+    root, live = live_allow(root)
+    if root is None: return None
+    if not live: return t('doctor.allow_shared' if hooks_only_shared(root) else 'doctor.allow_off')
+    recorded = (where.read_config(root).get(ALLOW_RECORD) or {}).get('allow') or []
+    ours = len([rule for rule in live if rule in recorded])
+    if not ours: return t('doctor.allow_unrecorded', count=len(live))
+    note = t('doctor.allow_on', count=ours)
+    return note + ' ' + t('doctor.allow_also', count=len(live) - ours) if len(live) > ours else note
+
+
 # ---- the installed command and the Claude CLI -------------------------------------------------------------------------------
 
 def installed_exe():
@@ -283,6 +355,11 @@ def merge_settings(existing, ours, *, drop_old_plans=True):
         ask = permissions.setdefault('ask', [])
         if not isinstance(ask, list): raise SettingsShape('permissions.ask', 'list')
         ask += [rule for rule in wanted if rule not in ask]
+    wanted_allow = ours['permissions'].get('allow') or []
+    if wanted_allow:      # BOTHOI46 (A): the profile's rules are added after the user's own, never doubled; nothing is ever removed from allow
+        allow = permissions.setdefault('allow', [])
+        if not isinstance(allow, list): raise SettingsShape('permissions.allow', 'list')
+        allow += [rule for rule in wanted_allow if rule not in allow]
     return merged
 
 
@@ -574,12 +651,17 @@ def save_page_language(state, value):
 
 
 def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=input, claude=claude_status, remind=None, box=None, lang=None,
-         ask_lang=None, lead_agent=False):
+         ask_lang=None, lead_agent=False, allow_profile=None):
     """Exit code: 0 done; 1 done but the Claude CLI is missing or logged out; 2 nothing written (not a git repo, bad settings file, a config.json
     or wiki folder init cannot use, no installed command, declined); 3 done except the wiki skeleton (what was written and the error are told).
     `remind` (GSDP-A, D11): 'on' adds the delegation reminder entry (and the template plans/mau-giao-viec.md when the state root has none), 'off'
     removes it, None keeps what the settings file has (a plain re-init neither adds nor drops it; it is never doubled).
     `box` (DUYETALLOW): 'on' adds the two plan-box entries (hook box, ExitPlanMode); None keeps what the settings file has; a re-init never doubles them.
+    `allow_profile` (BOTHOI46): 'common' writes the everyday allow rules into settings.local.json only (never into the shared settings.json);
+    'none' writes none and leaves what is there; 'remove' takes out the allow rules 'common' added (recorded in config.json), never the user's own;
+    deny rules, the guard rules of the profile included, stay.
+    None (no flag): 'common' in a project OneCrew is not in yet, else 'none': a second init never widens what the assistant may do without asking.
+    Deny, ask and the hooks are the same in every case.
     `lang` ('en' or 'vi') is saved as the language of the tracking pages; without it and without `yes` it is asked (`ask_lang`, else `input`
     on a terminal), and any other answer keeps what is saved."""
     start = Path(project) if project else where.project_from_environment()
@@ -617,7 +699,11 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
             if bad or {e for e in our_entries(found) if e != 'SubagentStop'}: targets.append(settings_path)     # an unreadable settings.local.json is reported by the loop below, as before
     from . import giao_viec
     template_path = giao_viec.template_path(state)
-    files = []
+    local_path = root / '.claude' / 'settings.local.json'
+    installed = onecrew_is_in(root)
+    profile = chosen_allow(allow_profile, installed)
+    record = where.read_config(root).get(ALLOW_RECORD)
+    files, turned_on = [], []
     for path in targets:
         existing, bad = read_settings(path)
         if bad:
@@ -625,19 +711,33 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
             return 2
         reminding = remind == 'on' or (remind is None and has_remind(existing))
         boxing = box == 'on' or (box is None and has_box(existing))
-        ours = hook_cli.portable_settings(exe, state, remind=reminding, box=boxing)
+        allowed = hook_cli.allow_rules(profile) if profile == 'common' and path == local_path else []
+        ours = hook_cli.portable_settings(exe, state, remind=reminding, box=boxing, allow=allowed)
         try:
             merged = merge_settings(existing, ours)
         except SettingsShape as error:
             say(t('init.bad_settings', reason=t('settings.shape', path=path, field=error.key, expected=t('shape.' + error.expected))))
             return 2
+        if path == local_path and profile == 'common':
+            record = added_rules(existing, merged, record)
+            had = (existing.get('permissions') or {}).get('allow') or []
+            turned_on = [rule for rule in allowed if rule not in had]
+        if path == local_path and profile == 'remove': merged = without_added(merged, record)
         files.append((path, existing, reminding, merged))
+    if profile == 'remove' and record and local_path not in targets:      # the hooks moved to settings.json since: only take the rules out here
+        existing, bad = read_settings(local_path)
+        if bad:
+            say(t('init.bad_settings', reason=bad))
+            return 2
+        files.append((local_path, existing, False, without_added(existing, record)))
     wiki_step = wiki_plan(root)
     if wiki_step['action'] == 'refuse':
         say(t('init.wiki_refused', reason=wiki_step['reason']))
         return 2
     config = where.read_config(root)
     wanted_config = dict(config, state_root=str(state))
+    if profile == 'remove': wanted_config.pop(ALLOW_RECORD, None)
+    elif record: wanted_config[ALLOW_RECORD] = record
     ignore_path = config_path.parent / '.gitignore'
     todo = {'state': not ledger.path.is_file(), 'rules': not rules_path.exists(), 'config': config != wanted_config,
             'ignore': not ignore_path.exists(),
@@ -655,6 +755,8 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
                 if merged == existing and path.exists(): continue
                 say(t('init.step_settings', verb=t('init.verb_merge') if path.exists() else t('init.verb_create'), path=path,
                       bak=t('init.bak_note') if path.exists() and not path.with_name(path.name + '.bak').exists() else ''))
+                if path == local_path and profile == 'common': say(t('init.step_allow', path=path))
+                if path == local_path and profile == 'remove': say(t('init.step_allow_remove', path=path))
         if picked: say(t('init.step_shared_reason', path=targets[0]))
         if todo['wiki']: say(t('init.step_wiki', path=wiki_step['shown'], files=', '.join(wiki_step['names'])))
         if todo['settings'] and any(reminding and not has_remind(existing) for _, existing, reminding, _ in files): say(remind_text('step', path=template_path))
@@ -697,6 +799,11 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         save_page_language(state, lang)
     where.register_project(root, state)       # a second pointer to the state root, outside .onecrew/, for the hook when that folder is gone
     say(t('init.done', state=state, settings=targets[0], command=exe, rules=rules_path))
+    if turned_on: say(t('init.allow_added', rules=', '.join(turned_on)))
+    if local_path not in targets and (profile == 'common' or allow_profile is None): say(t('init.allow_shared', path=targets[0]))
+    if profile == 'remove' and not record: say(t('init.allow_no_record', path=local_path))
+    elif allow_profile is None and installed and not record and local_path in targets: say(t('init.allow_kept'))
+    if allow_profile == 'none' and live_allow(root)[1]: say(t('init.allow_none', detail=allow_note(root)))
     if wiki_failed: say(t('init.wiki_failed', name=wiki_failed[0], path=wiki_step['shown'], why=wiki_failed[1], done=', '.join(wiki_written) or '-'))
     elif wiki_written: say(t('init.wiki_created', path=wiki_step['shown'], files=', '.join(wiki_written)))
     else: say(t('init.wiki_reuse', paths=', '.join(wiki_step.get('folders') or [wiki_step.get('shown', DEFAULT_WIKI)]), pages=wiki_step.get('pages', 0)))
@@ -1281,6 +1388,8 @@ def doctor_facts(project=None, state_root=None, exe=None, claude=claude_status):
         add(level, 'doctor.hook', detail)
         note = new_rules_note(root)
         if note: add('WARN', 'doctor.new_rules', note)
+        note = allow_note(root)
+        if note: add('PASS', 'doctor.allow', note)
         plan_file = root / '.onecrew' / hook_cli.FILE
         copy = hook_cli.state_copy(chosen, root)
         if not plan_file.is_file() and copy is None: add('PASS', 'doctor.plan', t('doctor.plan_none'))
@@ -1344,6 +1453,7 @@ def _parser():
     p.add_argument('--lang', choices=['en', 'vi'], help=t('cli.lang'))
     p.add_argument('--lead-agent', action='store_true', help='MOHINH45A: write "agent": "onecrew-lead" and the SubagentStop hook into .claude/settings.local.json '
                                                               '(needs .claude/agents/onecrew-lead.md from `onecrew engine-role apply`; not with --shared).')
+    p.add_argument('--allow-profile', choices=['none', 'common', 'remove'], default=None, help=t('cli.allow_profile'))
     p.add_argument('--box', choices=['on'], help='DUYETALLOW: on adds the PreToolUse and PostToolUse entries of ExitPlanMode (hook box): the owner approves an ordinary plan by one click on the plan box; without it a re-init keeps what is there.')
     p.add_argument('--remind', choices=['on', 'off'], help='GSDP-A: on adds the delegation reminder entry (hook remind, never blocks) and its template; off removes it; '
                                                           'without it a re-init keeps what is there.')
@@ -1358,7 +1468,8 @@ def main(argv=None):
     except (AttributeError, ValueError):
         pass
     args = _parser().parse_args(argv)
-    if args.group == 'init': return init(args.project, args.state_root, args.shared, args.yes, remind=args.remind, box=args.box, lang=args.lang, lead_agent=args.lead_agent)
+    if args.group == 'init': return init(args.project, args.state_root, args.shared, args.yes, remind=args.remind, box=args.box, lang=args.lang, lead_agent=args.lead_agent,
+                                    allow_profile=args.allow_profile)
     return doctor(args.project, args.state_root)
 
 

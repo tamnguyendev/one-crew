@@ -118,7 +118,8 @@ class InitTests(Base):
         self.settings_path.write_text(original, encoding='utf-8')
         self.assertEqual(self.init()[0], 0)
         merged = self.settings()
-        self.assertEqual((merged['theme'], merged['env'], merged['permissions']['allow'], merged['permissions']['ask']), ('keep-me', {'A': '1'}, ['Bash(ls:*)'], ['Bash(make:*)', *hook_cli.ask_rules()]))
+        # BOTHOI46: the expected allow list, taken again on 22f5ee87 (the user's own rule first, then the common profile of init).
+        self.assertEqual((merged['theme'], merged['env'], merged['permissions']['allow'], merged['permissions']['ask']), ('keep-me', {'A': '1'}, ['Bash(ls:*)', *hook_cli.allow_rules('common')], ['Bash(make:*)', *hook_cli.ask_rules(), *hook_cli.allow_ask_rules('common')]))
         self.assertEqual(merged['permissions']['deny'][0], 'Bash(rm -rf:*)')
         self.assertEqual(('Bash(*owner approve*)' in merged['permissions']['ask'], 'Bash(*owner approve*)' in merged['permissions']['deny']), (True, False))
         self.assertEqual(merged['hooks']['Notification'], seed['hooks']['Notification'])

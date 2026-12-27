@@ -1031,7 +1031,13 @@ def _amend_block(f):
     base, was_approved = pending
     state, reader = f['state'], _Reader(f['state_root'], f['row']['project_id'], f['row']['project_path'])
     event = state['revisions'][f['revision']]
-    lines = ['', f'ĐỔI SO VỚI BẢN {"ĐÃ DUYỆT" if was_approved else "TRƯỚC (chưa có bản nào được duyệt)"} (bản {base} → bản {f["revision"]})']
+    if not was_approved:      # BOTHOI46 (C): no revision is approved yet, so the owner approves this one alone: nothing is compared with the revisions before it
+        earlier = 'bản 1' if f['revision'] == 2 else f'bản 1 đến {f["revision"] - 1}'
+        lines = ['', f'BẢN {f["revision"]} LÀ BẢN MỚI NHẤT: chưa có bản nào được duyệt, bạn chỉ duyệt bản này, không phải duyệt từng bản trước nó ({earlier}).']
+        if event.get('reason') is not None: lines += _wrap(f'Lý do amend: «{event["reason"]}»', '', '    ')
+        if event.get('author'): lines += _wrap(f'Người sửa: {event["author"]}', '', '    ')
+        return lines
+    lines = ['', f'ĐỔI SO VỚI BẢN ĐÃ DUYỆT (bản {base} → bản {f["revision"]})']
     from . import goal_exchange
     if (event.get('gate') or {}).get('gate') == 'exchange' and not goal_exchange.to_owner(state):
         lines += _wrap(goal_exchange.page_note(f['row']['project_path'], f['contract'], event['gate'], state), '', '    ')
