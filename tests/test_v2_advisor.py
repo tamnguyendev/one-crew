@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from onecrew.ledger import LedgerError
 from onecrew.snapshots import Snapshots
-from onecrew.v2 import contract as contracts, plan as plans, plan_cli
+from onecrew.v2 import contract as contracts, plan as plans, plan_cli, plan_rounds
 from onecrew.v2.verifiers import advisor
 from tests.v2_fixture import AUTHOR, DECISION, ORIGIN, OWNER_PART, AdvisorFixture, Fixture, answers, plan_json, size_m, sourced
 from test_v2_l2 import HookFixture
@@ -200,12 +200,18 @@ class AdvisorTests(AdvisorFixture):
             advisor.advise(self.ledger, 'P1')
         self.assertEqual(seen[0][0], {'model': 'claude-opus-5-5'})
 
-    def test_objections_are_recorded_shown_and_do_not_block(self):
+    def test_objections_are_recorded_and_wait_for_the_lead_and_the_owner(self):
         self.start(); self.reply = answers('objection', 'ok', 'objection', note='R1: release before trial')
         view = advisor.advise(self.ledger, 'P1')
         self.assertEqual([a['verdict'] for a in view['advice']['answers']], ['objection', 'ok', 'objection'])
         self.assertTrue(view['advice']['usable'])
-        self.assertEqual(plans.approve(self.ledger, 'P1', 'owner', 'said yes')['status'], 'approved')      # decisions need advice, not good advice
+        # this answer has no `gaps` key at all: the objection is an issue all the same
+        with self.assertRaises(LedgerError) as caught: plans.approve(self.ledger, 'P1', 'owner', 'said yes')
+        self.assertIn('answer_required', str(caught.exception))
+        plan_rounds.respond(self.ledger, 'P1', [{'gap': 1, 'action': 'declined', 'reason': 'the order is right'}], 'claude-opus-5-5')
+        with self.assertRaises(LedgerError) as caught: plans.approve(self.ledger, 'P1', 'owner', 'said yes')
+        self.assertIn('side_required', str(caught.exception))
+        self.assertEqual(plans.approve(self.ledger, 'P1', 'owner', 'said yes', side=['V1=lead'])['status'], 'approved')
 
     def test_the_same_model_as_the_author_is_refused_before_any_call(self):
         self.start(author='claude-opus-5-5')
