@@ -237,7 +237,7 @@ def _spent(usage):
 # ---- VAICODINH46: the review of a role change is a call in the ledger, never a file the lead hands in ------------------------------------
 
 ROLE_REVIEW = 'onecrew-role-review:'      # first line of the question the machine writes: <plan> <sha of the new revision> <sha the owner approved>
-FAULTS = ('quota', 'error', 'truncated', 'timeout', 'bad_patch', 'out_of_scope')
+FAULTS = ('quota', 'model_refused', 'error', 'truncated', 'timeout', 'bad_patch', 'out_of_scope')
 
 
 def _rows(conn, state):
@@ -431,18 +431,75 @@ def _refuse_own_work(ledger, plan, task_id, model, asked, blind=False):
                               'review with another model (--fallback N) or another read role.')
 
 
-def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minutes=MINUTES, fallback=None, review_of=None):
+def sides(rows):
+    """{'write': the models whose patch this plan kept, 'read': the models that answered a read call of it}."""
+    back = [p for p in rows if p.get('direction') == 'return']
+    return {'write': {p.get('model') for p in back if (p.get('host') or {}).get('patch')},
+            'read': {p.get('model') for p in back if (p.get('host') or {}).get('mode') == 'read' and (p.get('host') or {}).get('status') == 'ok'}}
+
+
+def _switch_note(ledger, plan, task_id, contract, role, model, reason, ask):
+    """DOIMODEL47: what the ledger keeps of a change of model under the owner's table. Never to a maker of the other side. Without --reason a change is
+    only to a model of the same level, and: after a quota or a refused model, any maker; after another error of the vendor, none; after anything else
+    (an answer that could not be used), the same maker only. Else LedgerError before any row. None without a table: nothing changes."""
+    block = contract.get('assignment') or {}
+    if not block.get('equivalent_models'): return None
+    from . import ladder                              # ladder imports amend_gate, which this module imports too
+    with ledger.transaction() as conn:
+        rows = [p for _, p in _rows(conn, {'task_id': task_id, 'name': plan})]
+    listed = ladder.candidates(block, role['name'], contract.get('milestones') or (), sides(rows))
+    if any(c['model'] == model and c['collides'] for c in listed):
+        raise LedgerError(f'--fallback: {model} is of the same maker as the other side (writer or reviewer); a change of model never makes them one maker, '
+                          'with or without --reason.')
+    level = any(c['model'] == model and c['equivalent'] for c in listed)
+    mine = {_call(p) for p in rows if p.get('direction') == 'delegate' and _mark(_whole(ledger, p)) == _mark(ask)}      # this task's own calls
+    said = [p for p in rows if p.get('direction') == 'return' and (p.get('from') or {}).get('id') == role['name'] and _call(p) in mine]
+    if not reason.strip():
+        status = (said[-1].get('host') or {}).get('status') if said else None
+        before = said[-1].get('model') if said else role['model']
+        why = (f'{model} is not of the same level in equivalent_models' if not level
+               else 'a call without the onecrew-viec line cannot tell which task it is, so it never moves to another maker by itself'
+               if not _mark(ask) and ladder.maker(model) != ladder.maker(role['model'])
+               else None if status in ladder.WAITS
+               else f'the last call of role {role["name"]} ended in an error of the vendor, which is not a reason to change' if status == 'error'
+               else f'{model} is of another maker than {before}, and only a usage limit or a refused model moves the work to another maker by itself'
+               if ladder.maker(model) != ladder.maker(before) else None)
+        if why: raise LedgerError(f'--reason: {why}; ask an advisor (no agreement: ask the owner), then say why (--reason "...").')
+    return f'{role["model"]} > {model}: ' + ('ngang bậc' if level else 'khác bậc')
+
+
+def _mark(ask):
+    """`onecrew-viec: <tag>`, the first line the frame writes: which task a call belongs to; '' for a call outside the frame."""
+    first = ask.split('\n', 1)[0].strip()
+    return first if first.startswith('onecrew-viec: ') else ''
+
+
+def _call_cap(ledger, plan, task_id, ask):
+    """The six calls of one task (`onecrew-viec: <tag>`, the first line the frame writes) are held here, not only told by `engine-role next`."""
+    from . import ladder
+    mark = _mark(ask)
+    if not mark: return
+    with ledger.transaction() as conn:
+        sent = [p for _, p in _rows(conn, {'task_id': task_id, 'name': plan}) if p.get('direction') == 'delegate']
+    if sum(_mark(_whole(ledger, p)) == mark for p in sent) >= ladder.MAX_CALLS:
+        raise LedgerError(f'{mark}: already called {ladder.MAX_CALLS} times; no further call. Tell the coordinator (engine-role next).')
+
+
+def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minutes=MINUTES, fallback=None, review_of=None, reason=''):
     """Hand `ask` to the role's engine once and record the two rows. LedgerError before any row when it may not or cannot be asked."""
     if not 0 < minutes <= MAX_MINUTES: raise LedgerError(f'--minutes: above 0 and at most {MAX_MINUTES}.')
     if not ask.strip(): raise LedgerError('--ask: say what the role has to do.')
     plan, task_id, contract, role = _role_of(ledger, name, role_name)
     engine, root = assignment.outside(role), ledger.project
+    _call_cap(ledger, plan, task_id, ask)
     model = role['model']
     if fallback is not None:       # VAICODINH46: --fallback N (1 = the first of the role's fallback_models): the same role, the model it names, and the same contract check
         listed = role.get('fallback_models') or []
         if not 1 <= fallback <= len(listed): raise LedgerError(f'--fallback {fallback}: role {role_name} has {len(listed)} fallback_models; the role never changes, only its model.')
         model = listed[fallback - 1]
         contracts.require_model(contract, engine, model, f'assignment.roles[{role_name}].fallback_models')
+    changed = None if fallback is None else _switch_note(ledger, plan, task_id, contract, role, model, reason, ask)
+    why = exchange.masked_whole(reason.strip()) if changed else ''
     env = command.verifier_env(root)
     prefix = providers.cli_prefix(engine, env)
     code, out, _ = _git(root, 'rev-parse', '--show-prefix')
@@ -484,7 +541,8 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
         if spent is not None: fields.update(spent=spent, unit=writer.token_unit)
         exchange.record(ledger, task_id, writer, fields)
 
-    row('delegate', LEAD, party, ask, f'{engine} {mode}', {'engine': engine, 'mode': mode, **({'role_review': review_of} if review_of else {})})
+    row('delegate', LEAD, party, ask, f'{engine} {mode}', {'engine': engine, 'mode': mode, **({'role_review': review_of} if review_of else {}),
+                                                                  **({'doi': changed} if changed else {}), **({'reason': why} if why else {})})
     status, cause, usage, answer, paths, data, kept = 'error', None, {}, '', [], b'', {}
     frame, extra = {'v': 1, 'fixed': [], 'resent': False, 'code': None}, [0]
     try:
@@ -507,6 +565,7 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
                 return '' if error2 or timed2 else reply
             if timed_out: status, cause = 'timeout', f'{engine} did not finish within {minutes:g} minutes'
             elif error and error.startswith(providers.QUOTA + ':'): status, cause = 'quota', error
+            elif error and error.startswith(providers.MODEL_REFUSED + ':'): status, cause = 'model_refused', error
             elif providers.cut_lines(error) is not None: status, cause = 'truncated', error      # MOHINH45B: cut by the CLI; no patch is taken from it
             elif error or not answer.strip(): cause = error or f'{engine} sent an empty answer'
             elif mode == 'read': status = 'ok'
@@ -522,7 +581,7 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
         status, cause = 'error', f'{type(problem).__name__}: {problem}'[:300]
     if status == 'ok': text = answer
     else:
-        head = cause if status in ('quota', 'truncated') else f'{status}: {cause}'       # a quota or truncated error already starts with its word
+        head = cause if status in ('quota', 'truncated', 'model_refused') else f'{status}: {cause}'       # these errors already start with their word
         text = f'{head}\n\n{answer}' if answer else head
     host = {'status': status, 'engine': engine, 'mode': mode, **({'patch': kept['patch']} if kept else {}), **host_frame(frame)}
     if status == 'truncated': host['lines'] = str(providers.cut_lines(cause))
@@ -673,6 +732,7 @@ def main(argv=None):
     given.add_argument('--diff-file')
     one.add_argument('--minutes', type=float, default=MINUTES)
     one.add_argument('--fallback', type=int, default=None)
+    one.add_argument('--reason', default='', help='why this fallback model, kept in the ledger')
     asked = verbs.add_parser('role-review', allow_abbrev=False)      # VAICODINH46: its call_id is what plan amend --role-review takes
     asked.add_argument('plan')
     asked.add_argument('--role', required=True)
@@ -688,7 +748,7 @@ def main(argv=None):
             value = role_review(ledger, parsed.plan, parsed.role, json.loads(parsed.file.read_text(encoding='utf-8-sig')), parsed.minutes)
         else:
             files =list(dict.fromkeys(f.strip() for f in parsed.files.split(',') if f.strip()))
-            value = run(ledger, parsed.plan, parsed.role, parsed.ask, files, parsed.base, parsed.diff_file, parsed.minutes, parsed.fallback)
+            value = run(ledger, parsed.plan, parsed.role, parsed.ask, files, parsed.base, parsed.diff_file, parsed.minutes, parsed.fallback, reason=parsed.reason)
     except (LedgerError, OSError, ValueError, TypeError, sqlite3.OperationalError) as error:
         print(json.dumps({'error': str(error), 'type': type(error).__name__}, ensure_ascii=False))
         return 2

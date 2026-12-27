@@ -80,7 +80,7 @@ class EngineRoleTests(unittest.TestCase):
     def test_a_refused_model_keeps_kiros_words_and_is_not_quota(self):
         self.says(run_error('InvalidModelError', BAD_MODEL))
         out = self.run_role()
-        self.assertEqual(out['status'], 'error', out['report'])
+        self.assertEqual(out['status'], 'model_refused', out['report'])
         self.assertIn('InvalidModelError', out['report'])
         self.assertIn("The model 'glm-99' is not available", out['report'])
         step = self.step()[0]
@@ -218,7 +218,7 @@ class ParseAndIndependenceTests(unittest.TestCase):
         return providers.parse_kiro(''.join(json.dumps(event) + '\n' for event in events))
 
     def test_run_error_keeps_kiros_words(self):
-        self.assertEqual(self.parse(CHUNK, run_error('InvalidModelError', BAD_MODEL), DONE)[::2], ('', 'kiro run failed (InvalidModelError): ' + BAD_MODEL))
+        self.assertEqual(self.parse(CHUNK, run_error('InvalidModelError', BAD_MODEL), DONE)[::2], ('', 'model_refused: kiro refused the model (InvalidModelError): ' + BAD_MODEL))
         self.assertEqual(self.parse({'type': 'runError'})[::2], ('', 'kiro run failed (no error type): no message'))
         self.assertEqual(self.parse({'type': 'runError', 'data': 'x'}, DONE)[0], '')
         self.assertTrue(self.parse(run_error('Other', 'x' * 900 + ' END'))[2].endswith(' END'))
@@ -227,7 +227,8 @@ class ParseAndIndependenceTests(unittest.TestCase):
     def test_only_an_account_limit_is_quota(self):
         for event in (run_error('UsageLimitReachedError', 'a'), run_error('OverageLimitReachedError', 'b'), run_error('Other', 'You are out of credits.')):
             self.assertEqual(providers.error_kind(self.parse(event)[2]), 'quota_exhausted', event)
-        for kind in ('InvalidModelError', 'ModelThrottleError', 'ThrottlingException'):
+        self.assertEqual(providers.error_kind(self.parse(run_error('InvalidModelError', 'high traffic'))[2]), 'model_refused')
+        for kind in ('ModelThrottleError', 'ThrottlingException'):
             self.assertEqual(providers.error_kind(self.parse(run_error(kind, 'high traffic'))[2]), 'provider_unavailable', kind)
 
     def test_the_authors_own_model_is_refused_whatever_its_vendor(self):

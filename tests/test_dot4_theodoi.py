@@ -141,7 +141,7 @@ class Look(Base):
             held = [w for w in ast.walk(node) if isinstance(w, ast.With) and 'cost_review.once()' in ast.unparse(w.items[0])]
             self.assertTrue(held, f'{function} holds no look back')
             inside = ' '.join(ast.unparse(w) for w in held)
-            self.assertIn('step()' if function == 'accept_release' else 'accept(', inside, function)
+            self.assertIn('run_steps(' if function == 'accept_release' else 'accept(', inside, function)
 
 
 SONNET, OPUS = 'claude-sonnet-5-5', 'claude-opus-5-5'
@@ -214,6 +214,19 @@ class Numbers(Base):
         english = tracking_web._costs_page(b'<main id="main">', self.state, True).decode('utf-8')
         self.assertIn("g,',')}", english)
         self.assertTrue(lines[-1].startswith('p:'), lines[-1])              # a paragraph that wraps: as a cell it pushed the USD column off the page
+
+    def test_each_task_is_named_with_its_title(self):
+        self.two_tasks_one_session()
+        with self.ledger.transaction(write=True) as conn:
+            plans.emit(self.ledger, conn, 'PA', 'plan.proposed', {'plan': 'PA', 'title': 'Đọc số đồng hồ nước'})
+        view = tracking_cost.view(self.state)
+        self.assertEqual([t['title'] for t in view['tasks']], ['Đọc số đồng hồ nước', None])
+        page = tracking_web._costs_page(b'<main id="main">', self.state).decode('utf-8')
+        code = page[page.index('>', page.index('<script data-costs')) + 1:page.index('</script>')]
+        node = shutil.which('node') or r'C:\Program Files\nodejs\node.exe'
+        done = subprocess.run([node, '-e', DOM, json.dumps(view)], input=code, capture_output=True, text=True, encoding='utf-8', timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('PA — Đọc số đồng hồ nước|chưa gồm', done.stdout)
 
     def test_a_log_past_the_read_limit_leaves_a_row_that_says_so(self):
         log = self.base / 'long.jsonl'

@@ -181,12 +181,18 @@ def _next(ledger, parsed):
         back = returns.get(tuple(row.get('keys') or ()))
         code = 'error' if back is None else _code(ledger, state['name'], contract, back, store, mode,
                                                      limit or model_profile.learn(history.get((engine, model), []), declared.get(model))['limit'])
-        attempts.append({'role': role, 'model': model, 'code': code, 'limit': limit})
+        said = {'said': ' '.join(whole(back).split('\n', 1)[0].split())[:300]} if code in ladder.WAITS else {}
+        if code and back is not None and not said:      # the row of a failed call is "<status>: <cause>", a blank line, the answer
+            text = whole(back) if (back.get('host') or {}).get('status') == 'ok' else whole(back).partition('\n\n')[2]
+            said = {'answer': ''.join(c for c in ' '.join(text.split()) if c.isprintable())[:200]}
+        attempts.append({'role': role, 'model': model, 'code': code, 'limit': limit, **said})
     section, files = None, []
     for line in whole(delegates[0]).split('\n'):
         if line.startswith('## '): section = line
         elif section == '## Tệp' and line.startswith('- ') and line != '- (không có)': files.append(line[2:])
-    got = ladder.next_step(attempts, files, ladder.candidates(block, attempts[-1]['role']), _added_roles(ledger, state, block))
+    from . import engine_role
+    listed = ladder.candidates(block, attempts[-1]['role'], contract.get('milestones') or (), engine_role.sides(rows))
+    got = ladder.next_step(attempts, files, listed, _added_roles(ledger, state, block), bool(block.get('equivalent_models')))
     return {'plan': state['name'], 'task': parsed.task, 'calls': len(attempts), 'last_code': attempts[-1]['code'], **got}
 
 
@@ -194,7 +200,7 @@ def _code(ledger, plan, contract, back, store, mode, limit):
     """The fault of one call, or None when it passed the gate: its status, else check_reply, else (mode write) check_applied of the kept patch."""
     host = back.get('host') or {}
     status = host.get('status')
-    if status in ('truncated', 'timeout', 'quota', 'error', 'out_of_scope'): return status
+    if status in ('truncated', 'timeout', 'quota', 'model_refused', 'error', 'out_of_scope'): return status
     if status == 'bad_patch':
         try: return json.loads(host['frame']).get('code') or 'bad_patch'
         except (KeyError, TypeError, ValueError, AttributeError): return 'bad_patch'

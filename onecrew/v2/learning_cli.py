@@ -21,6 +21,7 @@ def _parser():
     p.add_argument('name'); p.add_argument('finding')
     lesson = groups.add_parser('lesson', help='Project repair lessons and explicit general candidates; data, never policy.').add_subparsers(dest='command', required=True)
     p = lesson.add_parser('list'); p.add_argument('--name'); p.add_argument('--revision'); p.add_argument('--scope', choices=['project', 'general', 'both'], default='both')
+    p.add_argument('--label', choices=['token']); p.add_argument('--similar-to', dest='similar_to', help='With --label token: the token lessons of tasks like this plan (same file or parent folder).')
     p = lesson.add_parser('record'); p.add_argument('name'); p.add_argument('--incident', type=int, required=True)
     for flag in ('text', 'path', 'revision', 'test'): p.add_argument('--' + flag, required=True)
     p.add_argument('--line', type=int, required=True); p.add_argument('--symbol')
@@ -69,6 +70,10 @@ def _run(args):
             return incidents.observe(ledger, args.name, args.finding, args.receipt, intentional_red=args.intentional_red,
                                      intent_event=args.intent_event, refuted_hypotheses=refuted)
         return incidents.finalize(ledger, args.name, args.finding)
+    if args.command == 'list' and args.label == 'token':
+        if not args.similar_to: raise ValueError('--label token needs --similar-to <plan>.')
+        return lessons.similar_token(ledger, args.similar_to)
+    if args.command == 'list' and args.similar_to: raise ValueError('--similar-to goes with --label token.')
     if args.command == 'list': return lessons.retrieve(ledger, name=args.name, revision=args.revision, scope=args.scope)
     if args.command == 'record':
         return lessons.record(ledger, args.name, args.incident, text=args.text, path=args.path, line=args.line,

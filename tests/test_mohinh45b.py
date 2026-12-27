@@ -82,7 +82,7 @@ class TestThuan(unittest.TestCase):
         self.assertEqual(pv.TRUNCATED, 'truncated')
         self.assertEqual((mp.START, mp.FLOOR, mp.CEILING, mp.STREAK), (150, 40, 300, 3))
         self.assertEqual(ld.MAX_CALLS, 6)
-        self.assertEqual(tuple(ld.STEPS), ('done', 'smaller', 'split-files', 'split-lines', 'switch', 'add-role', 'ask-owner', 'report'))
+        self.assertEqual(tuple(ld.STEPS), ('done', 'smaller', 'split-files', 'split-lines', 'switch', 'consult', 'add-role', 'ask-owner', 'report'))
         self.assertEqual(tuple(tf.CODES), ('truncated', 'empty', 'no_result', 'too_long', 'no_block', 'many_blocks', 'empty_block', 'bad_hunk', 'bad_patch', 'out_of_scope', 'not_parsed'))
 
     def test_parse_kiro_cut_gives_the_line_count_and_the_rest_is_unchanged(self):

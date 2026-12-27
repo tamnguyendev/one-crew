@@ -1197,6 +1197,7 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
     def write(conn, state, judged):
         if expected_revision is not None and state['latest'] != expected_revision:
             raise LedgerError(f'Cannot accept: expected revision {expected_revision}, latest is {state["latest"]}. Read the current plan before accepting.')
+        nonlocal repeat
         repeat = state['status'] == 'accepted' and state['accepted']['artifact_sha'] == artifact_sha
         if not repeat:
             if state['status'] != 'approved': raise LedgerError(f'Cannot accept: the plan is {state["status"]}, not approved.')
@@ -1245,6 +1246,7 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
                                                                     'artifact_sha': tree, 'receipts': {v['id']: v['last_verdict']['receipt'] for v in views},
                                                                     **({'carried': carried} if carried else {}), **session_info()})
 
+    repeat = False
     judged_write(ledger, name, 'Accepting the result', judge, write)
     with after_record(f'the acceptance of plan {name}'):
         from . import active_plan, outcome
@@ -1252,6 +1254,9 @@ def accept(ledger, name, by, reference, artifact_sha, *, expected_revision=None)
         outcome.note(ledger, name)
         from . import donrac
         donrac.after_end(ledger, name)          # DONRAC47: after the record; never raises
+        if not repeat:                        # THEODOI46: a look at the tokens, last: the acceptance is already written out; it never raises
+            from . import cost_review
+            cost_review.after_accept(ledger, name)
         return _show(ledger, name)
 
 
@@ -1351,8 +1356,10 @@ def batch_confirm(ledger, by, reference, page_sha):
 
     # KHOASO47: the page hashes the trees of the internal plans, so it is built with no transaction open; another page writes nothing.
     items = _judged_batch(ledger, lambda: batch_check(ledger, by, reference, page_sha), write)
-    accepted, refused = _accept_items(items, lambda item: accept(ledger, item['anchor'], by, 'gộp: ' + reference, item['artifact'],
-                                                                 expected_revision=item['revision']))
+    from . import cost_review
+    with cost_review.once():          # several plans in one command: no token look per plan
+        accepted, refused = _accept_items(items, lambda item: accept(ledger, item['anchor'], by, 'gộp: ' + reference, item['artifact'],
+                                                                     expected_revision=item['revision']))
     return {'page_sha': page_sha, 'seen': seen, 'accepted': accepted, 'refused': refused}
 
 

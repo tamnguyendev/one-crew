@@ -693,7 +693,9 @@ def accept_release(ledger, name, by, reference, artifact_sha, status_sha):
         def release_plan():
             _accept_release_plan(ledger, view, artifact_sha, by, reference, wrote)
         steps.append(('nghiệm thu bản phát hành ' + bare, release_plan))
-    done, rest, error = run_steps(steps, wrote)
+    from . import cost_review
+    with cost_review.once():          # one command, several acceptances: no token look per plan, one line says how to look later
+        done, rest, error = run_steps(steps, wrote)
     if error:
         return {'release_accepted': None, 'plan': bare, 'done': done, 'not_done': rest, 'written': wrote, 'listed': listed(view), 'error': error}
     return {'release_accepted': bare, 'plan': bare, 'revision': view['revision'], 'done': done, 'not_done': [], 'listed': listed(view)}

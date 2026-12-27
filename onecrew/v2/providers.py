@@ -34,6 +34,7 @@ PROGRAM = {'claude': 'claude', 'codex': 'codex', 'kiro': 'kiro-cli'}
 QUOTA = 'quota_exhausted'                 # the provider_error kind, and the prefix of the error text, of a call that ended on a usage limit
 TRUNCATED = 'truncated'                   # MOHINH45B: the prefix of the error text of a kiro answer the CLI says it cut ("truncated: ... after N lines")
 MAX_ANSWER = 200_000
+MODEL_REFUSED = 'model_refused'           # kiro would not run the model asked for (seen live: InvalidModelError)
 KIRO_MESSAGE_CAP = 4_000                  # characters of a runError kept: kiro's own message whole, only a runaway one is cut
 KIRO_LIMIT_ERRORS = ('UsageLimitReachedError', 'OverageLimitReachedError')     # errorType of kiro-cli's runError for an account limit (read in its code, not seen live)
 KIRO_ARG_CAP = 16_000                     # characters the v1 adapter verified on a Windows command line; a longer prompt goes on stdin (NOT verified)
@@ -212,7 +213,7 @@ def error_kind(error):
     """The provider_error kind of an error text: quota_exhausted, credential_missing (2.3 hotfix: api chosen, no key, nothing run), or
     provider_unavailable for any other error; None when there is none."""
     if not error: return None
-    for kind in (QUOTA, CREDENTIAL_MISSING):
+    for kind in (QUOTA, CREDENTIAL_MISSING, MODEL_REFUSED):
         if str(error).startswith(kind + ':'): return kind
     return 'provider_unavailable'
 
@@ -259,6 +260,7 @@ def _run_error(data):
     """The error text of a kiro `runError`: its errorType and its own message; quota_exhausted when it is an account limit."""
     kind, why = str(data.get('errorType') or 'no error type'), str(_message(data.get('message')) or 'no message')
     if kind in KIRO_LIMIT_ERRORS or is_quota(why): return quota_error('kiro', f'{kind}: {why}', KIRO_MESSAGE_CAP)
+    if kind == 'InvalidModelError': return f'{MODEL_REFUSED}: kiro refused the model ({kind}): {why}'[:KIRO_MESSAGE_CAP]
     return f'kiro run failed ({kind}): {why}'[:KIRO_MESSAGE_CAP]
 
 

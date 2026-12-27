@@ -4,7 +4,7 @@ The main log `<session>.jsonl` is the lead (rows of helper sessions inside it, i
 `<session>/subagents/agent-<id>.jsonl` and, beside it, `agent-<id>.meta.json` with its `agentType` (a helper without one is `chua-biet`). Every
 message.id counts once per file (a later line of the same id wins: the log writes a message again as it grows). Cache writes are split into the one-hour
 and the five-minute kind when the log says so (else all five minutes). The price per million tokens comes from `<state>/plans/gia-mo-hinh.json`
-({"checked": "YYYY-MM-DD", "models": {name: price}}) or, without it, the built-in table of 21/12/2026. A model outside the table has no price and is not in
+({"checked": "YYYY-MM-DD", "models": {name: price}}) or, without it, the built-in table of 26/12/2026. A model outside the table has no price and is not in
 the total.
 """
 import datetime as dt
@@ -14,8 +14,14 @@ from pathlib import Path
 KEYS = ('in', 'out', 'cache_read', 'cache_write_5m', 'cache_write_1h')
 STALE_DAYS = 60
 FILE_NAME = 'gia-mo-hinh.json'
-DEFAULT_CHECKED = '2026-12-21'
+# Source: Anthropic's pricing page, platform.claude.com/docs/en/about-claude/pricing, read 26/12/2026 (USD per million tokens, Claude API,
+# standard speed). Haiku 5.5 is the price for prompts up to 100,000 tokens. A model not listed has no price: it is never guessed.
+DEFAULT_CHECKED = '2026-12-26'
 DEFAULT_TABLE = {
+    'claude-fable-5-2': {'in': 8, 'out': 40, 'cache_read': 0.2, 'cache_write_5m': 10, 'cache_write_1h': 16},
+    'claude-fable-5-1': {'in': 10, 'out': 50, 'cache_read': 0.25, 'cache_write_5m': 12.5, 'cache_write_1h': 20},
+    'claude-opus-5-6': {'in': 4, 'out': 20, 'cache_read': 0.2, 'cache_write_5m': 5, 'cache_write_1h': 8},
+    'claude-sonnet-5-6': {'in': 2, 'out': 10, 'cache_read': 0.1, 'cache_write_5m': 2.5, 'cache_write_1h': 4},
     'claude-opus-5-5': {'in': 4, 'out': 20, 'cache_read': 0.2, 'cache_write_5m': 5, 'cache_write_1h': 8},
     'claude-sonnet-5-5': {'in': 2, 'out': 10, 'cache_read': 0.1, 'cache_write_5m': 2.5, 'cache_write_1h': 4},
     'claude-haiku-5-5': {'in': 0.1, 'out': 0.5, 'cache_read': 0.01, 'cache_write_5m': 0.125, 'cache_write_1h': 0.2},

@@ -29,10 +29,20 @@ def _prefix(ledger, name):
     return PREFIX + content_hash(scope) + '/'
 
 
+def _long_flags(project, prefix):
+    """Git options for evidence refs whose file Windows cannot name without them (259 characters; "Filename too long"). Empty for every
+    other project, so nothing changes there. The length is that of the ref named by this repository's object id, with Git's ".lock" file."""
+    if os.name != 'nt':
+        return ()
+    form, common = command._git(project, 'rev-parse', '--show-object-format', '--git-common-dir').split('\n', 1)
+    length = len(str((Path(project) / common.strip()).resolve())) + 1 + len(prefix) + (64 if form.strip() == 'sha256' else 40) + len('.lock')
+    return ('-c', 'core.longpaths=true') if length > 259 else ()
+
+
 def list_refs(ledger, name):
     """Return only this plan's durable refs as {ref: tree}; does not create any."""
     prefix = _prefix(ledger, name)
-    output = command._git(ledger.project, 'for-each-ref', '--format=%(refname) %(objectname) %(symref)', prefix)
+    output = command._git(ledger.project, *_long_flags(ledger.project, prefix), 'for-each-ref', '--format=%(refname) %(objectname) %(symref)', prefix)
     result = {}
     for line in output.splitlines():
         fields = line.split()
@@ -61,16 +71,21 @@ def pin_trees(ledger, name, *trees):
         if command._git(ledger.project, 'cat-file', '-t', tree) != 'tree':
             raise LedgerError('Evidence retention requires a Git tree object.')
     present = list_refs(ledger, name)
+    flags = _long_flags(ledger.project, prefix)
     for tree in unique:
         ref = prefix + tree
         if ref in present:
             continue
         try:
-            command._git(ledger.project, 'update-ref', '--no-deref', ref, tree, '0' * len(tree))
+            command._git(ledger.project, *flags, 'update-ref', '--no-deref', ref, tree, '0' * len(tree))
         except LedgerError:
             # A concurrent publisher may have created precisely this immutable pin.
             if list_refs(ledger, name).get(ref) != tree:
                 raise
+    if flags:
+        # A long loose ref breaks the owner's own `git gc` and is invisible to Git without the option. Packed, it lives in
+        # .git/packed-refs, which plain Git reads. Run on every call, so a pack that failed before is done now.
+        command._git(ledger.project, *flags, 'pack-refs', '--include=' + prefix + '*')
     return [prefix + tree for tree in unique]
 
 
@@ -85,7 +100,7 @@ def cleanup(ledger, name, by):
     retained = list_refs(ledger, name)
     if retained:
         commands = ''.join(f'delete {ref} {tree}\n' for ref, tree in sorted(retained.items()))
-        command._git(ledger.project, 'update-ref', '--no-deref', '--stdin', input=commands.encode('ascii'))
+        command._git(ledger.project, *_long_flags(ledger.project, _prefix(ledger, name)), 'update-ref', '--no-deref', '--stdin', input=commands.encode('ascii'))
     return {'plan': name, 'removed': sorted(retained)}
 
 

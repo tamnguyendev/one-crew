@@ -503,13 +503,18 @@ USAGE_KIND = 'hook.usage'
 
 def _usage(event, session, target):
     """The outbox row of the tokens the session's log holds so far (a total, not a difference); none when there is no log, it cannot be read
-    or records no usage. The adapter table reads the log; nothing else of it is kept. The hook is never stopped by it."""
+    or records no usage. A log past the read limit, or not read in time, gives a row with no tokens, so that an earlier total is not shown as the last one. The
+    adapter table reads the log; nothing else of it is kept. The hook is never stopped by it."""
     path = event.get('transcript_path')
     if not isinstance(path, str) or not path: return []
     try:
         from . import adapters
+        began = time.monotonic()
         found = adapters.read_usage(path)
-        if not found: return []
+        if not found:
+            slow = time.monotonic() - began >= adapters.READ_SECONDS * 0.9          # the wait may end a timer tick early
+            if not slow and os.path.getsize(path) <= adapters.LOG_LIMIT: return []
+            found = {'model': None, 'tokens': None}
         return [{'observation': USAGE, 'session': session, 'model': _short(found['model'], 120) if found['model'] else None,
                  'tokens': found['tokens'], 'unit': 'tokens', 'recorded_at': dt.datetime.now(dt.timezone.utc).isoformat(),
                  'spool_id': uuid.uuid4().hex, 'project': target['project'], 'plan': target['plan'], 'revision': target['revision'],

@@ -14,7 +14,7 @@ from ..ledger import LedgerError, text_field
 from .claude_cli import DEFAULT_MODEL
 from .providers import PROVIDERS
 
-KEYS = ('guide', 'roles', 'models', 'max_usd', 'max_tokens', 'tiers', 'lead')
+KEYS = ('guide', 'roles', 'models', 'max_usd', 'max_tokens', 'tiers', 'lead', 'equivalent_models')
 ROLE_KEYS = ('name', 'description', 'tools', 'engine', 'model', 'fallback_models', 'prompt', 'skill', 'skill_revision')
 MAX_FALLBACKS = 4
 ROLES_FILE = 'assignment-roles.json'     # the user's own role set, under the state root: offered, never applied
@@ -151,6 +151,23 @@ def _tiers(value, names, allowed, block_usd):
     return out
 
 
+def _equivalent(value):
+    """DOIMODEL47: the owner's table of models of the same level: groups of model ids, a model in one group only. Nothing is guessed from a name or a price."""
+    flat = [m for g in value if isinstance(g, list) for m in g] if isinstance(value, list) else []
+    if (not isinstance(value, list) or not 1 <= len(value) <= 8 or not all(isinstance(g, list) and 2 <= len(g) <= 6 for g in value)
+            or not all(isinstance(m, str) and MODEL.fullmatch(m) for m in flat) or len(set(flat)) != len(flat)):
+        raise LedgerError('assignment.equivalent_models: 1 to 8 groups, each a list of 2 to 6 model ids of the same level; a model is in one group only.')
+    return [list(g) for g in value]
+
+
+def equivalent_sentence(block, lang='vi'):
+    """'' without a table, so a block without one reads as it always did."""
+    groups = '; '.join(' = '.join(g) for g in block.get('equivalent_models') or [])
+    if not groups: return ''
+    return (f'Model ngang bậc, được tự đổi trong cùng vai: {groups}.' if lang == 'vi'
+            else f'Models of the same level, changed without asking inside one role: {groups}.')
+
+
 def tier_lines(block):
     """The lines of the tier table in subagents.md; [] without tiers (the file is then the one it always was)."""
     if not block.get('tiers'): return []
@@ -220,6 +237,7 @@ def normalize(value, contract_models=None):
         block['max_tokens'] = tokens
     if 'tiers' in value: block['tiers'] = _tiers(value['tiers'], names, allowed, block.get('max_usd'))
     if 'lead' in value: block['lead'] = _lead(value['lead'], allowed)
+    if 'equivalent_models' in value: block['equivalent_models'] = _equivalent(value['equivalent_models'])
     return block
 
 
@@ -322,6 +340,7 @@ def list_file(block):
                   f'- model: {role.get("model") or "(như lead)"}' + (f' (engine {outside(role)})' if outside(role) else '') + (f', skill {role["skill"]}@{role["skill_revision"]}' if role.get('skill') else '')
                   + (f'; model dự phòng cùng vai: {", ".join(role["fallback_models"])}' if role.get('fallback_models') else ''), '', role['prompt'].rstrip('\n'), '']
     lines += tier_lines(block)
+    if block.get('equivalent_models'): lines += [equivalent_sentence(block), '']
     lines += engine_lines('<PLAN>', block)
     return '\n'.join(lines)
 
@@ -384,7 +403,7 @@ def summary_line(block, lang='vi'):
         model = role.get('model') or ('như lead' if lang == 'vi' else 'as the lead')
         return f'{role["name"]} ({tools}; {outside(role) + " " if outside(role) else ""}{model})'
     roles = '; '.join(one(r) for r in block['roles']) or ('không có vai' if lang == 'vi' else 'no role')
-    tail = tier_sentence(block, lang)
+    tail = ' '.join(filter(None, (tier_sentence(block, lang), equivalent_sentence(block, lang))))
     if lang == 'vi': return f'Phân công: hướng dẫn {len(block["guide"])} ký tự; {len(block["roles"])} vai: {roles}.' + (' ' + tail if tail else '')
     return f'Assignment: guide of {len(block["guide"])} characters; {len(block["roles"])} roles: {roles}.' + (' ' + tail if tail else '')
 

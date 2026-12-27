@@ -110,6 +110,48 @@ def record(ledger, name, incident, *, text, path, line, revision, test, symbol=N
     return dict(result, recorded=True)
 
 
+def signature(ledger, name):
+    """THEODOI46: {size, owned} of a plan, from its latest contract."""
+    with ledger.transaction() as conn:
+        state = plans.anchor_events(ledger, conn, name)
+    contract, _ = plans.load(ledger, state)
+    return {'size': contract.get('size'), 'owned': list(contract['scope']['owned'])}
+
+
+def record_token(ledger, name, text):
+    """THEODOI46: a token lesson of a task, with its signature {size, owned}; it needs no verified repair, label 'token'."""
+    text_field(text, 'token lesson text', 600)
+    of_task = signature(ledger, name)
+    with ledger.transaction(write=True) as conn:
+        state, selector = incidents._root(ledger, conn, name)
+        value = {'version': 1, 'lesson': content_hash([state['task_id'], 'token', text])[:32], 'scope': 'project', 'status': 'proposed', 'label': 'token',
+                 'text': text, 'signature': of_task, 'snapshot': None, 'automatic_injection': False, 'automatic_promotion': False, 'origin': 'token-review'}
+        value = dict(value, task=state['task_id'], plan=state['name'])
+        value['id'] = outcome_core.outcome_id(value)
+        compat.check_write(KIND, value, selector)
+        event = outcome_core.append_learning(conn, ledger, state['task_id'], KIND, value)
+    return dict(value, event=event, recorded=event is not None)
+
+
+def similar(a, b):
+    """Same file, or the same parent folder, in the owned scope (rough on purpose)."""
+    parent = lambda p: p.replace('\\', '/').rsplit('/', 1)[0] if '/' in p.replace('\\', '/') else ''
+    return bool(set(a) & set(b)) or bool({parent(p) for p in a} & {parent(p) for p in b})
+
+
+def similar_token(ledger, name):
+    """THEODOI46: the token lessons of tasks that own the same file or a file in the same parent folder as `name` (none of other folders)."""
+    mine = signature(ledger, name)['owned']
+    with ledger.transaction() as conn:
+        rows = conn.execute("SELECT e.payload FROM events e JOIN tasks t ON t.id=e.task_id WHERE t.project_id=? AND e.kind=? "      # this project only
+                            "AND json_extract(e.payload,'$.label')='token' ORDER BY e.seq", (ledger.project_id, KIND)).fetchall() if conn else []
+    entries = []
+    for row in rows:
+        item = json.loads(row['payload'])
+        if similar(mine, (item.get('signature') or {}).get('owned') or []): entries.append(item)
+    return {'entries': entries}
+
+
 ENDED = ('accepted', 'stopped_with_report', 'closed')
 
 
