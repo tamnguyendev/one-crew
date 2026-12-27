@@ -684,6 +684,10 @@ def init(project=None, state_root=None, shared=False, yes=False, exe=None, ask=i
         say(t('init.no_exe'))
         return 2
     exe = Path(exe).resolve()
+    temp = Path(tempfile.gettempdir()).resolve()
+    if exe.is_relative_to(temp) and not root.is_relative_to(temp):     # a hook must not outlive its program
+        say(t('init.temp_exe', path=exe))
+        return 2
     if lead_agent:                               # MOHINH45A: refused before anything is written
         problem = lead_agent_problem(root, shared, exe)
         if problem:

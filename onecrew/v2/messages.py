@@ -15,6 +15,8 @@ TEXT = {
                       'vi': '"{path}" không phải gốc của kho git: nó nằm trong "{root}". Chưa ghi gì. Muốn cài cho cả kho đó, chạy `onecrew init --project "{root}"`; muốn thư mục này là dự án riêng, chạy `git init` trong đó trước, rồi `onecrew init --project "{path}"`.'},
     'init.no_exe': {'en': 'Cannot find the installed `onecrew` command to put in the hooks. Run `onecrew init` from an installed copy (pip install the wheel), not from a checkout.',
                     'vi': 'Không tìm thấy lệnh `onecrew` đã cài để ghi vào hook. Chạy `onecrew init` từ bản đã cài (pip install wheel), không chạy từ checkout.'},
+    'init.temp_exe': {'en': 'The `onecrew` command "{path}" is in the temporary folder: cleaning it would break the hooks. Nothing was written. Install OneCrew in a folder that stays, then run init again.',
+                      'vi': 'Lệnh `onecrew` "{path}" nằm trong thư mục tạm: dọn thư mục đó là hook hỏng. Chưa ghi gì. Cài OneCrew vào một thư mục giữ lâu rồi chạy lại init.'},
     'init.bad_settings': {'en': '{reason} Nothing was changed; fix or move the file and run init again.',
                           'vi': '{reason} Chưa đổi gì; sửa hoặc dời file rồi chạy init lại.'},
     'settings.json_error': {'en': '{path} is not valid JSON (line {line}, column {col}).', 'vi': '{path} không phải JSON hợp lệ (dòng {line}, cột {col}).'},
