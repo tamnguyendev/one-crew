@@ -1171,6 +1171,10 @@ def _summary(kind, p):
     if kind == 'request.consumed': return say('câu hỏi {id} đã được trả lời và dùng', id=p.get('id'))
     if kind == 'notice.exception': return say('thông báo {category}: {reason}', category=p.get('category'), reason=p.get('reason') or '')
     if kind == 'verdict.recorded': return say('verdict mốc {milestone}: {result} bởi {by}', milestone=p.get('milestone'), result=p.get('result'), by=p.get('by'))
+    if kind == 'verdict.trial_started': return say('bắt đầu đo thử mốc {milestone}', milestone=p.get('milestone'))
+    if kind == 'verdict.trial_finished':
+        words = {'pass': 'bộ kiểm xanh', 'fail': 'bộ kiểm đỏ'}.get(p.get('trial_result'), 'chưa kết luận được')
+        return say('đo thử mốc {milestone}: {result}; không tính là đạt', milestone=p.get('milestone'), result=say(words))
     if kind == 'verdict.run_started': return say('bắt đầu chạy verdict mốc {milestone}', milestone=p.get('milestone'))
     if kind == 'verdict.receipt_issued': return say('receipt verdict mốc {milestone}', milestone=p.get('milestone'))
     if kind == 'milestone.passed': return say('mốc {milestone} đạt', milestone=p.get('milestone'))

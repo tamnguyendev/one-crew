@@ -407,6 +407,119 @@ def _grading_mark(ledger, plan, milestone, minutes):
             except Exception: pass                               # noqa: BLE001 - nor does clearing the mark change the result
 
 
+# ---- DOTHU47: a trial run. It says what the approved check reports now; it is never a verdict ----------------------------------
+
+TRIAL_KIND = 'trial-receipt'                                  # record() takes a command milestone's receipt only as 'command-receipt'
+TRIALS_PER_MILESTONE, TRIALS_PER_PLAN = 3, 10                 # per milestone of one revision; per plan
+TRIAL_NOTE = 'đo thử, không tính là đạt'
+TRIAL_TAIL = 4000
+
+
+def trial_records(conn, task_id):
+    """One dict per verdict.trial_started, in order, with `finished` (its verdict.trial_finished) or None."""
+    trials, by_id = [], {}
+    for event in conn.execute("SELECT kind,payload FROM events WHERE task_id=? AND kind IN ('verdict.trial_started','verdict.trial_finished') ORDER BY seq",
+                              (task_id,)):
+        p = json.loads(event['payload'])
+        if event['kind'] == 'verdict.trial_started':
+            trials.append(dict(p, finished=None))
+            by_id[p.get('run_id')] = trials[-1]
+        elif p.get('run_id') in by_id:
+            by_id[p.get('run_id')]['finished'] = p
+    return trials
+
+
+def live_trials(conn, task_id, now=None, alive=None):
+    now, alive = now or _now(), alive or process_alive
+    return [t for t in trial_records(conn, task_id) if t['finished'] is None and lost_reason(t, now, alive) is None]
+
+
+def trial_summary(conn, task_id, revision):
+    """{milestone: counts} of the trials of one revision, for the views. The keys never say 'state' or 'passed'."""
+    out = {}
+    for t in trial_records(conn, task_id):
+        if t.get('revision') != revision: continue
+        row = out.setdefault(t.get('milestone'), {'trials': 0, 'green': 0, 'red': 0, 'inconclusive': 0, 'unfinished': 0, 'note': TRIAL_NOTE})
+        row['trials'] += 1
+        row[{'pass': 'green', 'fail': 'red', 'inconclusive': 'inconclusive'}[t['finished']['trial_result']] if t['finished'] else 'unfinished'] += 1
+    return out
+
+
+def trial(ledger, name, milestone_id):
+    """Run the command of an APPROVED command milestone exactly as verdict run would (same copy, argv, environment, time limit) and write what
+    it said. No receipt is issued, no verdict recorded, no repair spent. Nothing but the plan and the milestone comes from the caller."""
+    from .ownership import started_by_check
+    if started_by_check(): raise LedgerError('A trial run is refused inside a OneCrew check or precondition.')
+    reap(ledger, name)
+
+    def approved_milestone(state):
+        target = plans.resolve(ledger, state)
+        if target is None: raise LedgerError(f'Plan {name} is {state["status"]}: there is no approved revision to try.')
+        _refuse_frozen(name, target, milestone_id)
+        contract, sha = plans.load(ledger, state, target['revision'])
+        milestone = next((m for m in contract['milestones'] if m['id'] == milestone_id), None)
+        if milestone is None: raise LedgerError('Unknown milestone ' + milestone_id + '.')
+        if milestone['verifier']['type'] != 'command': raise LedgerError(f'Milestone {milestone_id} is not checked by a command; only a command can be tried.')
+        unsupported = plans._inputs_unsupported(state, contract)
+        if unsupported: raise LedgerError(unsupported)
+        return target['revision'], contract, sha, milestone
+
+    def judge(state):
+        revision, contract, _sha, milestone = approved_milestone(state)
+        from . import goal_exchange
+        goal_exchange.refuse_changed_files(ledger, state, revision, contract)      # DUYETMUC47: as verdict run, a changed check file is not run
+        return _directory(ledger, milestone, None)
+
+    def start(conn, state, directory):                        # the checks and the write are one transaction: two runs cannot both pass them
+        revision, contract, sha, milestone = approved_milestone(state)
+        task = state['task_id']
+        if any(r.get('milestone') == milestone_id for r in held_runs(conn, task).values()) or \
+                any(r.get('milestone') == milestone_id for r in run_records(conn, task) if r['run_id'] in held_runs(conn, task)):
+            raise LedgerError(f'Milestone {milestone_id} has a held run of unknown outcome; release it first.')
+        if live_runs(conn, task) or live_trials(conn, task):
+            raise LedgerError('A check or a trial of this plan is running; wait for it to end.')
+        trials = trial_records(conn, task)
+        used = sum(1 for t in trials if (t.get('revision'), t.get('milestone')) == (revision, milestone_id))
+        if used >= TRIALS_PER_MILESTONE:
+            raise LedgerError(f'Milestone {milestone_id} was already tried {used} times on revision {revision} (limit {TRIALS_PER_MILESTONE}).')
+        if len(trials) >= TRIALS_PER_PLAN:
+            raise LedgerError(f'This plan was already tried {len(trials)} times (limit {TRIALS_PER_PLAN}).')
+        minutes, bounded = milestone['verifier']['config']['max_minutes'], {}
+        if namespaces.has_capability(state, 'root-budget'):
+            from . import internal_plan
+            remaining = internal_plan.ceilings(ledger, conn, state)
+            if remaining['remaining_seconds'] <= 0: raise LedgerError('The original root deadline is exhausted; no verifier starts.')
+            minutes, bounded = min(minutes, remaining['remaining_seconds'] / 60), {'deadline': remaining['deadline']}
+        if contracts.verifier_inputs(milestone) and milestone_id == contracts.delivery_milestone(contract): bounded['full_tree'] = True
+        approved = _review_context(ledger, conn, state, milestone_id, None)[0] if integrity_applies(state) else None
+        run_id, started = uuid.uuid4().hex[:12], _now()
+        plans.emit(ledger, conn, task, 'verdict.trial_started',
+                   {'plan': name, 'revision': revision, 'milestone': milestone_id, 'run_id': run_id, 'pid': os.getpid(), 'host': this_host(),
+                    'started': started.isoformat(), 'max_minutes': minutes,
+                    'deadline': (started + dt.timedelta(minutes=minutes, seconds=RUN_GRACE_SECONDS + 3 * command.snapshot_seconds())).isoformat()})
+        return task, state['name'], revision, sha, milestone, directory, bounded, approved, run_id, used + 1, len(trials) + 1
+
+    task, stored, revision, sha, milestone, directory, bounded, approved, run_id, used, total = plans.judged_write(ledger, name, 'Trial run', judge, start)
+    done = {'plan': name, 'revision': revision, 'milestone': milestone_id, 'run_id': run_id, 'trial_result': 'inconclusive'}
+    try:
+        # NHUONGMAY47: a trial is as heavy as the check, so the machine is told the same way. The mark is only the busy courtesy: it
+        # gives no right and is not ONECREW_VERIFIER; its label says it is a trial.
+        with _grading_mark(ledger, stored, f'{milestone_id} (đo thử)', milestone['verifier']['config']['max_minutes']):
+            blob, receipt = command.run(ledger, stored, revision, sha, milestone, directory, receipt_kind=TRIAL_KIND, **bounded)
+        integrity = _test_integrity(ledger, directory, approved, receipt) if approved is not None else None
+        done.update(trial_result=integrity_result(command.expected_result(receipt), integrity), trial_receipt=blob, artifact_sha=receipt['artifact_sha'],
+                    exit_code=receipt['exit_code'], timed_out=receipt['timed_out'], seconds=receipt['seconds'], env_inputs=receipt.get('env_inputs'))
+    except BaseException as error:
+        done['error'] = f'{type(error).__name__}: {error}'[:300]
+        raise
+    finally:
+        with ledger.transaction(write=True) as conn:
+            plans.emit(ledger, conn, task, 'verdict.trial_finished', done)
+    tail = {key: _blob(ledger, receipt[key])[-TRIAL_TAIL:].decode('utf-8', 'replace') for key in ('stdout', 'stderr')}
+    return dict(done, counts_as_pass=False, note=TRIAL_NOTE, used={'milestone': used, 'plan': total},
+                limit={'milestone': TRIALS_PER_MILESTONE, 'plan': TRIALS_PER_PLAN}, **tail)
+
+
 def run(ledger, name, milestone_id, directory=None):
     """Run the milestone's `command` or `reviewer` verifier. This is the only way to a verdict for such a milestone: the receipt is
     announced in the ledger (verdict.receipt_issued) before it is recorded, and record() accepts no other receipt."""
@@ -1094,6 +1207,8 @@ def _begin_run(ledger, name, revision, milestone_id, kind, max_minutes, check=No
     run_id = uuid.uuid4().hex[:12]
     with ledger.transaction(write=True) as conn:                    # the check and the write are one transaction: two runs cannot both pass it
         state = plans.anchor_events(ledger, conn, name)
+        if live_trials(conn, state['task_id']):                     # DOTHU47: one run of the plan's commands at a time
+            raise LedgerError('A trial run of this plan is running; wait for it to end.')
         held = [r for r in held_runs(conn, state['task_id']).values() if r.get('milestone') == milestone_id]
         if held:
             raise LedgerError(f'Milestone {milestone_id} has a held run of unknown outcome ({held[0].get("run_id")}); release it before a new run.')

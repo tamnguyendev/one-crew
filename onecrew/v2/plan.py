@@ -1398,6 +1398,9 @@ def _show(ledger, name, revision=None):
         if namespaces.has_capability(state, 'finding-register'):
             from . import findings
             out['open_findings'] = [item['id'] for item in findings.list_findings(ledger, name, task_id=state['task_id'], open_only=True)]
+        from . import verdict as verdicts
+        tried = verdicts.trial_summary(conn, state['task_id'], revision)
+        if tried: out['trials'] = tried                  # DOTHU47: absent when nothing was tried, so older output is unchanged
         from . import goal_history
         out['goal_history'] = goal_history.view(ledger, state, revision, contract)
         if state['status'] == 'proposed' and revision == state['latest'] and step0.advice_pending(ledger, contract, sha, state['advice'].get(revision)):

@@ -37,6 +37,7 @@ CLASS_A = (
     'evidence.reuse', 'auto.started', 'auto.intent', 'auto.closed', 'auto.reply_dropped',
     'plan.goal_pinned',
     'plan.scratch', 'plan.cleaned',                  # DONRAC47: the scratch folder of a plan and what its cleanup did; records only
+    'verdict.trial_started', 'verdict.trial_finished',   # DOTHU47: records only; never a verdict, gate or status
     'adapter.violation',
     'executor.observed',
     'survey.opened', 'survey.finished', 'survey.denied', 'survey.worker_started',

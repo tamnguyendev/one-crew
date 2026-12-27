@@ -1842,7 +1842,7 @@ class NotStarted(LedgerError):
     verifier_started = False
 
 
-def run(ledger, name, revision, plan_sha, milestone, directory, evidence_context=None, *, effective_environment=None, deadline=None, full_tree=False):
+def run(ledger, name, revision, plan_sha, milestone, directory, evidence_context=None, *, effective_environment=None, deadline=None, full_tree=False, receipt_kind='command-receipt'):
     """Execute the milestone's command; returns (receipt_blob, receipt)."""
     with before_verifier():                            # issue #2 (dev14): the directory check and the scratch directory too; MEP inputs as well
         argv, limit = milestone['verifier']['config']['argv'], milestone['verifier']['config']['max_minutes']
@@ -1870,12 +1870,12 @@ def run(ledger, name, revision, plan_sha, milestone, directory, evidence_context
             _own_scratch(scratch)
         try:
             return _run(ledger, name, revision, plan_sha, milestone, directory, argv, limit, before, scratch, evidence_context,
-                        effective_environment=effective_environment, deadline=deadline, timing=timing, full_tree=full_tree)
+                        effective_environment=effective_environment, deadline=deadline, timing=timing, full_tree=full_tree, receipt_kind=receipt_kind)
         finally:
             _remove_scratch(scratch)
 
 
-def _run(ledger, name, revision, plan_sha, milestone, directory, argv, limit, before, scratch, evidence_context=None, *, effective_environment=None, deadline=None, timing=None, full_tree=False):
+def _run(ledger, name, revision, plan_sha, milestone, directory, argv, limit, before, scratch, evidence_context=None, *, effective_environment=None, deadline=None, timing=None, full_tree=False, receipt_kind='command-receipt'):
     timing = dict(timing or {})
     begin = time.monotonic()
     with before_verifier():                            # up to the Popen below the verifier has not been called, whatever fails here
@@ -1962,7 +1962,7 @@ def _run(ledger, name, revision, plan_sha, milestone, directory, argv, limit, be
             timing['failed'] = problem.structured()
     timing['after_seconds'] = round(time.monotonic() - finished, 2)
     store = Snapshots(ledger.state_root)
-    receipt = {'kind': 'command-receipt', 'checkout_policy': CHECKOUT_POLICY, 'plan': name, 'revision': revision, 'plan_sha': plan_sha, 'milestone': milestone['id'],
+    receipt = {'kind': receipt_kind, 'checkout_policy': CHECKOUT_POLICY, 'plan': name, 'revision': revision, 'plan_sha': plan_sha, 'milestone': milestone['id'],
                'argv': argv, 'cwd': str(directory), 'exit_code': code, 'timed_out': timed_out, 'error': error,
                'seconds': seconds, 'snapshot': timing, 'started': started, 'artifact_sha': before, 'artifact_sha_after': after,
                'stdout': store.blob(out[-OUTPUT_CAP:]), 'stderr': store.blob(err[-OUTPUT_CAP:]),
