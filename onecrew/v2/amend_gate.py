@@ -49,7 +49,7 @@ def classify(before, after, review=None, used=0):
         if field == 'presentation': _presentation(out, old, new)
         elif field == 'stop': _stop(out, before, after)
         elif field == 'scope': _scope(out, old, new)
-        elif field == 'assignment': _assignment(out, old, new, review, used)
+        elif field == 'assignment': _assignment(out, old, new, review, used, after)
         elif field in FIELD_CATEGORY: out.need(FIELD_CATEGORY[field], field, f'{field} changed')
         else: out.need('phuong-an', field, f'{field}: a field this classifier does not know changed')
     return out.done()
@@ -71,7 +71,7 @@ def _within(role, base):
             and ('skill' not in role or (role['skill'], role.get('skill_revision')) == (base.get('skill'), base.get('skill_revision'))))
 
 
-def _assignment(out, old, new, review, used):
+def _assignment(out, old, new, review, used, whole=None):
     """VAICODINH46: an added role of an approved kind, or a model change inside an approved role, is recorded only when another vendor's model agreed."""
     pair = _objects(out, 'phuong-an', 'assignment', old, new)
     if pair is None: return
@@ -103,7 +103,7 @@ def _assignment(out, old, new, review, used):
             if model not in listed: out.need('chi-phi', path, f'the model {model} is not one the owner approved for this engine')
     if used >= MAX_AUTO: out.need('chi-phi', 'assignment', f'the machine recorded {used} role changes of this plan already: the owner decides the next')
     lead = (new.get('lead') or {}).get('model')
-    lead_vendor = providers.model_vendor(lead) or 'claude' if lead else 'claude'
+    lead_vendor = providers.model_vendor(lead) if lead else 'claude'       # unknown is None and agrees with nobody
     touched = [news[n] for n in added + changed]
     if not isinstance(review, dict): out.need('phuong-an', 'assignment', 'no model of another vendor reviewed this role change')
     elif review.get('problem'): out.need('phuong-an', 'assignment', 'the role review does not count: ' + str(review['problem'])[:200])
@@ -119,8 +119,12 @@ def _assignment(out, old, new, review, used):
         if [c for c in ROLE_CHECKS if checks.get(c) is not True]: out.need('phuong-an', 'assignment', 'the reviewing model did not confirm every check: ' + ', '.join(c for c in ROLE_CHECKS if checks.get(c) is not True))
         if not str(review.get('reason') or '').strip(): out.need('phuong-an', 'assignment', 'the reviewing model gave no reason')
         reviewed = {providers.reviewer_vendor(r.get('engine') or 'claude', m) for r in touched for m in _models(r)}
-        if not theirs or theirs == lead_vendor or theirs in reviewed:
+        if not theirs or not lead_vendor or None in reviewed or theirs == lead_vendor or theirs in reviewed:
             out.need('phuong-an', 'assignment', 'the reviewing model is of the vendor of the lead or of the role it reviews')
+    if len(out.reasons) == start:
+        from . import goal_gate                  # DUYETMUC47: writer and reviewer of different makers, over every fallback model
+        why = goal_gate.mixed(whole) if whole is not None else None
+        if why: out.need('phuong-an', 'assignment', why)
     if len(out.reasons) == start:
         if added: out.kinds.add('them-vai')
         if changed: out.kinds.add('doi-model')

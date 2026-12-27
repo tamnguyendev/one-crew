@@ -73,6 +73,8 @@ def _parser():
     p.add_argument('--dry-run', action='store_true', help=t('owner.close_dry_run'))
     p = verbs.add_parser('batch-confirm', help=t('owner.batch_confirm'))
     p.add_argument('--reference', required=True, help=t('owner.reference')); p.add_argument('--page-sha', required=True, help=t('owner.page_sha'))
+    p = verbs.add_parser('revert-record', help=t('owner.revert_record'))
+    p.add_argument('plan'); p.add_argument('--reference', required=True, help=t('owner.reference'))
     p = verbs.add_parser('record', help=t('owner.record'))
     p.add_argument('--plan', required=True); p.add_argument('--milestone', required=True); p.add_argument('--result', required=True, choices=['pass', 'fail', 'inconclusive'])
     p.add_argument('--artifact-sha', required=True); p.add_argument('--receipt-file', required=True, type=Path); p.add_argument('--reference', required=True, help=t('owner.reference'))
@@ -118,6 +120,8 @@ def translate(args):
         return 'hook_cli', ['hook', 'mode', args.mode, '--by', 'owner', '--plan', args.plan, '--reference', args.reference]
     if args.verb == 'batch-confirm':   # BAMTHAT
         return 'plan_cli', ['plan', 'batch-confirm', '--by', 'owner', '--reference', args.reference, '--page-sha', args.page_sha]
+    if args.verb == 'revert-record':   # DUYETMUC47
+        return 'plan_cli', ['plan', 'revert-record', args.plan, '--by', 'owner', '--reference', args.reference]
     if args.verb == 'close':           # DONGVIEC
         return 'plan_cli', ['plan', 'close', args.plan, '--by', 'owner', '--reference', args.reference] + (['--dry-run'] if args.dry_run else [])
     return 'plan_cli', ['verdict', 'record', '--plan', args.plan, '--milestone', args.milestone, '--result', args.result, '--by', 'owner',
@@ -148,6 +152,8 @@ def _human_result(parsed, code, output, errors='', *, refused=False, glob=()):
                                                             refused=len(value.get('refused') or ()))
             for item in value.get('refused') or ():
                 success += OWNER_HUMAN['batch_refused'].format(plan=item.get('plan'), why=item.get('why'))
+        elif parsed.verb == 'revert-record' and value.get('status') == 'approved' and value.get('approved_revision'):
+            success = OWNER_HUMAN['reverted'].format(plan=parsed.plan, revision=value['approved_revision'])
         elif parsed.verb == 'record':
             last = next((m.get('last_verdict') or {} for m in value.get('milestones', [])
                          if m.get('id') == parsed.milestone), {})

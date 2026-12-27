@@ -18,7 +18,7 @@ FIELDS = {'schema_version', 'title', 'size', 'understanding', 'options', 'precon
           'milestones', 'budget', 'attention', 'stop', 'profile_version', 'origin', 'decisions', 'presentation', 'authority', 'review_policy', 'solution_ref',
           'standing', 'owner_gate'}
 # BAMTHAT: optional; absent, a contract stays byte-identical
-OWNER_GATE = {'amendments': ('record-minor', 'approve-all'), 'acceptance': ('visible', 'internal')}
+OWNER_GATE = {'amendments': ('record-minor', 'approve-all', 'record-same-goal'), 'acceptance': ('visible', 'internal')}
 # GSDP-A (#63, D6): `standing: true` is a standing plan (a coordinator session): it expires at the owner's approval + budget.time minutes (a re-export
 # never extends it) and its Stop hook never blocks nor records. Optional; false or absent is a plain plan, and a plain contract stays byte-identical.
 MAX_DECISIONS = 10
@@ -143,6 +143,30 @@ def all_inputs_declared(contract):
     return bool(milestones) and all(verifier_inputs(m) for m in milestones)
 
 
+def _adjust(value, argv, name):
+    """DUYETMUC47: the ranges the owner approves in advance: [{at: a position of argv after the program, or "max_minutes", min, max}]."""
+    bad = name + '.adjust: a list of 1 to 5 {at: argv position from 1 or "max_minutes", min, max} with whole numbers 1 <= min <= max.'
+    if not isinstance(value, list) or not 1 <= len(value) <= 5: raise LedgerError(bad)
+    out = []
+    for knob in value:
+        if not isinstance(knob, dict) or set(knob) != {'at', 'min', 'max'}: raise LedgerError(bad)
+        at, low, high = knob['at'], knob['min'], knob['max']
+        place = at == 'max_minutes' or (type(at) is int and 1 <= at < len(argv))
+        if not place or type(low) is not int or type(high) is not int or not 1 <= low <= high <= 100000: raise LedgerError(bad)
+        out.append({'at': at, 'min': low, 'max': high})
+    return out
+
+
+def _groups(value, argv, env_inputs, name):
+    """DUYETMUC47C: the number of groups the check script reports; only a script outside the repository may report them."""
+    from . import repair_charge
+    if type(value) is not int or not 2 <= value <= repair_charge.MAX_GROUPS:
+        raise LedgerError(name + f'.groups: a number from 2 to {repair_charge.MAX_GROUPS}.')
+    if not repair_charge.outside_script(argv, env_inputs):
+        raise LedgerError(name + '.groups: the script that reports them must be an absolute argument declared in env_inputs (outside the repository).')
+    return value
+
+
 def _verifier(value, name):
     from .verifiers import port
     available = VERIFIERS + port.names()
@@ -152,8 +176,8 @@ def _verifier(value, name):
     if value['type'] not in VERIFIERS:
         return {'type': value['type'], 'config': port.normalize(value['type'], config, name)}
     if value['type'] == 'command':
-        if not isinstance(config, dict) or set(config) - {'argv', 'cwd', 'max_minutes', 'inputs', 'inputs_unscanned', 'env_inputs'}:
-            raise LedgerError(name + ': command verifier takes argv, cwd, max_minutes, inputs, inputs_unscanned and env_inputs.')
+        if not isinstance(config, dict) or set(config) - {'argv', 'cwd', 'max_minutes', 'inputs', 'inputs_unscanned', 'env_inputs', 'adjust', 'groups'}:
+            raise LedgerError(name + ': command verifier takes argv, cwd, max_minutes, inputs, inputs_unscanned, env_inputs, adjust and groups.')
         from ..work_contract import argv_value
         argv = argv_value(config.get('argv'), name + '.argv')
         cwd = config.get('cwd')
@@ -163,7 +187,9 @@ def _verifier(value, name):
         unscanned = _unscanned(config['inputs_unscanned'], inputs, argv, cwd, name) if 'inputs_unscanned' in config else None
         outside = _env_inputs(config['env_inputs'], inputs, name) if 'env_inputs' in config else None
         return {'type': 'command', 'config': {'argv': argv, 'cwd': cwd, 'max_minutes': minutes, **({'inputs': inputs} if inputs else {}),
-                                              **({'inputs_unscanned': unscanned} if unscanned else {}), **({'env_inputs': outside} if outside else {})}}
+                                              **({'inputs_unscanned': unscanned} if unscanned else {}), **({'env_inputs': outside} if outside else {}),
+                                              **({'adjust': _adjust(config['adjust'], argv, name)} if 'adjust' in config else {}),
+                                              **({'groups': _groups(config['groups'], argv, outside, name)} if 'groups' in config else {})}}
     if value['type'] == 'reviewer': return {'type': 'reviewer', 'config': _reviewer(config, name)}
     if config: raise LedgerError(name + ': owner-manual takes no config.')
     return {'type': 'owner-manual', 'config': {}}
@@ -347,7 +373,7 @@ def validate(value):
 
 def _owner_gate(value):
     if not isinstance(value, dict) or set(value) != set(OWNER_GATE) or any(value[key] not in OWNER_GATE[key] for key in OWNER_GATE):
-        raise LedgerError('owner_gate: expected {"amendments": record-minor or approve-all, "acceptance": visible or internal}.')
+        raise LedgerError('owner_gate: expected {"amendments": record-minor, record-same-goal or approve-all, "acceptance": visible or internal}.')
     return {key: value[key] for key in OWNER_GATE}
 
 

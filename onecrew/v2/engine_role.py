@@ -475,7 +475,7 @@ def run(ledger, name, role_name, ask, files=(), base=None, diff_file=None, minut
         if not skill_delivery._file_matches(ledger, value): raise LedgerError(f'Role {role_name}: skill {role["skill"]} file differs from its approved revision.')
         skill = value
     call_id = new_call_id()
-    writer = exchange.Writer('engine_role', vendor=providers.reviewer_vendor(engine, model), token_unit='tokens', whole=True)
+    writer = exchange.Writer('engine_role', vendor=providers.reviewer_vendor(engine, model) or 'unknown', token_unit='tokens', whole=True)
     party = {'role': 'subagent', 'id': role_name, 'name': role_name}
 
     def row(direction, sender, receiver, text, label, host, spent=None):

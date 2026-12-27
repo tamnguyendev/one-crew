@@ -39,6 +39,11 @@ def _parser():
     p = plan.add_parser('batch-confirm', help='Owner only: confirm exactly the batch page seen (= onecrew owner batch-confirm).')
     p.add_argument('--by', required=True); p.add_argument('--reference', required=True)
     p.add_argument('--page-sha', required=True, help='The page-sha line of plan batch.')
+    p = plan.add_parser('exchange', help='Put a waiting revision of a record-same-goal contract before the advisor, or answer its open points.')
+    p.add_argument('name'); p.add_argument('--answers', type=Path, help='JSON list of {id, action fixed|declined, reason}.')
+    p.add_argument('--to-owner', action='store_true', help='Stop the exchange and leave this revision to the owner (records nothing).')
+    p = plan.add_parser('revert-record', help='Owner only: back to the revision you approved (= onecrew owner revert-record).')
+    p.add_argument('name'); p.add_argument('--by', required=True); p.add_argument('--reference', required=True)
     p = plan.add_parser('approve', help='Owner only.')
     p.add_argument('name'); p.add_argument('--by', required=True, help='Must be: owner'); p.add_argument('--reference', required=True, help='Where the owner said yes.')
     p.add_argument('--revision', type=int); p.add_argument('--tick', action='append', default=[], metavar='ITEM', help='Run this should item.')
@@ -214,6 +219,11 @@ def _dispatch(ledger, args):
                 state = plans.anchor_events(ledger, conn, args.name)
                 chosen = (state['approved'] or {}).get('chosen') if state['approved'] and state['approved']['revision'] == state['latest'] else None
             return step0.brainstorm_table(plans.load(ledger, state)[0], chosen)
+        if args.command == 'revert-record': return plans.revert_record(ledger, args.name, args.by, args.reference)
+        if args.command == 'exchange':
+            from . import goal_exchange
+            if args.to_owner: return goal_exchange.hand_over(ledger, args.name)
+            return goal_exchange.answer(ledger, args.name, read_json(args.answers)) if args.answers else goal_exchange.ask(ledger, args.name)
         if args.command == 'close': return plans.close(ledger, args.name, args.by, args.reference, dry_run=args.dry_run)
         if args.command in ('scratch', 'cleanup'):
             from . import donrac

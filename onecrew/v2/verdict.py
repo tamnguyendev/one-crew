@@ -144,6 +144,9 @@ def record(ledger, name, milestone_id, result, by, receipt, artifact_sha, receip
                                        'insufficient': integrity.get('insufficient', [])[:20],
                                        'receipt': integrity.get('receipt'), 'classification': integrity.get('classification'),
                                        'base': integrity.get('base'), 'error': integrity.get('error')}
+        if body and body.get('kind') in ('reviewer-receipt', 'command-receipt') and not body.get('reused_from'):     # DUYETMUC47C
+            from . import repair_charge
+            extra.update(repair_charge.mark(result, body, state, milestone_id, revision, Snapshots(ledger.state_root).read_blob))
         plans.emit(ledger, conn, state['task_id'], 'verdict.recorded', dict(base, result=result, by=by, receipt=receipt,
                                                                             artifact_sha=artifact_sha, run=view['runs'] + 1,
                                                                             cwd=body.get('cwd') if body else None, **extra,
@@ -157,10 +160,10 @@ def record(ledger, name, milestone_id, result, by, receipt, artifact_sha, receip
         if result == 'pass':
             plans.emit(ledger, conn, state['task_id'], 'milestone.passed', dict(base, artifact_sha=artifact_sha))
         else:
-            failures = view['failures'] + 1
+            failures = view['failures'] + (1 if extra.get('charged', True) else 0)
             left = max(0, milestone['max_repairs'] - failures)
             plans.emit(ledger, conn, state['task_id'], 'milestone.failed', dict(base, result=result, failures=failures, repairs_left=left))
-            reason = stop_reason(contract, state, views, milestone, failures, artifact_sha, revision)
+            reason = stop_reason(contract, state, views, milestone, failures, artifact_sha, revision) if extra.get('charged', True) else None
             if reason:
                 stopped = dict(base, failures=failures, max_repairs=milestone['max_repairs'], reason=reason, mode=milestone['mode'])
                 plans.emit(ledger, conn, state['task_id'], 'milestone.stopped', stopped)
@@ -257,7 +260,7 @@ def stuck_streak(state, revision, milestone_id, artifact_sha):
     """How many failing verdicts in a row (the one being recorded included) this milestone has had on exactly this artifact."""
     streak = 1
     floor = plans.chain_floor(state, revision)      # BAMTHAT: a recorded revision does not start the streak again
-    for v in reversed([v for v in state['verdicts'] if floor <= v['revision'] <= revision and v['milestone'] == milestone_id]):
+    for v in reversed([v for v in state['verdicts'] if floor <= v['revision'] <= revision and v['milestone'] == milestone_id and v.get('charged', True)]):
         if v['result'] == 'pass' or v['artifact_sha'] != artifact_sha: break
         streak += 1
     return streak
@@ -422,6 +425,8 @@ def run(ledger, name, milestone_id, directory=None):
     if kind not in KINDS and not port.known(kind): raise LedgerError('Milestone ' + milestone_id + ' has no executable verifier.')
     unsupported = plans._inputs_unsupported(state, contract)
     if unsupported: raise LedgerError(unsupported)
+    from . import goal_exchange
+    goal_exchange.refuse_changed_files(ledger, state, revision, contract)        # DUYETMUC47: before any money is spent
     directory = _directory(ledger, milestone, directory)
     level = reviewer.check_independence(written, config) if kind == 'reviewer' else None
     minutes = config.get('max_minutes') or config['authority']['max_minutes']

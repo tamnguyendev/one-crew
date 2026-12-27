@@ -39,7 +39,9 @@ WIDTH = 110
 SCOPE_WORDS = ('scope', 'owned', 'outside', 'refused')
 NOTHING = 'không gì'
 WAIT_BATCH = 'xem gộp lúc phát hành'           # BAMTHAT
-KIND_WORDS = {'cau-soat': 'chỉ câu soát', 'luot-soat': 'lượt soát', 'su-viec': 'sự việc', 'them-vai': 'thêm vai', 'doi-model': 'đổi mô hình trong vai'}
+KIND_WORDS = {'cau-soat': 'chỉ câu soát', 'luot-soat': 'lượt soát', 'su-viec': 'sự việc', 'them-vai': 'thêm vai', 'doi-model': 'đổi mô hình trong vai',
+              'tu-ghi': 'trong mức bạn đã duyệt', 'cung-muc-tieu': 'mục đích không đổi, lead và cố vấn đồng ý',
+              'su-co-may': 'sự cố máy, đổi người soát'}
 CATEGORY_WORDS = {'pham-vi': 'phạm vi', 'quyen': 'quyền', 'chi-phi': 'chi phí', 'phuong-an': 'phương án'}
 GIT_TIMEOUT = 30
 
@@ -426,6 +428,7 @@ def _milestones(f):
     for v in f['views']:
         last, mark = v['last_verdict'], ' · DỪNG' if v['state'] == 'stopped' else ''
         used = f'sửa {v["failures"]}/{v["max_repairs"]}'
+        if v.get('uncharged'): used += f' · {len(v["uncharged"])} lượt không tính ({"; ".join(sorted(set(v["uncharged"])))})'     # DUYETMUC47C
         if last:
             reason = ' · ' + v['evidence_reason'] if v.get('evidence_status') == 'current' else ''
             lines += _wrap(f'{v["id"]} {_verdict_word(v)} · by {last["by"]} · {_short(last["artifact_sha"])} · {used}{mark} · «{v["title"]}»{reason}', '  ', '      ')
@@ -819,6 +822,8 @@ def batch_items(state_root, project_id):
             seen = record.get('role_review') or {}      # VAICODINH46: which role, and what the reviewing model of another vendor said
             roles = ', '.join(n for names in (record.get('roles') or {}).values() for n in names)
             line = (f'- ghi sổ · {name} · bản {previous} → {revision} · loại: {kinds} · lý do: «{state["revisions"][revision].get("reason")}»'
+                    + (f' · đã đổi: {record["changed"]}' if record.get('changed') else '')
+                    + (f' · đồng ý: {record["confirmed_by"].get("model")}' if record.get('confirmed_by') else '')
                     + (f' · vai: {roles} · người soát: {seen.get("model")} ý kiến: «{seen.get("reason")}»' if roles else '') + ''.join(' · ' + c for c in changes))
             items.append({'type': 'recorded', 'plan': name, 'anchor': row['request_key'], 'revision': revision, 'sha': record['sha'], 'line': _one_line(line)})
         if not (_internal(f['contract']) and state['status'] == 'approved'): continue
@@ -1027,6 +1032,11 @@ def _amend_block(f):
     state, reader = f['state'], _Reader(f['state_root'], f['row']['project_id'], f['row']['project_path'])
     event = state['revisions'][f['revision']]
     lines = ['', f'ĐỔI SO VỚI BẢN {"ĐÃ DUYỆT" if was_approved else "TRƯỚC (chưa có bản nào được duyệt)"} (bản {base} → bản {f["revision"]})']
+    from . import goal_exchange
+    if (event.get('gate') or {}).get('gate') == 'exchange' and not goal_exchange.to_owner(state):
+        lines += _wrap(goal_exchange.page_note(f['row']['project_path'], f['contract'], event['gate'], state), '', '    ')
+    for note in goal_exchange.objections(state): lines += _wrap(note, '', '    ')
+    if (event.get('gate') or {}).get('uncompared'): lines += _wrap('Vì sao tới tay bạn: ' + goal_exchange.UNCOMPARED, '', '    ')
     if event.get('reason') is not None: lines += _wrap(f'Lý do amend: «{event["reason"]}»', '', '    ')
     if event.get('author'): lines += _wrap(f'Người sửa: {event["author"]}', '', '    ')
     try:
@@ -1083,7 +1093,9 @@ def _gate_lines(f):
         kinds = ', '.join(KIND_WORDS.get(k, k) for k in record['kinds']) or 'trở về đúng chữ bạn đã duyệt'
         seen = 'bạn đã xem trên bảng gộp' if f['revision'] in f['state']['batch_seen'] else 'chờ xem gộp lúc phát hành'
         return ([''] + _wrap(f'GHI SỔ (loại: {kinds}): máy ghi sổ, chạy theo lời duyệt bản {record["owner_revision"]} của chủ; bản '
-                             f'{f["revision"]} không phải lời duyệt; {seen}.', '', '  '))
+                             f'{f["revision"]} không phải lời duyệt; {seen}.', '', '  ')
+                + (_wrap(f'Đã đổi: {record["changed"]}. Vì sao (lead ghi): «{f["state"]["revisions"][f["revision"]].get("reason") or "không ghi"}». '
+                         f'Muốn thu hồi (bạn tự chạy): onecrew plan revert-record {f["name"]} --by owner --reference "lý do".', '  ', '    ') if record.get('changed') else []))
     event = f['state']['revisions'].get(f['revision']) or {}
     gate = event.get('gate') or {}
     why = [CATEGORY_WORDS.get(c, c) for c in gate.get('categories') or ()]

@@ -59,5 +59,5 @@ def lint_reasons(contract):
     hit = sorted(p for p in owned if p.rsplit('/', 1)[-1] in CONTROL
                  or any(p == w or p.startswith(w + '/') or w.startswith(p + '/') for w in words if w))
     if hit: out.append(('auto_scope_control', 'scope.owned chứa tệp điều khiển việc kiểm: ' + ', '.join(hit)))
-    if (contract.get('owner_gate') or {}).get('amendments') == 'record-minor': out.append(('auto_record_minor', 'Việc tự chạy không cho máy tự ghi bản sửa nhỏ (record-minor).'))
+    if (contract.get('owner_gate') or {}).get('amendments') in ('record-minor', 'record-same-goal'): out.append(('auto_record_minor', 'Việc tự chạy không cho máy tự ghi bản sửa nhỏ (record-minor).'))
     return out

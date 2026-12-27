@@ -47,17 +47,22 @@ ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
 # ---- who is the vendor, and may this reviewer review that author ------------------------------------------------------------
 
 def model_vendor(model):
-    """The vendor a model id belongs to, or None when the id says nothing (claude-* -> claude, gpt-*/o3/codex -> codex, gemini-* -> google)."""
+    """Who makes the model, or None (unknown) when the id says nothing. THE one place that reads a vendor out of a model id; a caller never
+    guesses, and never takes unknown for "another vendor" (claude-* -> claude, gpt-*/o3/codex -> codex, gemini, grok -> xai, qwen -> alibaba,
+    glm -> zhipu)."""
     name = str(model).lower()
     if name.startswith(('claude', 'anthropic')): return 'claude'
     if name.startswith(('gpt', 'codex', 'chatgpt', 'openai')) or re.match(r'o[1-9]([-.]|$)', name): return 'codex'
     if name.startswith('gemini'): return 'google'
+    for start, vendor in (('grok', 'xai'), ('qwen', 'alibaba'), ('glm', 'zhipu')):
+        if re.match(start + r'([-.0-9]|$)', name): return vendor
     return None
 
 
 def reviewer_vendor(provider, model):
-    """Whose model reviews: the provider's own for claude and codex; for kiro (a gateway to several vendors) the vendor of the model chosen."""
-    if provider == 'kiro': return model_vendor(model) or 'kiro'
+    """Whose model reviews: the provider's own for claude and codex; for kiro (a gateway to several vendors) the maker of the model chosen, None
+    when unknown."""
+    if provider == 'kiro': return model_vendor(model)
     return provider
 
 
@@ -79,10 +84,11 @@ def independence(author, author_model, provider, model):
     Raises LedgerError, so a refusal costs no call."""
     if provider not in PROVIDERS: raise LedgerError('Reviewer provider ' + str(provider) + ' is not one of ' + ', '.join(PROVIDERS) + '.')
     if _wrote_it(author, author_model, model): raise LedgerError('The reviewer would be the author (same model); choose another reviewer model.')
-    vendor, theirs = reviewer_vendor(provider, model), author_vendor(author, None) or model_vendor(author_model or '')
+    vendor, named = reviewer_vendor(provider, model), author_vendor(author, None)
+    theirs = model_vendor(author_model or '') if named in (None, 'kiro') else named     # kiro is a gateway, not a maker
     base = {'author_vendor': theirs, 'author_model': author_model, 'reviewer_provider': provider, 'reviewer_model': model, 'reviewer_vendor': vendor}
-    if theirs is None:
-        return dict(base, level='unknown_author_vendor', note='The author vendor is unknown, so independence cannot be shown.')
+    if theirs is None or vendor is None:
+        return dict(base, level='unknown_author_vendor', note='The vendor of the author or of the reviewer model is unknown, so independence cannot be shown.')
     if theirs != vendor:
         return dict(base, level='cross_vendor', note='The reviewer is another vendor than the author.')
     if author_model and _same_model(author_model, model):
@@ -280,6 +286,46 @@ def parse_kiro(text):
         return '', usage, quota_error('kiro', why) if is_quota(finished.get('error')) else 'kiro run did not succeed: ' + why
     if finished.get('finalTextTruncated') is True: return '', usage, f'{TRUNCATED}: kiro answer was cut after {len("".join(chunks).strip().splitlines())} lines'
     return ''.join(chunks).strip(), usage, None
+
+
+# the whole of what a CLI prints when it has nothing but its usage limit to say
+LIMIT_LINE = re.compile(r"(?:claude(?: ai)? usage limit reached|(?:you'?ve|you have) (?:hit|reached) your (?:usage )?limit|(?:5-hour|weekly|usage) limit reached)"
+                        r"(?:\s*[|·∙]\s*(?:resets\b[^\n]{0,60}|\d+))?\.?", re.I)
+
+
+def _no_words(text):
+    """True: blank, or nothing but the usage-limit line."""
+    text = ANSI.sub('', text).strip()
+    return not text or bool(LIMIT_LINE.fullmatch(text))
+
+
+def said(provider, raw):
+    """False only when the stdout of a reviewer call surely holds no answer, whatever the call ended with; everything in doubt counts as one. A usage
+    limit after an answer is not "no answer": the answer may hold a FAIL, and it is dropped from the result of a failed call."""
+    text = raw.decode('utf-8', 'replace')
+    if provider == 'claude':                                   # one JSON object; of a failed call `result` should be the CLI's own error text
+        try:
+            body = json.loads(text)
+        except ValueError:
+            return not _no_words(text)
+        if not isinstance(body, dict): return True
+        result = body.get('result')
+        if result is None or result == '': return False
+        return not (isinstance(result, str) and body.get('is_error') and _no_words(result))
+    loose = [line for line in text.splitlines() if not list(_events(line))]      # anything printed beside the events
+    if not _no_words('\n'.join(loose)): return True
+    for event in _events(text):
+        if provider == 'codex':
+            item = event.get('item') if isinstance(event.get('item'), dict) else {}
+            if item and item.get('type') not in ('reasoning', 'command_execution', 'error') and item.get('text'): return True
+            if event.get('type') not in ('error', 'turn.failed') and any(event.get(k) for k in ('text', 'delta')): return True
+        elif event.get('type') != 'runError':
+            data = event.get('data') if isinstance(event.get('data'), dict) else {}
+            update = data.get('update') or (event.get('params') or {}).get('update') or event.get('update') or {}
+            content = update.get('content') if isinstance(update.get('content'), dict) else {}
+            if content.get('text') and update.get('sessionUpdate') not in ('agent_thought_chunk', 'user_message_chunk', 'tool_call', 'tool_call_update'): return True
+            if data.get('finalText') or data.get('text'): return True
+    return False
 
 
 def cut_lines(error):

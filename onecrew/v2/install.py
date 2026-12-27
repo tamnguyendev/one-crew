@@ -78,6 +78,38 @@ def has_box(settings):
 LOGIN_TIMEOUT = 30
 
 
+# DUYETMUC47: two lists of permissions.deny. The required ones (required_deny_rules) decide the hook line, and with it the owner's approvals in chat and
+# the commands of the tracking page. ADDED_DENY are the rules this release adds: `init` writes them (they are in hook_cli.deny_rules, so portable_settings
+# has them), a project initialised by the release before lacks them, and that only makes a doctor line of its own (new_rules_note). The verbs they name
+# refuse an AI session by themselves (ownership.refuse_argv). A later release appends its new rules to ADDED_DENY.
+ADDED_DENY = tuple(f'{tool}(*{verb}*)' for verb in ('plan revert-record', 'owner revert-record') for tool in ('Bash', 'PowerShell'))
+
+
+def required_deny_rules(state):
+    """The rules a settings file must hold for the hook line to PASS. CAMGHI: not the rules of ledgers registered after init."""
+    return [rule for rule in hook_cli.deny_rules(state, registered=False) if rule not in ADDED_DENY]
+
+
+def new_rules_note(root):
+    """The doctor detail when the OneCrew hooks of `root` are there without some ADDED_DENY rule, else None (no hook at all is the hook line's matter)."""
+    main = where.linked_main(root)
+    if main is not None and _no_hook_entries(root): root = main
+    rules, hooked = set(), None
+    for name in ('settings.local.json', 'settings.json'):
+        path = root / '.claude' / name
+        data, bad = read_settings(path)
+        if bad: return None
+        if not data: continue
+        permissions = data.get('permissions')
+        deny = permissions.get('deny') if isinstance(permissions, dict) else None
+        if isinstance(deny, list): rules.update(rule for rule in deny if isinstance(rule, str))      # Claude Code merges both files
+        if hooked is None and our_entries(data): hooked = path
+    missing = [rule for rule in ADDED_DENY if rule not in rules]
+    if hooked is None or not missing: return None
+    shown = ', '.join(missing[:2]) + (f' (+{len(missing) - 2})' if len(missing) > 2 else '')
+    return t('doctor.new_rules_missing', path=hooked, missing=shown, command=_init_command(hooked))
+
+
 # ---- the installed command and the Claude CLI -------------------------------------------------------------------------------
 
 def installed_exe():
@@ -726,7 +758,7 @@ def check_hooks(root, state, exe):
         permissions = data.get('permissions') or {}
         deny, ask, asked = permissions.get('deny') or [], permissions.get('ask') or [], want['permissions']['ask']
         forms = (our_entries(hook_cli.with_schedule(want)), our_entries(want))    # BANDUYET: with the schedule entry (what init writes) or without it
-        needed = list(hook_cli.deny_rules(state, registered=False))      # CAMGHI: not the rules of ledgers registered after init: those wait for the next init, doctor stays PASS
+        needed = required_deny_rules(state)      # DUYETMUC47: what this release adds is another line (new_rules_note), never a WARN of this one
         current = needed[0] if needed else None      # the rule of this project's own ledger (first in the list) is exact, even when its folder is named plugins
         kind_of = lambda rule: None if rule == current else machine_kind(rule)
         plain = [rule for rule in needed if kind_of(rule) is None]      # LFIX: these are compared exactly; the machine rules by kind
@@ -1247,6 +1279,8 @@ def doctor_facts(project=None, state_root=None, exe=None, claude=claude_status):
         else: add('WARN', 'doctor.config', t('doctor.config_missing', path=where.config_file(root)))
         level, detail = worktree_hooks(root, chosen, exe or installed_exe())
         add(level, 'doctor.hook', detail)
+        note = new_rules_note(root)
+        if note: add('WARN', 'doctor.new_rules', note)
         plan_file = root / '.onecrew' / hook_cli.FILE
         copy = hook_cli.state_copy(chosen, root)
         if not plan_file.is_file() and copy is None: add('PASS', 'doctor.plan', t('doctor.plan_none'))

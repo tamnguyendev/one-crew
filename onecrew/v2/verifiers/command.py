@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import stat
 import subprocess
@@ -1913,6 +1914,13 @@ def _run(ledger, name, revision, plan_sha, milestone, directory, argv, limit, be
             scope = {'paths': list(inputs), 'effective': scope_paths(inputs), 'files': timing['checkout_files'], 'bytes': timing['checkout_bytes'], 'head': head, 'tool': program,
                      'live_tree_scan': scanned}
             if outside is not None: scope['env_inputs'] = outside      # 2.5.0.dev24 (P1): the owner-declared paths outside the repository
+        groups = milestone['verifier']['config'].get('groups')
+        if groups:                                     # DUYETMUC47C: a new nonce for every run; unbuffered, so a killed Python script loses no line
+            from .. import repair_charge
+            if repair_charge.own_program(argv, [project_top(directory), project_top(ledger.project)]): groups = None      # charged as any other
+        if groups:
+            nonce = secrets.token_hex(16)
+            env = dict(env, PYTHONUNBUFFERED='1', **{repair_charge.ENV: nonce})
         started, error, timed_out, code, out, err = utcnow(), None, False, None, b'', b''
         begin = time.monotonic()
         if deadline is not None:                       # issue #2 (dev14): inside before_verifier too, up to the Popen
@@ -1959,7 +1967,8 @@ def _run(ledger, name, revision, plan_sha, milestone, directory, argv, limit, be
                'seconds': seconds, 'snapshot': timing, 'started': started, 'artifact_sha': before, 'artifact_sha_after': after,
                'stdout': store.blob(out[-OUTPUT_CAP:]), 'stderr': store.blob(err[-OUTPUT_CAP:]),
                'stdout_bytes': len(out), 'stderr_bytes': len(err), 'output_truncated': len(out) > OUTPUT_CAP or len(err) > OUTPUT_CAP,
-               'program': program, **({'env_inputs': outside} if outside is not None else {}),       # review of dev24c (P1): every command receipt
+               'program': program, **({'groups': repair_charge.count(out, nonce, groups, err)} if groups else {}),
+               **({'env_inputs': outside} if outside is not None else {}),       # review of dev24c (P1): every command receipt
                **({'delivery_scan': scanned} if full_tree else {}), **({'input_scope': scope} if scope else {})}
     rule = suspicious_rule(receipt)
     if binding is not None: receipt['evidence_binding'] = binding
