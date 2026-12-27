@@ -33,11 +33,13 @@ import re
 import secrets
 import sqlite3
 import sys
+import tempfile
 import time
 import uuid
 
 from .ledger import LedgerError, canonical
 from .snapshots import durable_write
+from .v2.messages import t
 
 MODES = ('write', 'read')
 ALIASES = {'exclusive': 'write', 'heavy': 'write', 'light': 'read', 'shared': 'read'}
@@ -578,6 +580,63 @@ class Leases:
                        for i, w in enumerate(entry['waiters'])]
             out.append({'resource': key, 'free': not holders, 'holders': holders, 'waiters': waiters})
         return {'managed': self.managed(), 'resources': out}
+
+
+# --- NHUONGMAY47: a command check marks the machine busy; a heavy shell command is told whom it would slow down ------------------
+GRADING = 'onecrew:cham'          # built in: needs no `declare`; only mode read, so two checks both hold it and nothing ever queues
+LIVE_STATES = ('held', 'expired_holder_alive')
+def _temporary(path):
+    """A state root or project in the temporary folder is a trial or a test: it never marks the machine and is never told."""
+    try: return Path(path).resolve().is_relative_to(Path(tempfile.gettempdir()).resolve())
+    except (OSError, ValueError, TypeError): return False
+
+
+def _grading_holders():
+    """The live holders of the grading mark, read only; [] when there is no store (nothing is created by looking)."""
+    configured = os.environ.get('ONECREW_LEASE_HOME')
+    base = Path(configured) if configured else Path.home() / '.onecrew' / 'leases'
+    if not (base / 'leases.json').is_file(): return []
+    rows = Leases(base, domain=[GRADING]).status(GRADING)['resources'][0]['holders']
+    return [h for h in rows if h['state'] in LIVE_STATES and not _temporary(h.get('state_root'))]
+
+
+def _named(holder):
+    try: since = dt.datetime.fromisoformat(holder['since']).astimezone().strftime('%H:%M')
+    except (TypeError, ValueError, KeyError): since = '?'
+    project = Path(holder['project']).name if holder.get('project') else '?'
+    return t('busy.who', plan=holder.get('plan') or '?', project=project, since=since)
+
+
+def busy_note(project):
+    """The reminder for one heavy shell call, or None. Never raises and never blocks: a store that cannot be read says nothing."""
+    try:
+        if _temporary(project): return None
+        rows = _grading_holders()
+        return t('busy.wait', who='; '.join(_named(h) for h in rows[:3])) if rows else None
+    except Exception:                                    # noqa: BLE001 - a reminder never locks the session
+        return None
+
+
+@contextlib.contextmanager
+def grading(state_root, plan, milestone, minutes, project=None):
+    """Mark the machine while a command check runs. Nothing here ever stops or fails the check. A holder whose process is gone is not
+    shown (its pid and creation time are probed) and is removed at the next claim."""
+    held = None
+    try:
+        if not _temporary(state_root):
+            others = _grading_holders()
+            if others: print(t('busy.check', who='; '.join(_named(h) for h in others[:3])), file=sys.stderr)
+            store = Leases(domain=[GRADING])
+            answer = store.claim(GRADING, mode='read', session=os.environ.get('CLAUDE_CODE_SESSION_ID'), plan=f'{plan} {milestone}',
+                                 state_root=state_root, ttl=max(60, int(minutes * 60)), project=project)
+            held = (store, answer['claim'], answer['token'])
+    except Exception:                                    # noqa: BLE001 - the mark is a courtesy; the check runs without it
+        pass
+    try:
+        yield
+    finally:
+        if held:
+            with contextlib.suppress(Exception): held[0].release(GRADING, held[1], held[2])
 
 
 # --- the engine seam: a node that carries a DECLARED resource label claims it for its attempt ---------------------------------

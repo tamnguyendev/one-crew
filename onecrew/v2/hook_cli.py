@@ -2753,6 +2753,72 @@ def bind_session(event, root, plan):
         pass
 
 
+# --- NHUONGMAY47: which shell lines are heavy (read here so a light one costs no import) -----------------------------------------
+HEAVY_PROGRAMS = ('pytest', 'gradle', 'gradlew', 'mvn', 'msbuild')
+HEAVY_VERBS = {'flutter': ('build', 'test'), 'dotnet': ('build', 'test', 'publish'), 'npm': ('ci', 'install', 'test', 'build'),
+               'pnpm': ('install', 'test', 'build'), 'yarn': ('install', 'test', 'build'), 'docker': ('build', 'compose'),
+               'cargo': ('build', 'test'), 'go': ('build', 'test'), 'git': ('clone',)}
+HEAVY_MODULES = ('unittest', 'pytest', 'build')
+HEAVY_SCRIPTS = re.compile(r'(?:kiem-[\w.-]+|xep-hang)\.py')
+
+
+def _program(word):
+    name = re.split(r'[\\/]', word)[-1].casefold()
+    return re.sub(r'\.(?:exe|cmd|bat|ps1)$', '', name)
+
+
+def heavy(command):
+    """True when a part of this shell line starts a test run, a build, a clone or a check. Judged by the program that starts each part,
+    so a mention inside an argument (grep pytest, cat kiem-x.py) is light. Unknown is light: this only ever adds a reminder."""
+    for part in re.split(r'&&|\|\||[;\n|]', command if isinstance(command, str) else ''):
+        words = [w.strip('"\'') for w in re.findall(r'"[^"]*"|\'[^\']*\'|\S+', part)]
+        while words and (words[0] in ('&', '(', 'do', 'then', 'nice', 'nohup', 'time', 'timeout', '-n') or words[0].isdigit()
+                         or re.match(r'[A-Za-z_]\w*=', words[0])):
+            words = words[1:]
+        if not words: continue
+        name, rest = _program(words[0]), words[1:]
+        if re.fullmatch(r'pythonw?[\d.]*|py', name) or words[0].startswith('$'):
+            while rest and rest[0].startswith('-') and rest[0] != '-m':
+                if rest[0] == '-c': rest = []
+                else: rest = rest[2 if rest[0] in ('-X', '-W') else 1:]
+            if rest[:1] == ['-m'] and len(rest) > 1 and (rest[1] in HEAVY_MODULES or rest[1:3] == ['pip', 'wheel']): return True
+            if rest and HEAVY_SCRIPTS.fullmatch(_program(rest[0])): return True
+            continue
+        if name in HEAVY_PROGRAMS and rest[:1] not in (['--version'], ['--help'], ['-v'], ['-h']): return True
+        if name == 'onecrew' and any(a == 'verdict' and b == 'run' for a, b in zip(rest, rest[1:])): return True
+        if rest[:1] == ['run']: rest = rest[1:]
+        if rest and rest[0] in HEAVY_VERBS.get(name, ()): return True
+    return False
+
+
+BUSY_SECONDS = 2.0          # a reminder slower than this is dropped, well inside the hook's own time limit
+
+
+def busy_reminder(event, allowed):
+    """The NHUONGMAY47 reminder for this call, or None. It is only a reminder: whatever goes wrong inside it (the module missing or failing
+    to load, a bad store, a store too slow) is silence. It is called after every block has decided and guards only itself."""
+    data = event.get('tool_input')
+    try: wanted = event.get('tool_name') in SHELL_TOOLS and isinstance(data, dict) and heavy(data.get('command'))
+    except Exception: return None                                # noqa: BLE001 - the same
+    if not wanted or not allowed(): return None                  # `allowed` is the hook's own guard: its error is not the reminder's to hide
+    try:
+        import threading
+        said = []
+
+        def work():
+            try:
+                from .. import resource_lease
+                said.append(resource_lease.busy_note(where.project_from_environment(event.get('cwd') if isinstance(event.get('cwd'), str) else None)))
+            except Exception:                                    # noqa: BLE001 - a reminder never locks the session
+                pass
+        worker = threading.Thread(target=work, daemon=True)      # daemon: a stuck read never holds the hook process open
+        worker.start(); worker.join(BUSY_SECONDS)
+        if worker.is_alive(): return None                        # over the limit: dropped, even if an answer lands right after
+        return said[0] if said else None
+    except Exception:                                            # noqa: BLE001 - the same
+        return None
+
+
 def check(args):
     """Exit 2 when ANY plan that applies to the call blocks it. The plans are the session's (its project: judges the whole call) and the plans of the other
     repositories the call reaches (the repository that holds a path it writes; for a shell command also the one that holds its cwd), which judge only what
@@ -2804,7 +2870,8 @@ def check(args):
             return not user or ((session_project / '.onecrew').is_dir() and not (has_project_hook(session_project, same) if not no_id else has_project_hook(session_project)))
         engine = engine_call(event) and alone()
         said = False
-        context = '\n'.join(part for part in (ENGINE_NOTICE if engine else '', lead_note) if part)      # one JSON block, whoever speaks
+        busy = busy_reminder(event, alone)      # NHUONGMAY47: a reminder, never a gate
+        context = '\n'.join(part for part in (ENGINE_NOTICE if engine else '', lead_note, busy) if part)      # one JSON block, whoever speaks
         for (plan, root, bad_plan, _), role in governed:
             if role == SESSION and plan and not bad_plan:
                 try:

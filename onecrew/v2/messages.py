@@ -8,6 +8,12 @@ import os
 LANGS = ('en', 'vi')
 
 TEXT = {
+    # ---- NHUONGMAY47: the machine is marked busy while a command check runs
+    'busy.who': {'en': 'plan {plan} (project {project}), since {since}', 'vi': 'kế hoạch {plan} (dự án {project}), từ {since}'},
+    'busy.wait': {'en': 'OneCrew: the machine is running a check: {who}. A test run, build or clone now can make that check fail on time. Wait until it ends, or say why it cannot wait.',
+                  'vi': 'OneCrew: máy đang chấm: {who}. Chạy test, build hay clone lúc này có thể làm lượt chấm trượt vì quá giờ. Hãy chờ chấm xong, hoặc nói vì sao không chờ được.'},
+    'busy.check': {'en': 'OneCrew: another check is already running: {who}. This one starts anyway; timed tests may fail because the machine is busy.',
+                   'vi': 'OneCrew: đang có lượt chấm khác: {who}. Lượt này vẫn chạy; bài đo giờ có thể trượt vì máy bận.'},
     # ---- init
     'init.no_git': {'en': 'No git repository found at or above {path}. Run `onecrew init` inside the repo you want to put under a contract (or pass --project).',
                     'vi': 'Không thấy repo git ở {path} hoặc thư mục cha. Chạy `onecrew init` trong repo cần đặt dưới hợp đồng (hoặc dùng --project).'},

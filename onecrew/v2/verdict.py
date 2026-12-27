@@ -1,5 +1,6 @@
 """Verdicts at milestones (invariant 4: a milestone without a passing verdict is not passed). Each verdict is bound to the plan
 revision, the milestone and the sha of the artifact that was observed; a `command` verdict needs a genuine receipt blob."""
+import contextlib
 import datetime as dt
 import platform
 import uuid
@@ -387,6 +388,25 @@ def artifact(ledger, name):
         return {'artifact_sha': artifacts.identity(ledger.project)}
 
 
+@contextlib.contextmanager
+def _grading_mark(ledger, plan, milestone, minutes):
+    """NHUONGMAY47: the busy mark around a command check is only a courtesy. A module or store that is missing, broken or raising leaves the
+    check running as it would without the mark; the check's own errors pass through untouched."""
+    mark = None
+    try:
+        from .. import resource_lease
+        mark = resource_lease.grading(ledger.state_root, plan, milestone, minutes, project=ledger.project)
+        mark.__enter__()
+    except Exception:                                            # noqa: BLE001 - the mark is left out; the check runs
+        mark = None
+    try:
+        yield
+    finally:
+        if mark is not None:
+            try: mark.__exit__(None, None, None)
+            except Exception: pass                               # noqa: BLE001 - nor does clearing the mark change the result
+
+
 def run(ledger, name, milestone_id, directory=None):
     """Run the milestone's `command` or `reviewer` verifier. This is the only way to a verdict for such a milestone: the receipt is
     announced in the ledger (verdict.receipt_issued) before it is recorded, and record() accepts no other receipt."""
@@ -477,7 +497,8 @@ def run(ledger, name, milestone_id, directory=None):
         elif kind == 'command':
             if delivery and contracts.verifier_inputs(milestone):
                 bounded['full_tree'] = True
-            blob, receipt = command.run(ledger, state['name'], revision, sha, milestone, directory, **evidence_context, **bounded)
+            with _grading_mark(ledger, state['name'], milestone_id, minutes):          # NHUONGMAY47: others are told while this runs
+                blob, receipt = command.run(ledger, state['name'], revision, sha, milestone, directory, **evidence_context, **bounded)
             phase = 'after_verifier'
             if integrity_applies(state):                                               # W11b/T25 [E4]: schema-2 roots keep the old rule
                 integrity = _test_integrity(ledger, directory, approved, receipt)      # W05/T19: a weakened test suite cannot make the milestone pass
