@@ -191,6 +191,19 @@ class FirstApprovalTests(Fixture):
         self.assertIn('ĐỔI SO VỚI BẢN ĐÃ DUYỆT (bản 1 → bản 2)', text)
         self.assertNotIn('LÀ BẢN MỚI NHẤT', text)
 
+    def test_the_first_approval_page_says_whether_the_machine_may_record(self):
+        plans.propose(self.ledger, 'P1', self.contract('One'), 'claude')
+        self.assertIn('Máy tự ghi: không.', ' '.join(self.present().split()))
+        plans.amend(self.ledger, 'P1', self.contract('Two'), 'second try', 'claude', check_form=True)
+        self.assertIn('Máy tự ghi: có.', ' '.join(self.present().split()))
+
+    def test_an_amendment_that_forgets_the_gate_keeps_the_approved_one(self):
+        asks = dict(self.contract('One'), owner_gate={'amendments': 'approve-all', 'acceptance': 'visible'})
+        plans.propose(self.ledger, 'P1', asks, 'claude', check_form=True)
+        plans.approve(self.ledger, 'P1', 'owner', 'said yes in chat')
+        plans.amend(self.ledger, 'P1', self.contract('Two'), 'second try', 'claude', check_form=True)
+        self.assertIn('Máy tự ghi: không.', ' '.join(self.present().split()))
+
 
 if __name__ == '__main__':
     unittest.main()

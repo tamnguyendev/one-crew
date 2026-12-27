@@ -340,5 +340,72 @@ class StopMessage(unittest.TestCase):
         self.assertIn('Written in this run: nothing.', release.stop_message('x', 'y', [], ['x'], []))
 
 
+class OwnerSeesWhatIsRecorded(unittest.TestCase):
+    """What the owner reads before approving says whether the machine may record later revisions, and which changes still ask."""
+
+    def said(self, contract):
+        return ' '.join(' '.join(report._record_lines({'contract': contract, 'state': {'status': 'proposed'}})).split())
+
+    def test_a_recording_contract_names_what_is_recorded_and_what_asks(self):
+        for amendments in ('record-minor', 'record-same-goal'):
+            text = self.said({'owner_gate': {'amendments': amendments, 'acceptance': 'visible'}})
+            self.assertIn('cho máy tự ghi bản sửa không đụng mục đích', text)
+            self.assertIn('vẫn hỏi bạn', text)
+
+    def test_a_contract_that_does_not_record_says_every_revision_asks(self):
+        for contract in ({}, {'owner_gate': {'amendments': 'approve-all', 'acceptance': 'visible'}}):
+            text = self.said(contract)
+            self.assertIn('Máy tự ghi: không.', text)
+            self.assertNotIn('cho máy tự ghi', text)
+
+
+class GateKept(unittest.TestCase):
+    """An amendment that says nothing about approval keeps what was there; the default is only for a contract that never had one."""
+    ASK_ALL = {'amendments': 'approve-all', 'acceptance': 'visible'}
+
+    def gate(self, raw, *kept):
+        with mock.patch.object(plans.contracts, 'validate', lambda value: value), mock.patch('onecrew.v2.lint.owner_gate_rules', lambda value: []):
+            return plans.with_default_gate(raw, *kept).get('owner_gate')
+
+    def test_the_gate_of_the_revision_before_is_kept(self):
+        self.assertEqual(self.gate({}, {'owner_gate': self.ASK_ALL}, False), self.ASK_ALL)
+        self.assertEqual(self.gate({}, {'owner_gate': self.ASK_ALL}, True), self.ASK_ALL)
+
+    def test_a_plan_the_owner_approved_without_a_gate_gets_none(self):
+        self.assertIsNone(self.gate({}, {}, True))
+
+    def test_a_plan_never_approved_and_never_gated_gets_the_default(self):
+        self.assertEqual(self.gate({}, {}, False), plans.DEFAULT_OWNER_GATE)
+        self.assertEqual(self.gate({}), plans.DEFAULT_OWNER_GATE)
+
+    def amend_passes(self, owner_approved):
+        """What `plan amend` hands to the default: the contract of the owner-approved revision, else of the latest one."""
+        state = {'owner_approved': owner_approved, 'latest': 3}
+        ledger = mock.MagicMock()
+        with mock.patch.object(plans, 'anchor_events', lambda *a: state), mock.patch.object(plans, 'load', lambda l, s, r: ({'revision': r}, 'sha')), \
+                mock.patch.object(plans, 'with_default_gate', side_effect=StopIteration) as default, self.assertRaises(StopIteration):
+            plans.amend(ledger, 'P1', {}, 'why', 'claude', check_form=True)
+        return default.call_args.args[1:]
+
+    def test_amend_reads_the_owner_approved_revision_first(self):
+        self.assertEqual(self.amend_passes({'revision': 1}), ({'revision': 1}, True))
+        self.assertEqual(self.amend_passes(None), ({'revision': 3}, False))
+
+
+class GateReadThenMoved(unittest.TestCase):
+    def test_an_amendment_is_refused_when_the_plan_moved_after_its_gate_was_read(self):
+        import contextlib
+        from unittest import mock
+        from onecrew.v2 import plan
+        ledger = mock.Mock()
+        ledger.transaction = lambda write=False: contextlib.nullcontext()
+        states = [{'latest': 1, 'status': 'approved', 'owner_approved': {'revision': 1}},
+                  {'latest': 2, 'status': 'approved', 'owner_approved': {'revision': 2}}]
+        with mock.patch.object(plan, 'anchor_events', side_effect=states), mock.patch.object(plan, 'load', return_value=({}, 'sha')), \
+                mock.patch.object(plan.contracts, 'validate', side_effect=lambda raw: raw), mock.patch.object(plan, '_env_inputs_outside'), \
+                mock.patch.object(plan, 'refuse_form'), self.assertRaisesRegex(plan.LedgerError, 'moved while'):
+            plan.amend(ledger, 'P', {'title': 't'}, 'why', 'lead', check_form=True)
+
+
 if __name__ == '__main__':
     unittest.main()

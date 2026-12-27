@@ -704,13 +704,17 @@ def with_warnings(shown, contract, ledger=None):
 DEFAULT_OWNER_GATE = {'amendments': 'record-minor', 'acceptance': 'visible'}
 
 
-def with_default_gate(raw):
+def with_default_gate(raw, before=None, approved=False):
     """BOTHOI46 (B): a contract written by the `plan propose` / `plan amend` command with no owner_gate gets the default one, record-minor amendments and
     visible acceptance, so a small amendment is recorded instead of waiting for the owner. Nothing is added when the author declared an owner_gate (any value),
     when the contract has an `auto` block (a record-minor contract may not run unseen), or when the contract does not meet the form visible acceptance needs
-    (an owner-manual milestone and exactly one question): then it stays as written and lint keeps its note. The result is what is validated, hashed and written."""
+    (an owner-manual milestone and exactly one question): then it stays as written and lint keeps its note. The result is what is validated, hashed and written.
+    `before` (amend) is the contract of the owner-approved revision, else of the latest one: its owner_gate is kept, never replaced by the default; a plan
+    the owner approved without one stays without one."""
     if not isinstance(raw, dict) or 'owner_gate' in raw or 'auto' in raw: return raw
-    trial = dict(raw, owner_gate=dict(DEFAULT_OWNER_GATE))
+    gate = (before or {}).get('owner_gate')
+    if not gate and approved: return raw
+    trial = dict(raw, owner_gate=dict(gate or DEFAULT_OWNER_GATE))
     try:
         contract = contracts.validate(trial)
     except LedgerError:
@@ -820,7 +824,14 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
     `content_author` is who wrote the text of the revision (step 0 judges evidence by it, C12): the author, except when closing an unknown only
     changes that unknown (keep_content_author), which leaves the text with whoever wrote it before."""
     text_field(reason, 'reason', 200); text_field(author, 'author', 100); refuse_owner_author(author)
-    if check_form: raw = with_default_gate(raw)         # BOTHOI46 (B): as propose: the command adds the default gate to a contract that declares none
+    seen = None                                                    # (latest, owner-approved revision) the gate was read on
+    if check_form and isinstance(raw, dict) and 'owner_gate' not in raw:      # BOTHOI46 (B): as propose, keeping the gate the plan already has
+        with ledger.transaction() as conn:
+            state = anchor_events(ledger, conn, name)
+            owner = state.get('owner_approved')
+            before = load(ledger, state, owner['revision'] if owner else state['latest'])[0]
+            seen = (state['latest'], owner['revision'] if owner else None)
+        raw = with_default_gate(raw, before, bool(owner))
     contract = contracts.validate(raw)
     _env_inputs_outside(ledger, contract)                             # dev24b (P2): env_inputs outside the repository
     if check_form: refuse_form(ledger, raw, author, verb='Amend')        # dev11: the plan amend command, as plan propose
@@ -828,6 +839,8 @@ def amend(ledger, name, raw, reason, author, events=None, keep_content_author=Fa
     with ledger.transaction(write=True) as conn:
         state = anchor_events(ledger, conn, name)
         if state['status'] in ('accepted', 'closed'): raise LedgerError(f'Plan {name} is {state["status"]}; it cannot be amended.')
+        if seen is not None and seen != (state['latest'], (state.get('owner_approved') or {}).get('revision')):
+            raise LedgerError(f'Plan {name} moved while the amendment was read; nothing was written, run it again.')
         from . import policy_epoch
         policy_epoch.ensure(ledger, state['task_id'], conn)       # dev22 (A-lite): a write of this OneCrew marks the plan's policy epoch
         latest, sha_now = state['latest'], content_hash(contract)

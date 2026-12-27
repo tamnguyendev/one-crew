@@ -1092,6 +1092,22 @@ def _role_records(f):
     return lines
 
 
+# What goal_gate records and what it asks, in the owner's words: change these two sentences with the rules there.
+RECORDS = ('Máy tự ghi: có. Hợp đồng này cho máy tự ghi bản sửa không đụng mục đích, không hỏi bạn (khi lead và một cố vấn khác hãng đồng ý: đổi tên hay '
+           'cách viết; thêm việc, quyết định, mốc kiểm; thêm tệp thường vào phạm vi; đổi số phiên chạy, model của lead hay của vai; đổi người soát sang ghế '
+           'bạn đã duyệt; thêm giờ trong gấp đôi. Không cần cố vấn: bớt tiền, bớt giờ, thêm tới 2 lượt soát, thay người soát hết hạn mức). Đổi mục tiêu, lời '
+           'bạn nói, kết quả hay việc đã duyệt, điều bạn thấy hay thử, dữ liệu, quyền, mức tiền, việc của vai, hay nới phép kiểm thì vẫn hỏi bạn.')
+ASKS_ALL = 'Máy tự ghi: không. Mọi bản sửa sau khi bạn duyệt đều chờ bạn duyệt lại.'
+
+
+def _record_lines(f):
+    """Before approving, the owner reads whether later revisions of this contract may be recorded without them (the default gate included)."""
+    c = f['contract']
+    if c is None or f['state']['status'] in ('accepted', 'closed'): return []
+    from . import goal_gate
+    return _wrap(RECORDS if (c.get('owner_gate') or {}).get('amendments') in goal_gate.GATES else ASKS_ALL, '', '  ')
+
+
 def _gate_lines(f):
     """Recorded, or waiting and why."""
     record = _record_of(f)
@@ -1254,7 +1270,7 @@ def render_present(state_root, name, revision=None, project_id=None):
     state = f['state']
     approved = state['owner_approved']['revision'] if state.get('owner_approved') else 'chưa có'  # never a record
     lines = _heading(f, 'TRÌNH') + [f'Bản đã duyệt: {approved}', f'Sha bản: {state["revisions"][f["revision"]]["sha"]}', f'Mã việc: {state["task_id"]}']
-    lines += _wrap(f'Cần bạn làm: {_needs(f)}', '', '  ') + _standing_flag(f) + _delegation_lines(f) + _gate_lines(f) + _role_records(f) + _amend_block(f)
+    lines += _wrap(f'Cần bạn làm: {_needs(f)}', '', '  ') + _record_lines(f) + _standing_flag(f) + _delegation_lines(f) + _gate_lines(f) + _role_records(f) + _amend_block(f)
     lines += _forecast_lines(f)
     lines += _reviewer_lines(f)
     for unknown in f.get('runtime_unknowns', []):
