@@ -6,21 +6,23 @@ Từ 2.5.0.dev37. Không khai `owner_gate` thì như trước: mọi bản sửa
 "owner_gate": {"amendments": "record-minor", "acceptance": "visible"}
 ```
 
-Đủ cả hai khóa. `amendments`: `record-minor` hay `approve-all`. `acceptance`: `visible` (bạn tự nhìn thấy) hay `internal` (việc nội bộ). Đổi `owner_gate` là đổi quyền, phải duyệt. Chỉ ghi sổ khi bản bạn duyệt cuối và bản mới đều khai `record-minor`.
+Đủ cả hai khóa. `amendments`: `record-minor`, `record-same-goal` hay `approve-all`. `acceptance`: `visible` (bạn tự nhìn thấy) hay `internal` (việc nội bộ). Đổi `owner_gate` là đổi quyền, phải duyệt. Chỉ ghi sổ khi bản bạn duyệt cuối và bản mới đều khai `record-minor` hay `record-same-goal`.
 
 ## Bản sửa được ghi sổ
 
-`plan amend` so với bản **bạn** duyệt cuối, nên các bản nhỏ cộng dồn. Chỉ ba loại:
+Từ dev48. `plan amend` so với bản **bạn** duyệt cuối, nên các bản nhỏ cộng dồn.
 
-- câu soát: viết lại câu đã có, vẫn có "fail if";
-- lượt soát: thêm 1–2 lượt sửa cho mốc soát, thêm câu, thêm một mốc soát cuối (cùng nhà cung cấp và model đã duyệt);
-- sự việc: thêm rủi ro ở cuối, đổi tên mốc soát.
+Hỏi bạn khi bản sửa đụng: chữ mục tiêu hay câu bạn nói; đổi chữ hay bỏ kết quả, việc phải làm; bỏ lựa chọn, phương án hay câu soát; đổi hay bỏ câu "không làm"; điều bạn thấy hay làm khi thử; thêm quyền hay tiền; thêm tệp hook, khóa, cài đặt và loại tương tự vào phạm vi; dịch vụ AI mới; số bản phát hành; bỏ hay thu hẹp thấy được phép kiểm; không còn thấy người viết và người soát khác hãng; thêm, bỏ hay sửa vai ngoài mô hình và công cụ; chuyển việc soát sang ghế chưa duyệt cho soát hay mô hình không thấy là ngang bậc (theo chữ chỉ bậc trong tên); trần quá mức: giờ và trần cả kế hoạch tối đa gấp đôi mức đã duyệt, mỗi mốc thêm tối đa 2 lượt sửa.
 
-Còn lại chờ duyệt, máy nêu loại: **phạm vi**, **quyền** (kể cả `owner_gate`), **chi phí** (ngân sách, thời gian, model soát, quá 2 lượt sửa, mọi thay đổi `stop.max_repairs_total`), **phương án** (quyết định, lệnh kiểm, thứ tự mốc, trường máy không biết).
+Ghi ngay: bớt tiền hay giờ, hạ trần dừng, thêm tối đa 2 lượt sửa cho mốc soát, số nằm trong khoảng hợp đồng khai ở `adjust`, trở về đúng hợp đồng đã duyệt, đổi sang mô hình soát đã duyệt sau khi máy ghi người soát hết hạn mức.
 
-Không ghi sổ: việc đã dừng, nghiệm thu hay đóng; việc cũ (`plan:`) hay chạy engine; bản phạm luật hợp đồng; thêm mốc soát khi chưa duyệt mốc soát nào; còn bản trước đang chờ duyệt.
+Còn lại chờ trao đổi: `onecrew plan exchange <plan>` hỏi một cố vấn khác hãng với lead và người viết; lead trả lời điểm còn mở bằng `--answers <tệp>`. Đồng ý trong 3 lượt cố vấn thì ghi; không thì bạn quyết. Sau 5 bản ghi kiểu này máy hỏi bạn.
 
-Bản ghi sổ là sự kiện `plan.amend_recorded`: chạy theo lời duyệt cũ, **máy không ghi lời duyệt hay nghiệm thu**, lượt kiểm hỏng vẫn cộng dồn. `plan show`: `approved_revision` là bản bạn duyệt, bản đang chạy ở `recorded_revision`, `approved_by_owner` là `false`. Bạn vẫn duyệt được bản đó như thường.
+Chỉ đổi vai, gửi kèm `--role-review`, thì theo luật soát vai sẵn có: một mô hình hãng khác phải đồng ý, tối đa 2 bản ghi như vậy mỗi kế hoạch.
+
+`record-same-goal` còn từ chối chạy phép kiểm có tệp ngoài dự án đã đổi so với bản được duyệt hay được ghi.
+
+Bản ghi sổ là sự kiện `plan.amend_recorded`, không phải lời duyệt. `onecrew plan present <plan>` cho xem đã đổi gì. Bạn quay về bằng `onecrew owner revert-record <plan> --reference "<lý do>"`; mã đã viết không tự hoàn lại. Không ghi sổ cho việc đã dừng, nghiệm thu hay đóng, việc cũ, việc chạy engine, hợp đồng sai luật.
 
 ## Nghiệm thu và xem gộp
 

@@ -8,23 +8,25 @@ In dev37, omitting `owner_gate` keeps the default: amendments require owner appr
 "owner_gate": {"amendments": "record-minor", "acceptance": "visible"}
 ```
 
-Supply both keys. Choose `record-minor` or `approve-all` for amendments and `visible` or `internal` for acceptance. Changing this policy requires owner approval. Automatic recording requires `record-minor` in both the last owner-approved revision and the proposed revision.
+Supply both keys. Choose `record-minor`, `record-same-goal` or `approve-all` for amendments and `visible` or `internal` for acceptance. Changing this policy requires owner approval. Automatic recording requires `record-minor` or `record-same-goal` in both the last owner-approved revision and the proposed revision.
 
 <a id="bản-sửa-được-ghi-sổ"></a>
 
-## The changes are recorded in the register.
+## Changes recorded without asking you
 
-OneCrew compares the proposed amendment with the **last revision the owner approved**. Small changes accumulate across machine-recorded revisions. Eligible changes fall into three groups:
+Since dev48. OneCrew compares the proposed amendment with the **last revision the owner approved**, so small steps add up.
 
-- Reword an existing review criterion while retaining its “fail if” condition.
-- Add one or two reviewer repair rounds, add a review criterion, or append one reviewer milestone using an already approved provider and model.
-- Append a risk or rename a reviewer milestone.
+The owner is asked when the change touches: the words of the goal or of the owner's quote; a result or item reworded or removed; a removed decision, option or review question; a changed or removed "not doing" line; what the owner sees or does when trying; more rights or money; a hook, key, settings or similar file added to the scope; a new AI service; the release version; a removed or visibly narrowed check; writer and reviewer no longer shown to be from different companies; a role added, removed or changed beyond its model or tool; a review moved to a seat not approved for reviewing or to a model not shown to be as strong (by the tier word in its name); or limits past the margin: time and plan-wide limits at most twice the approved ones, a milestone at most 2 more repair rounds.
 
-Changes to scope, authority, cost or approach need approval. Examples include changing the reviewer model, verifier command, milestone order or `stop.max_repairs_total`.
+Recorded at once: less money or time, lower stop limits, up to 2 more repair rounds on a review milestone, a number inside a range the contract declared in `adjust`, a return to exactly the approved contract, and a swap to an approved reviewing model after the machine recorded the reviewer's usage limit.
 
-Automatic recording is unavailable for stopped, accepted or closed plans, legacy roots, engine workflows, invalid contracts, a pending amendment, or a new reviewer milestone without a previously approved reviewer.
+Everything else waits for an exchange: `onecrew plan exchange <plan>` asks an advisor from another company than the lead and the writers; the lead answers open points with `--answers <file>`. Agreement within 3 advisor turns records the revision; otherwise the owner decides. After 5 revisions recorded this way the owner is asked.
 
-A `plan.amend_recorded` event retains the existing grant and failure counts. In `plan show`, `approved_revision` identifies the owner’s approval and `recorded_revision` identifies the running machine-recorded revision. The owner can explicitly approve that revision.
+A change of roles alone sent with `--role-review` keeps the earlier role-review rule: a model of another company must agree, at most 2 such records per plan.
+
+`record-same-goal` additionally refuses to run a check whose file outside the project changed since the approved or recorded revision.
+
+A recorded revision is a `plan.amend_recorded` event, never an approval. `onecrew plan present <plan>` shows what changed. The owner goes back with `onecrew owner revert-record <plan> --reference "<reason>"`; code already written is not undone. No recording on stopped, accepted or closed plans, legacy roots, engine workflows or invalid contracts.
 
 <a id="nghiệm-thu-và-xem-gộp"></a>
 

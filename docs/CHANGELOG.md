@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## v2.5.0.dev48: fewer approval questions when a plan change keeps your goal
+
+- **Fewer approval questions:** applies to plans whose `owner_gate.amendments` is `record-minor` or the new `record-same-goal`. A change to a running plan that does not touch what you asked for is recorded when the coordinating assistant and an AI from another company than the writers agree, within 3 rounds (`onecrew plan exchange <plan>`). Otherwise you are asked. Plans without `owner_gate`, or with `approve-all`, ask for every change as before.
+- **You are still asked** about your goal and your own words, a rewritten or removed result or task, a removed choice or review question, a changed or removed "not doing" line, what you see or do to try the result, the sentence you read as what the work does, more rights or money, a hook, key or settings file added to the files that may be changed, a new AI service, the release version, a removed or visibly narrowed check, a role added, removed or rewritten (the separate role review, at most 2 per plan, is the one exception), and a review moved to a model you did not approve for reviewing or one not shown to be as strong. Also: a new goal target or check folder, an added result, a rewrite of the option you picked when approving, a check or starting condition that reads new data or runs a new script outside the project (a new version of an already pinned check file in the same folder, or of a script on the same machine and in the same folder tree whose path differs only in its version number, is not one), and any change where the second AI answers no, or leaves blank, whether the data sources and destinations, the rules and rights, and what you see stay the same.
+- **Small steps need no second opinion:** less money or time, up to 2 more repair tries on a review, a number inside a range you approved in advance, going back to the exact text you approved, and switching to an approved reviewer that is at least as strong when the first one hit its usage limit.
+- **See it and take it back:** `onecrew plan present <plan>` shows what changed and why; `onecrew owner revert-record <plan> --reference "<reason>"`, in your own terminal, returns the plan to the version you approved.
+- **Not every failed run costs a repair try:** a reviewer that hits its usage limit with no answer, or a check that reports groups and runs out of time with some passed and none failed, uses none (at most 2 per checkpoint between your approvals). The report shows why.
+- **Changed behaviour:** existing `record-minor` plans follow these rules after you upgrade, including for changes of roles and their models. A model whose maker cannot be told is no longer counted as another company.
+- **After upgrading, run `onecrew init` again in each project.** It adds the new deny rules of this version. Until then approving works as before and `onecrew doctor` names the missing rules.
+- **Known limits:**
+  - Recorded changes: two AIs can agree on a weaker check or a looser review question, and you only see it afterwards.
+  - The second AI, not you, judges such things as the plan title, a new "not doing" line, ordinary and test files added to the files that may be changed, reworded choices and review questions, added tasks and checks, their order and names, up to twice the time or retries you approved, and another model or tool for a role, or an equally strong or stronger approved reviewer, which may cost more. A `models` list in the plan limits reviewers and Claude models.
+  - The coordinating assistant writes part of what the second AI reads and can influence which one is asked. Without a `models` list it may be a model your plan does not name. Asking uses your model quota and sends it your plan and the changes to your check scripts.
+  - How strong a reviewer is comes only from the tier word in its model name; a name without one is asked about.
+  - Sensitive files are recognised by name and folder only, so one with an ordinary name is judged by the second AI, not by you.
+  - Data outside the project is recognised only when written as a path or a web address; a host name, a connection string or a path inside code is left to the second AI. Only check scripts kept outside the project are compared for the second AI. With `record-minor`, a check script edited without a plan change still runs.
+  - Going back to your approved version does not undo code already written or restore files outside the project.
+  - Once a discussion ends with you, later changes ask you too until you approve one.
+  - Plans run by the workflow engine still ask about every change, and self-run (`auto`) plans cannot use this.
+  - The line that says what changed is written in Vietnamese.
+
 ## v2.5.0.dev47: trial folders are cleaned after you accept or close a plan
 
 - **Trial folders are cleaned for you:** a plan can have its own trial folder (`onecrew plan scratch`). After you accept or close the plan, OneCrew removes the trial files in it and reports how many GB it removed and what it kept, with the reason.

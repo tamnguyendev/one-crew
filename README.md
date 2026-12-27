@@ -11,7 +11,7 @@ OneCrew is a local tool that makes Claude Code agree a plan with you before it w
 You agree on a short plan: which files it may change and how the result is checked.
 While the plan is enforced in a Claude Code session with the OneCrew hook, edits outside it are blocked.
 You can accept the work only after its checks passed.
-This is a beta, version `2.5.0.dev47`, and it runs on Windows only.
+This is a beta, version `2.5.0.dev48`, and it runs on Windows only.
 
 <!-- muc: demo -->
 ## See it stop a bad edit
@@ -23,20 +23,28 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 
 ## What's new
 
-`2.5.0.dev47`:
+`2.5.0.dev48`:
 
-- **Trial folders are cleaned for you.** After you accept or close a plan, OneCrew cleans that plan's trial folder and tells you how much it removed and what it kept.
+- **Fewer questions when a plan changes.** For plans that opt in, a change that keeps your goal can be recorded without asking you, and you can take it back.
+- **A reviewer out of quota no longer uses up a repair try**, at most twice per checkpoint. The report says which runs were not counted.
 
 <!-- muc: gets -->
 ## What you get
 
-New in `2.5.0.dev47`:
+New in `2.5.0.dev48`:
+
+- **Fewer approval questions.** This needs `owner_gate.amendments` set to `record-minor` or `record-same-goal` in the plan. When a change does not touch what you asked for, the coordinating assistant and an AI from another company than the writers discuss it for up to 3 rounds (`onecrew plan exchange <plan>`). If they agree, the change is recorded and work goes on; if not, you are asked. Other plans ask you about every change, as before. Limit: at most 5 changes recorded this way between two of your approvals.
+- **You are still asked** when a change rewrites your goal or your own words, rewrites or removes a result or task, removes a choice or review question, changes or removes a "not doing" line, changes what you see or do to try the result, rewrites the sentence you read as what the work does, adds rights (such as editing old tests) or money, adds a hook, key or settings file to the files that may be changed, adds a new AI service, changes the release version, removes or visibly narrows a check, raises limits past a fixed margin (twice the time, 2 more tries per checkpoint), adds, removes or rewrites a role of the working team (the role review described below is the one exception), moves a review to a model you did not approve for reviewing or one not shown to be as strong, or leaves the writer and the reviewer not shown to be from different companies. You are also asked when it changes the goal target or the folder a check runs in, adds a result, rewrites the option you picked when approving, makes a check or a starting condition read new data or run a new script outside the project (a new version of an already pinned file in the same folder with the same extension, or of a script on the same machine and in the same folder tree whose path differs only in its version number, replacing the old one and readable by the second AI, is not one), or when the second AI answers no, or leaves blank, whether data sources and destinations stay the same, no rule or right is loosened, and what you see stays the same.
+- **Some small changes need no second AI:** less money or time, up to 2 more repair tries on a review, a number inside a range you approved in advance, going back to the exact text you approved, and switching to an approved reviewer that is at least as strong when the first one hit its usage limit.
+- **See it and take it back.** `onecrew plan present <plan>` shows what changed and why. `onecrew owner revert-record <plan> --reference "<reason>"`, typed in your own terminal, returns an unfinished plan to the version you approved. Before you accept a result that rests on such a change, you first confirm the page that lists it (`onecrew plan batch`).
+- **Not every failed run costs a repair try.** A reviewer that hits its usage limit with no answer costs none. Neither does a check that runs out of time after some groups passed and none failed, if the check is set up to report groups and its script is kept outside the project. At most 2 such runs per checkpoint between your approvals. The run is still not a pass.
+- **After upgrading, run `onecrew init` again in each project.** It adds the new deny rules of this version. Until then approving works as before and `onecrew doctor` names the missing rules.
+
+From earlier releases:
 
 - **Trial folders are cleaned for you.** A plan can have its own trial folder (`onecrew plan scratch`). After you accept or close the plan, OneCrew removes the trial files in it and reports how many GB it removed and what it kept, with the reason. Limit: it cleans only that folder, never deletes a Git repository, and deletes for real.
 - **Leftovers stay visible.** The plan summary and the local tracking page show leftover trial files until they are gone. `onecrew plan cleanup <plan> --dry-run` previews what would be deleted.
 - **Low disk warning.** Before a check runs with less than 10 GB free, one line warns you.
-
-From earlier releases:
 
 - **Test runs no longer disturb each other.** Two runs of OneCrew's own tests at the same time no longer delete each other's temporary files, so fewer runs fail for no reason.
 - **Fewer wrong blocks in PowerShell.** When a command puts a file path in quotes into a variable and then writes to that file, OneCrew no longer mistakes it for writing into Claude's own conversation record.
@@ -54,7 +62,7 @@ From earlier releases:
 - **Edits stay inside the plan.** In a Claude Code session with the OneCrew hook and an enforced plan, an edit outside the approved files is blocked and logged. Limit: only such sessions, and shell commands are read as text, so it is not a security sandbox.
 - **"Done" means checked.** You can accept only when every check passed on exactly that version of the work. A later change needs a new check. With Python tests in a workflow plan, deleting or weakening a test also fails. Limit: only Python tests, that plan kind, visible changes.
 - **You approve, the AI does not.** Claude cannot approve or accept on its own. Approval in chat works only with the words you type and the app's Allow box. Acceptance stays in your own terminal. Limit: OneCrew's own steps only; it stops slips, not someone working around it.
-- **Scope changes are visible.** A few small changes, such as rewording a review question or adding a risk note, are only recorded. Any other change needs your approval again, and every earlier version of the plan is kept. Limit: it tracks the plan, not your chat.
+- **Scope changes are visible.** A change to the plan either needs your approval or is recorded by the machine with a note you can read, and every earlier version of the plan is kept. Limit: it tracks the plan, not your chat.
 - **One page for "what needs me?".** A local read-only page lists what waits for you, what was checked and what changed. Limit: it shows only what OneCrew recorded, not every chat, and a missing number means unknown, not zero.
 - **Pick up where you left off.** When you ask with `continue`, a new session gets the request, decisions, open questions and missing evidence. Limit: it does not reconnect an old chat by itself.
 - **Work by role.** A plan can name roles. A Claude Code lead can give roles' work to sub-agents, and your switch can block acceptance if records show edits but no hand-off. Limit: needs session recording; records can be forged and do not prove who did the work; the switch is off by default.
@@ -90,7 +98,7 @@ From earlier releases:
 You need Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ and a logged-in Claude Code CLI.
 
 Download `upgrade-onecrew.ps1` and `hello-onecrew.template.json` from the
-[dev47 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev47).
+[dev48 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev48).
 In your own PowerShell terminal, not inside an AI session, run these two commands. The first is a dry run that changes nothing. The second applies it:
 
 ```powershell
@@ -117,7 +125,7 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 <!-- muc: limits -->
 ## Limits
 
-- Beta: `2.5.0.dev47` can still change.
+- Beta: `2.5.0.dev48` can still change.
 - Works with Claude Code only, and on Windows only.
 - Not a security boundary: the hook covers the operations it understands in connected Claude Code sessions, and a session that deliberately works around it can escape.
 - A check is only as good as the check you agreed on.
@@ -127,7 +135,7 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 - PowerShell: only very simple commands are let through; one with a `;`, a block over several lines or another command using the variable is still blocked.
 - Silent helper notice: it is a guess from time, so a long command or a waiting permission box can be reported too; the Slack message keeps the old layout.
 - Test first: the assistant runs these checks itself, nothing forces them yet, and only results of the `unittest` tool are read.
-- Roles without asking you: at most two recorded changes per plan (adding a role, or changing a role's model list), only after a failure is on record, judged by a reviewer role you approved whose AI comes from another company; otherwise you are asked.
+- Adding a role without asking you: at most two per plan, only after a failure is on record, judged by a reviewer role you approved whose AI comes from another company; otherwise you are asked. Changing only a role's model or tool follows the rules for plan changes.
 - A refused model is not replaced automatically; the coordinator has to change it.
 - A task stuck by the old version needs two check runs, and the first one uses up one repair.
 - A session working on the plan can still be reminded more than once, and a machine step that you must run yourself still shows the check command with a warning.
@@ -140,13 +148,23 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 - A file placed deep inside an ordinary folder of the trial folder, such as a results folder, is deleted. A `.onecrew-keep` file anywhere in the trial folder keeps all of it.
 - Do not accept, close or run cleanup while another program is writing into the trial folder: what appears at the last moment can be deleted, and a program that holds no file open, or runs under another account, can lose its folder.
 - A work folder that has no `.git` inside it because its Git data is set elsewhere counts as an ordinary folder and is deleted.
+- Recorded changes: two AIs can agree on a weaker check or a looser review question, and you only see it afterwards.
+- The second AI, not you, judges such things as the plan title, a new "not doing" line, ordinary and test files added to the files that may be changed, reworded choices and review questions, added tasks and checks, their order and names, up to twice the time or retries you approved, and another model or tool for a role, or an equally strong or stronger approved reviewer, which may cost more. A `models` list in the plan limits reviewers and Claude models.
+- The coordinating assistant writes part of what the second AI reads and can influence which one is asked. Without a `models` list it may be a model your plan does not name. Asking uses your model quota and sends it your plan and the changes to your check scripts.
+- How strong a reviewer is comes only from the tier word in its model name; a name without one is asked about.
+- Sensitive files are recognised by name and folder only, so one with an ordinary name is judged by the second AI, not by you.
+- Data outside the project is recognised only when written as a path or a web address; a host name, a connection string or a path inside code is left to the second AI. Only check scripts kept outside the project are compared for the second AI. With `record-minor`, a check script edited without a plan change still runs.
+- Going back to your approved version does not undo code already written or restore files outside the project.
+- Once a discussion ends with you, later changes ask you too until you approve one.
+- Plans run by the workflow engine still ask about every change, and self-run (`auto`) plans cannot use this.
+- The line that says what changed is written in Vietnamese.
 - Read the [full list of limitations](docs/OVERVIEW.en.md#current-limitations).
 
 <!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line, and rewrites the "What you get" and "Limits" sections for what is new; its full notes go to docs/CHANGELOG.en.md. -->
 <!-- muc: more -->
 ## Read more
 
-- Latest release: **2.5.0.dev47**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
+- Latest release: **2.5.0.dev48**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
 - [Overview](docs/OVERVIEW.en.md): why OneCrew, features, commands, what was and was not checked.
 - [Report an issue](https://github.com/tamnguyendev/one-crew/issues) and [All releases](https://github.com/tamnguyendev/one-crew/releases)
 - [README tiếng Việt](README.vi.md)
