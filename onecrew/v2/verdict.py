@@ -78,9 +78,11 @@ def integrity_result(result, integrity):
 
 
 @artifacts.observed_view
-def record(ledger, name, milestone_id, result, by, receipt, artifact_sha, receipt_bytes=None, reference=None, integrity=None):
+def record(ledger, name, milestone_id, result, by, receipt, artifact_sha, receipt_bytes=None, reference=None, integrity=None, *,
+           expected_revision=None):
     """receipt_bytes: a file to store as the receipt blob. Only owner-manual milestones take one. reference: where the owner said so
-    (`onecrew owner record`); it is kept in the verdict event when given."""
+    (`onecrew owner record`); it is kept in the verdict event when given. expected_revision (MOTLENH47): when given, nothing is recorded
+    unless it is still the plan's latest revision, asked in the very write."""
     if result not in RESULTS: raise LedgerError('Result must be pass, fail or inconclusive.')
     if not isinstance(artifact_sha, str) or not SHA.fullmatch(artifact_sha): raise LedgerError('artifact sha must be a 40/64-hex hash.')
     key_field(milestone_id); text_field(by, 'by', 60)
@@ -106,6 +108,9 @@ def record(ledger, name, milestone_id, result, by, receipt, artifact_sha, receip
         if target is None:
             raise LedgerError(f'No verdict can be recorded: plan {name} is {state["status"]}' + (
                 ' (the owner decides the next step; see the question on the plan)' if state['status'] == 'stopped_with_report' else '') + '.')
+        if expected_revision is not None and state['latest'] != expected_revision:
+            raise LedgerError(f'No verdict was recorded: expected revision {expected_revision}, latest is {state["latest"]}. '
+                              'Read the current plan before recording.')
         revision = target['revision']                    # the latest, or the approved one while an amendment waits (unchanged milestones only)
         contract, sha = plans.load(ledger, state, revision)
         index = next((i for i, m in enumerate(contract['milestones']) if m['id'] == milestone_id), None)

@@ -78,6 +78,9 @@ def _parser():
     p = verbs.add_parser('record', help=t('owner.record'))
     p.add_argument('--plan', required=True); p.add_argument('--milestone', required=True); p.add_argument('--result', required=True, choices=['pass', 'fail', 'inconclusive'])
     p.add_argument('--artifact-sha', required=True); p.add_argument('--receipt-file', required=True, type=Path); p.add_argument('--reference', required=True, help=t('owner.reference'))
+    p = verbs.add_parser('release-accept', help='Accept every listed work of a release and the release plan with one sentence (see: release status).')
+    p.add_argument('plan'); p.add_argument('--artifact-sha', required=True); p.add_argument('--status-sha', required=True)
+    p.add_argument('--reference', required=True, help=t('owner.reference'))
     p = verbs.add_parser('card', help='Read only: check that a plan is ready for the plan box and print its approval card (DUYETALLOW)')
     p.add_argument('plan'); p.add_argument('--revision', type=int, required=True); p.add_argument('--choose')
     parser.add_argument('--human', action='store_true', default=argparse.SUPPRESS, help='Human-readable result; JSON remains the default.')
@@ -116,6 +119,9 @@ def translate(args):
     if args.verb == 'accept':
         argv = ['plan', 'accept', args.plan, '--by', 'owner', '--reference', args.reference, '--artifact-sha', args.artifact_sha]
         return 'plan_cli', argv + (['--revision', str(args.revision)] if args.revision is not None else [])
+    if args.verb == 'release-accept':  # MOTLENH47
+        return 'release', ['release', 'accept', args.plan, '--by', 'owner', '--reference', args.reference,
+                           '--artifact-sha', args.artifact_sha, '--status-sha', args.status_sha]
     if args.verb == 'enforce':
         return 'hook_cli', ['hook', 'mode', args.mode, '--by', 'owner', '--plan', args.plan, '--reference', args.reference]
     if args.verb == 'batch-confirm':   # BAMTHAT
@@ -135,6 +141,9 @@ def _human_result(parsed, code, output, errors='', *, refused=False, glob=()):
     success = None
     if code == 0 and isinstance(value, dict) and not value.get('error'):
         revision = value.get('approved_revision')
+        if parsed.verb == 'release-accept' and value.get('release_accepted') == parsed.plan and not value.get('not_done'):
+            success = OWNER_HUMAN['accepted'].format(plan=parsed.plan, revision=value.get('revision'), artifact=parsed.artifact_sha)
+            for line in value.get('listed') or (): print(safe(line, 1000))
         if parsed.verb == 'approve' and value.get('status') in ('approved', 'accepted') and revision is not None and (parsed.revision is None or parsed.revision == revision):
             success = OWNER_HUMAN['approved'].format(plan=parsed.plan, revision=revision)
         elif parsed.verb == 'accept' and value.get('status') == 'accepted':
@@ -240,6 +249,8 @@ def main(args):
         from .questions import main as run
     elif module == 'hook_cli':
         from .hook_cli import main as run
+    elif module == 'release':
+        from .release import main as run
     else:
         from .plan_cli import main as run
     if not human: return run(glob + argv)

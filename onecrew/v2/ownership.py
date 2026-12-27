@@ -35,7 +35,8 @@ OWNER_VERBS = {('plan', 'approve'), ('plan', 'accept'), ('plan', 'goal-pin'), ('
                ('owner', 'approve'), ('owner', 'accept'), ('owner', 'enforce'), ('owner', 'record'),
                ('support', 'confirm'), ('support', 'target'), ('support', 'rollback'),                    # 2.4-S1: the user's own confirmation of a feedback     # G2: `onecrew owner ...` is the same verbs under one name
                ('plan', 'revert-record'), ('owner', 'revert-record'),                                    # DUYETMUC47
-               ('plan', 'batch-confirm'), ('owner', 'batch-confirm')}                                     # BAMTHAT: the owner confirms the batch page
+               ('plan', 'batch-confirm'), ('owner', 'batch-confirm'),                                    # BAMTHAT: the owner confirms the batch page
+               ('owner', 'release-accept'), ('release', 'accept')}                                       # MOTLENH47
 OWNER_FORMS = {('verdict', 'record'), ('plan', 'unknown', 'close'), ('unknown', 'resolve'), ('plan', 'poc', 'record'), ('plan', 'retention', 'cleanup')}   # owner verbs only with --by owner (C13); an AI may close an unknown with --by doc|poc
 OWNER_FLAG_FORMS = {('support', 'cleanup'): '--v'}        # 2.4-S2 R4-04/R5-01: an owner verb with any option starting --v (--venv and every
                                                           # abbreviation of it); plain cleanup stays open
@@ -199,6 +200,7 @@ def refuse_argv(argv):
     if not (words[:2] in OWNER_VERBS or owner_form or flag_form) or not owner_refused(): return None
     if words[:2] == ('owner', 'approve') and not (declared_ai_actor() or started_by_check()):
         return None             # BANDUYET: owner_cli hands it to chat_approval, which checks the owner's words and refuses otherwise
-    print(json.dumps({'error': f'{" ".join(verb)} refused: {why()}. The owner runs it in a terminal of their own.',
+    hint = ' Mở cửa sổ PowerShell riêng (ngoài IDE) rồi chạy lại.' if verb in (('owner', 'release-accept'), ('release', 'accept')) else ''
+    print(json.dumps({'error': f'{" ".join(verb)} refused: {why()}. The owner runs it in a terminal of their own.{hint}',
                       'type': 'LedgerError'}))
     return 2
