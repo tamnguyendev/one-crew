@@ -2,9 +2,11 @@
 disputed is the owner's A (the lead) or B (the advisor), and the approval and acceptance page shows the table. The model call is a stub.
 test_a_* fail on a tree without the new code (by assertion); test_c_* pass on both."""
 import json
+import os
 import shlex
 import unicodedata
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from onecrew.ledger import LedgerError
@@ -12,7 +14,7 @@ from onecrew.v2 import plan as plans, report, tracking
 from onecrew.v2.verifiers import advisor
 from tests import test_approval_card as cards, test_chat_approval as chat
 from tests.test_lapkh import AUTHOR, Lapkh, PIN, gap, reply
-from tests.v2_fixture import plan_json
+from tests.v2_fixture import OWNER_PART, milestone, plan_json
 
 try:
     from onecrew.v2 import plan_rounds
@@ -20,6 +22,7 @@ except ImportError:
     plan_rounds = None
 
 HEAD = 'Cố vấn nêu | Lead đã làm | Cố vấn chấp nhận?'
+NO_PICK = 'your words pick no side for V1'                     # chat says this before the side check of the approval is reached
 
 
 def told(gaps, replies=(), checks=None):
@@ -33,6 +36,13 @@ class Exchange(Lapkh):
     def setUp(self):
         super().setUp()
         self.start(advisor=PIN)
+
+    def cli(self, *args):
+        # The child reads its temporary folder from TEMP when it starts. Lapkh points TEMP into its sandbox, which does not hold the fixture ledger,
+        # so under a check (ONECREW_VERIFIER) the child would take that ledger for a real one.
+        real = str(Path(self.temp.name).parent)
+        with patch.dict(os.environ, TEMP=real, TMP=real, TMPDIR=real):
+            return super().cli(*args)
 
     def first(self, *gaps, checks=None):
         self.reply = told(list(gaps) or [gap(1), gap(2, 'interaction')], checks=checks)
@@ -435,7 +445,10 @@ class AmendBeforeAnswer(Lapkh):
 
     def setUp(self):
         super().setUp()
-        self.start(advisor=PIN, owner_gate={'amendments': 'record-minor'})
+        # visible acceptance needs an owner-manual milestone and exactly one question
+        self.start(advisor=PIN, owner_gate={'amendments': 'record-minor', 'acceptance': 'visible'},
+                   milestones=[milestone(), {'id': 'M2', 'title': 'Owner looks', 'covers': ['O1'], 'verifier': {'type': 'owner-manual'}}],
+                   presentation=dict(OWNER_PART, acceptance_steps=['Mở tệp mẫu, bạn có thấy nội dung không?']))
 
     def test_a_an_amend_before_the_lead_answered_is_refused_then_passes(self):
         self.reply = told([])
@@ -550,7 +563,7 @@ class Cells(unittest.TestCase):
 
     def test_a_chat_without_a_side_writes_nothing(self):
         self.seed()
-        self.refused(self.chat('toi dong y'), 'side_required')
+        self.refused(self.chat('toi dong y'), NO_PICK)
 
     def test_a_chat_following_the_advisor_when_no_code_is_asked_writes_nothing(self):
         self.seed(action='fixed', verdict=None, seen=False)         # fixed and not read again: nothing is asked, the advisor side is no choice
@@ -609,7 +622,7 @@ class ChatSides(unittest.TestCase):
     def test_a_no_side_in_the_words_approves_nothing(self):
         code, out = self.disputed('toi dong y')
         self.assertEqual(code, 2, out)
-        self.assertIn('side_required', out)
+        self.assertIn(NO_PICK, out)
         self.assertEqual([k for k, _ in self.events() if k == 'plan.approved'], [])
 
     def test_a_the_typed_side_is_recorded(self):

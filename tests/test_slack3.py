@@ -288,16 +288,17 @@ class Bell(Base):
 
         both = (task(kind='approve'), task('B', 'in đơn thuốc', 'approve'))
         with patch.object(Path, 'read_text', locked): self.step(*both)
-        self.assertEqual((self.data('remind.json').read_bytes(), len(self.slack.rings())), (table, 1))
+        self.assertEqual((self.data('remind.json').read_bytes(), len(self.slack.rings()), len(self.slack.dms())), (table, 1, 1))
         self.step(*both)
-        self.assertEqual((len(self.slack.rings()), len(self.slack.dms())), (2, 0))
+        self.assertEqual((len(self.slack.rings()), len(self.slack.dms())), (1, 1))
 
-    def test_a_locked_thread_table_rings_later(self):
+    def test_a_locked_thread_table_rings_in_private(self):
         self.slack.fail = lambda m, p: 'thread_not_found' if p.get('text', '').startswith('<@') else None
         with patch('onecrew.v2.slack_sync.forget', create=True, side_effect=OSError('locked')): self.step(task(kind='approve'))
+        self.assertEqual(self.bells()[:2], (1, 0))
         self.slack.fail = None
         self.step(task(kind='approve'))
-        self.assertEqual(self.bells()[:2], (0, 1))
+        self.assertEqual(self.bells()[:2], (1, 0))
 
 
 class Command(Base):
