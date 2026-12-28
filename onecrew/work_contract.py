@@ -8,7 +8,7 @@ import re
 import subprocess
 
 from .ledger import LedgerError, canonical, content_hash, text_field
-from .snapshots import scoped_path
+from .snapshots import NO_WINDOW, refuse_cut_short, scoped_path
 
 SCHEMA_VERSION = 1
 FIELDS = {'schema_version', 'goal', 'scope', 'preserve', 'acceptance', 'checks', 'authority', 'authorized_by'}
@@ -129,8 +129,8 @@ def git(repo, *args, allow_failure=False, timeout=60, stdin=None, git_dir=None, 
     explicit = (['--git-dir=' + str(git_dir)] if git_dir else []) + (['--work-tree=' + str(work_tree)] if work_tree else [])
     argv = ['git', '--no-optional-locks', '--literal-pathspecs', *explicit, '-C', str(repo), '-c', 'core.fsmonitor=false',
             '-c', 'core.longpaths=true', '-c', 'core.hooksPath=' + str(hooks), *args]
-    done = subprocess.run(argv, capture_output=True, timeout=timeout, env=environment, input=stdin,
-                          creationflags=0x08000000 if os.name == 'nt' else 0)
+    done = subprocess.run(argv, capture_output=True, timeout=timeout, env=environment, input=stdin, creationflags=NO_WINDOW)
+    refuse_cut_short(done.returncode, args)
     if done.returncode and not allow_failure:
         raise LedgerError('git ' + ' '.join(args[:2]) + ' failed: ' + done.stderr.decode('utf-8', errors='replace')[:300])
     return done.stdout if done.returncode == 0 else None

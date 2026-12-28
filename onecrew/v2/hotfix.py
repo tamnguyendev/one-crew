@@ -504,17 +504,21 @@ def _windows_processes():
     return entries, image
 
 
+def _listed_processes():
+    try:
+        return _windows_processes()
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
 def processes_under(venv):
     """[{pid, image}] of the running processes whose image is inside `venv` (this process and its ancestors excepted); None when that
     cannot be known (a process with the name of a program of the venv whose image cannot be read, or no way to list processes: any
-    platform but Windows here). An empty list means none seen through the venv's own launchers (a base interpreter running the venv's code
-    is not seen)."""
+    platform but Windows here; one that ended between the listing and the read is left out). An empty list means none seen through the venv's
+    own launchers (a base interpreter running the venv's code is not seen)."""
     venv = Path(venv).resolve()
     if platform() != 'nt': return None
-    try:
-        listed = _windows_processes()
-    except (OSError, AttributeError, ValueError):
-        return None
+    listed = _listed_processes()
     if listed is None: return None
     entries, image = listed
     parents = {pid: parent for pid, parent, _ in entries}
@@ -529,7 +533,11 @@ def processes_under(venv):
     for pid, _, name in entries:
         if pid in mine or name.casefold() not in names: continue
         path = image(pid)
-        if path is None: return None
+        if path is None:
+            # it may just have ended: look once more. A pid still listed (also one reused meanwhile) or no second list stays unknown
+            again = _listed_processes()
+            if again is None or any(other == pid for other, _, _ in again[0]): return None
+            continue
         if Path(path).resolve().is_relative_to(venv): found.append({'pid': pid, 'image': path})
     return found
 

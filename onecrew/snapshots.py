@@ -26,6 +26,26 @@ def control_part(part):
     return part.lower() in CONTROL_NAMES or part.lower().startswith(CREDENTIAL_PREFIX)
 
 
+NO_WINDOW = 0x08000000 if os.name == 'nt' else 0         # CREATE_NO_WINDOW: a windowless caller opens no console for git
+
+
+# git's own options whose value is the next word: that word may be a path or a setting, never the subcommand
+VALUED_OPTIONS = frozenset(('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--exec-path', '--attr-source'))
+
+
+def refuse_cut_short(code, args):
+    """A git that a signal (negative) or Windows (0x40000000 and up) ended answered nothing, so no caller may read its code as "no",
+    `allow_failure` included. Only the subcommand is named: the other arguments may hold private data."""
+    if 0 <= code < 0x40000000: return
+    words = iter(args)
+    for word in words:
+        if word in VALUED_OPTIONS: next(words, None)
+        elif not word.startswith('-'): break
+    else: word = ''
+    during = f'git {word}' if re.fullmatch(r'[a-z0-9-]+', word) else 'git'        # anything else is not named
+    raise LedgerError(f'git was cut short (code {code}) during {during}; nothing is concluded from it.')
+
+
 def scoped_path(value):
     if not isinstance(value, str) or not value or len(value) > 240 or '\\' in value:
         raise LedgerError('Scope paths must be relative POSIX file paths.')
@@ -267,7 +287,8 @@ class Snapshots:
     @staticmethod
     def git(project, *args, allow_failure=False):
         result = subprocess.run(['git', '--literal-pathspecs', '-C', str(project), *args],
-                                capture_output=True, timeout=20)
+                                capture_output=True, timeout=20, creationflags=NO_WINDOW)
+        refuse_cut_short(result.returncode, args)
         if result.returncode and not allow_failure:
             raise LedgerError('Cannot capture scoped Git state.')
         return result.stdout if result.returncode == 0 else None

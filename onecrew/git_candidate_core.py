@@ -3,6 +3,7 @@ import os
 import subprocess
 
 from .ledger import LedgerError
+from .snapshots import NO_WINDOW, refuse_cut_short
 
 
 class GitCandidate:
@@ -19,7 +20,8 @@ class GitCandidate:
                    '-c', 'user.name=OneCrew', '-c', 'user.email=onecrew@localhost',
                    '-c', 'core.hooksPath=' + str(hooks), '-c', 'commit.gpgSign=false',
                    '-c', 'core.fsmonitor=false', *args]
-        result = subprocess.run(command, input=stdin, env=environment, capture_output=True, timeout=20)
+        result = subprocess.run(command, input=stdin, env=environment, capture_output=True, timeout=20, creationflags=NO_WINDOW)
+        refuse_cut_short(result.returncode, args)
         if result.returncode and not allow_failure:
             raise LedgerError('Git review-branch operation failed: ' + result.stderr.decode('utf-8', errors='replace')[:400])
         return result.stdout if result.returncode == 0 else None
