@@ -10,11 +10,13 @@ Khi một việc chuyển sang chờ bạn, điện thoại nhận MỘT tin ri�
 - nghiệm thu
 - việc dừng cần bạn xem
 
-Mỗi tin đúng một câu ngắn "mã việc · việc cần làm · bao lâu" (không có mã thì ghi "Việc"), ví dụ:
+Mỗi tin đúng một câu ngắn "mã việc · việc cần làm · bao lâu", ví dụ:
 
 `ABC1 · tới lượt bạn duyệt · ~5 phút`
 
-Tin chuông không có nút, không có đường dẫn, không có chữ tự do nào. Slack không gửi gì về OneCrew trừ khi bật mục 9. Khi bật luồng (mục 8), lời nhắc đổi sang nằm trong luồng của việc, mang tên việc bằng lời chứ không phải mã việc.
+Mã việc là phần mã đứng đầu tên việc, không có thì lấy tên kế hoạch, không có nữa thì ghi "Việc".
+
+Tin do OneCrew soạn, không có nút. Khi chưa bật luồng, chữ duy nhất lấy từ công việc của bạn trong tin chuông là mã việc đó. Nó đi qua bộ lọc nhận theo hình dạng chữ, không hiểu nghĩa, nên có thể để sót (xem giới hạn ở mục 6). Slack không gửi gì về OneCrew trừ khi bật mục 9. Khi bật luồng (mục 8), lời nhắc đổi sang nằm trong luồng của việc, mang tên việc bằng lời chứ không phải mã việc, và khi nghiệm thu hoặc thử thì kèm các bước. Những chữ này cũng đi qua bộ lọc theo hình dạng chữ; mục 8 nói luồng còn chép gì.
 
 ## 2. Tạo workspace thử và ứng dụng
 

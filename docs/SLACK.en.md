@@ -10,11 +10,13 @@ When a task starts waiting for you, your phone gets ONE private message from the
 - accept the work
 - a stopped task needs your look
 
-Each message is exactly one sentence (the text is in Vietnamese), for example:
+Each message is one short line (the text is in Vietnamese): the task code, what to do and about how long it takes, for example:
 
-`Tới lượt bạn: duyệt bản 2 · Trang theo dõi theo mẫu E3 · chờ từ 14:05`
+`ABC1 · tới lượt bạn duyệt · ~5 phút`
 
-A message has no buttons, no path and no link. It has no free text either, except the task name, which passes an allowlist first. Slack sends nothing back to OneCrew unless you turn on section 9.
+The task code is the code at the start of the task title, else the plan name, else `Việc`.
+
+OneCrew builds the messages, and they have no buttons. With threads off, the only text from your work in a bell is that task code. It passes a filter that goes by shape, not meaning, so it can miss things (see the limits in section 6). Slack sends nothing back to OneCrew unless you turn on section 9. With threads on (section 8), the reminder moves into the task's thread and names the task in words, not by its code, and for acceptance or a trial it carries the steps. These words also pass a filter by shape; section 8 says what else the thread copies.
 
 ## 2. Create a test workspace and the app
 
@@ -76,15 +78,18 @@ Off by default. When on, each task gets a thread in the channel: the head messag
 - **One way unless section 9 is on:** by default Slack sends nothing back to OneCrew, and an approval is never given in Slack; type no command in a thread.
 - **Preview, nothing sent:** `onecrew slack preview --threads` prints the lines that would go and the state of each (no network, no token, nothing written). `onecrew slack status` counts thread lines sent, seeded, failed and unknown.
 
-| Role (sender name) | Picture | Where the engine and model come from |
+| Sender name | Picture | What is posted under it |
 |---|---|---|
-| PM (AI) | :compass: | none |
-| Developer, Code Reviewer, Tester (numbered when a group holds two roles) | :hammer_and_wrench: :mag: :test_tube: | `assignment.roles` of the newest approved contract |
-| Independent Reviewer | :mag_right: | the independent-review milestone in the contract |
-| Verifier · OneCrew (the checking machine, no AI mark) | :gear: | none |
-| Coordinator (AI) | :clipboard: | none |
+| Lead (AI) | :compass: | the head message, reminders, and the lead handing out work or sending a message |
+| Dev (AI), Tech Lead (AI), Tester (AI); numbered when a group holds two roles, as in Dev 2 (AI) | :hammer_and_wrench: :mag: :test_tube: | what a role reports or sends |
+| Soát độc lập (AI) (independent review) | :mag_right: | the result of an independent review |
+| Máy kiểm (the checking machine, no AI mark) | :gear: | the result of a machine check |
+| Điều phối (AI) (coordinator) | :clipboard: | your approvals and recorded steps, whose turn it is, the end of the task |
+| Phiên khác (AI) (another session) | :clipboard: | a message from a session that is neither the lead nor a role |
 
-Only three kinds of words written by an AI are copied into a thread, besides the task name: the name of a delegated job, a role's result line and the trial steps. Other replies and messages are only announced ("answered", "sent a message"). Copied words pass a filter that goes by shape, not meaning, and **is not a guarantee**: it tries to mask paths, codes, links and engine or model names, and to drop a whole sentence that looks as if it holds a key, a host address, five or more digits or a token. It can miss some; **it does not recognise for sure a sentence about a patient, a person's name or a password written like an ordinary word**. With no model in the contract the name carries none.
+No sender name carries an engine or a model.
+
+Only three kinds of words written by an AI are copied into a thread, besides the task name: the name of a delegated job, a role's result line and the trial steps. Other replies and messages are only announced ("answered", "sent a message"). Copied words pass a filter that goes by shape, not meaning, and **is not a guarantee**: it tries to mask paths, codes, links and engine or model names, and to drop a whole sentence that looks as if it holds a key, a host address, five or more digits or a token. It can miss some; **it does not recognise for sure a sentence about a patient, a person's name or a password written like an ordinary word**.
 
 ## 9. Reading your replies (off by default)
 
