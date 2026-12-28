@@ -335,7 +335,8 @@ class TestTrangThat(unittest.TestCase):
         self.assertEqual(checked['parts'][0]['title'], 'y' * 60)
 
     def test_slow_log_does_not_hold_the_hook_or_the_runner(self):
-        """D6: the hook and the runner wait at most 2 s for a log that blocks in the system, then record none."""
+        """D6: the hook and the runner wait at most 2 s for a log that blocks in the system. The runner then records no tokens; the hook records
+        one row without tokens or model, so that an earlier total is not shown as the last one."""
         self.assertEqual(adapters.READ_SECONDS, 2.0)
         world = self.own_world()
         world.plan('T5')
@@ -364,7 +365,8 @@ class TestTrangThat(unittest.TestCase):
             self.assertIsNone(adapters.partial_usage(str(base / 'part')))
             self.assertLess(time.monotonic() - began, 3.0, 'the runner waited for the log')
         self.assertTrue(world.events('T5', 'hook.observed'), 'the hook recorded nothing at all')
-        self.assertEqual(world.events('T5', 'hook.usage'), [])
+        usage = [row for _, row in world.events('T5', 'hook.usage')]
+        self.assertEqual([(row['session'], row['model'], row['tokens']) for row in usage], [('sess-slow', None, None)])
 
     def test_runner_waits_two_seconds_at_most_for_any_adapter(self):
         """D6: the runner itself bounds every adapter's `partial`: a stuck one and a raising one leave no tokens and no error."""
