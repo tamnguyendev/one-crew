@@ -26,7 +26,7 @@ from contextlib import contextmanager, nullcontext
 from functools import wraps
 from pathlib import Path
 
-from ..ledger import APP_ID, VERSION, Ledger, LedgerError, busy_error, hook_wait, hook_waits
+from ..ledger import APP_ID, VERSION, Ledger, LedgerError, SharedRead, busy_error, hook_wait, hook_waits, join_read, open_read
 from ..snapshots import Snapshots
 from . import contract as contracts, plan as plans, namespaces, step0
 from .diagnostics import redact_line
@@ -67,23 +67,30 @@ class _Reader(Ledger):
         with hook_waits() if self.for_hook else nullcontext():
             wait = hook_wait(10.0)
         in_hook = wait < 10.0
-        conn = None
+        conn = shared = None
         try:
+            held = open_read(self.path)
+            if held is not None:                # a read inside a read of this thread: see ledger.SharedRead
+                with join_read(held) as joined:
+                    yield joined
+                return
             conn = sqlite3.connect(self.path.as_uri() + '?mode=ro', uri=True, timeout=wait, isolation_level=None)
             conn.row_factory = sqlite3.Row
             conn.execute('PRAGMA query_only=ON')
             conn.execute('BEGIN')
             if conn.execute('PRAGMA application_id').fetchone()[0] != APP_ID or conn.execute('PRAGMA user_version').fetchone()[0] not in (VERSION, 2, 3):
                 raise LedgerError('Unrecognized or unsupported ledger schema; nothing was read.')
+            shared = SharedRead(conn, self.path)
             yield conn
-            conn.commit()
+            if shared.users == 1: conn.commit()
         except sqlite3.OperationalError as error:
             busy = busy_error(error, wait) if in_hook else None
             if busy is None: raise
             print(f'OneCrew: {busy}', file=sys.stderr)      # a caller may swallow it and keep blocking: still say why
             raise busy from None
         finally:
-            if conn is not None: conn.close()
+            if shared is not None: shared.leave()
+            elif conn is not None: conn.close()
 
 
 def _wrap(text, indent='  ', hang=None):

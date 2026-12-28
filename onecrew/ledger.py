@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import threading
 import time
 import uuid
 
@@ -86,6 +87,46 @@ def busy_error(error, wait, kind=LedgerBusy):
     if isinstance(error, LedgerBusy) or not ('locked' in text or 'busy' in text): return None
     return kind(f'ledger_busy: the ledger is held by another process for more than {round(wait, 1):g} seconds ({error}); '
                       'nothing was written by this step. Run the command again.')
+
+
+# The read connections this thread holds open, by ledger file. A read opened inside a read of the same file joins it: a second connection would
+# wait for a writer about to commit (PENDING lock), while that writer waits for the first one to finish, until both give up.
+_reading = threading.local()
+
+
+class SharedRead:
+    """A read connection, past its schema check, that later reads of this thread may join. Its last user closes it, in whatever order they
+    leave; until then its transaction is neither committed nor rolled back."""
+
+    def __init__(self, conn, path):
+        self.conn, self.users = conn, 1
+        self._reads, self._key = _reading.__dict__.setdefault('open', {}), os.path.normcase(str(path))
+        self._reads[self._key] = self
+
+    def leave(self):
+        self.users -= 1
+        if not self.users:
+            if self._reads.get(self._key) is self: del self._reads[self._key]
+            self.conn.close()
+
+
+def open_read(path):
+    """The SharedRead this thread holds on the ledger file `path`, or None."""
+    return _reading.__dict__.get('open', {}).get(os.path.normcase(str(path)))
+
+
+@contextmanager
+def join_read(shared, wait=None):
+    """A read inside a read: no BEGIN, commit, rollback or close. With `wait`, a lock error leaves as LedgerBusy, as from a read of its own."""
+    shared.users += 1
+    try:
+        yield shared.conn
+    except sqlite3.OperationalError as error:
+        busy = None if wait is None else busy_error(error, wait)
+        if busy is None: raise
+        raise busy from None
+    finally:
+        shared.leave()
 
 
 @contextmanager
@@ -214,15 +255,20 @@ class Ledger:
         if not write and not self.path.exists():
             yield None
             return
-        if write:
-            self.state_root.mkdir(parents=True, exist_ok=True)
-        uri = self.path.as_uri() + ('?mode=rwc' if write else '?mode=ro')
         try:
             wait = float(os.environ.get('ONECREW_LEDGER_BUSY_SECONDS', '30'))
             if not wait > 0 or wait == float('inf'): wait = 30.0
         except ValueError:
             wait = 30.0
         wait = hook_wait(wait)
+        shared = None if write else open_read(self.path)
+        if shared is not None:
+            with join_read(shared, wait) as conn:
+                yield conn
+            return
+        if write:
+            self.state_root.mkdir(parents=True, exist_ok=True)
+        uri = self.path.as_uri() + ('?mode=rwc' if write else '?mode=ro')
         conn, kind = None, LedgerBusy
         try:
             conn = sqlite3.connect(uri, uri=True, timeout=wait, isolation_level=None)
@@ -249,17 +295,19 @@ class Ledger:
                 conn.execute(f'PRAGMA user_version={VERSION}')
             elif version not in (VERSION, 2, 3) or app_id != APP_ID:
                 raise LedgerError('Unsupported ledger schema; use a compatible version or explicit migration.')
+            if not write: shared = SharedRead(conn, self.path)
             yield conn
-            conn.commit()
+            if shared is None or shared.users == 1: conn.commit()   # else an inner read is still open: its snapshot stays until it leaves
         except BaseException as error:
-            if conn is not None:
+            if conn is not None and (shared is None or shared.users == 1):
                 with contextlib.suppress(sqlite3.Error): conn.rollback()      # close() rolls back too
             # A lock at any step (open, pragma, begin, a read or write of the body, commit) is one error, raised after the rollback.
             busy = busy_error(error, wait, kind) if isinstance(error, sqlite3.OperationalError) else None
             if busy is not None: raise busy from None
             raise
         finally:
-            if conn is not None: conn.close()
+            if shared is not None: shared.leave()
+            elif conn is not None: conn.close()
 
     def _task(self, conn, task_id):
         row = conn.execute('SELECT * FROM tasks WHERE id=? AND project_id=?',
