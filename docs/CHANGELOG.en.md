@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## v2.5.0.dev49: fewer permission prompts and one-sentence release acceptance
+
+- **Fewer permission prompts:** in a new project (or with `--allow-profile common`), `onecrew init` now lets the assistant edit files inside the project, run `git status`, `git add`, `git commit` and the Python test runners without asking. Pushing and owner commands are not in that list. `onecrew init --allow-profile none` adds nothing. In a project OneCrew is already in, `init` without the flag keeps its permissions; `--allow-profile remove` takes out the allow rules init added (deny rules stay); `doctor` says which way it is.
+- **Run `onecrew init` again for the new deny rules:** a project initialised by an earlier release lacks them until then. Approving keeps working without them; `doctor` says so on a line of its own.
+- **Default approval rule:** a contract written with `plan propose` or `plan amend` that says nothing about approval now gets the `record-minor` approval rule of dev48 when it has one step you look at and exactly one question; which changes it records without asking is decided by that rule, unchanged. To be asked about every change, write `"amendments": "approve-all"`. Before the first approval the card shows only the latest revision.
+- **One-sentence release acceptance:** `onecrew release status <plan> --artifact-sha <tree>` lists what would be accepted and what is missing; `onecrew owner release-accept`, typed by you, accepts the listed works and the release together.
+- **Safer init:** `onecrew init` refuses a folder that is not the root of its repository, and refuses a program in the temporary folder for a project outside it.
+- **Busy machine reminder:** while a check is running, another session is reminded before it starts a heavy command. It never blocks.
+- **Trial run of a check:** `onecrew verdict trial --plan <plan> --milestone <id>` runs the approved command without counting it as passed or using a repair round (3 per milestone, 10 per plan).
+- **Less waiting on the ledger:** acceptance and batch confirmation read the project files without holding the ledger write lock, so other sessions are not blocked meanwhile.
+- **Interrupted Git is reported as such:** when Windows stops a Git program half way, OneCrew now says Git was interrupted and draws no conclusion, instead of reading it as a missing branch or file; those Git calls also open no console window. When switching runtimes, a program that has just exited no longer makes the switch refused.
+- **Known limits:**
+  - Allow rules are prefixes, not a sandbox: with file editing and test runners both allowed, code written into a test runs with your rights without asking.
+  - A project set up by an older release has no new allow rules until you run `onecrew init` for it yourself, and may lack the release-accept block; `onecrew doctor` shows it.
+  - Whether Claude Code applies project allow rules depends on you having trusted the folder.
+  - The busy-machine reminder only reminds, and only on Windows are the check's processes measured.
+  - A `release-accept` refused because a plan just got a new revision may still leave that plan's policy mark in the ledger; it records no pass and no acceptance.
+  - If a step of `release-accept` fails after it has written, the list of what was written in that run may miss one item; `release status` shows what is recorded, and running again skips what is already accepted.
+  - What stops a Git program half way is not known; OneCrew reports it and does not retry by itself.
+
 ## v2.5.0.dev48: fewer approval questions when a plan change keeps your goal
 
 - **Fewer approval questions:** applies to plans whose `owner_gate.amendments` is `record-minor` or the new `record-same-goal`. A change to a running plan that does not touch what you asked for is recorded when the coordinating assistant and an AI from another company than the writers agree, within 3 rounds (`onecrew plan exchange <plan>`). Otherwise you are asked. Plans without `owner_gate`, or with `approve-all`, ask for every change as before.

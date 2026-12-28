@@ -11,7 +11,7 @@ OneCrew là công cụ chạy trên máy bạn, bắt Claude Code chốt một p
 Plan ghi ngắn gọn: được sửa tệp nào và kết quả được kiểm ra sao.
 Khi plan đang enforce trong một phiên Claude Code có hook OneCrew, các lần sửa ngoài plan bị chặn.
 Bạn chỉ nghiệm thu kết quả khi các lần kiểm đã đạt.
-Đây là bản beta `2.5.0.dev48`, chỉ chạy trên Windows.
+Đây là bản beta `2.5.0.dev49`, chỉ chạy trên Windows.
 
 <!-- muc: demo -->
 ## Xem nó chặn một lần sửa sai
@@ -23,24 +23,29 @@ Chạy trên plan dựng tay trong bộ nhớ, không qua đủ chuỗi duyệt.
 
 ## Bản mới có gì
 
-`2.5.0.dev48`:
+`2.5.0.dev49`:
 
-- **Bớt hỏi khi sửa kế hoạch.** Với kế hoạch có bật, sửa mà không đổi mục đích có thể được ghi không cần hỏi bạn, và bạn quay lại được.
-- **Người soát hết hạn mức không còn làm mất lượt sửa**, tối đa hai lần mỗi mốc. Báo cáo ghi lượt nào không tính.
+- **Bớt hộp hỏi quyền.** Sau khi `onecrew init`, sửa tệp trong dự án, chạy test và commit không còn hỏi bạn từng lần. Đẩy mã thì vẫn hỏi hay bị chặn.
 
 <!-- muc: gets -->
 ## Bạn được gì
 
-Mới trong `2.5.0.dev48`:
+Mới trong `2.5.0.dev49`:
 
-- **Bớt hỏi bạn duyệt lại.** Cần đặt `owner_gate.amendments` là `record-minor` hay `record-same-goal` trong kế hoạch. Khi bản sửa không đụng điều bạn đã yêu cầu, trợ lý điều phối và một AI của hãng khác với bên viết trao đổi tối đa 3 lượt (`onecrew plan exchange <tên kế hoạch>`). Đồng ý thì ghi lại và làm tiếp, không thì hỏi bạn. Kế hoạch khác vẫn hỏi bạn mọi bản sửa như trước. Giới hạn: tối đa 5 bản ghi kiểu này giữa hai lần bạn duyệt.
+- **Bớt hộp hỏi quyền.** `onecrew init` thêm luật cho phép vào tệp `.claude/settings.local.json` của riêng bạn: sửa tệp trong dự án, `git status`, `git add`, `git commit` và lệnh chạy test Python. Giới hạn: test do trợ lý viết sẽ chạy bằng quyền của bạn mà không hỏi; không muốn thế thì dùng `--allow-profile none`.
+- **Luật máy ghi bản sửa của dev48 (`record-minor`) thành mặc định** cho hợp đồng mới không khai `owner_gate`, có một bước bạn tự xem kèm một câu hỏi. Bản thân luật không đổi. Muốn luôn hỏi thì ghi rõ luôn hỏi (`approve-all`).
+- **Nghiệm thu cả bản phát hành bằng một lệnh.** `onecrew release status` cho xem danh sách; `onecrew owner release-accept` do chính bạn gõ thì nghiệm thu. Việc bạn xem được mà chưa được cho xem thì không nghiệm thu kèm.
+- **Init an toàn hơn, nhắc khi máy đang bận, đo thử một phép kiểm** (`onecrew verdict trial`, không bao giờ tính là đạt) **và bớt chờ sổ** khi nghiệm thu.
+- **Báo lỗi đúng hơn.** git bị Windows ngắt giữa chừng thì báo là bị ngắt, không báo nhánh bị dời; đổi bản chạy không còn bị từ chối vì một chương trình vừa tắt.
+
+Từ các bản trước:
+
+- **Bớt hỏi bạn duyệt lại.** Cần đặt `owner_gate.amendments` là `record-minor` hay `record-same-goal` trong kế hoạch. Khi bản sửa không đụng điều bạn đã yêu cầu, trợ lý điều phối và một AI của hãng khác với bên viết trao đổi tối đa 3 lượt (`onecrew plan exchange <tên kế hoạch>`). Đồng ý thì ghi lại và làm tiếp, không thì hỏi bạn. Từ dev49, `plan propose` và `plan amend` tự thêm `record-minor` cho hợp đồng không khai gì mà có một bước bạn tự xem; kế hoạch khác vẫn hỏi bạn mọi bản sửa. Giới hạn: tối đa 5 bản ghi kiểu này giữa hai lần bạn duyệt.
 - **Vẫn hỏi bạn** khi bản sửa đổi chữ mục tiêu hay câu chính bạn nói, đổi chữ hay bỏ một kết quả hay việc phải làm, bỏ một lựa chọn hay câu soát, đổi hay bỏ một câu "không làm", đổi điều bạn thấy hay làm khi thử, viết lại câu "Việc này làm gì" bạn đọc, thêm quyền (như sửa bài kiểm cũ) hay thêm tiền, thêm tệp hook, khóa hay cài đặt vào danh sách được sửa, thêm dịch vụ AI mới, đổi số bản phát hành, bỏ hay thu hẹp thấy được một phép kiểm, nâng trần quá mức cho phép (gấp đôi giờ, thêm 2 lượt thử mỗi mốc), thêm, bỏ hay viết lại một vai của đội làm việc (ngoại lệ duy nhất là cách soát vai nói ở dưới), chuyển việc soát sang mô hình bạn chưa duyệt cho việc soát hoặc không được xếp là ngang bậc trở lên, hoặc khiến không còn thấy người viết và người soát khác hãng. Cũng hỏi bạn khi bản sửa đổi đích làm việc hay thư mục chạy phép kiểm, thêm một kết quả, viết lại phương án bạn đã bấm chọn khi duyệt, cho phép kiểm hay điều kiện trước đọc dữ liệu mới, chạy tệp lệnh mới ngoài kho (bản mới của một tệp đã ghim, cùng thư mục và cùng đuôi, hay của tệp lệnh cùng máy, cùng cây thư mục, chỉ khác số bản trong đường dẫn, thay đúng tệp cũ và AI thứ hai đọc được thì không tính), hoặc khi AI thứ hai trả lời "không" hay bỏ trống một trong ba câu: nguồn và nơi nhận dữ liệu giữ nguyên, không nới chính sách hay quyền, điều bạn thấy giữ nguyên.
 - **Vài thay đổi nhỏ không cần AI thứ hai:** bớt tiền hay bớt giờ, thêm tối đa 2 lượt sửa cho phép soát, một con số nằm trong khoảng bạn duyệt sẵn, trở về đúng chữ bạn đã duyệt, và đổi sang người soát đã duyệt, ngang bậc trở lên, khi người soát trước hết hạn mức.
 - **Xem được và quay lại được.** `onecrew plan present <tên kế hoạch>` cho thấy đã đổi gì, vì sao. `onecrew owner revert-record <tên kế hoạch> --reference "<lý do>"`, gõ trong terminal của bạn, đưa kế hoạch chưa xong về đúng bản bạn đã duyệt. Trước khi nghiệm thu kết quả dựa trên bản máy ghi, bạn xác nhận trang liệt kê bản đó (`onecrew plan batch`).
 - **Không phải lượt trượt nào cũng mất lượt sửa.** Người soát hết hạn mức mà chưa trả lời thì không tính. Phép kiểm hết giờ khi đã có nhóm đạt, chưa nhóm nào trượt cũng vậy, nếu phép kiểm được đặt để báo theo nhóm và bộ kiểm để ngoài dự án. Tối đa 2 lượt như thế cho mỗi mốc giữa hai lần bạn duyệt. Lượt đó vẫn không phải là đạt.
 - **Lên bản mới thì nên chạy lại `onecrew init` cho từng dự án** để thêm luật chặn mới của bản này. Chưa chạy thì vẫn duyệt được như cũ, `onecrew doctor` nêu luật còn thiếu.
-
-Từ các bản trước:
 
 - **Thư mục thử được dọn giúp bạn.** Một kế hoạch có thể có thư mục thử riêng (`onecrew plan scratch`). Sau khi bạn nghiệm thu hay đóng kế hoạch, OneCrew xóa tệp thử trong đó, báo đã dọn bao nhiêu GB, còn giữ gì và vì sao. Giới hạn: chỉ dọn thư mục đó, không bao giờ xóa kho git, và xóa thật.
 - **Còn sót thì thấy được.** Bảng tóm tắt kế hoạch và trang theo dõi trên máy báo phần rác thử còn lại cho tới khi hết. `onecrew plan cleanup <tên kế hoạch> --dry-run` cho xem trước sẽ xóa gì.
@@ -98,7 +103,7 @@ Từ các bản trước:
 Cần Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ và Claude Code CLI đã đăng nhập.
 
 Tải `upgrade-onecrew.ps1` và `hello-onecrew.template.json` từ
-[bản phát hành dev48](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev48).
+[bản phát hành dev49](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev49).
 Chạy trong terminal PowerShell của chính bạn, không chạy trong phiên AI. Lệnh đầu là chạy thử và không đổi gì. Lệnh sau mới áp dụng:
 
 ```powershell
@@ -123,7 +128,7 @@ Từng bước nằm trong [hướng dẫn bắt đầu](docs/GETTING-STARTED.en
 <!-- muc: limits -->
 ## Giới hạn
 
-- Beta: `2.5.0.dev48` vẫn có thể đổi.
+- Beta: `2.5.0.dev49` vẫn có thể đổi.
 - Chỉ dùng với Claude Code và chỉ trên Windows.
 - Không phải ranh giới bảo mật: hook chỉ phủ thao tác nó hiểu trong phiên Claude Code đã kết nối; phiên cố tình lách vẫn thoát được.
 - Một lần kiểm chỉ tốt bằng lần kiểm bạn đã chốt.
@@ -156,13 +161,20 @@ Từng bước nằm trong [hướng dẫn bắt đầu](docs/GETTING-STARTED.en
 - Khi một vòng trao đổi đã kết thúc ở phía bạn, các bản sửa sau cũng hỏi bạn cho tới khi bạn duyệt một bản.
 - Kế hoạch chạy bằng bộ máy workflow vẫn hỏi mọi bản sửa, còn kế hoạch tự chạy (`auto`) không dùng được tính năng này.
 - Dòng ghi đã đổi gì viết bằng tiếng Việt.
+- Luật cho phép chỉ so đầu lệnh, không phải hộp cách ly: đã cho sửa tệp và chạy test thì mã viết vào test chạy bằng quyền của bạn mà không hỏi.
+- Dự án cài bằng bản cũ chưa có luật cho phép mới cho tới khi bạn tự chạy `onecrew init` cho nó, và có thể chưa có luật chặn release-accept; `onecrew doctor` cho thấy.
+- Claude Code có áp luật cho phép của dự án hay không còn tùy bạn đã tin cậy thư mục.
+- Nhắc máy bận chỉ là lời nhắc.
+- Lệnh `release-accept` bị từ chối vì kế hoạch vừa có bản mới vẫn có thể để lại dấu mốc chính sách của kế hoạch đó trong sổ; không ghi lượt đạt hay nghiệm thu nào.
+- Nếu một bước của `release-accept` lỗi sau khi đã ghi, danh sách những gì đã ghi trong lượt đó có thể thiếu một mục; `release status` cho thấy sổ đang ghi gì, chạy lại thì bỏ qua việc đã nghiệm thu.
+- Chưa biết cái gì ngắt git giữa chừng; OneCrew chỉ báo, không tự chạy lại.
 - Đọc [danh sách giới hạn đầy đủ](docs/OVERVIEW.vi.md#gioi-han).
 
 <!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line, and rewrites the "What you get" and "Limits" sections for what is new; its full notes go to docs/CHANGELOG.en.md. -->
 <!-- muc: more -->
 ## Đọc thêm
 
-- Bản mới nhất: **2.5.0.dev48**, xem [changelog](docs/CHANGELOG.en.md) để biết có gì mới.
+- Bản mới nhất: **2.5.0.dev49**, xem [changelog](docs/CHANGELOG.en.md) để biết có gì mới.
 - [Tổng quan](docs/OVERVIEW.vi.md): vì sao dùng OneCrew, tính năng, lệnh, đã kiểm gì và chưa kiểm gì.
 - [Báo lỗi](https://github.com/tamnguyendev/one-crew/issues) và [Mọi bản phát hành](https://github.com/tamnguyendev/one-crew/releases)
 - [README English](README.md)

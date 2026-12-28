@@ -2,7 +2,7 @@
 
 # Asking the owner to act when a decision is needed
 
-In dev37, omitting `owner_gate` keeps the default: amendments require owner approval and completed work requires owner acceptance.
+Since dev49, `plan propose` and `plan amend` add `record-minor` amendments and `visible` acceptance to a contract that omits `owner_gate`, when it has an owner-manual milestone, exactly one question and no `auto` block. To be asked about every change, write `approve-all`. Otherwise omitting `owner_gate` keeps the old default: amendments require owner approval and completed work requires owner acceptance.
 
 ```json
 "owner_gate": {"amendments": "record-minor", "acceptance": "visible"}

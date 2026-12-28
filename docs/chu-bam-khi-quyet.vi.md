@@ -1,6 +1,6 @@
 # Chủ chỉ bấm khi có quyết định thật
 
-Từ 2.5.0.dev37. Không khai `owner_gate` thì như trước: mọi bản sửa chờ duyệt, mọi việc xong chờ nghiệm thu.
+Từ 2.5.0.dev37. Từ 2.5.0.dev49, `plan propose` và `plan amend` tự thêm `record-minor` và `visible` cho hợp đồng không khai `owner_gate`, khi có mốc owner-manual, đúng một câu hỏi và không có khối `auto`; muốn luôn hỏi thì ghi rõ luôn hỏi (`approve-all`). Ngoài trường hợp đó, không khai thì như trước: mọi bản sửa chờ duyệt, mọi việc xong chờ nghiệm thu.
 
 ```json
 "owner_gate": {"amendments": "record-minor", "acceptance": "visible"}
