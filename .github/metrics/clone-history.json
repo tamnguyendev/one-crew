@@ -1,6 +1,6 @@
 {
-  "captured_completed_utc_days_clones": 1214,
-  "captured_total_clones": 1214,
+  "captured_completed_utc_days_clones": 1316,
+  "captured_total_clones": 1316,
   "days": {
     "2026-11-24": {
       "count": 70,
@@ -125,14 +125,22 @@
     "2026-12-24": {
       "count": 2,
       "uniques": 2
+    },
+    "2026-12-25": {
+      "count": 15,
+      "uniques": 4
+    },
+    "2026-12-26": {
+      "count": 87,
+      "uniques": 9
     }
   },
   "first_reported_day_utc": "2026-11-24",
-  "last_collected_utc": "2026-12-26T02:38:17.813833+00:00",
-  "last_reported_day_utc": "2026-12-24",
+  "last_collected_utc": "2026-12-28T02:39:04.209774+00:00",
+  "last_reported_day_utc": "2026-12-26",
   "latest_api_window": {
-    "count": 548,
-    "uniques": 119
+    "count": 602,
+    "uniques": 117
   },
   "repository": "tamnguyendev/one-crew",
   "repository_created_utc": "2026-10-12",
@@ -181,6 +189,6 @@
     "2026-11-21",
     "2026-11-22",
     "2026-11-23",
-    "2026-12-25"
+    "2026-12-27"
   ]
 }
