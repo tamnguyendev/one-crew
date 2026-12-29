@@ -11,7 +11,7 @@ OneCrew là công cụ chạy trên máy bạn, bắt Claude Code chốt một p
 Plan ghi ngắn gọn: được sửa tệp nào và kết quả được kiểm ra sao.
 Khi plan đang enforce trong một phiên Claude Code có hook OneCrew, các lần sửa ngoài plan bị chặn.
 Bạn chỉ nghiệm thu kết quả khi các lần kiểm đã đạt.
-Đây là bản beta `2.5.0.dev51`, chỉ chạy trên Windows.
+Đây là bản beta `2.5.0.dev52`, chỉ chạy trên Windows.
 
 <!-- muc: demo -->
 ## Xem nó chặn một lần sửa sai
@@ -23,21 +23,25 @@ Chạy trên plan dựng tay trong bộ nhớ, không qua đủ chuỗi duyệt.
 
 ## Bản mới có gì
 
-`2.5.0.dev51`:
+`2.5.0.dev52`:
 
-- **Lead trả lời từng góp ý của cố vấn**, còn bất đồng thì bạn chọn một bên.
-- **Slack ít tin và gọn hơn**, mỗi việc một luồng; nếu bật (tắt sẵn), lời bạn trả lời tới lead như lời nhắn.
+- **Thẻ duyệt liệt kê các lệnh** sẽ chạy khi bạn duyệt; phiên AI không chạy chúng trước đó nữa.
+- **Hộp duyệt** chỉ ghi duyệt cho hộp được hỏi trong cùng phiên.
+- **Trang theo dõi nhẹ hơn:** đọc sổ thưa hơn khi sổ không đổi, và tab ẩn không đọc sổ.
 
 <!-- muc: gets -->
 ## Bạn được gì
 
-Mới trong `2.5.0.dev51`:
+Mới trong `2.5.0.dev52`:
+
+- **Thấy trước các lệnh rồi mới duyệt.** Thẻ duyệt liệt kê các lệnh sẽ chạy khi bạn duyệt.
+- **Trang theo dõi nhẹ hơn.** Đọc đĩa ít hơn khi sổ không đổi, tab ẩn thì không đọc.
+
+Từ các bản trước:
 
 - **Góp ý của cố vấn được trả lời từng việc.** Lead trả lời từng góp ý; còn bất đồng thì bạn chọn một bên.
 - **Slack gọn hơn.** Ít tin hơn, lời rõ hơn, mỗi việc một luồng.
 - **Trả lời ngay trên Slack (tắt sẵn).** Nếu bật, lời bạn trả lời tới lead của việc như lời nhắn; không bao giờ là duyệt.
-
-Từ các bản trước:
 
 - **Chi phí từng việc.** `onecrew track service on` giữ trang theo dõi chạy nền, hiện token và tiền ước tính của từng việc. Sau khi bạn nghiệm thu một việc, một model rẻ xem lại chỗ tốn token và ghi vài bài học (tốn tiền, mặc định bật, tối đa 0,5 USD; Ctrl+C để bỏ qua). Một lệnh nghiệm thu nhiều việc thì không xem; dùng `onecrew track review <tên>`.
 - **Thẻ tra cứu.** `onecrew wiki note` lưu điều đã tìm hiểu về kho này; `onecrew wiki find` hiện thẻ cũ kèm ngày và tình trạng. Thẻ chỉ nằm trên máy này.
@@ -112,7 +116,7 @@ Từ các bản trước:
 Cần Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ và Claude Code CLI đã đăng nhập.
 
 Tải `upgrade-onecrew.ps1` và `hello-onecrew.template.json` từ
-[bản phát hành dev51](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev51).
+[bản phát hành dev52](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev52).
 Chạy trong terminal PowerShell của chính bạn, không chạy trong phiên AI. Lệnh đầu là chạy thử và không đổi gì. Lệnh sau mới áp dụng:
 
 ```powershell
@@ -137,7 +141,7 @@ Từng bước nằm trong [hướng dẫn bắt đầu](docs/GETTING-STARTED.en
 <!-- muc: limits -->
 ## Giới hạn
 
-- Beta: `2.5.0.dev51` vẫn có thể đổi.
+- Beta: `2.5.0.dev52` vẫn có thể đổi.
 - Chỉ dùng với Claude Code và chỉ trên Windows.
 - Không phải ranh giới bảo mật: hook chỉ phủ thao tác nó hiểu trong phiên Claude Code đã kết nối; phiên cố tình lách vẫn thoát được.
 - Một lần kiểm chỉ tốt bằng lần kiểm bạn đã chốt.
@@ -187,13 +191,17 @@ Từng bước nằm trong [hướng dẫn bắt đầu](docs/GETTING-STARTED.en
 - Nhật ký phiên quá 50 MB, hoặc đọc không kịp trong 2 giây, thì số cũ được đánh dấu.
 - Sau khi nâng bản, chạy lại `onecrew track service on` để trang chạy nền dùng bản mới.
 - Trước khi nối Slack, đọc cách cài và giới hạn ở docs/SLACK.vi.md.
+- Bản này mới siết một phần của hộp duyệt; các phép kiểm khác có ở bản sau.
+- App ghi tệp phiên chậm thì hộp duyệt không ghi gì, bạn gõ lời duyệt thay.
+- Lệnh được liệt kê mà chạy hỏng thì chỉ biết sau khi bạn bấm; khi đó chưa duyệt gì.
+- Số trang theo dõi lấy ngoài sổ có thể trễ một tới hai phút, và khi sổ đổi liên tục thì mục mới có thể hiện chậm hơn trước tới 15 giây.
 - Đọc [danh sách giới hạn đầy đủ](docs/OVERVIEW.vi.md#gioi-han).
 
 <!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line, and rewrites the "What you get" and "Limits" sections for what is new; its full notes go to docs/CHANGELOG.en.md. -->
 <!-- muc: more -->
 ## Đọc thêm
 
-- Bản mới nhất: **2.5.0.dev51**, xem [changelog](docs/CHANGELOG.en.md) để biết có gì mới.
+- Bản mới nhất: **2.5.0.dev52**, xem [changelog](docs/CHANGELOG.en.md) để biết có gì mới.
 - [Tổng quan](docs/OVERVIEW.vi.md): vì sao dùng OneCrew, tính năng, lệnh, đã kiểm gì và chưa kiểm gì.
 - [Báo lỗi](https://github.com/tamnguyendev/one-crew/issues) và [Mọi bản phát hành](https://github.com/tamnguyendev/one-crew/releases)
 - [README English](README.md)

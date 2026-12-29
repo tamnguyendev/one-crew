@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## v2.5.0.dev52: a clearer approval card
+
+- **Clearer approval card:** the card lists the commands a plan runs when you approve it; an AI session no longer runs them before that.
+- **Approval box:** an approval is recorded only for a box asked in the same session.
+- **Lighter tracking page:** an open page reads the ledger less often while nothing changes, and a hidden tab does not read it.
+- **Known limits:**
+  - This release tightens part of the approval box; more checks come in a later release.
+  - When the app writes its session file late, the approval box records nothing and you type your approval instead.
+  - A listed command that fails is only seen after you click; nothing is approved then.
+  - Numbers the tracking page takes from outside the ledger can be one to two minutes late, and while the ledger keeps changing new entries can show up to 15 seconds later than before.
+
 ## v2.5.0.dev51: advisor objections answered, tidier Slack, optional replies from Slack
 
 - **Answer every objection:** the lead answers each objection of the advisor, and where they still disagree you choose a side.
