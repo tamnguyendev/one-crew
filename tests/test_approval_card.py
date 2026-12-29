@@ -133,6 +133,11 @@ class CardBase(unittest.TestCase):
   e = dict(session_id=SESSION, transcript_path=str(s.tr), cwd=str(s.root), permission_mode='auto' if post else 'plan', hook_event_name=kind, tool_name='ExitPlanMode', tool_use_id=call)
   if post: e.update(tool_input={'_targetMode': 'auto'}, tool_response={'plan': card, 'isAgent': False, 'filePath': p})
   else: e['tool_input'] = {'plan': card, 'planFilePath': p}
+  if not post:                                      # the line the app writes in the session transcript when it asks the box
+   asked = dict(type='assistant', timestamp=s.clock.strftime('%Y-%m-%dT%H:%M:%S.000Z'), sessionId=e['session_id'], isSidechain=False,
+    message={'role': 'assistant', 'content': [{'type': 'tool_use', 'id': e['tool_use_id'], 'name': 'ExitPlanMode', 'input': e['tool_input']}]})
+   s.tr.parent.mkdir(parents=True, exist_ok=True)
+   with open(s.tr, 'a', encoding='utf-8') as f: f.write(json.dumps(asked, ensure_ascii=False) + '\n')
   return {k: v for k, v in dict(e, **over).items() if v is not None}
  def pre(s, card, call=CALL, **over): return s.hook('box', s.event('PreToolUse', card, call, **over))
  def post(s, card, call=CALL, **over): return s.hook('box', s.event('PostToolUse', card, call, **over))

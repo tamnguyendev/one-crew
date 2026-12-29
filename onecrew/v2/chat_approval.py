@@ -18,6 +18,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import unicodedata
 from pathlib import Path
 
@@ -31,6 +32,7 @@ REMINDER = re.compile(r'\A\s*<system-reminder>.*?</system-reminder>', re.S)
 ALLOWS = re.compile(r'owner[^)]*approve', re.I)        # `owner --human approve` too
 READY_WINDOW = WINDOW     # seconds a ready record of an approval card stays usable
 BOX_WINDOW = 24 * 3600    # seconds the plan box of Claude Code may stay open
+CALL_POLL = 0.1           # seconds between two looks for the line of a plan-box call
 GROUPS = {'output': 'đầu ra', 'items': 'mục', 'scope': 'phạm vi', 'non_goals': 'không làm', 'milestones': 'mốc', 'decisions': 'quyết định', 'presentation': 'trình bày', 'budget': 'ngân sách', 'authority': 'quyền', 'assignment': 'giao việc', 'preconditions': 'điều kiện', 'options': 'phương án', 'understanding': 'hiểu việc'}
 
 
@@ -607,6 +609,57 @@ def check_present(session):
                   'system does not count): the box is shown only while the owner is here')
 
 
+def _call_lines(session, call, card):
+    """(time of the line that asked the plan box `call` in this session, time of its result line), None where there is none. A line of this call
+    that holds another card is refused at once."""
+    asked = answered = None
+    now = dt.datetime.fromisoformat(hook_cli.now().replace('Z', '+00:00'))
+    for path in transcripts(session):
+        with open(path, encoding='utf-8', errors='replace') as handle:
+            for line in handle:
+                if call not in line: continue
+                try:
+                    entry = json.loads(line)
+                    blocks = entry['message']['content']
+                except (ValueError, KeyError, TypeError):      # also a line the app has not finished writing
+                    continue
+                own = entry.get('sessionId') == session and not entry.get('isSidechain')
+                for block in blocks if isinstance(blocks, list) else ():
+                    if not isinstance(block, dict): continue
+                    if block.get('type') == 'tool_use' and block.get('id') == call:
+                        given = block.get('input')
+                        if isinstance(given, dict) and 'plan' in given and not approval_card.same(given['plan'], card):
+                            raise Refused('the transcript of this session holds another card for this plan-box call (bản ghi phiên ghi thẻ khác)')
+                        if not (own and entry.get('type') == 'assistant' and block.get('name') == 'ExitPlanMode'): continue
+                        try:
+                            age = (now - dt.datetime.fromisoformat(str(entry.get('timestamp')).replace('Z', '+00:00'))).total_seconds()
+                        except (ValueError, TypeError):
+                            continue
+                        if -SKEW <= age <= BOX_WINDOW: asked = entry['timestamp']
+                    elif own and entry.get('type') == 'user' and block.get('type') == 'tool_result' and block.get('tool_use_id') == call:
+                        answered = entry.get('timestamp')
+    return asked, answered
+
+
+def check_called(session, call, card, wait=5.0):
+    """The transcript of this session holds the plan-box call `call` with this card, asked within 24 hours by the main thread. The app may write the
+    line late, so it is looked for up to `wait` seconds. Returns how long that took and the times of the call line and of its result line."""
+    started = looked = time.monotonic()
+    while True:
+        try:
+            (asked, answered), problem = _call_lines(session, call, card), ''
+        except OSError as error:
+            asked, problem = None, f'; it cannot be read ({type(error).__name__})'
+        # the wait is counted to the start of the look that saw the line: a line there at the first look waited 0, however long reading takes
+        if asked is not None: return {'call_seen_seconds': round(looked - started, 3), 'call_line_at': asked, 'result_line_at': answered}
+        waited = time.monotonic() - started
+        if waited >= wait:
+            raise Refused(f'this plan box was not found as asked in the transcript of this session within {wait:g} seconds{problem} (không thấy lần '
+                          'hỏi hộp này trong bản ghi của phiên)')
+        time.sleep(min(CALL_POLL, wait - waited))
+        looked = time.monotonic()
+
+
 def _approve_box(event, plan):
     from . import hook_cli as hooks, plan_cli
     if ownership.declared_ai_actor() or ownership.started_by_check():
@@ -616,6 +669,7 @@ def _approve_box(event, plan):
         raise Refused('a PostToolUse without session_id or tool_use_id')
     head = approval_card.parse_head(plan)
     if head is None: raise Refused('the first line of the card cannot be read')
+    called = check_called(session, call, plan)
     name, revision = head['plan'], head['revision']
     state_root, project = Path(head['state']), Path(head['project'])
     path = hook_cli.box_asked_path(state_root, session, call)
@@ -630,7 +684,8 @@ def _approve_box(event, plan):
         raise Refused('the asked record of the box is not the one of this session, tool_use_id, plan and revision')
     asked = dt.datetime.fromisoformat(str(record.get('time')).replace('Z', '+00:00'))
     age = (dt.datetime.fromisoformat(str(hook_cli.now()).replace('Z', '+00:00')) - asked).total_seconds()
-    if age < 2: raise Refused('Accept came less than 2 seconds after the box opened: a hook or a rule may have answered the box, not the owner')
+    # the time spent waiting for the transcript line is not time the box was open
+    if age - called['call_seen_seconds'] < 2: raise Refused('Accept came less than 2 seconds after the box opened: a hook or a rule may have answered the box, not the owner')
     if age > BOX_WINDOW or age < -SKEW: raise Refused('the box was asked more than 24 hours ago')
     built = box_card(project, state_root, name, revision, record.get('choose'))
     if built['machinery']: raise Refused(f'plan {name} edits the approval machinery: it is never approved by the plan box')
@@ -655,7 +710,7 @@ def _approve_box(event, plan):
             enforce_code, enforced = _captured(hooks.main, glob + ['hook', 'mode', 'enforce', '--by', 'owner', '--plan', name, '--reference', reference])
         except Exception as error:                     # noqa: BLE001 - reported below, never as "nothing was recorded"
             enforce_code, enforced = 2, {'error': f'{type(error).__name__}: {error}'}
-    record.update(approved_at=at, reference=reference, target_mode=target, enforce=enforced.get('mode'))
+    record.update(called, approved_at=at, reference=reference, target_mode=target, enforce=enforced.get('mode'))
     with contextlib.suppress(OSError):
         used.write_text(json.dumps(record, ensure_ascii=False), encoding='utf-8')
     message = (f'OneCrew: plan {name} revision {revision} is APPROVED by the plan box (ĐÃ DUYỆT bằng hộp kế hoạch, thẻ sha {card_sha[:12]}); '
