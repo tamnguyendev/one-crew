@@ -20,7 +20,9 @@ def stamp(at):
 
 
 def when(text):
-    return dt.datetime.fromisoformat(str(text).replace('Z', '+00:00'))
+    """The time `text` names; None when it names none, so that a comparison fails as an assertion."""
+    try: return dt.datetime.fromisoformat(str(text).replace('Z', '+00:00'))
+    except ValueError: return None
 
 
 def call_line(at, card, call=CALL, session=SESSION, name='ExitPlanMode', side=False):
@@ -229,7 +231,9 @@ class BoxOfTheSession(CardBase):
     def recorded(s, out, result=None):
         s.has('APPROVED by the plan box', out)
         s.eq(len(s.appr()), 1)
-        record, = s.used()
+        used = s.used()
+        s.eq(len(used), 1, 'the box does not leave exactly one used record')
+        record = used[0]
         s.eq([k for k in FIELDS if k not in record], [], 'the used record of the box does not say when the call was seen')
         s.assertGreaterEqual(record['call_seen_seconds'], 0)
         s.assertIsNotNone(record['call_line_at'])

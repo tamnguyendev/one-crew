@@ -113,9 +113,12 @@ def _reviewer_text_old(advice):
 
 
 def command_word(word):
-    """One word of a command, whole: a control, format or separator character is escaped, an empty word or one with a space or a quote is quoted."""
-    text = ''.join(c if c == ' ' or unicodedata.category(c)[0] not in 'CZ' else json.dumps(c)[1:-1] for c in str(word))
-    return text if text and ' ' not in text and '"' not in text else '"' + text.replace('"', '\\"') + '"'
+    """One word of a command, whole. As it is when it has no space, double quote, control, format or separator character and is not empty; else
+    in double quotes in JSON form (backslash and quote escaped, Vietnamese kept), those characters as \\uXXXX or the short JSON escapes.
+    Two different words never print the same."""
+    word = str(word)
+    if word and not any(c in ' "' or unicodedata.category(c)[0] in 'CZ' for c in word): return word
+    return '"' + ''.join(json.dumps(c, ensure_ascii=c != ' ' and unicodedata.category(c)[0] in 'CZ')[1:-1] for c in word) + '"'
 
 
 def build(view):
