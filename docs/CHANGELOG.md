@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## v2.5.0.dev50: see what each task cost, and keep what was studied
+
+- **What each task cost:** `onecrew track service on` runs the local tracking page in the background when you log in to Windows (port 8746, on this computer only; `--port` changes it). The page shows tokens and an estimate in USD per task and per model. The estimate comes from a price table, not from a bill.
+- **A second look at token use:** after you accept one plan, a low-cost Claude model compares what it cost with similar tasks and keeps at most three lessons. It costs real money (capped at 0.5 USD), can take up to 5 minutes, and Ctrl+C skips it; the acceptance is already recorded. When one command accepts several plans (the release acceptance or the combined confirmation) no look runs; one line tells you to run `onecrew track review <plan>`.
+- **The tracking page no longer stays on "loading":** a read that does not answer is given up, tried again, and then a Retry button appears.
+- **Long project paths:** a project in a folder with a long path can be approved and graded on Windows.
+- **Keep what was studied:** `onecrew wiki note --from card.json` saves one card for this repository, and `onecrew wiki find "<question>"` shows old cards with their date and state. Similar cards are also suggested when you type a question. No plan and no approval are needed.
+- **A model that cannot do the work is replaced:** when a plan lists models of the same level, a helper role run by Codex or Kiro moves to one of them in the same role in three cases: its model hits its limit; the provider refuses to run it; or three answers in a row cannot be used. The first two move without asking, to any maker. The third moves by itself only to a model of the same maker, otherwise it stops and the lead decides and says why. It never moves to a model that would newly give writer and reviewer the same maker, or to the other side's own model. OneCrew does not switch Claude roles: the lead is only told the list. Without a list nothing changes from before; with a list, the role stops when no usable model is left in it. The list is shown when you approve the plan.
+- **One cause of "ledger busy" is removed:** reading the ledger while another command writes to it could make the two wait 30 seconds for each other and then report busy. Other busy reports can still happen.
+- **Known limits:**
+  - Cost figures are estimates; a task without recorded tokens shows none. Lesson quality has not been measured.
+  - The background page was not tried across a real Windows logon.
+  - A card stays on this computer only and is not backed up; search matches words, so a differently worded question can miss.
+  - A card cannot be saved when your OneCrew folder is moved by a link into a folder that holds a ledger.
+  - "Same level" is what you list; OneCrew does not measure it. When the whole account is out of quota the work still stops. A model that answers that it will not do the work is not told apart from a bad answer; the start of the last answer is shown so the lead can see it. The six-call limit applies only to work handed over with the task frame, per task id; a new task id counts again. A handover without the frame never moves to another maker unless a reason is given. After a passing fault of the vendor, calling the same fallback model again still needs a reason.
+  - Very long project paths (about 200 characters or more) can still fail elsewhere in Git.
+  - Token and cost figures cover the main session only: helpers and Codex/Kiro are not included, so they are not a true total. A session that worked on several plans cannot be split and is only listed as shared; such a plan gets no token review.
+  - A session log over 50 MB, or not read within 2 seconds, marks the earlier number as old.
+  - After an upgrade, run `onecrew track service on` again so that the background page runs the new version.
+
 ## v2.5.0.dev49: fewer permission prompts and one-sentence release acceptance
 
 - **Fewer permission prompts:** in a new project (or with `--allow-profile common`), `onecrew init` now lets the assistant edit files inside the project, run `git status`, `git add`, `git commit` and the Python test runners without asking. Pushing and owner commands are not in that list. `onecrew init --allow-profile none` adds nothing. In a project OneCrew is already in, `init` without the flag keeps its permissions; `--allow-profile remove` takes out the allow rules init added (deny rules stay); `doctor` says which way it is.

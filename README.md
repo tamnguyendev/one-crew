@@ -11,7 +11,7 @@ OneCrew is a local tool that makes Claude Code agree a plan with you before it w
 You agree on a short plan: which files it may change and how the result is checked.
 While the plan is enforced in a Claude Code session with the OneCrew hook, edits outside it are blocked.
 You can accept the work only after its checks passed.
-This is a beta, version `2.5.0.dev49`, and it runs on Windows only.
+This is a beta, version `2.5.0.dev50`, and it runs on Windows only.
 
 <!-- muc: demo -->
 ## See it stop a bad edit
@@ -23,22 +23,27 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 
 ## What's new
 
-`2.5.0.dev49`:
+`2.5.0.dev50`:
 
-- **Fewer permission prompts.** After `onecrew init`, editing project files, running tests and committing no longer ask you one by one. Pushing still does.
+- **See what each task cost**, in tokens and estimated money, on the local tracking page.
+- **Keep what was studied** as research cards, and get them back with their date and state.
 
 <!-- muc: gets -->
 ## What you get
 
-New in `2.5.0.dev49`:
+New in `2.5.0.dev50`:
+
+- **Cost per task.** `onecrew track service on` keeps the local tracking page running and shows tokens and estimated USD per task. After you accept one plan, a low-cost model looks at the token use and keeps a few lessons (paid, on by default, capped at 0.5 USD; Ctrl+C skips it). Accepting several plans with one command runs no look; use `onecrew track review <plan>`.
+- **Research cards.** `onecrew wiki note` saves what was studied about this repository; `onecrew wiki find` shows old cards with their date and state. Cards stay on this computer.
+- **Model switch of the same level.** A plan can list models of the same level; a helper role run by Codex or Kiro then moves to one of them when its model is out of quota, when the provider refuses to run it, or after three answers that cannot be used (by itself only inside the same maker), and says why and which model. OneCrew does not switch Claude roles: the lead is only told the list. With no usable model left, the role stops and says why. The role stays the same.
+
+From earlier releases:
 
 - **Fewer permission prompts.** `onecrew init` adds allow rules to your own `.claude/settings.local.json`: editing files inside the project, `git status`, `git add`, `git commit` and the Python test runners. Limit: tests the assistant wrote then run with your rights without asking; use `--allow-profile none` if you do not want that.
 - **The dev48 `record-minor` rule is now the default** for new contracts that declare no `owner_gate` and have one step you look at with one question. The rule itself is unchanged. Write `approve-all` to be asked every time.
 - **Accept a whole release with one command.** `onecrew release status` shows the list; `onecrew owner release-accept`, typed by you, accepts it. Work you could have seen but were not shown is not accepted.
 - **Safer init, a busy-machine reminder, trial runs of a check** (`onecrew verdict trial`, never counted as passed) **and less waiting on the ledger** during acceptance.
 - **Clearer failures.** A Git program stopped by Windows is reported as interrupted, not as a moved branch, and a runtime switch is no longer refused because a program had just exited.
-
-From earlier releases:
 
 - **Fewer approval questions.** This needs `owner_gate.amendments` set to `record-minor` or `record-same-goal` in the plan. When a change does not touch what you asked for, the coordinating assistant and an AI from another company than the writers discuss it for up to 3 rounds (`onecrew plan exchange <plan>`). If they agree, the change is recorded and work goes on; if not, you are asked. Since dev49, `plan propose` and `plan amend` add `record-minor` to a contract that declares nothing and has one step you look at; other plans ask you about every change. Limit: at most 5 changes recorded this way between two of your approvals.
 - **You are still asked** when a change rewrites your goal or your own words, rewrites or removes a result or task, removes a choice or review question, changes or removes a "not doing" line, changes what you see or do to try the result, rewrites the sentence you read as what the work does, adds rights (such as editing old tests) or money, adds a hook, key or settings file to the files that may be changed, adds a new AI service, changes the release version, removes or visibly narrows a check, raises limits past a fixed margin (twice the time, 2 more tries per checkpoint), adds, removes or rewrites a role of the working team (the role review described below is the one exception), moves a review to a model you did not approve for reviewing or one not shown to be as strong, or leaves the writer and the reviewer not shown to be from different companies. You are also asked when it changes the goal target or the folder a check runs in, adds a result, rewrites the option you picked when approving, makes a check or a starting condition read new data or run a new script outside the project (a new version of an already pinned file in the same folder with the same extension, or of a script on the same machine and in the same folder tree whose path differs only in its version number, replacing the old one and readable by the second AI, is not one), or when the second AI answers no, or leaves blank, whether data sources and destinations stay the same, no rule or right is loosened, and what you see stays the same.
@@ -103,7 +108,7 @@ From earlier releases:
 You need Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ and a logged-in Claude Code CLI.
 
 Download `upgrade-onecrew.ps1` and `hello-onecrew.template.json` from the
-[dev49 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev49).
+[dev50 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev50).
 In your own PowerShell terminal, not inside an AI session, run these two commands. The first is a dry run that changes nothing. The second applies it:
 
 ```powershell
@@ -130,7 +135,7 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 <!-- muc: limits -->
 ## Limits
 
-- Beta: `2.5.0.dev49` can still change.
+- Beta: `2.5.0.dev50` can still change.
 - Works with Claude Code only, and on Windows only.
 - Not a security boundary: the hook covers the operations it understands in connected Claude Code sessions, and a session that deliberately works around it can escape.
 - A check is only as good as the check you agreed on.
@@ -170,13 +175,22 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 - A `release-accept` refused because a plan just got a new revision may still leave that plan's policy mark in the ledger; it records no pass and no acceptance.
 - If a step of `release-accept` fails after it has written, the list of what was written in that run may miss one item; `release status` shows what is recorded, and running again skips what is already accepted.
 - What stops a Git program half way is not known; OneCrew reports it and does not retry by itself.
+- Cost figures are estimates; a task without recorded tokens shows none. Lesson quality has not been measured.
+- The background page was not tried across a real Windows logon.
+- A card stays on this computer only and is not backed up; search matches words, so a differently worded question can miss.
+- A card cannot be saved when your OneCrew folder is moved by a link into a folder that holds a ledger.
+- "Same level" is what you list; OneCrew does not measure it. When the whole account is out of quota the work still stops. A model that answers that it will not do the work is not told apart from a bad answer; the start of the last answer is shown so the lead can see it. The six-call limit applies only to work handed over with the task frame, per task id; a new task id counts again. A handover without the frame never moves to another maker unless a reason is given. After a passing fault of the vendor, calling the same fallback model again still needs a reason.
+- Very long project paths (about 200 characters or more) can still fail elsewhere in Git.
+- Token and cost figures cover the main session only: helpers and Codex/Kiro are not included, so they are not a true total. A session that worked on several plans cannot be split and is only listed as shared; such a plan gets no token review.
+- A session log over 50 MB, or not read within 2 seconds, marks the earlier number as old.
+- After an upgrade, run `onecrew track service on` again so that the background page runs the new version.
 - Read the [full list of limitations](docs/OVERVIEW.en.md#current-limitations).
 
 <!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line, and rewrites the "What you get" and "Limits" sections for what is new; its full notes go to docs/CHANGELOG.en.md. -->
 <!-- muc: more -->
 ## Read more
 
-- Latest release: **2.5.0.dev49**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
+- Latest release: **2.5.0.dev50**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
 - [Overview](docs/OVERVIEW.en.md): why OneCrew, features, commands, what was and was not checked.
 - [Report an issue](https://github.com/tamnguyendev/one-crew/issues) and [All releases](https://github.com/tamnguyendev/one-crew/releases)
 - [README tiếng Việt](README.vi.md)
