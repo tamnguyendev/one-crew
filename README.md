@@ -11,7 +11,7 @@ OneCrew is a local tool that makes Claude Code agree a plan with you before it w
 You agree on a short plan: which files it may change and how the result is checked.
 While the plan is enforced in a Claude Code session with the OneCrew hook, edits outside it are blocked.
 You can accept the work only after its checks passed.
-This is a beta, version `2.5.0.dev50`, and it runs on Windows only.
+This is a beta, version `2.5.0.dev51`, and it runs on Windows only.
 
 <!-- muc: demo -->
 ## See it stop a bad edit
@@ -23,21 +23,25 @@ The check ran on a hand-built plan in memory, not through the full approval chai
 
 ## What's new
 
-`2.5.0.dev50`:
+`2.5.0.dev51`:
 
-- **See what each task cost**, in tokens and estimated money, on the local tracking page.
-- **Keep what was studied** as research cards, and get them back with their date and state.
+- **The lead answers each advisor objection**, and where they still disagree you choose a side.
+- **Fewer, plainer Slack messages**, one thread per task; optionally your replies reach the lead as notes (off by default).
 
 <!-- muc: gets -->
 ## What you get
 
-New in `2.5.0.dev50`:
+New in `2.5.0.dev51`:
+
+- **Advisor objections are answered one by one.** The lead answers each one; where they still disagree, you choose a side.
+- **Tidier Slack.** Fewer, plainer messages, one thread per task.
+- **Reply from Slack (off by default).** Optionally, your replies reach the task's lead as notes; a reply is never an approval.
+
+From earlier releases:
 
 - **Cost per task.** `onecrew track service on` keeps the local tracking page running and shows tokens and estimated USD per task. After you accept one plan, a low-cost model looks at the token use and keeps a few lessons (paid, on by default, capped at 0.5 USD; Ctrl+C skips it). Accepting several plans with one command runs no look; use `onecrew track review <plan>`.
 - **Research cards.** `onecrew wiki note` saves what was studied about this repository; `onecrew wiki find` shows old cards with their date and state. Cards stay on this computer.
 - **Model switch of the same level.** A plan can list models of the same level; a helper role run by Codex or Kiro then moves to one of them when its model is out of quota, when the provider refuses to run it, or after three answers that cannot be used (by itself only inside the same maker), and says why and which model. OneCrew does not switch Claude roles: the lead is only told the list. With no usable model left, the role stops and says why. The role stays the same.
-
-From earlier releases:
 
 - **Fewer permission prompts.** `onecrew init` adds allow rules to your own `.claude/settings.local.json`: editing files inside the project, `git status`, `git add`, `git commit` and the Python test runners. Limit: tests the assistant wrote then run with your rights without asking; use `--allow-profile none` if you do not want that.
 - **The dev48 `record-minor` rule is now the default** for new contracts that declare no `owner_gate` and have one step you look at with one question. The rule itself is unchanged. Write `approve-all` to be asked every time.
@@ -108,7 +112,7 @@ From earlier releases:
 You need Windows 10/11, PowerShell 5.1+, Python 3.10+, Git 2.40+ and a logged-in Claude Code CLI.
 
 Download `upgrade-onecrew.ps1` and `hello-onecrew.template.json` from the
-[dev50 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev50).
+[dev51 release](https://github.com/tamnguyendev/one-crew/releases/tag/v2.5.0.dev51).
 In your own PowerShell terminal, not inside an AI session, run these two commands. The first is a dry run that changes nothing. The second applies it:
 
 ```powershell
@@ -135,7 +139,7 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 <!-- muc: limits -->
 ## Limits
 
-- Beta: `2.5.0.dev50` can still change.
+- Beta: `2.5.0.dev51` can still change.
 - Works with Claude Code only, and on Windows only.
 - Not a security boundary: the hook covers the operations it understands in connected Claude Code sessions, and a session that deliberately works around it can escape.
 - A check is only as good as the check you agreed on.
@@ -184,13 +188,14 @@ The guide walks you through each step: [Getting started](docs/GETTING-STARTED.en
 - Token and cost figures cover the main session only: helpers and Codex/Kiro are not included, so they are not a true total. A session that worked on several plans cannot be split and is only listed as shared; such a plan gets no token review.
 - A session log over 50 MB, or not read within 2 seconds, marks the earlier number as old.
 - After an upgrade, run `onecrew track service on` again so that the background page runs the new version.
+- Before connecting Slack, read its setup and limits in docs/SLACK.en.md.
 - Read the [full list of limitations](docs/OVERVIEW.en.md#current-limitations).
 
 <!-- Release rule: each release updates the version in the first section, the Install link and the "Latest release" line, and rewrites the "What you get" and "Limits" sections for what is new; its full notes go to docs/CHANGELOG.en.md. -->
 <!-- muc: more -->
 ## Read more
 
-- Latest release: **2.5.0.dev50**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
+- Latest release: **2.5.0.dev51**, see the [changelog](docs/CHANGELOG.en.md) for what is new.
 - [Overview](docs/OVERVIEW.en.md): why OneCrew, features, commands, what was and was not checked.
 - [Report an issue](https://github.com/tamnguyendev/one-crew/issues) and [All releases](https://github.com/tamnguyendev/one-crew/releases)
 - [README tiếng Việt](README.vi.md)

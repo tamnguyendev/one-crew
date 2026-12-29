@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## v2.5.0.dev51: advisor objections answered, tidier Slack, optional replies from Slack
+
+- **Answer every objection:** the lead answers each objection of the advisor, and where they still disagree you choose a side.
+- **Tidier Slack:** fewer, plainer Slack messages, with one thread per task.
+- **Reply from Slack (off by default):** optionally, what you reply in a task's thread reaches that task's lead as a note. A reply is never an approval.
+- **Known limits:**
+  - Before connecting Slack, read its setup and limits in docs/SLACK.en.md.
+
 ## v2.5.0.dev50: see what each task cost, and keep what was studied
 
 - **What each task cost:** `onecrew track service on` runs the local tracking page in the background when you log in to Windows (port 8746, on this computer only; `--port` changes it). The page shows tokens and an estimate in USD per task and per model. The estimate comes from a price table, not from a bill.
