@@ -20,7 +20,7 @@ from ..ledger import LedgerError, canonical, content_hash, text_field
 from ..qc_intake import _commit, locate
 from ..snapshots import Snapshots
 from . import contract as contracts
-from .ownership import OWNER_ACTORS, session_info
+from .ownership import OWNER_ACTORS, owner_refused, session_info
 from .verifiers import command
 
 KINDS = ('unknown.closed', 'poc.answered', 'precondition.recorded', 'plan.step0_closed')
@@ -306,9 +306,10 @@ def contract_rules(ledger, contract):
             + lint.no_fail_clause(contract) + execution.adapter_reasons(contract) + auto_block.lint_reasons(contract))
 
 
-def evaluate(ledger, name, revision, sha, contract, closed, choose=None, run=True, author=None, advice=None, proposal_check=None):
+def evaluate(ledger, name, revision, sha, contract, closed, choose=None, run=True, author=None, advice=None, proposal_check=None, commands=True):
     """Every reason approve would refuse for. `closed` = closed_events(...). With run=False the preconditions are not executed
-    (used by tests of the pure rules); approve and precheck always run them. `author` = who wrote the revision (recorded, never trusted).
+    (used by tests of the pure rules); approve always runs them. With commands=False a precondition that holds an argv is not started
+    and is recorded as not ok, "chưa chạy". `author` = who wrote the revision (recorded, never trusted).
     `advice` = the plan.advised payload of this revision, if any (check_provenance)."""
     u, reasons = contract['understanding'], []
     if u['confidence'] == 'low':
@@ -349,7 +350,10 @@ def evaluate(ledger, name, revision, sha, contract, closed, choose=None, run=Tru
     if proposal_check and proposal_check.get('result') != 'ok':      # W47: a proposal check recorded for this revision that did not pass
         reasons.append(('proposal_refused', f'the proposal check of this revision says {proposal_check.get("result")}: ' + '; '.join(
             r['code'] for r in proposal_check.get('reasons', []))[:200] + ' (plan proposal check).'))
-    results = [run_precondition(ledger, p) for p in contract['preconditions']] if run else []
+    results = [run_precondition(ledger, p) if commands or 'argv' not in p['args'] else
+               {'id': p['id'], 'check': p['check'], 'why': p['why'], 'ok': False,
+                'detail': 'chưa chạy: phiên AI không chạy lệnh của kế hoạch; chủ chạy precheck ở cửa sổ của mình'}
+               for p in contract['preconditions']] if run else []
     reasons += [('precondition_red', f'precondition {r["id"]} ({r["check"]}) is red: {r["detail"]}') for r in results if not r['ok']]
     receipt = None
     if results:
@@ -388,7 +392,8 @@ def record_closed(ledger, conn, task_id, name, revision, sha, verdict, chosen):
 
 
 def precheck(ledger, name):
-    """Run the preconditions and the target check without approving anything; record the run. Plain text for the owner."""
+    """Run the preconditions and the target check without approving anything; record the run. Plain text for the owner. An AI session (or another
+    process that is not the owner) starts no precondition that holds an argv."""
     from . import plan as plans
     with ledger.transaction() as conn:
         state = plans.anchor_events(ledger, conn, name)
@@ -399,7 +404,7 @@ def precheck(ledger, name):
         check = latest_proposal_check(conn, state['task_id'], state['latest'])
     verdict = evaluate(ledger, name, state['latest'], sha, contract, closed, choose=contract['options']['recommended'] if contract['options'] else None,
                        author=latest.get('content_author') or latest.get('author'), advice=advice,
-                       proposal_check=check)
+                       proposal_check=check, commands=not owner_refused())
     with ledger.transaction(write=True) as conn:
         record_run(ledger, conn, state['task_id'], name, state['latest'], sha, verdict, 'precheck')
     lines = [f'PRECHECK {name} revision {state["latest"]} (0 AI calls)']

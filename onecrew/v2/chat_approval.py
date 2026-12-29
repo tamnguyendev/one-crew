@@ -293,14 +293,16 @@ def owner_words(contract, state, revision, words, side, choose):
         raise Refused(said) from error
 
 
-def check_step0(ledger, name, revision, contract, sha, state, closed, proposal, choose):
-    """The step 0 gate as plan.approve judges it, preconditions included, with nothing recorded."""
+def check_step0(ledger, name, revision, contract, sha, state, closed, proposal, choose, commands=True):
+    """The step 0 gate as plan.approve judges it, preconditions included, with nothing recorded. commands=False leaves out the preconditions that
+    hold an argv."""
     from . import step0
     written_by = state['revisions'][revision].get('content_author') or state['revisions'][revision].get('author')
     verdict = step0.evaluate(ledger, name, revision, sha, contract, closed, choose, run=False, author=written_by,
                              advice=state['advice'].get(revision), proposal_check=proposal)
     reasons = list(verdict['reasons'])
     for pre in contract['preconditions']:
+        if not commands and 'argv' in pre['args']: continue
         result = step0.run_precondition(ledger, pre)
         if not result['ok']: reasons.append(('precondition_red', f'precondition {result["id"]} is red: {result["detail"]}'))
     if reasons: raise Refused('step 0 is not done: ' + '; '.join(f'[{code}] {text}' for code, text in reasons))
@@ -509,7 +511,8 @@ def box_card(project, state_root, name, revision, choose):
     presentation = contract.get('presentation') or {}
     view = dict(plan=name, revision=revision, sha=sha, project=str(project), state_root=str(state_root), output=contract.get('output') or [],
                 owned=(contract.get('scope') or {}).get('owned') or [], non_goals=contract.get('non_goals') or [], risk=presentation.get('risk'),
-                previous=previous, choose=choose, option=option, advice=advice)
+                previous=previous, choose=choose, option=option, advice=advice,
+                commands=[(p['id'], p['args']['argv'], p['args'].get('cwd', '.')) for p in contract['preconditions'] if 'argv' in p['args']])
     from onecrew.v2 import plan_rounds               # VONGCOVAN: what is still open with the advisor, also for a revision nobody reviewed
     note = plan_rounds.card_note(state, revision)
     if note: (advice if event and 'gaps' in event else view)['open_note'] = note
@@ -536,7 +539,7 @@ def _owner_card(glob, parsed):
     ids = [str(i['id']) for i in (contract.get('options') or {}).get('items') or ()]
     if ids and choose not in ids: raise Refused(f'the plan has the options {", ".join(ids)}: give --choose with one of them')
     if not ids and choose: raise Refused('the plan has no options: no --choose')
-    check_step0(built['ledger'], name, revision, contract, sha, state, closed, proposal, choose)
+    check_step0(built['ledger'], name, revision, contract, sha, state, closed, proposal, choose, commands=False)     # the card lists them
     check_env_inputs(project, contract)
     check_tracked(project)
     check_doctor(project, state_root)

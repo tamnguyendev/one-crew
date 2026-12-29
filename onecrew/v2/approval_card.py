@@ -1,6 +1,7 @@
 """DUYETALLOW: the approval card of the plan box, built from the ledger alone."""
 import fnmatch
 import hashlib
+import json
 import re
 import unicodedata
 
@@ -111,6 +112,12 @@ def _reviewer_text_old(advice):
     return text + (f' · và {len(gaps) - 3} chỗ thiếu nữa' if len(gaps) > 3 else '') + (' · ' + waiting if waiting else '')
 
 
+def command_word(word):
+    """One word of a command, whole: a control, format or separator character is escaped, an empty word or one with a space or a quote is quoted."""
+    text = ''.join(c if c == ' ' or unicodedata.category(c)[0] not in 'CZ' else json.dumps(c)[1:-1] for c in str(word))
+    return text if text and ' ' not in text and '"' not in text else '"' + text.replace('"', '\\"') + '"'
+
+
 def build(view):
     plan = one_line(view['plan'], 100)
     project = one_line(view['project'], 300)
@@ -144,6 +151,9 @@ def build(view):
     if advice is not None and 'gaps' in advice: lines.insert(6, reviewer_text(advice))
     elif view.get('open_note'):                     # VONGCOVAN: this revision has no review; issues of an earlier one are still open
         lines.insert(6, 'Người soát kế hoạch: ' + str(view['open_note']))
+    commands = view.get('commands') or ()          # (id, argv, cwd): printed whole, never cut; cwd only when it is not the project folder
+    lines[-1:-1] = [f'Lệnh sẽ chạy khi bạn duyệt (chưa chạy) {one_line(i, 64)}: ' + ' '.join(command_word(w) for w in argv)
+                    + ('' if cwd == '.' else f' (trong thư mục {command_word(cwd)})') for i, argv, cwd in commands]
     for i in range(1, 6):
         if '…' in lines[i] and 'plan show' not in lines[i]:
             lines[i] += f' (xem onecrew plan show {plan})'
@@ -156,7 +166,8 @@ def build(view):
         if total > LIMIT and keep < len(lines[i]):
             lines[i] = lines[i][:keep - len(tail)] + tail
     if sum(len(l) + 1 for l in lines) + fixed > LIMIT:
-        raise ValueError('the card does not fit in 2500 characters')
+        raise ValueError('the card does not fit in 2500 characters' + (
+            ': every command the plan runs must be printed whole; shorten the commands, or approve by typing your words in the chat' if commands else ''))
     card_sha = hashlib.sha256(''.join(l + '\n' for l in lines).encode('utf-8')).hexdigest()
     lines.append('card_sha: ' + card_sha)
     return {'lines': lines, 'text': '\n'.join(lines) + '\n', 'card_sha': card_sha}
