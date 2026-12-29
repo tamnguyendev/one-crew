@@ -481,7 +481,8 @@ class SoNap(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             for g in got: g.pop('server')
             self.assertEqual(got[1:], got[:1] * 2)
-            time.sleep(2.2)
+            self.emit('SH', 'hook.observed', {'observation': 'tool_call', 'hook': 'PreToolUse', 'tool': 'Read', 'tool_use_id': 'moi', 'session': 's0'})
+            time.sleep(5)
             read()
         self.assertEqual(len(calls), 2)
 

@@ -2267,6 +2267,9 @@ PAGE = {
     '<h4>Kết nối của trang này</h4>': '<h4>This page’s connection</h4>',
     '<span id="conn">đang kết nối…</span>': '<span id="conn">connecting…</span>',
     '<span class="long">Chỉ đọc: không có nút duyệt, trả lời, dừng hay tiếp tục task; mở bằng chứng không phải là duyệt. Kết nối "OK" chỉ nói trang đang nhận dữ liệu, không nói việc đã xong. </span>': '<span class="long">Read-only: there is no button to approve, answer, stop or resume a task; opening evidence is not approving. Connection "OK" only says the page is receiving data, not that the work is done. </span>',
+    "'số lúc '": "'numbers as of '",
+    "', đang đọc lại'": "', reading again'",
+    '<span>Số lấy ngoài sổ (git, phiên, việc nền) có thể trễ một tới hai phút; khi sổ đổi liên tục, mục mới có thể hiện chậm hơn trước tới 15 giây.</span>': '<span>Numbers read outside the ledger (git, sessions, background work) can be one to two minutes late; while the ledger keeps changing, new entries can show up to 15 seconds later than before.</span>',
     # TRANGE3 part 2: words of the story page (tracking_story_web)
     "'OneCrew · việc'": "'OneCrew · tasks'",
     "'Danh sách việc'": "'Task list'",

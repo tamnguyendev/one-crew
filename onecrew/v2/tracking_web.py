@@ -233,7 +233,7 @@ document.addEventListener('DOMContentLoaded',function(){
   function num(n){return String(n).replace(/\\B(?=(\\d{3})+$)/g,'@@SEP@@')}
   function usd(v,open){return v===null?'@@UNPRICED@@':v.toFixed(2)+(open&&open.length?' + @@UNPRICED@@':'')}
   function marks(t){return [t.shared&&t.shared.length?'@@PARTLY@@':'',t.stale?'@@OLD@@':''].filter(Boolean).join('; ')}
-  function draw(){fetch('/api/costs',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+  function draw(signal){return fetch('/api/costs',{cache:'no-store',signal:signal}).then(function(r){return r.json()}).then(function(j){
     var table=document.createElement('table');table.createCaption().textContent='@@TITLE@@';
     row(table,['@@TASK@@','@@MODEL@@','Token','USD'],'th','c-head');
     (j.tasks||[]).forEach(function(t){var name=t.title?t.plan+' — '+t.title:t.plan;
@@ -244,7 +244,9 @@ document.addEventListener('DOMContentLoaded',function(){
     row(table,['@@TOTAL@@','','',usd(j.total_usd,j.total_unpriced)],'th','c-task');
     var note=document.createElement('p');note.textContent='@@LIMITS@@';       // a table cell never wraps: in one, the long sentence pushed USD out of sight
     box.textContent='';box.appendChild(table);box.appendChild(note)}).catch(function(){})}
-  draw();setInterval(draw,30000)});
+  var busy=false;      // TRANGNHE: one round at a time, every 30 s; none in a hidden tab, one at once when it is shown again
+  function look(){if(document.hidden||busy)return;busy=true;draw(AbortSignal.timeout?AbortSignal.timeout(120000):undefined).then(function(){busy=false})}
+  look();setInterval(look,30000);document.addEventListener('visibilitychange',look)});
 </script>'''
 COSTS_WORDS = {'vi': {'TITLE': 'Token và tiền theo từng việc', 'TASK': 'Việc', 'MODEL': 'Mô hình', 'TOTAL': 'Tổng phiên chính (mỗi phiên tính một lần)', 'NONE': '', 'UNPRICED': 'chưa có giá',
                       'SHARED': 'dùng chung phiên, xem dòng dùng chung', 'PARTLY': 'chưa gồm phiên dùng chung', 'TOGETHER': 'Dùng chung:', 'OLD': 'số cũ: nhật ký quá lớn hay đọc quá chậm',
@@ -333,6 +335,7 @@ class Trees:
     def __init__(self, every=TREE_SECONDS, hash=None):
         self.every, self.kept, self.lock, self.hash = every, {}, threading.Lock(), hash or tree_hash
         self.wake, self.stop, self.thread = threading.Event(), threading.Event(), None
+        self.waits = self.turn = 0      # TRANGNHE: reads that found no hash yet; hashes that changed
 
     def identity(self, project, since=None, recorded=None):
         from .verifiers import command
@@ -349,6 +352,7 @@ class Trees:
                 if self.thread is None:      # a thread of its own context: never the read's object store
                     self.thread = threading.Thread(target=contextvars.Context().run, args=(self._run,), name='onecrew-trees', daemon=True)
                     self.thread.start()
+                self.waits += 1
                 raise tracking.Comparing(project)
             got, lent = entry['got'], entry['scopes'][-1][1]
         state = command._read_only.get()
@@ -372,6 +376,7 @@ class Trees:
                     except Exception as error: got = ('raise', error)
                     with self.lock:
                         entry = self.kept[key]
+                        if repr(entry['got']) != repr(got): self.turn += 1
                         entry.update(got=got, at=time.monotonic(), made=utcnow())
                         entry['scopes'].append((temp, lent))
                         old, entry['scopes'] = entry['scopes'][:-2], entry['scopes'][-2:]
@@ -390,33 +395,127 @@ class Trees:
         self.stop.set(); self.wake.set()
 
 
+# TRANGNHE: an answer built from the ledger is kept while the files of the shown ledgers are unchanged, but never used again once AGE_MAX
+# seconds have passed since its stamp was taken (what is read outside the ledger moves unseen). After a change it is built again no sooner
+# than HOLD_FACTOR times the time the last build took after that build, unless the change is more than an observation; that wait is never
+# more than HOLD_MAX seconds, whatever the poll interval.
+AGE_MAX, HOLD_FACTOR, HOLD_MAX, KEEP = 40.0, 3.0, 15.0, 32
+
+
+def ledger_stamp(roots):
+    """(mtime, size, inode) of the ledger and its -wal file of every root. `stat` only, never opened: on POSIX closing a file of this
+    process drops the sqlite locks the process holds on it."""
+    out = []
+    for root in roots:
+        for name in ('ledger.sqlite3', 'ledger.sqlite3-wal'):
+            try: s = (Path(root) / name).stat(); out.append((s.st_mtime_ns, s.st_size, s.st_ino))
+            except OSError: out.append(None)
+    return tuple(out)
+
+
+# What the page shows as "needs you" must not wait for the hold. Only these two kinds are records of what a session did; every other event,
+# and a question asked, changed or answered (table requests), counts as news.
+_MARK = 'SELECT (SELECT MAX(seq) FROM events), (SELECT COUNT(*) FROM requests), (SELECT MAX(updated_at) FROM requests)'
+_NEWS = ("SELECT EXISTS(SELECT 1 FROM events WHERE seq>? AND kind NOT IN ('hook.observed','hook.usage')), "
+         "(SELECT COUNT(*) FROM requests), (SELECT MAX(updated_at) FROM requests)")
+
+
+def ledger_mark(roots):
+    """Where each ledger stands (read-only), or None when one cannot be read now: the hold alone then decides."""
+    from . import report
+    out = []
+    try:
+        for root in roots:
+            with report._Reader(root).transaction() as conn: out.append(None if conn is None else tuple(conn.execute(_MARK).fetchone()))
+    except Exception: return None
+    return tuple(out)
+
+
+def ledger_news(roots, mark):
+    """Is there more than an observation in a ledger since `mark`? A ledger that cannot be read now is not news: the hold decides."""
+    from . import report
+    try:
+        for root, old in zip(roots, mark):
+            if old is None: continue
+            with report._Reader(root).transaction() as conn:
+                if conn is None: return True
+                row = tuple(conn.execute(_NEWS, (old[0] or 0,)).fetchone())
+                if row[0] or row[1:] != old[1:]: return True
+    except Exception: return False
+    return False
+
+
+def _broken(row):
+    """A task that could not be read whole, by the marks tracking itself sets: the adapter of tracking._unreadable, the 'error' of a failed
+    _measure or _holds. No other 'error' field is looked at (a run of the plan that failed is a fact read from the ledger)."""
+    return ((row.get('tracking') or {}).get('adapter') == tracking.UNKNOWN or 'error' in (row.get('measure') or {})
+            or any('error' in hold for hold in row.get('holds') or ()))
+
+
+def _live(value):
+    """How long an answer may stand in for a new build. 'bad': the ledger or a task of it was not read, one poll interval like an answer not
+    yet compared. True: it moves with the clock, or a shown ledger could not be read, so it is built again after the hold even with unchanged files."""
+    source = value.get('source') if isinstance(value.get('source'), dict) else {}
+    rows = [value] + [row for project in value.get('projects') or () for row in project['tasks']]      # a task page is its own row
+    if source.get('status', 'ok') != 'ok' or (value.get('list') or {}).get('unreadable') or any(map(_broken, rows)): return 'bad'
+    gantt = value.get('gantt') if isinstance(value.get('gantt'), dict) else {}
+    return bool((gantt.get('axis') or {}).get('extends_to_now') or value.get('ledger_notes'))
+
+
 class Shared:
-    """SONAP S10: overview reads with one key share one computation: a read that comes while it runs waits for it; its result serves the
-    reads of the next `every` seconds (one poll interval). A failure is raised to the reads that waited, never kept. Each read gets its own
-    copy of the top level (its `server` part is its own)."""
+    """SONAP S10: reads with one key share one computation: a read that comes while it runs waits for it and gets its result, however long
+    it took. Without a `stamp` the result serves the reads of the next `every` seconds (one poll interval). With a `stamp` (taken before the
+    computation) see AGE_MAX and HOLD_MAX: a later read never gets a result AGE_MAX or more old, a changed stamp is followed by a new
+    computation at most HOLD_MAX after the last one ended, and a result `live` calls 'bad', or one computed while `pending` moved ("đang so"),
+    stays for one interval (again at most HOLD_MAX). A failure is raised to the reads that waited, never kept. Each read gets its own copy of
+    the top level, with `_age_ms`: how long ago its computation began."""
 
     def __init__(self, every):
         self.every, self.lock, self.runs = every, threading.Lock(), {}
 
-    def get(self, key, make):
+    def get(self, key, make, stamp=None, live=None, pending=None, mark=None, news=None):
+        taken = time.monotonic()      # the age of an answer counts from here, not from the end of its computation
+        current = stamp() if stamp else None
+        urgent = None
+        if news:                      # asked outside the lock: it opens the ledger
+            with self.lock: seen = self.runs.get(key)
+            if seen is not None and seen['at'] is not None and seen['stamp'] != current and seen['mark'] is not None and news(seen['mark']): urgent = seen
         with self.lock:
             now = time.monotonic()
-            for old in [k for k, r in self.runs.items() if r['at'] is not None and now - r['at'] >= self.every]: del self.runs[old]
+            for old in [k for k, r in self.runs.items() if r['at'] is not None and (now - r['taken'] >= AGE_MAX if stamp else now - r['at'] >= self.every)]: del self.runs[old]
             run = self.runs.get(key)
+            if run is not None and run['at'] is not None:
+                since = now - run['at']
+                if stamp is None:
+                    if since >= self.every: run = None
+                else:
+                    hold = min(HOLD_MAX, self.every if run['pending'] else max(self.every, run['took'] * HOLD_FACTOR))
+                    if run is urgent or (since >= hold and (run['live'] or run['pending'] or run['stamp'] != current)): run = None
             mine = run is None
-            if mine: run = self.runs[key] = {'done': threading.Event(), 'at': None, 'got': ('raise', OSError('no result'))}
+            if mine:
+                self.runs.pop(key, None)
+                while len(self.runs) >= KEEP: del self.runs[next(iter(self.runs))]      # the oldest; its waiting reads still hold it
+                run = self.runs[key] = {'done': threading.Event(), 'at': None, 'got': ('raise', OSError('no result')), 'stamp': current,
+                                        'taken': taken, 'mark': None, 'took': 0.0, 'live': False, 'pending': False}
         if mine:
-            try: run['got'] = ('ok', make())
+            began, waited = time.monotonic(), pending() if pending else 0
+            try:
+                if mark: run['mark'] = mark()      # before the computation: what comes during it is news to the next read
+                value = make()
+                run['live'] = live(value) if live else False
+                run['got'] = ('ok', value)
             except Exception as error: run['got'] = ('raise', error)
             finally:
+                run['pending'] = bool(run['live'] == 'bad' or pending and pending() != waited)
                 run['at'] = time.monotonic()
+                run['took'] = run['at'] - began
                 if run['got'][0] == 'raise':
                     with self.lock:
                         if self.runs.get(key) is run: del self.runs[key]
                 run['done'].set()
         run['done'].wait()
         if run['got'][0] == 'raise': raise run['got'][1]
-        return dict(run['got'][1])
+        return dict(run['got'][1], _age_ms=int((time.monotonic() - run['taken']) * 1000))
 
 
 class _ViewerServer(ThreadingHTTPServer):
@@ -604,12 +703,21 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                     shown = dict(identity, note=tracking_text.t(identity['note'])) if 'note' in identity else identity
                     return self._send(HTTPStatus.OK, {'ok': True, 'generated_at': utcnow(), 'poll_seconds': interval, 'read_only': True, 'server': SERVER_NAME, **shown,
                                                       **{k: stats[k] for k in ('requests', 'last_read_ms', 'started_at', 'errors')}})
+                def kept(key, make, roots=None, live=_live):      # TRANGNHE: one computation per route and query, kept while the ledgers are unchanged
+                    shown = roots or [root]
+                    return shared.get((url.path, str(root), scope, tracking_text.lang(), tracking_text.carried(), tuple(sorted(q.items()))) + key, make,
+                                      stamp=lambda: (ledger_stamp(shown), trees.turn if trees else 0), live=live,
+                                      pending=(lambda: trees.waits) if trees else None,
+                                      mark=lambda: ledger_mark(shown), news=lambda mark: ledger_news(shown, mark))
+
                 if url.path == '/api/overview':
                     started = time.perf_counter()
                     view = None if extra else self._view()
                     if view is not None:                                      # TRANGGOP: one list of every shown ledger, whole (no paging)
-                        value = shared.get(('gop', scope, tracking_text.lang(), tracking_text.carried(), tuple(l['id'] for l in view['ledgers']), tuple(sorted(q.items()))),
-                                           lambda: (lambda v: tracking_host_web.attach(v, state_root) if comparison else v)(tracking_gop.cached_overview(view, project_id=scope, comparison=False)))   # S10: the shown ledgers in the key
+                        def merged():
+                            value = tracking_gop.overview(view, project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=False)
+                            return tracking_host_web.attach(value, state_root) if comparison else value
+                        value = kept(tuple((l['id'], l['label']) for l in view['ledgers']), merged, [l['root'] for l in view['ledgers']])      # S10: the shown ledgers in the key
                     else:
                         listed = any(k in q for k in tracking_list.LIST_KEYS)          # OBS-2C: one page of the list (stable order, filters on the ledger)
                         if listed:
@@ -625,41 +733,50 @@ def make_server(state_root, *, host='127.0.0.1', port=0, project_id=None, interv
                                     agents = tracking.subagents(root, project_id=scope)        # PHIENWT: the sub-agents of the whole scope, not of this page
                                     if agents: value['subagents'] = agents
                             return tracking_host_web.attach(value, state_root) if comparison else value
-                        value = shared.get((str(root), scope, tracking_text.lang(), tracking_text.carried(), tuple(sorted(q.items()))), make)    # S10
+                        value = kept((), make)      # S10
                     stats['last_read_ms'] = round((time.perf_counter() - started) * 1000, 1)
                     value['server'] = {'pid': os.getpid(), 'instance': identity['instance'], 'version': identity['version'], 'read_ms': stats['last_read_ms'],
-                                       'poll_seconds': interval, 'started_at': stats['started_at'], 'requests': stats['requests'], 'project_id': project_id}
+                                       'poll_seconds': interval, 'started_at': stats['started_at'], 'requests': stats['requests'], 'project_id': project_id,
+                                       'age_ms': value.pop('_age_ms')}
                     return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/activity':
                     if not q.get('task_id'):
                         return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu task_id')})
-                    value = tracking_activity.activity(root, q['task_id'], project_id=scope)
+                    value = kept((), lambda: tracking_activity.activity(root, q['task_id'], project_id=scope))
+                    value.pop('_age_ms')
                     return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/task':
                     if not q.get('plan'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan')})
                     limit = int(q.get('timeline') or 200)
                     if not 1 <= limit <= 5000: return self._send(HTTPStatus.BAD_REQUEST, {'error': 'timeline: 1-5000'})
                     started = time.perf_counter()
-                    if q.get('part') == 'head':        # UIMOCK D4: the four tiles first; the timeline, evidence and comparison come with "Xem sâu"
-                        value = tracking.head(root, q['plan'], project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
-                    else:
-                        value = tracking.detail(root, q['plan'], project_id=scope, timeline_limit=limit,
-                                                reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
-                    value['server'] = {'pid': os.getpid(), 'instance': identity['instance'], 'read_ms': round((time.perf_counter() - started) * 1000, 1), 'poll_seconds': interval}
+                    def task():
+                        if q.get('part') == 'head':        # UIMOCK D4: the four tiles first; the timeline, evidence and comparison come with "Xem sâu"
+                            return tracking.head(root, q['plan'], project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
+                        return tracking.detail(root, q['plan'], project_id=scope, timeline_limit=limit,
+                                               reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
+                    value = kept((), task)
+                    value['server'] = {'pid': os.getpid(), 'instance': identity['instance'], 'read_ms': round((time.perf_counter() - started) * 1000, 1), 'poll_seconds': interval,
+                                       'age_ms': value.pop('_age_ms')}
                     return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/costs':           # THEODOI46: tokens and dollars per task, from hook.usage (read-only)
                     from . import tracking_cost
-                    return self._send(HTTPStatus.OK, tracking_cost.view(root, plan=q.get('plan'), project=scope))
+                    value = kept((), lambda: tracking_cost.view(root, plan=q.get('plan'), project=scope))
+                    value.pop('_age_ms')
+                    return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/story':           # TRANGE3: the turn, steps, who gave what to whom and the rounds of one plan (read-only)
                     if not q.get('plan'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan')})
                     from . import tracking_rounds
-                    value = tracking_rounds.story(root, q['plan'], project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
+                    value = kept((), lambda: {'story': tracking_rounds.story(root, q['plan'], project_id=scope, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)},
+                                 live=lambda v: 'bad' if v['story'] is None else _live(v['story']))['story']      # "no such plan" is not kept like a good answer
                     if value is None:
                         return self._send(HTTPStatus.NOT_FOUND, {'error': tracking_text.t('Không có plan {selector} trong sổ này').format(selector=q['plan']) + '.'})
                     return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/reviews':
                     if not q.get('plan'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan')})
-                    return self._send(HTTPStatus.OK, tracking.reviews(root, q['plan'], project_id=scope))
+                    value = kept((), lambda: tracking.reviews(root, q['plan'], project_id=scope))
+                    value.pop('_age_ms')
+                    return self._send(HTTPStatus.OK, value)
                 if url.path == '/api/evidence':
                     if not q.get('plan') or not q.get('key'): return self._send(HTTPStatus.BAD_REQUEST, {'error': tracking_text.t('thiếu plan hoặc key')})
                     value = tracking.evidence(root, q['plan'], q['key'], project_id=scope)
@@ -2180,7 +2297,7 @@ function legacyTimeline(d){var h=[],done=(d.status||{}).kind==='done',P=prov(d),
   function brief(t,n){t=String(t||'');return t.length>n?'<span title="'+esc(t)+'">'+esc(t.slice(0,n))+'…</span>':esc(t)}
   h.push('<div class="stats"><div class="tile"><div class="l">Trạng thái</div><div class="v">'+esc(d.status.label)+'</div><div class="s">'+brief(d.status.reason,140)+'</div></div>'
     +'<div class="tile"><div class="l">Đầu ra</div><div class="v">'+esc(d.level.label)+'</div><div class="s">'+brief(d.current_step||'',140)+'</div></div>'
-    +'<div class="tile"><div class="l">Từ khi duyệt (lịch)</div><div class="v"'+(!done&&!d.elapsed.until&&typeof d.elapsed.seconds==='number'?' data-live="'+d.elapsed.seconds+'" data-live-at="'+(detailOkAt||Date.now())+'"':'')+'>'+hms(d.elapsed.seconds)+'</div><div class="s">'+(typeof d.elapsed.seconds==='number'?'gồm cả thời gian chờ'+(d.elapsed.until?' · kết thúc '+when(d.elapsed.until):' · đang tính theo đồng hồ máy này'):'chưa duyệt: chưa có mốc bắt đầu')+'</div></div>'
+    +'<div class="tile"><div class="l">Từ khi duyệt (lịch)</div><div class="v"'+(!done&&!d.elapsed.until&&typeof d.elapsed.seconds==='number'?' data-live="'+d.elapsed.seconds+'" data-live-at="'+((detailOkAt||Date.now())-((d.server||{}).age_ms||0))+'"':'')+'>'+hms(d.elapsed.seconds)+'</div><div class="s">'+(typeof d.elapsed.seconds==='number'?'gồm cả thời gian chờ'+(d.elapsed.until?' · kết thúc '+when(d.elapsed.until):' · đang tính theo đồng hồ máy này'):'chưa duyệt: chưa có mốc bắt đầu')+'</div></div>'
     +'<div class="tile"><div class="l">Thực hiện (attempt)</div><div class="v">'+hms(d.measure.attempts_wall_seconds)+'</div><div class="s">hợp các khoảng attempt, không cộng đôi</div></div>'
     +'<div class="tile"><div class="l">Chờ</div><div class="v">'+hms(d.measure.wait_seconds)+'</div><div class="s">'+((d.waits||[]).filter(function(w){return w.open}).length?'đang có khoảng chờ mở':'khoảng chờ đã đo; thiếu nguồn = chưa xác định')+'</div></div>'
     +'<div class="tile"><div class="l">Còn lại (ước lượng)</div><div class="v">'+esc(d.eta.label)+'</div><div class="s">'+brief(d.eta.reason||'',140)+(d.eta.deadline?' · hạn '+when(d.eta.deadline):'')+'</div></div></div>');
@@ -2445,7 +2562,10 @@ function fetchList(done){var gen=listGen,ctl=new AbortController(),late=false,tm
     $('#src').textContent='Sổ: '+(s.ledger||'')+' · poll '+(INTERVAL/1000)+' s · wheel '+(j.server&&j.server.version||'?');render();if(selected){if(deepWanted||mine())loadDetail('poll');else if(headOf(selected)){if(!taskOf(selected)||headOf(selected)===headData)loadHead(selected);else{if(JSON.stringify(headOf(selected))!==headSig)paintHead(false);if(headFails&&headFails<DETAIL_TRIES)loadHead(selected)}}}
   }).catch(function(e){if(gen!==listGen)return;if(!last)$('#empty').textContent='Chưa đọc được sổ: mất kết nối với server theo dõi; trang tự thử lại.';if(!lostSince){lostSince=new Date();repaintGantt()}conn('bad','MẤT KẾT NỐI với server theo dõi từ '+lostSince.toLocaleTimeString()+(late?' (không trả lời trong '+OVERVIEW_TIMEOUT/60000+' phút)':'')+(lastOk?' — đang hiện dữ liệu cũ lúc '+new Date(lastOk).toLocaleTimeString():' — chưa có dữ liệu')+'; worker không bị ảnh hưởng; trang tự thử lại')})
   .then(function(){clearTimeout(tm);if(done)done()})}
-function poll(){fetchList(function(){setTimeout(poll,INTERVAL)})}
+var pollTimer=null,polling=false;
+function poll(){clearTimeout(pollTimer);if(polling||document.hidden)return;polling=true;fetchList(function(){polling=false;pollTimer=setTimeout(poll,INTERVAL)})}   // TRANGNHE: a hidden tab asks for no data; one chain of polls
+document.addEventListener('visibilitychange',function(){if(document.hidden)return;if(last&&last.generated_at)conn('src','số lúc '+new Date(last.generated_at).toLocaleTimeString()+', đang đọc lại');poll();if(typeof stLoad==='function'&&selected&&stSelKey())stLoad(true)});
+setInterval(function(){if(document.hidden)fetch('/api/health',{cache:'no-store'}).catch(function(){})},600000);   // keeps a server with an idle limit; reads no ledger
 function copyText(text,k){var c=copied={k:k,text:text,ok:false};var sel0=selected;     // c: this copy's own record (copied is reset when the selection changes)
   function current(){return copied===c&&sameSel(selected,sel0)&&copiedStillValid(c,viewData())}   // dev9 P2 (Codex): only the attempt the page still holds acts on its result. A newer copy, another task (even after coming back), a lost binding or a new revision/command in the CURRENT data makes it stale: its late result starts no fallback write and changes nothing (a clipboard call already sent to the browser cannot be taken back)
   function done(){var d=viewData();if(!d||!sameSel(selected,sel0))return;var s=snapshot();renderDetail(d);restore(s)}   // dev8 P3: the reader's place when the result lands (focus, sections, scroll), not at the click: a late result never pulls them back
@@ -2530,7 +2650,8 @@ from .tracking_story_web import STORY_CSS as _STORY_CSS, STORY_JS as _STORY_JS  
 # UIMOCK: the shell every tracking page shares (four destinations with icons, i / ? / theme, the legend), the connection line under "i"
 _CONNECTION = ('<h4>Kết nối của trang này</h4><ul><li><span id="conn">đang kết nối…</span></li><li><span class="note small mut"><span class="long">Chỉ đọc: không có nút duyệt, '
                'trả lời, dừng hay tiếp tục task; mở bằng chứng không phải là duyệt. Kết nối "OK" chỉ nói trang đang nhận dữ liệu, không nói việc đã xong. </span>'
-               '<span id="src"></span></span></li></ul>')
+               '<span id="src"></span></span></li>'
+               '<li><span>Số lấy ngoài sổ (git, phiên, việc nền) có thể trễ một tới hai phút; khi sổ đổi liên tục, mục mới có thể hiện chậm hơn trước tới 15 giây.</span></li></ul>')
 _TEMPLATE = PAGE
 
 

@@ -18,7 +18,6 @@ import hashlib
 import json
 import os
 import re
-import threading
 import time
 import unicodedata
 from html import escape
@@ -38,7 +37,6 @@ DELEGATION = {'Agent': 'description', 'Task': 'description', 'SendMessage': 'sum
 LINE_LIMIT = 8 * 1024 * 1024
 FILES_CAP, FILE_DAYS = 60, 14          # the newest transcript files of the listed folders, none older than this
 MESSAGES_CAP, STEPS_CAP, CARDS_CAP, PROPOSALS_CAP = 200, 100, 24, 100
-CACHE_SECONDS = 20
 
 # ---- masking: every text that comes from a ledger, a transcript or the owner's file ---------------------------------------------------
 _TAIL = r'(?:[^\s"\'<>|*?`]|[ ](?=[^\s"\'<>|*?`]*[\\/]))*'          # a path runs on through a space when the next word has a separator
@@ -223,32 +221,6 @@ def overview(view, *, project_id=None, reuse_seconds=0, comparison=True):
     base['ledgers'] = [{'id': l['id'], 'label': l['label'], 'own': l['own']} for l in view['ledgers']]
     base['ledger_notes'] = notes
     return _no_home(base)
-
-
-_MERGED = {}
-_MERGED_LOCK = threading.Lock()
-
-
-def cached_overview(view, *, project_id=None, comparison=False):
-    """The merged list for the page's polls: built again only when a ledger file changed or CACHE_SECONDS passed. The list does not compare
-    with the projects (hundreds of tasks); a task opened on the page is compared as before."""
-    def stamp(root):
-        out = []
-        for name in ('ledger.sqlite3', 'ledger.sqlite3-wal'):
-            try:
-                s = (root / name).stat(); out.append((s.st_mtime_ns, s.st_size))
-            except OSError:
-                out.append(None)
-        return tuple(out)
-    key = (tracking_text.lang(), tuple((l['id'], l['label']) for l in view['ledgers']), project_id, comparison)
-    state = tuple(stamp(l['root']) for l in view['ledgers'])
-    with _MERGED_LOCK:
-        got = _MERGED.get(key)
-        if got and got[0] == state and time.monotonic() - got[1] < CACHE_SECONDS:
-            return dict(got[2])
-        value = overview(view, project_id=project_id, reuse_seconds=tracking.REUSE_SECONDS, comparison=comparison)
-        _MERGED[key] = (state, time.monotonic(), value)
-        return dict(value)
 
 
 # ---- the owner's proposals file ---------------------------------------------------------------------------------------------------------
