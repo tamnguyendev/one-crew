@@ -15,7 +15,7 @@ Mới trong `2.5.0.dev51`:
 
 Từ các bản trước:
 
-- **Chi phí từng việc.** `onecrew track service on` giữ trang theo dõi chạy nền, hiện token và tiền ước tính của từng việc khi đã bật ghi phiên; số này chỉ là ước tính của phiên chính. Sau khi bạn nghiệm thu một việc, một model rẻ xem lại chỗ tốn token và ghi vài bài học (tốn tiền, mặc định bật, tối đa 0,5 USD; Ctrl+C để bỏ qua). Một lệnh nghiệm thu nhiều việc thì không xem; dùng `onecrew track review <tên>`.
+- **Chi phí từng việc.** `onecrew track service on` giữ trang theo dõi chạy nền, hiện token và tiền ước tính của từng việc khi đã bật ghi phiên; số này chỉ là ước tính của phiên chính. Sau khi bạn nghiệm thu một việc đã có số token, một model rẻ xem lại chỗ tốn token và ghi vài bài học (tốn tiền, mặc định bật, tối đa 0,5 USD; Ctrl+C để bỏ qua). Một lệnh nghiệm thu nhiều việc thì không xem; dùng `onecrew track review <tên>`.
 - **Thẻ tra cứu.** `onecrew wiki note` lưu điều đã tìm hiểu về kho này; `onecrew wiki find` hiện thẻ cũ kèm ngày và tình trạng. Thẻ chỉ nằm trên máy này.
 - **OneCrew nêu model ngang bậc, lead đổi.** Kế hoạch có thể liệt kê các model ngang bậc. OneCrew không tự đổi model: lead gọi lại vai chạy bằng Codex hay Kiro trên một model dự phòng của vai. Lệnh hỏi bước kế nêu một model ngang bậc khi model đang dùng hết hạn mức, khi hãng từ chối chạy model, hoặc sau ba lần liền không ra câu trả lời dùng được (với câu trả lời hỏng thì chỉ model cùng hãng), và khi đó lead được dùng mà không phải ghi lý do. Model dự phòng cùng hãng với phía kia (viết hay soát) có thể bị từ chối. Vai Claude thì máy không đổi: lead chỉ được cho biết danh sách. Không còn model dùng được thì bước kế là báo điều phối. Vai giữ nguyên.
 
@@ -32,7 +32,7 @@ Từ các bản trước:
 - **Không phải lượt trượt nào cũng mất lượt sửa.** Người soát hết hạn mức mà chưa trả lời thì không tính. Phép kiểm hết giờ khi đã có nhóm đạt, chưa nhóm nào trượt cũng vậy, nếu phép kiểm được đặt để báo theo nhóm và bộ kiểm để ngoài dự án. Tối đa 2 lượt như thế cho mỗi mốc giữa hai lần bạn duyệt. Lượt đó vẫn không phải là đạt.
 - **Bản này thêm luật chặn.** Giới hạn: lên bản mới thì luật chỉ được thêm khi bạn chạy lại `onecrew init` cho từng dự án. Chưa chạy thì vẫn duyệt được như cũ, `onecrew doctor` nêu luật còn thiếu.
 
-- **Thư mục thử được dọn giúp bạn.** Một kế hoạch có thể có thư mục thử riêng (`onecrew plan scratch`). Sau khi bạn nghiệm thu hay đóng kế hoạch, OneCrew xóa tệp thử trong đó, báo đã dọn bao nhiêu GB, còn giữ gì và vì sao. Giới hạn: chỉ dọn thư mục đó, không bao giờ xóa kho git, và xóa thật.
+- **Thư mục thử được dọn giúp bạn.** Một kế hoạch có thể có thư mục thử riêng (`onecrew plan scratch`). Sau khi bạn nghiệm thu hay đóng kế hoạch, OneCrew xóa tệp thử trong đó, báo đã dọn bao nhiêu GB, còn giữ gì và vì sao. Giới hạn: chỉ dọn thư mục đó và thư mục thêm bằng `--add` khi nó chưa tồn tại, không bao giờ xóa kho git, và xóa thật.
 - **Còn sót thì thấy được.** Bảng tóm tắt kế hoạch và trang theo dõi trên máy báo phần rác thử còn lại cho tới khi hết. `onecrew plan cleanup <tên kế hoạch> --dry-run` cho xem trước sẽ xóa gì.
 - **Cảnh báo sắp đầy ổ.** Trước khi chạy một lần kiểm mà ổ còn dưới 10 GB, một dòng nhắc bạn.
 
@@ -50,7 +50,7 @@ Từ các bản trước:
 - **Trang theo dõi.** Mở hay dừng một trang theo dõi vừa tắt không còn gặp một lỗi thô hiếm gặp.
 
 - **Sửa nằm trong plan.** Trong phiên Claude Code có hook của OneCrew và plan đang enforce, lần sửa ngoài các tệp đã chốt bị chặn và ghi lại. Giới hạn: chỉ với phiên như vậy, và lệnh shell chỉ được đọc như chữ, nên đây không phải sandbox bảo mật.
-- **"Xong" nghĩa là đã kiểm.** Bạn chỉ nghiệm thu được khi mọi lần kiểm đạt trên đúng bản đó của việc. Sửa thêm thì phải kiểm lại, trừ tệp Git bỏ qua và phần kế hoạch đã khai trước là không ảnh hưởng. Với test Python trong plan kiểu workflow, xóa hay làm yếu một test cũng bị tính là trượt. Giới hạn: chỉ test Python, chỉ loại plan đó, chỉ thay đổi nhìn thấy được.
+- **"Xong" nghĩa là đã kiểm.** Bạn chỉ nghiệm thu được khi mọi lần kiểm đạt trên đúng bản đó của việc. Sửa thêm thì phải kiểm lại, trừ tệp Git bỏ qua và đường dẫn kế hoạch đã khai trước là không ảnh hưởng. Với test Python trong plan kiểu workflow, xóa hay làm yếu một test cũng bị tính là trượt. Giới hạn: chỉ test Python, chỉ loại plan đó, chỉ thay đổi nhìn thấy được.
 - **Bạn duyệt, AI không duyệt.** Claude không tự duyệt hay nghiệm thu thay bạn. Muốn duyệt ngay trong chat thì cần chữ do chính bạn gõ và hộp Allow của ứng dụng, hoặc một lần bấm trên hộp duyệt thử nghiệm nếu bạn đã bật. Một số bản sửa của kế hoạch đã duyệt được ghi mà không hỏi bạn. Nghiệm thu chỉ làm trong terminal của bạn. Giới hạn: chỉ các bước của chính OneCrew; nó chặn sơ suất, không chặn người cố lách.
 - **Đổi phạm vi thì thấy được.** Mỗi thay đổi của plan hoặc cần bạn duyệt lại, hoặc được máy ghi kèm ghi chú bạn đọc được, và các bản plan trước đều được giữ. Giới hạn: nó theo dõi plan, không theo dõi chat của bạn.
 - **Một trang cho câu hỏi "việc nào cần tôi?".** Một trang chỉ đọc trên máy bạn liệt kê việc đang chờ bạn, việc đã kiểm và việc đã đổi. Giới hạn: chỉ có những gì OneCrew đã ghi, không phải mọi cuộc chat; thiếu số nghĩa là chưa biết, không phải bằng không.
@@ -75,9 +75,9 @@ Từ các bản trước:
 
 Những tính năng đã phát hành mà phần trên chưa nói tới, kèm giới hạn.
 
-- **Chuông Slack.** Tin riêng và tin trong kênh khi có việc chờ bạn duyệt, trả lời, thử, nghiệm thu hay đã dừng. Giới hạn: cần app Slack của bạn và máy đang bật, chậm khoảng một phút, tin bằng tiếng Việt, không duyệt được từ Slack; mỗi việc một luồng là tùy chọn, tắt sẵn; khi bật luồng, có thêm một công tắc (tắt sẵn) để lời bạn gõ trong luồng tới lead như lời nhắn. [Cách nối](SLACK.vi.md).
+- **Chuông Slack.** Tin riêng và tin trong kênh khi có việc chờ bạn duyệt, trả lời, thử, nghiệm thu hay xem một chỗ đã dừng. Giới hạn: cần app Slack của bạn và máy đang bật, chậm khoảng một phút, tin bằng tiếng Việt, không duyệt được từ Slack; mỗi việc một luồng là tùy chọn, tắt sẵn; khi bật luồng, có thêm một công tắc (tắt sẵn) để lời bạn gõ trong luồng tới lead như lời nhắn. [Cách nối](SLACK.vi.md).
 - **Người soát kế hoạch và soát độc lập.** `plan advise` hỏi một AI đọc kế hoạch; một mốc của kế hoạch có thể là một lượt AI soát. Giới hạn: người soát kế hoạch không có công cụ nên góp ý có thể mơ hồ. Duyệt phải chờ lead trả lời các góp ý của lượt soát trên đúng bản đó và bạn chọn một bên ở chỗ còn bất đồng; bản chưa được soát thì không bị giữ lại.
-- **Vai chạy bằng Codex hay Kiro.** `onecrew engine-role run` chạy một vai đã duyệt; vai được sửa trả về bản vá để lead áp. Giới hạn: tốn hạn mức của bạn; công cụ vẫn đọc được những gì tài khoản của bạn đọc được.
+- **Vai chạy bằng Codex hay Kiro.** `onecrew engine-role run` chạy một vai đã duyệt; vai được sửa trả về bản vá để lead áp. Giới hạn: cần cài CLI của Codex hay Kiro; tốn hạn mức của bạn; công cụ vẫn đọc được những gì tài khoản của bạn đọc được.
 - **Duyệt trong chat.** Phiên AI chạy đúng một lệnh duyệt với lời bạn gõ, bạn quyết ở hộp Allow. Giới hạn: không phải ranh giới bảo mật; dự án cần `onecrew init` lại để có hộp đó.
 - **Hộp duyệt một chạm (thử nghiệm).** Bật bằng `onecrew init --box on`. Giới hạn: bấm nhận thì đổi cả chế độ quyền của phiên; một số nút của hộp chưa được đo.
 - **Hook cho cả máy và chặn lệnh git làm mất việc.** `onecrew hook user install`. Trong phiên đã nối và kế hoạch đang chặn, các lệnh git thường gặp làm mất việc chưa commit ngoài tệp của kế hoạch bị chặn. Giới hạn: lệnh được đọc như chữ.
@@ -136,12 +136,12 @@ Những tính năng đã phát hành mà phần trên chưa nói tới, kèm gi�
 - Trợ lý điều phối viết một phần nội dung AI thứ hai đọc và có thể ảnh hưởng tới việc hỏi AI nào. Không khai danh sách `models` thì đó có thể là mô hình kế hoạch của bạn không nêu. Mỗi lần hỏi tốn hạn mức mô hình và gửi cho AI đó kế hoạch cùng phần thay đổi của bộ kiểm.
 - Máy không đo người soát mạnh hay yếu: chỉ đọc từ tên mô hình, không xác định được thì hỏi bạn.
 - Không phải tệp nhạy cảm nào cũng được nhận ra, vì máy không đọc nội dung; tệp bị sót do AI thứ hai xét, không hỏi bạn.
-- Máy không nhận ra hết dữ liệu ngoài dự án; phần bỏ sót trông vào AI thứ hai, không hỏi bạn, nên bạn tự kiểm nguồn dữ liệu. Bộ kiểm có thể bị đổi mà không sửa kế hoạch và vẫn chạy, nên bạn tự xem.
+- Máy không nhận ra hết dữ liệu ngoài dự án; phần bỏ sót trông vào AI thứ hai, không hỏi bạn, nên bạn tự kiểm nguồn dữ liệu. Không phải thay đổi nào của bộ kiểm cũng được phát hiện, nên bạn tự xem.
 - Quay về bản đã duyệt không hoàn lại mã đã viết, cũng không khôi phục tệp ngoài dự án.
 - Khi một vòng trao đổi đã kết thúc ở phía bạn, các bản sửa sau cũng hỏi bạn cho tới khi bạn duyệt một bản.
 - Kế hoạch chạy bằng bộ máy workflow vẫn hỏi mọi bản sửa, còn kế hoạch tự chạy (`auto`) không dùng được tính năng này.
 - Dòng ghi đã đổi gì viết bằng tiếng Việt.
-- Luật cho phép không phải hộp cách ly và không xét lệnh làm gì: lệnh chạy bài kiểm mà luật cho phép sẽ chạy mã bằng quyền của bạn mà không hỏi. Không muốn thế thì cài với `--allow-profile none`, hoặc dùng `--allow-profile remove` cho luật đã thêm.
+- Luật cho phép không phải hộp cách ly và không giới hạn được việc lệnh chạy bài kiểm đã cho phép làm gì. Không muốn thế thì cài với `--allow-profile none`, hoặc dùng `--allow-profile remove` cho luật đã thêm.
 - Dự án cài bằng bản cũ chưa có luật cho phép mới cho tới khi bạn tự chạy `onecrew init --allow-profile common` cho nó, và có thể chưa có luật chặn release-accept; `onecrew doctor` cho thấy.
 - Claude Code có áp luật cho phép của dự án hay không còn tùy bạn đã tin cậy thư mục.
 - Nhắc máy bận chỉ là lời nhắc, và chỉ trên Windows mới đo tiến trình của lần kiểm.

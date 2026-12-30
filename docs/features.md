@@ -15,7 +15,7 @@ New in `2.5.0.dev51`:
 
 From earlier releases:
 
-- **Cost per task.** `onecrew track service on` keeps the local tracking page running and shows tokens and estimated USD per task once session recording is on; the figures are estimates for the main session only. After you accept one plan, a low-cost model looks at the token use and keeps a few lessons (paid, on by default, capped at 0.5 USD; Ctrl+C skips it). Accepting several plans with one command runs no look; use `onecrew track review <plan>`.
+- **Cost per task.** `onecrew track service on` keeps the local tracking page running and shows tokens and estimated USD per task once session recording is on; the figures are estimates for the main session only. After you accept one plan that has token numbers, a low-cost model looks at the token use and keeps a few lessons (paid, on by default, capped at 0.5 USD; Ctrl+C skips it). Accepting several plans with one command runs no look; use `onecrew track review <plan>`.
 - **Research cards.** `onecrew wiki note` saves what was studied about this repository; `onecrew wiki find` shows old cards with their date and state. Cards stay on this computer.
 - **OneCrew names a same-level model; the lead switches.** A plan can list models of the same level. OneCrew does not switch a model by itself: the lead calls a helper role run by Codex or Kiro again on one of its backup models. The next-step command names a same-level model when the current one is out of quota, when the provider refuses to run it, or after three answers that cannot be used (for unusable answers, only a model of the same maker), and the lead may then use it without giving a reason. A backup model of the same maker as the other side (writer or reviewer) can be refused. OneCrew does not switch Claude roles: the lead is only told the list. With no usable model left, the next step is to report to the coordinator. The role stays the same.
 
@@ -32,7 +32,7 @@ From earlier releases:
 - **Not every failed run costs a repair try.** A reviewer that hits its usage limit with no answer costs none. Neither does a check that runs out of time after some groups passed and none failed, if the check is set up to report groups and its script is kept outside the project. At most 2 such runs per checkpoint between your approvals. The run is still not a pass.
 - **More deny rules in this version.** Limit: after upgrading, they are added only when you run `onecrew init` again in each project. Until then approving works as before and `onecrew doctor` names the missing rules.
 
-- **Trial folders are cleaned for you.** A plan can have its own trial folder (`onecrew plan scratch`). After you accept or close the plan, OneCrew removes the trial files in it and reports how many GB it removed and what it kept, with the reason. Limit: it cleans only that folder, never deletes a Git repository, and deletes for real.
+- **Trial folders are cleaned for you.** A plan can have its own trial folder (`onecrew plan scratch`). After you accept or close the plan, OneCrew removes the trial files in it and reports how many GB it removed and what it kept, with the reason. Limit: it cleans only that folder and folders added with `--add` that did not exist yet, never deletes a Git repository, and deletes for real.
 - **Leftovers stay visible.** The plan summary and the local tracking page show leftover trial files until they are gone. `onecrew plan cleanup <plan> --dry-run` previews what would be deleted.
 - **Low disk warning.** Before a check runs with less than 10 GB free, one line warns you.
 
@@ -77,7 +77,7 @@ Released features the list above does not cover, with their limits.
 
 - **Slack bell.** A private and a channel message when a task waits for you to approve, answer, try, accept or look at a stop. Limit: needs your own Slack app and a computer that is on, about a minute late, messages in Vietnamese, nothing can be approved from Slack; one thread per task is opt-in, and with threads on a further switch (off by default) passes what you type in a thread to the lead as a note. [Setup](SLACK.en.md).
 - **Plan reviewer and independent review.** `plan advise` asks an AI to read the plan; a milestone can be a review by an AI. Limit: the plan reviewer has no tools, so a gap can be vague. Approval waits until the lead has answered the points of its review of that version and you have chosen a side where they still disagree; a version it has not reviewed is not held back.
-- **Roles on Codex or Kiro.** `onecrew engine-role run` runs an approved role; a role that may edit returns a patch for the lead to apply. Limit: uses your quota; the engine can read what your account can read.
+- **Roles on Codex or Kiro.** `onecrew engine-role run` runs an approved role; a role that may edit returns a patch for the lead to apply. Limit: needs the Codex or Kiro CLI installed; uses your quota; the engine can read what your account can read.
 - **Approval in chat.** The AI session runs one approval command with your typed words and you decide in the Allow box. Limit: not a security boundary; run `onecrew init` again to get the box.
 - **One-click approval box (experimental).** Turned on with `onecrew init --box on`. Limit: accepting also changes the permission mode of the session; some buttons of the box were not measured.
 - **Machine-wide hook and git protection.** `onecrew hook user install`. In a connected session with the plan set to block, common git commands that would throw away uncommitted work outside the plan's files are blocked. Limit: commands are read as text.
@@ -136,12 +136,12 @@ Released features the list above does not cover, with their limits.
 - The coordinating assistant writes part of what the second AI reads and can influence which one is asked. Without a `models` list it may be a model your plan does not name. Asking uses your model quota and sends it your plan and the changes to your check scripts.
 - How strong a reviewer is is not measured: it is read from the model name, and when it cannot be told you are asked.
 - Not every sensitive file is recognised, because contents are not read; a missed one is judged by the second AI, not by you.
-- Not all data outside the project is recognised; what is missed is left to the second AI, not to you, so check your data sources yourself. Check scripts can change without a plan change and still run, so look at them yourself.
+- Not all data outside the project is recognised; what is missed is left to the second AI, not to you, so check your data sources yourself. Not every change to a check script is noticed, so look at them yourself.
 - Going back to your approved version does not undo code already written or restore files outside the project.
 - Once a discussion ends with you, later changes ask you too until you approve one.
 - Plans run by the workflow engine still ask about every change, and self-run (`auto`) plans cannot use this.
 - The line that says what changed is written in Vietnamese.
-- Allow rules are not a sandbox and do not check what a command does: the test commands they allow run code with your rights without asking. If you do not want that, set up with `--allow-profile none`, or use `--allow-profile remove` for rules already added.
+- Allow rules are not a sandbox and do not limit what an allowed test command can do. If you do not want that, set up with `--allow-profile none`, or use `--allow-profile remove` for rules already added.
 - A project set up by an older release has no new allow rules until you run `onecrew init --allow-profile common` for it yourself, and may lack the release-accept block; `onecrew doctor` shows it.
 - Whether Claude Code applies project allow rules depends on you having trusted the folder.
 - The busy-machine reminder only reminds, and only on Windows are the check's processes measured.
