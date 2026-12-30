@@ -1,4 +1,4 @@
-# Bắt đầu lại OneCrew 2.5.0.dev31 (phiên mới / đổi tài khoản / đổi máy)
+# Bắt đầu lại OneCrew 2.5.0.dev51 (phiên mới / đổi tài khoản / đổi máy)
 
 ## 1. OneCrew là gì
 Hợp đồng công việc cho AI: AI chỉ làm trong một hợp đồng (plan) mà chủ sở hữu đã duyệt, mọi mốc phải có verdict độc lập, và chỉ con người nghiệm thu. Sáu bất biến cứng:
@@ -7,16 +7,16 @@ Hợp đồng công việc cho AI: AI chỉ làm trong một hợp đồng (plan
 Có gì trong từng bản và giới hạn: [CHANGELOG.md](CHANGELOG.md) và [ghi chú phát hành trên GitHub](https://github.com/tamnguyendev/one-crew/releases). Lỗi đã biết: [LOI-DA-BIET.vi.md](obs2/su-dung/LOI-DA-BIET.vi.md). Chi tiết thiết kế: `v2-step0.vi.md`, `v2-reviewer.vi.md`, `v2-advisor.vi.md`, `v2-l2-hooks.vi.md`, `v2-report.vi.md`.
 
 ## 2. Chương trình, sổ và hook nằm đâu (máy này)
-- **Chương trình:** `D:\OneCrewRuns\runtime-dev31\Scripts\onecrew.exe` — venv Python 3.13 cài wheel 2.5.0.dev31 đã phát hành (tag `v2.5.0.dev31`). Không xoá hay sửa venv này: hook người dùng chạy nó, và hook hỏng thì mọi lệnh của mọi phiên Claude trên máy bị chặn. `D:\OneCrewRuns\runtime-dev30` (bản 2.5.0.dev30) được giữ để quay lại, và vì hook của một số dự án vẫn chạy nó.
-- **Sổ thật:** `D:\TamNT\Workspace\11.OneCrew\state-v2-real` = `ledger.sqlite3` (sổ cái), `plans\` (hợp đồng, `owner-rules.md`), `snapshots\blobs` (biên lai). Các dự án thật (SRM, cts-port, PhòngKhám…) ghi vào sổ này; mỗi dự án có hook riêng chạy runtime của nó, nâng runtime cho dự án là một việc riêng.
-- **Sổ phát triển OneCrew:** `D:\OneCrewRuns\onecrew-development\state`, dùng cho các hợp đồng sửa chính OneCrew. Khi chạy lệnh cho sổ này, đặt `LOCALAPPDATA=D:\OneCrewRuns\onecrew-development\machine\local` và `APPDATA=D:\OneCrewRuns\onecrew-development\machine\roaming` để registry tách khỏi registry thật.
+- **Chương trình:** mỗi bản phát hành cài thành một venv riêng tên `runtime-devNN`, gồm wheel đã phát hành của bản đó (bản hiện tại: 2.5.0.dev51, tag `v2.5.0.dev51`). Venv đang dùng là venv mà hook người dùng trỏ tới trong cấu hình hook của Claude. Không xoá hay sửa venv đó: hook hỏng thì mọi lệnh của mọi phiên Claude trên máy bị chặn. Venv của bản trước được giữ để quay lại, và vì hook của một số dự án có thể vẫn chạy nó.
+- **Sổ thật:** `<thư mục sổ thật>` = `ledger.sqlite3` (sổ cái), `plans\` (hợp đồng, `owner-rules.md`), `snapshots\blobs` (biên lai). Các dự án thật ghi vào sổ này; mỗi dự án có hook riêng chạy runtime của nó, nâng runtime cho dự án là một việc riêng.
+- **Sổ phát triển OneCrew:** `<thư mục sổ phát triển>`, dùng cho các hợp đồng sửa chính OneCrew. Khi chạy lệnh cho sổ này, đặt `LOCALAPPDATA=<thư mục máy riêng>\local` và `APPDATA=<thư mục máy riêng>\roaming` để registry tách khỏi registry thật.
 - **Trong mỗi dự án:** `.onecrew/config.json` (sổ của dự án), `.onecrew/active-plan.json` (bản xuất của plan đang chạy, hook đọc file này), `.claude/settings.local.json` (hook dự án). Các tệp này do `onecrew init` ghi, git bỏ qua.
-- **Hook người dùng** (cài 18/11/2026 với dev30, chuyển sang dev31 ngày 19/11/2026): `~\.claude\settings.json` có hook PreToolUse trỏ tới runtime ở trên, cài bằng `hook user install`. Mọi phiên Claude Code trên máy, kể cả subagent và phiên mở ngoài dự án, bị plan của dự án đích xét khi ghi vào một dự án đang enforce. Xem trạng thái: `hook user status`. Trỏ hook về lại dev30: chủ chạy `D:\OneCrewRuns\trien-khai-31\quay-ve-dev30.ps1`. Gỡ hẳn: chủ chạy `D:\OneCrewRuns\trien-khai-25\go-hook-nguoi-dung-dev30.ps1`.
+- **Hook người dùng:** cấu hình hook của Claude ở cấp người dùng có hook PreToolUse trỏ tới runtime ở trên, cài bằng `hook user install`. Mọi phiên Claude Code trên máy, kể cả subagent và phiên mở ngoài dự án, bị plan của dự án đích xét khi ghi vào một dự án đang enforce. Xem trạng thái: `hook user status`. Đổi về bản trước hay gỡ hẳn là việc chủ tự chạy, theo script của bản đang cài.
 - **Registry dự án:** `%LOCALAPPDATA%\OneCrew\hook-projects.json` (dự án → sổ); hook tự ghi dự án có `.onecrew/config.json` mà nó gặp.
 
 ## 3. Cách chạy
 ```
-D:\OneCrewRuns\runtime-dev31\Scripts\onecrew.exe --project <repo> --state-root <sổ> <nhóm> <lệnh> ...
+<thư mục runtime đang dùng>\Scripts\onecrew.exe --project <repo> --state-root <sổ> <nhóm> <lệnh> ...
 ```
 - Gắn một repo vào sổ: `onecrew init` (ghi `.onecrew/config.json`, hook dự án, khung wiki; hỏi trước khi ghi). Kiểm máy và repo: `onecrew doctor` (mỗi dòng PASS/WARN/FAIL).
 - Nhóm chính: `plan` (`lint`, `propose`, `show`, `advise`, `amend`, `report`, `digest`), `verdict` (`run`, `artifact`, `status`), `owner` (động từ của chủ, mục 5), `hook` (`check`, `export`, `user`), `track` (`open`: trang theo dõi), `wiki`. Xem hết: `onecrew --help` và `<nhóm> --help`.
@@ -58,21 +58,21 @@ Hook quan sát do `hook user install --observe` cài mang một khóa riêng c�
 Trong chế độ enforce, Claude chạy hook quan sát qua cấu hình hook. Nếu lệnh Bash hoặc PowerShell gọi một script ở thư mục tạm ngoài dự án, bộ kiểm có thể từ chối vì nội dung script có thể thay đổi trước lúc chạy.
 `owner approve`, `owner accept`, `owner enforce`, `owner record`, `owner answer`, cùng `hook mode` và `hook user`. Phiên AI bị từ chối: CLI nhận ra phiên AI (biến `CLAUDE_CODE_CHILD_SESSION`), tiến trình do bộ kiểm hay lệnh tiền điều kiện của OneCrew khởi chạy (`ONECREW_VERIFIER`), và tiến trình khai `ONECREW_ACTOR` không phải `user|owner`; đây vẫn là lớp mềm, xem LOI-DA-BIET. Đúng bất biến 5–6: người viết hợp đồng không tự duyệt, AI không tự nghiệm thu.
 - Chủ sở hữu gõ trong terminal của chính mình; thêm `--human` để đọc được. `--human` có lúc báo "Chưa xác nhận được kết quả" dù sổ đã ghi: đọc lại `plan show` trước khi chạy lại.
-- Script ngắn cho bốn động từ, trong `scripts/owner/`: `approve.ps1` (duyệt), `enforce.ps1` (bật giám sát hay chỉ ghi), `record.ps1` (ghi kết quả một mốc thủ công kèm tệp biên nhận), `accept.ps1` (nghiệm thu trên artifact đã kiểm). Mỗi script gọi `onecrew owner …` của runtime dev30, mặc định sổ thật và dự án là thư mục đang đứng (`-Project`, `-StateRoot`, `-OneCrew` để đổi; `-MachineDir D:\OneCrewRuns\onecrew-development\machine` cho sổ phát triển), rồi đọc lại sổ và báo ĐẠT/KHÔNG ĐẠT theo sổ; trong phiên AI thì dừng, không ghi gì. Hướng dẫn và ví dụ ở đầu mỗi script. Với từng việc, người điều phối vẫn có thể soạn script riêng ghim bản và sha.
+- Script ngắn cho bốn động từ, trong `scripts/owner/`: `approve.ps1` (duyệt), `enforce.ps1` (bật giám sát hay chỉ ghi), `record.ps1` (ghi kết quả một mốc thủ công kèm tệp biên nhận), `accept.ps1` (nghiệm thu trên artifact đã kiểm). Mỗi script gọi `onecrew owner …` của một bản runtime cũ ghi ở đầu script (đổi bằng `-OneCrew`), mặc định sổ thật và dự án là thư mục đang đứng (`-Project`, `-StateRoot`, `-OneCrew` để đổi; `-MachineDir <thư mục machine của sổ phát triển>` cho sổ phát triển), rồi đọc lại sổ và báo ĐẠT/KHÔNG ĐẠT theo sổ; trong phiên AI thì dừng, không ghi gì. Hướng dẫn và ví dụ ở đầu mỗi script. Với từng việc, người điều phối vẫn có thể soạn script riêng ghim bản và sha.
 
 ## 6. Phát triển chính OneCrew
 
 Trong đúng dự án và sổ đang dùng, chạy `onecrew track open --plan RM1` để mở việc RM1. Lưu lại lệnh này để dùng sau khi trang tự thoát. Nếu dùng sổ riêng, giữ `--project` và `--state-root` trước `track`. Thêm `--port 8765` để giữ một cổng cho bookmark. Với `--no-browser`, trường `task_url` dẫn tới việc, `url` dẫn tới đầu trang. Lệnh chỉ mở viewer cục bộ.
 
 Khi engine chờ tài nguyên đã khai báo, vị trí trong hàng đợi gắn với sổ, việc và thế hệ của bước. Mở phần tài nguyên dùng chung hoặc chạy `python -m onecrew.resource_lease status` để xem ai giữ và ai chờ. Nếu một lượt đã mất liên lạc, Supervisor ghi xác nhận cây tiến trình đã dừng qua `Control.finish` cho đúng attempt và generation. `python -m onecrew.resource_lease reconcile` đối chiếu sổ và chuyển lượt khi có bằng chứng. Việc chạy lại reconcile giữ nguyên kết quả đã ghi.
-- Chỗ làm việc: worktree `D:\TamNT\Workspace\11.OneCrew\wf-dev30` (nhánh `claude/dev30`, tách từ `main` = 2.5.0.dev30; `main` hiện là 2.5.0.dev31), đã `onecrew init` vào sổ phát triển. Hook dự án của worktree chạy runtime dev30 đã phát hành, hook người dùng chạy runtime dev31; không hook nào chạy mã đang sửa.
-- Thư mục `D:\TamNT\Workspace\11.OneCrew\onecrew` giữ nhánh `main`. Các worktree cũ đã gỡ ngày 18/11/2026; thay đổi dở của chúng lưu ở `D:\OneCrewRuns\luu-tru-worktree-20261118`.
+- Chỗ làm việc: mỗi việc một worktree riêng trên một nhánh `claude/...`, đã `onecrew init` vào sổ phát triển. Hook của worktree và hook người dùng chạy bản đã phát hành; không hook nào chạy mã đang sửa.
+- Thư mục `<kho>` giữ nhánh `main`. Các worktree cũ đã gỡ ngày 18/11/2026; thay đổi dở của chúng lưu ở `<thư mục lưu trữ>`.
 - Phát hành: commit phát hành đổi version, dựng wheel một lần, chủ chạy script phát hành (push, tag, prerelease); AI không push hay tag.
-- Việc đang chờ: chặn `pkill`/`killall` và `perl -i` trong hook; chạy lại bước 3–5 của `docs/GETTING-STARTED.en.md` trên dev31; phần còn lại của #55, #32 (xem ghi chú phát hành dev31); đã cất ngày 23/11/2026 (đóng, not planned): #36, #41 cùng 12 issue roadmap khác, xem mục lục #54.
+- Giới hạn đã biết: xem ghi chú phát hành trên GitHub và [CHANGELOG.md](CHANGELOG.md).
 
 ## 7. Đổi tài khoản / đổi máy: chép gì
-- **Hai sổ** nguyên thư mục: sổ thật `D:\TamNT\Workspace\11.OneCrew\state-v2-real` và sổ phát triển `D:\OneCrewRuns\onecrew-development\state` — mất sổ là mất lịch sử, hợp đồng và biên lai.
-- **Mã nguồn:** clone `https://github.com/tamnguyendev/one-crew` (nhánh `main`, tag `v2.5.0.dev31`). **Wiki dùng chung:** `D:\TamNT\Workspace\11.OneCrew\outputs\onecrew-as-qc\wiki`.
+- **Hai sổ** nguyên thư mục: sổ thật `<thư mục sổ thật>` và sổ phát triển `<thư mục sổ phát triển>` — mất sổ là mất lịch sử, hợp đồng và biên lai.
+- **Mã nguồn:** clone `https://github.com/tamnguyendev/one-crew` (nhánh `main`, tag `v2.5.0.dev51`). **Wiki dùng chung:** thư mục wiki của việc phát triển, để cạnh thư mục mã.
 - **Bộ nhớ Claude:** thư mục memory của project trong `~\.claude\projects\`.
 - Máy mới: tải wheel từ trang phát hành, kiểm SHA256 với `SHA256SUMS`, tạo venv và cài wheel; chạy `claude login`; `onecrew init` cho từng dự án; `hook user install` nếu muốn hook người dùng. Đường dẫn máy cũ nằm trong plan đã duyệt và `active-plan.json` (trường `project`, `state_root`), nên đổi đường dẫn nghĩa là chủ sở hữu duyệt lại plan đang mở.
 - Phiên mới của Claude: đọc `CLAUDE.md` ở gốc repo, rồi `plan digest`.
@@ -101,7 +101,7 @@ Có từ bản chứa GSDP-A (#63 lượt đầu); runtime đã phát hành trư
 - **Cách thoát đúng:** chủ gõ trong terminal của mình `onecrew owner enforce <plan> --mode log` (về chỉ ghi).
   - Nếu plan có câu hỏi đang mở: `onecrew owner answer <mã câu hỏi> --revision <bản> --choice stop`.
   - Xóa khối hook trong thư mục dự án KHÔNG phải cách thoát: hook người dùng vẫn tìm plan qua bản sao trong sổ.
-- **Thử trước:** `scripts/owner/gan-dieu-phoi.ps1` dựng thư mục thử `D:\OneCrewRuns\gsdp-a\thu-gan`, có sổ thử và plan thử thường trực (chủ duyệt trong script). Thư mục điều phối không đổi.
+- **Thử trước:** `scripts/owner/gan-dieu-phoi.ps1` dựng thư mục thử `<thư mục thử>\thu-gan`, có sổ thử và plan thử thường trực (chủ duyệt trong script). Thư mục điều phối không đổi.
   - Mặc định là chạy thử, không ghi gì; `-ApDung` mới chạy thật.
   - `-TomTat` tóm tắt nhật ký của thư mục thử.
   - `-QuayVe` gỡ mục nhắc và trỏ hook về runtime đã phát hành.
@@ -138,7 +138,7 @@ Trang `plan present` của hợp đồng thường trực có dòng "THƯỜNG T
 
 **Cách thử.**
 - Thử nhanh ở dự án có hợp đồng thường trực đã duyệt: gõ một câu vào phiên, rồi đọc `.onecrew\violations.jsonl` thấy một dòng `owner_prompt`; cho một phiên khác gửi một tin vào phiên đó, không có dòng mới.
-- Thử ở thư mục riêng khi phát triển chính OneCrew: `scripts/owner/thu-vai3.ps1`, chạy trong terminal của chủ từ checkout VAI3 đã qua mốc M1. Không công tắc là chạy thử, không ghi gì; `-ApDung` dựng gói và thư mục thử `D:\OneCrewRuns\vai3\thu` rồi hỏi lời duyệt plan thử; `-TomTat` đếm dòng nhắc; `-QuayVe -ApDung` trỏ hook của dự án thử về runtime đã phát hành. Script ghim đường dẫn máy phát triển; đổi bằng tham số `-ThuGoc`, `-Python`, `-RuntimeCu`, `-SoPhatTrien`.
+- Thử ở thư mục riêng khi phát triển chính OneCrew: script thử trong `scripts/owner/`, chạy trong terminal của chủ từ bản chép mã đã qua lần kiểm của máy. Không công tắc là chạy thử, không ghi gì; `-ApDung` dựng gói và một thư mục con của `<thư mục thử>` rồi hỏi lời duyệt plan thử; `-TomTat` đếm dòng nhắc; `-QuayVe -ApDung` trỏ hook của dự án thử về runtime đã phát hành. Script ghim đường dẫn máy phát triển; đổi bằng tham số `-ThuGoc`, `-Python`, `-RuntimeCu`, `-SoPhatTrien`.
 
 ## Nhập review ngoài và kiểm lại finding
 
