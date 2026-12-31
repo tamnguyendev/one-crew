@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="276" viewBox="0 0 600 276">
+<rect width="600" height="276" rx="14" fill="#14181f"/>
+<text x="24" y="34" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="17" fill="#d0d7de" font-weight="400" text-anchor="start">Claude asks to edit payments.py.</text>
+<text x="24" y="58" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="17" fill="#d0d7de" font-weight="400" text-anchor="start">Plan login-fix allows login.py only. The hook answers:</text>
+<text x="24" y="96" font-family="Consolas, 'SF Mono', monospace" font-size="17" fill="#ffb4ae" font-weight="400" text-anchor="start">Blocked by the OneCrew plan (outside_owned): payments.py</text>
+<text x="24" y="120" font-family="Consolas, 'SF Mono', monospace" font-size="17" fill="#ffb4ae" font-weight="400" text-anchor="start">is not in the owned scope. Plan login-fix revision 1:</text>
+<text x="24" y="144" font-family="Consolas, 'SF Mono', monospace" font-size="17" fill="#ffb4ae" font-weight="400" text-anchor="start">you may change login.py. To change this list, ask the</text>
+<text x="24" y="168" font-family="Consolas, 'SF Mono', monospace" font-size="17" fill="#ffb4ae" font-weight="400" text-anchor="start">owner: write the new revision and run `onecrew plan</text>
+<text x="24" y="192" font-family="Consolas, 'SF Mono', monospace" font-size="17" fill="#ffb4ae" font-weight="400" text-anchor="start">amend login-fix --file &lt;revised plan.json&gt; --reason</text>
+<text x="24" y="216" font-family="Consolas, 'SF Mono', monospace" font-size="17" fill="#ffb4ae" font-weight="400" text-anchor="start">"&lt;why&gt;" --author claude`; the owner approves it.</text>
+<text x="576" y="258" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13" fill="#8b949e" text-anchor="end">Sample project</text>
+</svg>

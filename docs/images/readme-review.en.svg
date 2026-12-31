@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300" viewBox="0 0 600 300">
+<rect width="600" height="300" rx="14" fill="#f6f8fa"/>
+<text x="30" y="38" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="17" fill="#59636e">Illustration: two places another AI reviews</text>
+<rect x="30" y="62" width="240" height="92" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="150" y="102" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="21" fill="#1f2328" font-weight="600" text-anchor="middle">The plan</text>
+<text x="150" y="130" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="17" fill="#59636e" font-weight="400" text-anchor="middle">before you approve</text>
+<path d="M286 108 H324" stroke="#59636e" stroke-width="3" fill="none"/><path d="M320 100 L334 108 L320 116 Z" fill="#59636e"/>
+<rect x="350" y="62" width="220" height="92" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="460" y="102" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="21" fill="#0969da" font-weight="600" text-anchor="middle">Another AI</text>
+<text x="460" y="130" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="17" fill="#1f2328" font-weight="400" text-anchor="middle">points out gaps</text>
+<rect x="30" y="178" width="240" height="92" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="150" y="218" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="21" fill="#1f2328" font-weight="600" text-anchor="middle">The work</text>
+<text x="150" y="246" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="17" fill="#59636e" font-weight="400" text-anchor="middle">before you accept</text>
+<path d="M286 224 H324" stroke="#59636e" stroke-width="3" fill="none"/><path d="M320 216 L334 224 L320 232 Z" fill="#59636e"/>
+<rect x="350" y="178" width="220" height="92" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="460" y="218" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="21" fill="#0969da" font-weight="600" text-anchor="middle">Another AI</text>
+<text x="460" y="246" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="17" fill="#1f2328" font-weight="400" text-anchor="middle">points out faults</text>
+</svg>

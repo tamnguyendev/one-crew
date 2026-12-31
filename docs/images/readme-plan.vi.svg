@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="330" viewBox="0 0 600 330">
+<rect width="600" height="330" rx="14" fill="#f6f8fa"/>
+<text x="30" y="40" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="17" fill="#59636e" font-weight="400" text-anchor="start">Minh họa: kế hoạch ngắn hai bên chốt</text>
+<rect x="30" y="60" width="350" height="240" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="52" y="100" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="22" fill="#1f2328" font-weight="600" text-anchor="start">Kế hoạch: login-fix</text>
+<text x="52" y="144" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="18" fill="#59636e" font-weight="400" text-anchor="start">Claude được sửa tệp</text>
+<text x="52" y="172" font-family="Consolas, 'SF Mono', monospace" font-size="20" fill="#1f2328" font-weight="400" text-anchor="start">login.py</text>
+<text x="52" y="224" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="18" fill="#59636e" font-weight="400" text-anchor="start">Kết quả được kiểm bằng</text>
+<text x="52" y="254" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="20" fill="#1f2328" font-weight="400" text-anchor="start">lệnh kiểm đã chốt</text>
+<path d="M388 180 H420" stroke="#59636e" stroke-width="3" fill="none"/><path d="M416 172 L430 180 L416 188 Z" fill="#59636e"/>
+<rect x="436" y="110" width="140" height="140" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="506" y="150" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="20" fill="#1a7f37" font-weight="600" text-anchor="middle">Bạn duyệt</text>
+<text x="506" y="196" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15" fill="#1f2328" font-weight="400" text-anchor="middle">Claude không</text>
+<text x="506" y="218" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15" fill="#1f2328" font-weight="400" text-anchor="middle">duyệt thay bạn</text>
+</svg>

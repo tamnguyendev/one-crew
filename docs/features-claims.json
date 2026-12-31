@@ -1,0 +1,833 @@
+{
+ "note": "Each advertising sentence of README(.vi).md and the code it rests on. kiem-readme51.py checks that both still exist.",
+ "claims": [
+  {
+   "id": "why-approve",
+   "en": "You decide, not the AI. Claude cannot approve its own plan or accept its own work. Some later plan changes can be recorded without asking you ([when](docs/features.md#what-you-get)).",
+   "vi": "Bạn quyết, không phải AI. Claude không tự duyệt kế hoạch hay nghiệm thu việc của nó. Một số bản sửa kế hoạch về sau có thể được ghi mà không hỏi bạn ([khi nào](docs/features.vi.md#ban-duoc-gi)).",
+   "evidence": [
+    {
+     "file": "onecrew/v2/install.py",
+     "code": "p.add_argument('--box', choices=['on'], help="
+    },
+    {
+     "file": "onecrew/v2/goal_gate.py",
+     "code": "        return dict(base, gate='record', tier='auto', why='nothing you care about changed')"
+    },
+    {
+     "file": "onecrew/v2/goal_gate.py",
+     "code": "    if result['state'] == 'accepted': return dict(base, gate='record', tier='judge', why='the lead and the advisor agree', exchange=result)"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "DEFAULT_OWNER_GATE = {'amendments': 'record-minor', 'acceptance': 'visible'}"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "from .ownership import refuse_in_ai_session"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "require_owner(by, 'Approving a plan'); text_field(reference, 'reference', 500)"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "require_owner(by, 'Accepting the result'); text_field(reference, 'reference', 500)"
+    },
+    {
+     "file": "onecrew/v2/ownership.py",
+     "code": "OWNER_VERBS = {('plan', 'approve'), ('plan', 'accept'), ('plan', 'goal-pin'), ('plan', 'enforce'), ('hook', 'mode'),"
+    },
+    {
+     "file": "onecrew/v2/install.py",
+     "code": "the owner approves an ordinary plan by one click on the plan box; without it a re-init keeps what is there.')"
+    },
+    {
+     "file": "onecrew/v2/ownership.py",
+     "code": "def refuse_in_ai_session(what):\n    if owner_refused(what):\n        raise LedgerError(f'{what} refused: {why()}. The owner runs it in a terminal of their own.')"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask'"
+    },
+    {
+     "file": "onecrew/v2/chat_approval.py",
+     "code": "if not words.strip() or len(words) > WORDS_MAX: raise Refused("
+    },
+    {
+     "file": "onecrew/v2/chat_approval.py",
+     "code": "check_words(session, words)"
+    },
+    {
+     "file": "onecrew/v2/chat_approval.py",
+     "code": "code, result = _captured(plan_cli.main, glob + argv)"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "BOX_MATCHER = 'ExitPlanMode'\nBOX_EVENTS = (('PreToolUse', 'box', 30, BOX_MATCHER, 'block'), ('PostToolUse', 'box', 120, BOX_MATCHER, 'continue'))"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "if kind == 'PostToolUse':"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "message = chat_approval.approve_box(event, plan)"
+    },
+    {
+     "file": "onecrew/v2/chat_approval.py",
+     "code": "argv = ['plan', 'approve', name, '--by', 'owner', '--reference', reference, '--revision', str(revision)]"
+    },
+    {
+     "file": "onecrew/v2/install.py",
+     "code": "p.add_argument('--box', choices=['on']"
+    },
+    {
+     "file": "onecrew/v2/goal_gate.py",
+     "code": "if any((c.get('owner_gate') or {}).get('amendments') not in GATES for c in (before, after)):"
+    },
+    {
+     "file": "onecrew/v2/goal_gate.py",
+     "code": "if t.owner: return dict(base, gate='approve', tier='owner', why='only you may change: ' + ', '.join(t.owner))"
+    },
+    {
+     "file": "onecrew/v2/goal_gate.py",
+     "code": "return result('owner', 'the advisor is not an allowed one of another vendor than the lead and the writers')"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "if by != 'owner': raise LedgerError("
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "view = goal_exchange.gate(ledger, state, approved_contract, contract, blocked)"
+    }
+   ]
+  },
+  {
+   "id": "why-version",
+   "en": "\"Done\" comes with a check. You accept the exact version that passed. Change it, and it needs a new check, with [two exceptions](docs/features.md#what-you-get).",
+   "vi": "\"Xong\" có lần kiểm đi kèm. Bạn nghiệm thu đúng bản đã kiểm đạt. Sửa thêm thì phải kiểm lại, trừ [hai ngoại lệ](docs/features.vi.md#ban-duoc-gi).",
+   "evidence": [
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "            missing = [v['id'] for v in views if v['state'] != 'passed' and not v.get('stale')]\n            elsewhere = [v for v in views if v.get('stale')]\n            if elsewhere:\n                details = [f'Cannot accept artifact {tree}: every milestone needs a passing verdict valid for exactly that artifact.']\n                for view in views:"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "                raise LedgerError(' '.join(details))\n            if missing: raise LedgerError('Cannot accept: no passing verdict for milestone ' + ', '.join(missing) + '.')"
+    },
+    {
+     "file": "onecrew/v2/verifiers/command.py",
+     "code": "held, others = _listed(top, env, '--cached'), _listed(top, env, '--others', '--exclude-standard')"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "if verdict_artifact == current: return 'same'\n    if kind != 'command' or not neutral or ledger is None: return None"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "return 'neutral' if paths and all(contracts.neutral_match(p, neutral) for p in paths) else None"
+    }
+   ]
+  },
+  {
+   "id": "why-other-ai",
+   "en": "Another company's AI can review Claude's work. Pick a Codex model, or a non-Claude model through Kiro, in the plan; that CLI must be installed.",
+   "vi": "AI hãng khác có thể soát việc Claude làm. Chọn trong kế hoạch một mô hình Codex, hoặc mô hình không phải Claude qua Kiro; máy cần cài CLI đó.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "PROVIDERS = ('claude', 'codex', 'kiro')"
+    },
+    {
+     "file": "onecrew/v2/contract.py",
+     "code": "VERIFIERS = ('command', 'owner-manual', 'reviewer')"
+    },
+    {
+     "file": "onecrew/v2/contract.py",
+     "code": "    if not isinstance(config, dict) or set(config) - {'provider', 'model', 'criteria', 'max_minutes', 'auth'} or {'provider', 'model', 'criteria'} - set(config):"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "    found = which(PROGRAM[provider], path=path)"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "    raise LedgerError(f'The {provider} CLI ({PROGRAM[provider]}) was not found. Searched: PATH ({path[:200]}), ' + (', '.join(spots) + ', ' if spots else '')"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "                      + CLI_ENV[provider] + '. Install it or set ' + CLI_ENV[provider] + '.')"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "    return f'{QUOTA}: {provider} reported a usage limit: {str(text)[:keep]}'"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "if _wrote_it(author, author_model, model): raise LedgerError("
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "if theirs != vendor:\n        return dict(base, level='cross_vendor', note='The reviewer is another vendor than the author.')"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "if provider == 'kiro': return model_vendor(model)"
+    },
+    {
+     "file": "onecrew/v2/verdict.py",
+     "code": "blob, receipt = reviewer.run(ledger, state["
+    }
+   ]
+  },
+  {
+   "id": "why-record",
+   "en": "You can look back. Who approved, what was checked and the result are kept on your machine.",
+   "vi": "Xem lại được. Ai duyệt, kiểm gì, kết quả ra sao đều lưu trên máy bạn.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "            emit(ledger, conn, state['task_id'], 'plan.approved', {'plan': name, 'revision': revision, 'sha': sha, 'by': by, 'reference': reference,"
+    },
+    {
+     "file": "onecrew/v2/verdict.py",
+     "code": "        plans.emit(ledger, conn, state['task_id'], 'verdict.recorded', dict(base, result=result, by=by, receipt=receipt,\n                                                                            artifact_sha=artifact_sha, run=view['runs'] + 1,"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "            emit(ledger, conn, state['task_id'], 'plan.accepted', {'plan': name, 'revision': revision, 'sha': sha, 'by': by, 'reference': reference,"
+    },
+    {
+     "file": "onecrew/ledger.py",
+     "code": "self.path = self.state_root / 'ledger.sqlite3'"
+    },
+    {
+     "file": "onecrew/ledger.py",
+     "code": "CREATE TABLE events (\n        seq INTEGER PRIMARY KEY AUTOINCREMENT,\n        task_id TEXT NOT NULL REFERENCES tasks(id), kind TEXT NOT NULL,\n        payload TEXT NOT NULL, created_at TEXT NOT NULL)"
+    },
+    {
+     "file": "onecrew/ledger.py",
+     "code": "conn.execute('INSERT INTO events(task_id,kind,payload,created_at) VALUES(?,?,?,?)',\n                     (task_id, kind, canonical(payload), utcnow()))"
+    },
+    {
+     "file": "onecrew/ledger.py",
+     "code": "conn = sqlite3.connect(uri, uri=True, timeout=wait, isolation_level=None)"
+    }
+   ]
+  },
+  {
+   "id": "cell-plan",
+   "en": "You and Claude write down which files may change and how the result is checked. The approval is yours; the AI cannot give it for you. Some later changes can be recorded without asking you, depending on the plan.",
+   "vi": "Bạn và Claude ghi rõ tệp nào được sửa và kết quả được kiểm ra sao. Việc duyệt là của bạn; AI không duyệt thay được. Tùy kế hoạch, một số bản sửa về sau có thể được ghi mà không hỏi bạn.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/ownership.py",
+     "code": "    return in_ai_session() or declared_ai_actor()"
+    },
+    {
+     "file": "onecrew/v2/goal_gate.py",
+     "code": "        return dict(base, gate='record', tier='auto', why='nothing you care about changed')"
+    },
+    {
+     "file": "onecrew/v2/goal_gate.py",
+     "code": "    if result['state'] == 'accepted': return dict(base, gate='record', tier='judge', why='the lead and the advisor agree', exchange=result)"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "DEFAULT_OWNER_GATE = {'amendments': 'record-minor', 'acceptance': 'visible'}"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "from .ownership import refuse_in_ai_session"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "require_owner(by, 'Approving a plan'); text_field(reference, 'reference', 500)"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "require_owner(by, 'Accepting the result'); text_field(reference, 'reference', 500)"
+    },
+    {
+     "file": "onecrew/v2/contract.py",
+     "code": "if not isinstance(scope, dict) or 'owned' not in scope or set(scope) - {'owned', 'neutral'}:"
+    },
+    {
+     "file": "onecrew/v2/contract.py",
+     "code": "VERIFIERS = ('command', 'owner-manual', 'reviewer')"
+    },
+    {
+     "file": "onecrew/v2/ownership.py",
+     "code": "def refuse_in_ai_session(what):\n    if owner_refused(what):\n        raise LedgerError(f'{what} refused: {why()}. The owner runs it in a terminal of their own.')"
+    },
+    {
+     "file": "onecrew/v2/goal_gate.py",
+     "code": "if any((c.get('owner_gate') or {}).get('amendments') not in GATES for c in (before, after)):"
+    },
+    {
+     "file": "onecrew/v2/goal_gate.py",
+     "code": "if t.owner: return dict(base, gate='approve', tier='owner', why='only you may change: ' + ', '.join(t.owner))"
+    },
+    {
+     "file": "onecrew/v2/goal_gate.py",
+     "code": "return result('owner', 'the advisor is not an allowed one of another vendor than the lead and the writers')"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "if by != 'owner': raise LedgerError("
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "view = goal_exchange.gate(ledger, state, approved_contract, contract, blocked)"
+    }
+   ]
+  },
+  {
+   "id": "cell-block",
+   "en": "With the hook connected and blocking turned on for the plan, an edit to an unlisted file is refused and logged. It is not a security sandbox.",
+   "vi": "Khi hook đã nối và kế hoạch đã bật chế độ chặn, sửa tệp không có trong kế hoạch bị từ chối và ghi lại. Đây không phải lớp cách ly bảo mật.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "    return 'outside_owned', f'{place} is not in the owned scope. {rules_text(plan)}'"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "def record(project, plan, event, tool, reason, rule, subject='', session=None, mode=None, targets=None, written=None):"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "print(f'Blocked by the OneCrew plan ({rule}): {reason}', file=sys.stderr)\n        return 2"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "record(root, plan, 'blocked' if mode == 'enforce' else 'logged', tool, reason, rule, subject, session, mode,"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "mode = 'enforce' if plan.get('mode') == 'enforce' else 'log'"
+    }
+   ]
+  },
+  {
+   "id": "cell-checked",
+   "en": "You can accept only when every check passed on that version. A later change needs a new check, except in files Git ignores or paths the plan marked as not affecting the result.",
+   "vi": "Bạn chỉ nghiệm thu được khi mọi lần kiểm đạt trên đúng bản đó. Sửa thêm thì kiểm lại, trừ tệp Git bỏ qua hoặc đường dẫn kế hoạch đã đánh dấu là không ảnh hưởng tới kết quả.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "            missing = [v['id'] for v in views if v['state'] != 'passed' and not v.get('stale')]\n            elsewhere = [v for v in views if v.get('stale')]\n            if elsewhere:\n                details = [f'Cannot accept artifact {tree}: every milestone needs a passing verdict valid for exactly that artifact.']\n                for view in views:"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "                raise LedgerError(' '.join(details))\n            if missing: raise LedgerError('Cannot accept: no passing verdict for milestone ' + ', '.join(missing) + '.')"
+    },
+    {
+     "file": "onecrew/v2/verifiers/command.py",
+     "code": "held, others = _listed(top, env, '--cached'), _listed(top, env, '--others', '--exclude-standard')"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "if verdict_artifact == current: return 'same'\n    if kind != 'command' or not neutral or ledger is None: return None"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "return 'neutral' if paths and all(contracts.neutral_match(p, neutral) for p in paths) else None"
+    }
+   ]
+  },
+  {
+   "id": "cell-slack",
+   "en": "Connect your own Slack app and OneCrew messages you when a task needs your approval, answer, trial or acceptance. You can also turn on one thread per task, and replies kept as notes for the AI (delivery to a working session has not been tried). All of it is off by default, your computer must be on, and nothing can be approved from Slack.",
+   "vi": "Nối Slack bằng app của chính bạn, OneCrew nhắn khi có việc cần bạn duyệt, trả lời, thử hay nghiệm thu. Có thể bật thêm mỗi việc một luồng, và lời bạn trả lời được giữ thành lời nhắn cho AI (chưa thử giao tới một phiên đang làm). Tất cả tắt sẵn, máy phải đang bật, và không duyệt được gì từ Slack.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/slack_inbox.py",
+     "code": "HOW = {'approve': ('duyệt', 'đọc bản kế hoạch trong phiên Claude của việc rồi tự chạy lệnh duyệt phiên đó đưa'),\n       'accept': ('nghiệm thu', 'xem kết quả rồi tự chạy lệnh nghiệm thu phiên Claude của việc đưa'),\n       'owner_try': ('thử và ghi kết quả', 'thử theo các bước rồi tự chạy lệnh ghi kết quả phiên Claude của việc đưa'),\n       'request': ('chọn phương án', 'trả lời câu hỏi trong phiên Claude của việc')}"
+    },
+    {
+     "file": "onecrew/v2/slack_filter.py",
+     "code": "BELL_WORDS = {'approve': 'tới lượt bạn duyệt', 'request': 'tới lượt bạn trả lời', 'owner_try': 'tới lượt bạn thử', 'accept': 'tới lượt bạn nghiệm thu', 'stopped': 'việc dừng, bạn xem', 'worker_silent': 'trợ lý im lặng, bạn xem'}"
+    },
+    {
+     "file": "onecrew/v2/slack_config.py",
+     "code": "        if value.get('replies') is True: found['replies'] = True"
+    },
+    {
+     "file": "onecrew/v2/slack_config.py",
+     "code": "def load(state_root):"
+    },
+    {
+     "file": "onecrew/v2/slack_cli.py",
+     "code": "def _replies(parsed, client, store):"
+    },
+    {
+     "file": "onecrew/v2/slack_cli.py",
+     "code": "slack_config.set_replies(root, False)"
+    },
+    {
+     "file": "onecrew/v2/slack_inbox.py",
+     "code": "note = folder(state_root, task) / (ts + '.json')"
+    },
+    {
+     "file": "onecrew/v2/slack_filter.py",
+     "code": "'Làm trong phiên Claude trên máy. Chữ bạn gõ ở đây chỉ là lời nhắn cho lead, không phải lời duyệt hay nghiệm thu.'"
+    },
+    {
+     "file": "onecrew/v2/slack_token.py",
+     "code": "token = (getpass('Dán token bot Slack (xoxb-..., không hiện ra): ') or '').strip()"
+    },
+    {
+     "file": "onecrew/v2/slack_cli.py",
+     "code": "slack_token.write(slack_token.prompt_token(getpass) if getpass is not None else slack_token.prompt_token(), store)"
+    },
+    {
+     "file": "onecrew/v2/slack_send.py",
+     "code": "BASE_URL = 'https://slack.com/api/'"
+    },
+    {
+     "file": "onecrew/v2/slack_send.py",
+     "code": "sent = client.call('chat.postMessage', body).get('ts')"
+    },
+    {
+     "file": "onecrew/v2/slack_turns.py",
+     "code": "words = ['schtasks', '/Create', '/TN', task_name(state_root), '/SC', 'MINUTE', '/MO', '1', '/TR', task_command(state_root, python), '/F']"
+    },
+    {
+     "file": "onecrew/v2/slack_turns.py",
+     "code": "return quote + chosen + quote + ' -m onecrew.v2.slack_cli --state-root ' + quote + os.path.abspath(str(state_root)) + quote + ' run'"
+    },
+    {
+     "file": "onecrew/v2/slack_config.py",
+     "code": "    except (LedgerError, OSError, ValueError, AttributeError):\n        return None"
+    },
+    {
+     "file": "onecrew/v2/slack_cli.py",
+     "code": "if slack_config.load(root) is None: raise LedgerError(slack_turns.NO_CONFIG)\n    if not slack_token.exists(store): raise LedgerError(NO_TOKEN)\n    slack_turns.create_task(root, runner)"
+    },
+    {
+     "file": "onecrew/v2/slack_cli.py",
+     "code": "slack_config.set_threads(root, True, parsed.threads_channel)"
+    },
+    {
+     "file": "onecrew/v2/slack_turns.py",
+     "code": "slack_board.sync_board(state, client, config['channel'], text, save)"
+    },
+    {
+     "file": "onecrew/v2/slack_board.py",
+     "code": "slack_send.pin(client, channel, state['ts'])"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "said = slack_inbox.take(plan, event) if name in ('UserPromptSubmit', 'SessionStart') else ''"
+    }
+   ]
+  },
+  {
+   "id": "cell-page",
+   "en": "A local, read-only page sorts tasks into three groups: needs you, AI at work, recently done. It knows only what OneCrew recorded, not every chat.",
+   "vi": "Trang chỉ đọc trên máy bạn xếp việc thành ba nhóm: cần bạn, AI đang làm, mới xong. Nó chỉ biết những gì OneCrew đã ghi, không phải mọi cuộc chat.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/tracking_story_web.py",
+     "code": " navTitle:'OneCrew · việc',navLabel:'Danh sách việc',gNeed:'Cần bạn ({0})',gAi:'AI đang làm ({0})',gDone:'Xong gần đây',"
+    },
+    {
+     "file": "onecrew/v2/tracking.py",
+     "code": "reader = report._Reader(state_root)"
+    },
+    {
+     "file": "onecrew/v2/report.py",
+     "code": "conn = sqlite3.connect(self.path.as_uri() + '?mode=ro', uri=True, timeout=wait, isolation_level=None)"
+    },
+    {
+     "file": "onecrew/v2/report.py",
+     "code": "conn.execute('PRAGMA query_only=ON')"
+    },
+    {
+     "file": "onecrew/v2/tracking_web.py",
+     "code": "def make_server(state_root, *, host='127.0.0.1', port=0"
+    }
+   ]
+  },
+  {
+   "id": "cell-sessions",
+   "en": "Turn on session recording to see file reads, commands and helper calls on one timeline. It also keeps your prompts and AI messages on your machine; masking can miss secrets. The records are not verified.",
+   "vi": "Bật ghi phiên để xem các lần đọc tệp, chạy lệnh và gọi trợ lý trên một dòng thời gian. Lời bạn gõ và lời các AI trao đổi cũng được lưu trên máy bạn; phần che có thể sót thông tin bí mật. Bản ghi không được xác thực.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/tracking_sessions.py",
+     "code": "chips = ''.join(chip(tracking_text.t('{nguon} ghi lại, chưa xác thực').format(nguon=who), 'wait') for who in writers)"
+    },
+    {
+     "file": "onecrew/v2/tracking_sessions.py",
+     "code": "READ_TOOLS = ('Read', 'Grep', 'Glob'"
+    },
+    {
+     "file": "onecrew/v2/tracking_sessions.py",
+     "code": "SHELL_TOOLS = ('Bash', 'PowerShell')"
+    },
+    {
+     "file": "onecrew/v2/tracking_sessions.py",
+     "code": "if kind == 'background_shell': return tracking_text.t('Lệnh nền')\n    return tracking_text.t('Agent con') + ' · ' + str(agent) if agent else tracking_text.t('Phiên chính')"
+    },
+    {
+     "file": "onecrew/v2/tracking_sessions.py",
+     "code": "svgs = ''.join(f'<div data-lanes=\"{key}\"' + ('' if key == 'all' else ' hidden') + f'>{lanes_svg(rows, window, names, cut)}</div>'"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "p.add_argument('--observe', action='store_true', help='Also install user-level session observation with filtered prompts.')"
+    },
+    {
+     "file": "onecrew/v2/session_observe.py",
+     "code": "yield row('owner_prompt', source_of_input, text=_clean(event['prompt'], None))"
+    },
+    {
+     "file": "onecrew/v2/session_observe.py",
+     "code": "    if name == 'SubagentStop':\n        text = event.get('last_assistant_message')\n        if not (isinstance(text, str) and text.strip()): return None\n        return 'return', _party('subagent', agent, event.get('agent_type')), _party('lead'), _keys(agent=agent), text, None"
+    },
+    {
+     "file": "onecrew/v2/session_observe.py",
+     "code": "    if name == 'Stop':\n        text = event.get('last_assistant_message')"
+    },
+    {
+     "file": "onecrew/v2/session_observe.py",
+     "code": "    found = _exchange_found(event)\n    if not found: return []"
+    }
+   ]
+  },
+  {
+   "id": "cell-roles",
+   "en": "A plan can say who does what, including helpers that run on Codex or Kiro. With a lead role set up (onecrew engine-role apply, then onecrew init --lead-agent), the lead AI has no file-editing tools and is told to hand code and test work to AI helpers.",
+   "vi": "Kế hoạch có thể nêu ai làm việc gì, kể cả trợ lý chạy bằng Codex hay Kiro. Khi đã lập vai điều phối (onecrew engine-role apply rồi onecrew init --lead-agent), AI điều phối không có công cụ sửa tệp và được dặn giao việc viết mã, chạy bài kiểm cho trợ lý AI.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/lead_role.py",
+     "code": "LEAD_DENIED = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')"
+    },
+    {
+     "file": "onecrew/v2/lead_role.py",
+     "code": "            f'model: {_yaml(lead[\"model\"])}', 'disallowedTools: ' + ', '.join(LEAD_DENIED)]"
+    },
+    {
+     "file": "onecrew/v2/lead_role.py",
+     "code": "    body = ('Bạn là lead của hợp đồng OneCrew. Bạn chỉ điều phối: giao từng việc cho một vai phụ trong assignment.roles bằng công cụ Agent, '\n            'đọc dòng `Kết quả:` đầu lời trả của họ, giao vai phụ chạy test và lệnh kiểm (bạn chỉ chạy lệnh `onecrew`), rồi báo chủ. Bạn không có công cụ sửa tệp (Edit, Write, MultiEdit, NotebookEdit); '"
+    },
+    {
+     "file": "onecrew/v2/assignment.py",
+     "code": "if value['engine'] not in PROVIDERS: raise LedgerError(f'{where}.engine: one of {\", \".join(PROVIDERS)} (absent: claude).')"
+    },
+    {
+     "file": "onecrew/v2/install.py",
+     "code": "p.add_argument('--lead-agent', action='store_true'"
+    },
+    {
+     "file": "onecrew/v2/engine_role.py",
+     "code": "verbs.add_parser('apply', allow_abbrev=False).add_argument('plan')"
+    },
+    {
+     "file": "onecrew/v2/cli.py",
+     "code": "if args[index] == 'engine-role':"
+    }
+   ]
+  },
+  {
+   "id": "cell-review",
+   "en": "Another AI can point out gaps in the plan before you approve it, and, when the plan has a review step, review the finished work. You can choose its model in the plan; a Codex or Kiro model needs that CLI installed. If it and the lead AI disagree about the plan, you choose. It can miss things and uses your quota. The plan and the code changes are sent to that AI's service.",
+   "vi": "Một AI khác có thể chỉ chỗ thiếu trong kế hoạch trước khi bạn duyệt, và, khi kế hoạch có bước soát, soát phần đã làm. Bạn chọn được mô hình của nó trong kế hoạch; mô hình Codex hay Kiro thì máy cần cài CLI đó. Nếu nó và AI điều phối bất đồng về kế hoạch, bạn chọn. Nó có thể sót và tốn hạn mức của bạn. Kế hoạch và phần mã thay đổi được gửi tới dịch vụ của AI đó.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/chat_approval.py",
+     "code": "    if disputed: raise Refused('lead and advisor still disagree on ' + ', '.join(disputed) + ': the box cannot carry your choice; approve in chat or by command, saying for each code theo lead or theo cố vấn')"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "    if unsettled: blocked.append('lead and advisor still disagree on ' + ', '.join(unsettled) + ' and you have not chosen')"
+    },
+    {
+     "file": "onecrew/v2/contract.py",
+     "code": "VERIFIERS = ('command', 'owner-manual', 'reviewer')"
+    },
+    {
+     "file": "onecrew/v2/contract.py",
+     "code": "    if not isinstance(config, dict) or set(config) - {'provider', 'model', 'criteria', 'max_minutes', 'auth'} or {'provider', 'model', 'criteria'} - set(config):"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "    found = which(PROGRAM[provider], path=path)"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "    raise LedgerError(f'The {provider} CLI ({PROGRAM[provider]}) was not found. Searched: PATH ({path[:200]}), ' + (', '.join(spots) + ', ' if spots else '')"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "                      + CLI_ENV[provider] + '. Install it or set ' + CLI_ENV[provider] + '.')"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "    return f'{QUOTA}: {provider} reported a usage limit: {str(text)[:keep]}'"
+    },
+    {
+     "file": "onecrew/v2/verifiers/advisor.py",
+     "code": "'Then, judging the plan against its pinned goal and the open contracts listed, name at most %d gaps"
+    },
+    {
+     "file": "onecrew/v2/verifiers/reviewer.py",
+     "code": "def run(ledger, name, revision, plan_sha, milestone, directory, independence_result, approved"
+    },
+    {
+     "file": "onecrew/v2/verifiers/reviewer.py",
+     "code": "argv = [*cli_argv(cli_env), '-p', '--output-format', 'json', '--model', config['model'], '--tools', ''"
+    },
+    {
+     "file": "onecrew/v2/verifiers/reviewer.py",
+     "code": "def build_prompt(diff, criteria):"
+    },
+    {
+     "file": "onecrew/v2/verifiers/reviewer.py",
+     "code": "def review_diff(directory, approved, previous=None):"
+    },
+    {
+     "file": "onecrew/v2/verdict.py",
+     "code": "blob, receipt = reviewer.run(ledger, state["
+    },
+    {
+     "file": "onecrew/v2/verifiers/advisor.py",
+     "code": "pinned = contract.get('advisor') or {}"
+    },
+    {
+     "file": "onecrew/v2/verifiers/reviewer.py",
+     "code": "out, err, code, timed_out, os_error = providers.run_process(argv, prompt, scratch, env, limit)"
+    },
+    {
+     "file": "onecrew/v2/verifiers/reviewer.py",
+     "code": "return providers.call(config['provider'], prompt, config['model'], env, scratch, limit,"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "process = subprocess.Popen(argv, cwd=scratch, env=env, stdin=subprocess.PIPE"
+    },
+    {
+     "file": "onecrew/v2/providers.py",
+     "code": "out, err = process.communicate((stdin_text or '').encode('utf-8'), timeout=limit * 60)"
+    },
+    {
+     "file": "onecrew/v2/verifiers/advisor.py",
+     "code": "prompt = build_prompt(contract, text, goal_history.view(ledger, state, revision, contract), listed, dropped, asked)"
+    },
+    {
+     "file": "onecrew/v2/verifiers/reviewer.py",
+     "code": "prompt = build_prompt(diff, config['criteria'])"
+    }
+   ]
+  },
+  {
+   "id": "also-chat",
+   "en": "With the hook connected, you can approve in the chat: type your approval words as one message, then press Allow.",
+   "vi": "Khi hook đã nối, bạn duyệt được ngay trong khung chat: gõ lời duyệt thành một tin riêng, rồi bấm Allow.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'ask'"
+    },
+    {
+     "file": "onecrew/v2/chat_approval.py",
+     "code": "if not words.strip() or len(words) > WORDS_MAX: raise Refused("
+    },
+    {
+     "file": "onecrew/v2/chat_approval.py",
+     "code": "check_words(session, words)"
+    },
+    {
+     "file": "onecrew/v2/chat_approval.py",
+     "code": "code, result = _captured(plan_cli.main, glob + argv)"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "    asked = approve_command(data['command'], tool == 'PowerShell')"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "    reason = (f'OneCrew: duyệt {asked[\"plan\"]} bản {asked[\"revision\"]} (approve revision {asked[\"revision\"]}) với lời: «{asked[\"words\"][:500]}». '\n              'Bấm Allow chỉ khi đó đúng là lời bạn vừa gõ (allow only if you just typed these words).')"
+    }
+   ]
+  },
+  {
+   "id": "also-git",
+   "en": "With the hook connected and blocking on, common git commands that would discard uncommitted work outside the plan's files are blocked, and existing test files are protected unless the plan allows changes.",
+   "vi": "Khi hook đã nối và đang bật chế độ chặn, các lệnh git thường gặp làm mất việc chưa commit ngoài tệp của kế hoạch bị chặn, và tệp bài kiểm có sẵn được giữ trừ khi kế hoạch cho phép sửa.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "    refuse =lambda why: ('git_discard', f'`git {sub}` {why} can throw away uncommitted work, and only the owned scope is yours to change.' + SAFE_WAY)"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "        frozen = plan.get('frozen_tests')\n        if isinstance(frozen, list) and _fold(rel) in {_fold(f) for f in frozen if isinstance(f, str)}:\n            return 'existing_test', (f'{rel} is a test that already existed when plan {plan.get(\"plan\")} was exported, and the plan does not grant '\n                                     f'authority edit_tests: existing tests are not changed. Write a new test file instead; if this work must change '\n                                     f'existing tests, ask the owner for a revision with authority {{\"edit\": true, \"edit_tests\": true}}. {action}')\n        if any(under(rel, o) for o in plan.get('owned', [])):"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "if head in ('git', 'git.exe', 'git.cmd'): return git_verdict(plan, root, here, words[1:], limited, fed)"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "    if sub == 'checkout':\n        shorts, longs, plain, after = parse_options(args, 'bB', ('--orphan', '--conflict', '--pathspec-from-file'))\n        if 'f' in shorts or has_long(longs, '--force'): return refuse('with force')\n        if has_long(longs, '--pathspec-from-file', 8): return refuse('with --pathspec-from-file')"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "    if sub == 'switch':\n        shorts, longs, plain, after = parse_options(args, 'cC', ('--create', '--force-create', '--orphan', '--conflict'))\n        if 'f' in shorts or has_long(longs, '--force') or has_long(longs, '--discard-changes'): return refuse('with force or --discard-changes')\n        return None"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "    if sub == 'restore':\n        shorts, longs, plain, after = parse_options(args, 's', ('--source', '--conflict', '--pathspec-from-file'))"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "        if has_long(longs, '--pathspec-from-file', 8): return refuse('with --pathspec-from-file')"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "    if sub == 'stash':"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "        if not paths or has_long(longs, '--pathspec-from-file', 8): return refuse('without explicit paths')\n        return paths_verdict(paths)"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "    if sub == 'reset':\n        for word in args:\n            if word.startswith('--') and any(has_long([word.split('=')[0]], full) for full in ('--hard', '--merge', '--keep')): return refuse('with --hard, --merge or --keep')\n        return None"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "    if sub == 'clean':\n        shorts, longs, plain, after = parse_options(args, 'e', ('--exclude',))\n        if ('f' in shorts or has_long(longs, '--force')) and not ('n' in shorts or has_long(longs, '--dry-run')): return refuse('with force')\n        return None"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "            verdict = judge_path(plan, root, target, f'`git {sub}` would overwrite it with the committed version.')\n            if verdict: return verdict[0], verdict[1] + SAFE_WAY"
+    },
+    {
+     "file": "onecrew/v2/hook_cli.py",
+     "code": "mode = 'enforce' if plan.get('mode') == 'enforce' else 'log'"
+    },
+    {
+     "file": "onecrew/v2/active_plan.py",
+     "code": "return frozen_state(ledger.project, contract)"
+    },
+    {
+     "file": "onecrew/v2/lint.py",
+     "code": "if edit_tests_granted(contract): return [], None"
+    },
+    {
+     "file": "onecrew/v2/lint.py",
+     "code": "return _owned_tests(files, ((contract or {}).get('scope') or {}).get('owned') or []), state"
+    }
+   ]
+  },
+  {
+   "id": "also-cost",
+   "en": "See estimated tokens and USD per task (main session only; needs session recording). Accepting one task on its own can then start a paid cost review, up to 0.5 USD.",
+   "vi": "Xem token và USD ước tính của từng việc (chỉ phiên chính; cần bật ghi phiên). Khi đó, nghiệm thu riêng một việc có thể tự chạy một lượt xem chi phí có tốn tiền, tối đa 0,5 USD.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/tracking_cli.py",
+     "code": "a = sub.add_parser('service', "
+    },
+    {
+     "file": "onecrew/v2/session_observe.py",
+     "code": "if not accepted(key): return"
+    },
+    {
+     "file": "onecrew/v2/session_observe.py",
+     "code": "path = event.get('transcript_path')"
+    },
+    {
+     "file": "onecrew/v2/session_observe.py",
+     "code": "if event['hook_event_name'] in ('Stop', 'SessionEnd'): rows += _usage(event, session, target)"
+    },
+    {
+     "file": "onecrew/v2/tracking_cost.py",
+     "code": "def _usd(tokens, price):"
+    },
+    {
+     "file": "onecrew/v2/cost_review.py",
+     "code": "def run(ledger, plan, *, backend, cap_usd=0.5):"
+    },
+    {
+     "file": "onecrew/v2/cost_review.py",
+     "code": "def after_accept(ledger, plan):"
+    },
+    {
+     "file": "onecrew/v2/plan.py",
+     "code": "            from . import cost_review\n            cost_review.after_accept(ledger, name)"
+    },
+    {
+     "file": "onecrew/v2/cost_review.py",
+     "code": "'--max-budget-usd', str(max_usd)]"
+    },
+    {
+     "file": "onecrew/v2/cost_review.py",
+     "code": "answer = backend(MODEL, prompt, cap_usd)"
+    },
+    {
+     "file": "onecrew/v2/cost_review.py",
+     "code": "try: got = run(ledger, plan, backend=backend)"
+    },
+    {
+     "file": "onecrew/v2/cost_review.py",
+     "code": "if _has_number(ledger, plan): _held.append((ledger, plan))"
+    },
+    {
+     "file": "onecrew/v2/tracking_web.py",
+     "code": "'TITLE': 'Token và tiền theo từng việc'"
+    },
+    {
+     "file": "onecrew/v2/tracking_web.py",
+     "code": "'LIMITS': 'Số ước tính, chỉ phiên chính: chưa gồm trợ lý và Codex/Kiro."
+    },
+    {
+     "file": "onecrew/v2/tracking_cost.py",
+     "code": "SELECT seq, payload FROM events WHERE task_id=? AND kind='hook.usage' ORDER BY seq"
+    },
+    {
+     "file": "onecrew/v2/session_observe.py",
+     "code": "found = adapters.read_usage(path)"
+    }
+   ]
+  },
+  {
+   "id": "also-page",
+   "en": "One page can show several projects once you add their records with --so, in English or Vietnamese.",
+   "vi": "Một trang xem được nhiều dự án sau khi bạn thêm sổ của chúng bằng --so, tiếng Việt hoặc tiếng Anh.",
+   "evidence": [
+    {
+     "file": "onecrew/v2/tracking_web.py",
+     "code": "    pages = {key: _page(interval, comparison, *key).encode('utf-8') for key in (('vi', None), ('en', None), ('en', 'en'))}"
+    },
+    {
+     "file": "onecrew/v2/tracking_cli.py",
+     "code": "        a.add_argument('--so', action='append', default=[], metavar='THƯ_MỤC_SỔ',\n                       help='Thêm một sổ khác (chỉ đọc) vào trang gộp; lặp được. Thêm vào danh sách \"so\" của tracking.json.')"
+    },
+    {
+     "file": "onecrew/v2/tracking_gop.py",
+     "code": "        for project in value['projects']:\n            for task in project['tasks']:"
+    },
+    {
+     "file": "onecrew/v2/tracking_gop.py",
+     "code": "    base['projects'] = [{'path': path, 'tasks': tasks} for path, tasks in projects.items()]\n    base['tasks_total'] = sum(len(p['tasks']) for p in base['projects'])"
+    },
+    {
+     "file": "onecrew/v2/tracking_web.py",
+     "code": "                            page = _gop_page(page, view)"
+    },
+    {
+     "file": "onecrew/v2/tracking_cli.py",
+     "code": "a.add_argument('--so', action='append', default=[], metavar='THƯ_MỤC_SỔ',"
+    }
+   ]
+  }
+ ]
+}
